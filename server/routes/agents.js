@@ -1,0 +1,54 @@
+import { Router } from 'express';
+import { db } from '../db.js';
+import { requireAuth, requireRole } from '../middleware/auth.js';
+
+const router = Router();
+
+// GET /api/agents
+router.get('/', async (req, res) => {
+  try {
+    const { location, q, limit = 20 } = req.query;
+    let query = db('agents')
+      .join('users', 'agents.user_id', 'users.id')
+      .select('agents.*', 'users.name', 'users.email', 'users.phone')
+      .where('agents.verified', true)
+      .orderBy('agents.rating', 'desc')
+      .limit(Number(limit));
+    if (location) query = query.where('agents.location', location);
+    if (q) query = query.whereLike('users.name', `%${q}%`);
+    res.json(await query);
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+// GET /api/agents/:id
+router.get('/:id', async (req, res) => {
+  try {
+    const agent = await db('agents')
+      .join('users', 'agents.user_id', 'users.id')
+      .select('agents.*', 'users.name', 'users.email', 'users.phone')
+      .where('agents.id', req.params.id).first();
+    if (!agent) return res.status(404).json({ error: 'Agent not found' });
+    const listings = await db('listings')
+      .where({ agent_id: agent.user_id, status: 'live' })
+      .limit(10);
+    res.json({ ...agent, listings });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+// POST /api/agents — register as agent
+router.post('/', requireAuth, async (req, res) => {
+  try {
+    const { license_number, agency_name, location, years_experience, bio, specialties } = req.body;
+    const existing = await db('agents').where({ user_id: req.user.id }).first();
+    if (existing) return res.status(409).json({ error: 'Already registered as agent' });
+    const [id] = await db('agents').insert({
+      user_id: req.user.id, license_number, agency_name,
+      location, years_experience, bio,
+      specialties: JSON.stringify(specialties || []),
+    });
+    await db('users').where({ id: req.user.id }).update({ role: 'agent' });
+    res.status(201).json({ id, message: 'Agent profile created — pending verification' });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+export default router;
