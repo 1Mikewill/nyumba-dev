@@ -537,15 +537,22 @@ async function handleSignIn(){
   } catch(err){ console.error(err); T('Unable to sign in — check your connection'); }
 }
 
+function toggleAgentFields(role){
+  var els=document.querySelectorAll('.agent-only');
+  els.forEach(function(e){ e.style.display = (role==='agent') ? 'block' : 'none'; });
+}
+
 async function handleSignUp(){
   var name=document.getElementById('su-name')?.value.trim();
   var email=document.getElementById('su-email')?.value.trim();
   var phone=document.getElementById('su-phone')?.value.trim();
   var role=document.getElementById('su-role')?.value || 'buyer';
+  var license=document.getElementById('su-license')?.value.trim();
+  var agency=document.getElementById('su-agency')?.value.trim();
   var password=document.getElementById('su-password')?.value;
   if(!name||!email||!password){ T('Name, email and password are required'); return; }
   try {
-    var res=await fetch('/api/auth/register',{ method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ name, email, phone, role, password }) });
+    var res=await fetch('/api/auth/register',{ method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ name, email, phone, role, license_number:license, agency_name:agency, password }) });
     var data=await res.json();
     if(!res.ok){ T(data.error||'Sign up failed'); return; }
     localStorage.setItem('nyumba_token', data.token);

@@ -8,7 +8,7 @@ const router = Router();
 // POST /api/auth/register
 router.post('/register', async (req, res) => {
   try {
-    const { name, email, phone, password, role = 'buyer' } = req.body;
+    const { name, email, phone, password, role = 'buyer', license_number, agency_name } = req.body;
     const allowedRoles = ['buyer', 'agent', 'landlord'];
     if (!name || !email || !password) {
       return res.status(400).json({ error: 'name, email and password are required' });
@@ -21,6 +21,17 @@ router.post('/register', async (req, res) => {
 
     const hash = await bcrypt.hash(password, 12);
     const [id] = await db('users').insert({ name, email, phone, password_hash: hash, role });
+
+    // If registering as an agent and provided agent details, create agents record
+    if (role === 'agent') {
+      try {
+        await db('agents').insert({ user_id: id, license_number: license_number || null, agency_name: agency_name || null, status: 'pending' });
+      } catch (e) {
+        // ignore agent insert errors but log
+        console.error('Failed to create agent record:', e.message || e);
+      }
+    }
+
     const user = await db('users').where({ id }).select('id','name','email','phone','role').first();
     const token = jwt.sign({ id: user.id, email: user.email, role: user.role },
       process.env.JWT_SECRET, { expiresIn: process.env.JWT_EXPIRES_IN || '7d' });

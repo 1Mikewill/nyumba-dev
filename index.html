@@ -2707,7 +2707,9 @@ body.landlord-mode #ft { display: none !important; }
     <div class="fg"><label class="fl">Full Name</label><input class="fi" id="su-name" type="text" placeholder="Jane Doe"></div>
     <div class="fg"><label class="fl">Email</label><input class="fi" id="su-email" type="email" placeholder="you@example.com"></div>
     <div class="fg"><label class="fl">Phone</label><input class="fi" id="su-phone" type="tel" placeholder="07xx xxx xxx"></div>
-    <div class="fg"><label class="fl">Role</label><select class="fi" id="su-role"><option value="buyer">User</option><option value="agent">Agent</option><option value="landlord">Landlord</option></select></div>
+    <div class="fg"><label class="fl">Role</label><select class="fi" id="su-role" onchange="toggleAgentFields(this.value)"><option value="buyer">User</option><option value="agent">Agent</option><option value="landlord">Landlord</option></select></div>
+    <div class="fg agent-only" style="display:none;"><label class="fl">Licence Number</label><input class="fi" id="su-license" type="text" placeholder="Licence #"></div>
+    <div class="fg agent-only" style="display:none;"><label class="fl">Agency Name</label><input class="fi" id="su-agency" type="text" placeholder="Agency Ltd"></div>
     <div class="fg"><label class="fl">Password</label><input class="fi" id="su-password" type="password" placeholder="••••••••"></div>
     <button class="btn bp" style="width:100%;justify-content:center;margin-bottom:10px;" onclick="handleSignUp()">Create Account</button>
     <p style="text-align:center;font-size:12.5px;color:var(--stone);">Already have an account? <a href="#" style="color:var(--gm);font-weight:600;" onclick="SP('signin')">Sign in</a></p>
@@ -4267,15 +4269,22 @@ async function handleSignIn(){
   } catch(err){ console.error(err); T('Unable to sign in — check your connection'); }
 }
 
+function toggleAgentFields(role){
+  var els=document.querySelectorAll('.agent-only');
+  els.forEach(function(e){ e.style.display = (role==='agent') ? 'block' : 'none'; });
+}
+
 async function handleSignUp(){
   var name=document.getElementById('su-name')?.value.trim();
   var email=document.getElementById('su-email')?.value.trim();
   var phone=document.getElementById('su-phone')?.value.trim();
   var role=document.getElementById('su-role')?.value || 'buyer';
+  var license=document.getElementById('su-license')?.value.trim();
+  var agency=document.getElementById('su-agency')?.value.trim();
   var password=document.getElementById('su-password')?.value;
   if(!name||!email||!password){ T('Name, email and password are required'); return; }
   try {
-    var res=await fetch('/api/auth/register',{ method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ name, email, phone, role, password }) });
+    var res=await fetch('/api/auth/register',{ method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ name, email, phone, role, license_number:license, agency_name:agency, password }) });
     var data=await res.json();
     if(!res.ok){ T(data.error||'Sign up failed'); return; }
     localStorage.setItem('nyumba_token', data.token);
