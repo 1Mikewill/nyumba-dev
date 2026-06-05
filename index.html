@@ -2,7 +2,10 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=5, user-scalable=yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="theme-color" content="#0F0F0D">
   <title>Nyumba — Kenya Real Estate</title>
   <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,600;0,700;1,400&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/src/css/main.css">
@@ -2623,9 +2626,9 @@ body.landlord-mode #ft { display: none !important; }
   <div style="display:grid;grid-template-columns:240px 1fr;gap:22px;align-items:start;">
     <div>
       <div style="background:var(--sur);border-radius:var(--rl);padding:22px;border:1px solid var(--bdr);text-align:center;margin-bottom:12px;">
-        <div style="width:68px;height:68px;border-radius:50%;background:var(--dark);display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:700;color:var(--gold);margin:0 auto 11px;">JD</div>
-        <div style="font-weight:700;font-size:15px;color:var(--dark);margin-bottom:2px;">John Doe</div>
-        <div style="font-size:12px;color:var(--stone);margin-bottom:11px;"><a href="/cdn-cgi/l/email-protection" class="__cf_email__" data-cfemail="ea80858284c48e858faa8f878b8386c4898587">[email&#160;protected]</a></div>
+        <div style="width:68px;height:68px;border-radius:50%;background:var(--dark);display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:700;color:var(--gold);margin:0 auto 11px;" id="prof-initials">JD</div>
+        <div style="font-weight:700;font-size:15px;color:var(--dark);margin-bottom:2px;" id="prof-name">John Doe</div>
+        <div style="font-size:12px;color:var(--stone);margin-bottom:11px;" id="prof-email"><a href="/cdn-cgi/l/email-protection" class="__cf_email__" data-cfemail="ea80858284c48e858faa8f878b8386c4898587">[email&#160;protected]</a></div>
         <div class="vbdg" style="margin-bottom:11px;">✓ Verified Account</div>
         <button class="btn bg" style="width:100%;justify-content:center;font-size:12px;" onclick="T('Edit profile form opening…')">Edit Profile</button>
       </div>
@@ -2645,9 +2648,9 @@ body.landlord-mode #ft { display: none !important; }
       </div>
       <div style="background:var(--sur);border-radius:var(--rl);padding:20px;border:1px solid var(--bdr);margin-bottom:12px;">
         <div style="font-weight:600;font-size:13.5px;color:var(--dark);margin-bottom:14px;">Profile Information</div>
-        <div class="fr"><div class="fg"><label class="fl">First Name</label><input class="fi" value="John"></div><div class="fg"><label class="fl">Last Name</label><input class="fi" value="Doe"></div></div>
-        <div class="fg"><label class="fl">Email</label><input class="fi" type="email" value="john.doe@email.com"></div>
-        <div class="fr"><div class="fg"><label class="fl">Phone (M-Pesa)</label><input class="fi" value="+254 712 345 678"></div><div class="fg"><label class="fl">WhatsApp</label><input class="fi" value="+254 712 345 678"></div></div>
+        <div class="fr"><div class="fg"><label class="fl">First Name</label><input class="fi" id="prof-fname" value="John"></div><div class="fg"><label class="fl">Last Name</label><input class="fi" id="prof-lname" value="Doe"></div></div>
+        <div class="fg"><label class="fl">Email</label><input class="fi" id="prof-email-input" type="email" value="john.doe@email.com"></div>
+        <div class="fr"><div class="fg"><label class="fl">Phone (M-Pesa)</label><input class="fi" id="prof-phone" value="+254 712 345 678"></div><div class="fg"><label class="fl">WhatsApp</label><input class="fi" id="prof-whatsapp" value="+254 712 345 678"></div></div>
         <div class="fg"><label class="fl">Preferred Location</label><select class="fs"><option>Nairobi</option><option>Mombasa</option><option>Kisumu</option><option>All Kenya</option></select></div>
         <div class="fg"><label class="fl">I am looking to</label>
           <div style="display:flex;gap:14px;margin-top:4px;font-size:13px;flex-wrap:wrap;">
@@ -3821,6 +3824,36 @@ var SIM_MAP={
 };
  global google */
 
+// ══════════════════════════════════════════════════════════════
+// SESSION RESTORATION — restore user from localStorage on page load
+// ══════════════════════════════════════════════════════════════
+async function restoreSession(){
+  const token = localStorage.getItem('nyumba_token');
+  if(!token) return;
+  try {
+    const res = await fetch('/api/auth/me', {
+      headers: { 'Authorization': 'Bearer ' + token }
+    });
+    if(res.ok) {
+      const user = await res.json();
+      window.currentUser = user;
+      setTimeout(() => updateProfileDisplay(), 100);
+    } else {
+      localStorage.removeItem('nyumba_token');
+      window.currentUser = null;
+    }
+  } catch(err) {
+    console.error('Session restore failed:', err);
+  }
+}
+
+// Call on page load
+if(document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', restoreSession);
+} else {
+  restoreSession();
+}
+
 const PROPS={
   buy1:{n:'5-Bed Garden Villa with Pool',l:'Karen, Nairobi',p:'KES 85,000,000',s:'',bdg:'For Sale',bc:'bbs',ic:'iv',beds:5,baths:4,sz:'480 m²',psm:'178K/m²',ag:'agt-ak',t:'buy',raw:85000000,feat:['Swimming Pool','Servant Quarters','Double Garage','Borehole','Solar Panels','Walled Garden','Smart Security','CCTV']},
   buy2:{n:'Modern 3-Bed Apartment',l:'Westlands, Nairobi',p:'KES 25,000,000',s:'',bdg:'For Sale',bc:'bbs',ic:'imn',beds:3,baths:2,sz:'120 m²',psm:'208K/m²',ag:'agt-jm',t:'buy',raw:25000000,feat:['Gym','Rooftop Terrace','Covered Parking','24/7 Security','Fibre Internet','Generator','Concierge','Lift']},
@@ -4254,6 +4287,31 @@ function calcMortg(){
   document.getElementById('mg-total').textContent=fmt(totalPay);
 }
 
+function updateProfileDisplay(){
+  if(!window.currentUser) return;
+  const u = window.currentUser;
+  const nameParts = (u.name || 'User').split(' ');
+  const fname = nameParts[0] || 'User';
+  const lname = nameParts.slice(1).join(' ') || '';
+  const initials = (fname[0] + (lname[0] || fname[1] || '')).toUpperCase().slice(0,2);
+  
+  const profInit = document.getElementById('prof-initials');
+  const profName = document.getElementById('prof-name');
+  const profEmail = document.getElementById('prof-email');
+  const profFname = document.getElementById('prof-fname');
+  const profLname = document.getElementById('prof-lname');
+  const profEmailInput = document.getElementById('prof-email-input');
+  const profPhone = document.getElementById('prof-phone');
+  
+  if(profInit) profInit.textContent = initials;
+  if(profName) profName.textContent = u.name || 'User';
+  if(profEmail) profEmail.textContent = u.email || '[email protected]';
+  if(profFname) profFname.value = fname;
+  if(profLname) profLname.value = lname;
+  if(profEmailInput) profEmailInput.value = u.email || '';
+  if(profPhone) profPhone.value = u.phone || '';
+}
+
 async function handleSignIn(){
   var email=document.getElementById('si-email')?.value.trim();
   var password=document.getElementById('si-password')?.value;
@@ -4264,6 +4322,7 @@ async function handleSignIn(){
     if(!res.ok){ T(data.error||'Sign in failed'); return; }
     localStorage.setItem('nyumba_token', data.token);
     window.currentUser=data.user;
+    updateProfileDisplay();
     T('Signed in successfully ✓');
     SP('home');
   } catch(err){ console.error(err); T('Unable to sign in — check your connection'); }
@@ -4289,6 +4348,7 @@ async function handleSignUp(){
     if(!res.ok){ T(data.error||'Sign up failed'); return; }
     localStorage.setItem('nyumba_token', data.token);
     window.currentUser=data.user;
+    updateProfileDisplay();
     T('Account created ✓');
     SP('home');
   } catch(err){ console.error(err); T('Unable to create account — check your connection'); }

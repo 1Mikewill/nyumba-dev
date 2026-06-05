@@ -1,5 +1,35 @@
 /* global google */
 
+// ══════════════════════════════════════════════════════════════
+// SESSION RESTORATION — restore user from localStorage on page load
+// ══════════════════════════════════════════════════════════════
+async function restoreSession(){
+  const token = localStorage.getItem('nyumba_token');
+  if(!token) return;
+  try {
+    const res = await fetch('/api/auth/me', {
+      headers: { 'Authorization': 'Bearer ' + token }
+    });
+    if(res.ok) {
+      const user = await res.json();
+      window.currentUser = user;
+      updateProfileDisplay();
+    } else {
+      localStorage.removeItem('nyumba_token');
+      window.currentUser = null;
+    }
+  } catch(err) {
+    console.error('Session restore failed:', err);
+  }
+}
+
+// Call on page load
+if(document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', restoreSession);
+} else {
+  restoreSession();
+}
+
 /*
 
 // ── Neighbourhood data (keyed by property ID) ────────────────
@@ -522,6 +552,32 @@ function SP(id,btn){
   if(id==='list-property') setTimeout(initPhotoUpload,50);
 }
 
+function updateProfileDisplay(){
+  if(!window.currentUser) return;
+  const u = window.currentUser;
+  const nameParts = (u.name || 'User').split(' ');
+  const fname = nameParts[0] || 'User';
+  const lname = nameParts.slice(1).join(' ') || '';
+  const initials = (fname[0] + (lname[0] || fname[1] || '')).toUpperCase().slice(0,2);
+  
+  // Update profile card
+  const profInit = document.getElementById('prof-initials');
+  const profName = document.getElementById('prof-name');
+  const profEmail = document.getElementById('prof-email');
+  const profFname = document.getElementById('prof-fname');
+  const profLname = document.getElementById('prof-lname');
+  const profEmailInput = document.getElementById('prof-email-input');
+  const profPhone = document.getElementById('prof-phone');
+  
+  if(profInit) profInit.textContent = initials;
+  if(profName) profName.textContent = u.name || 'User';
+  if(profEmail) profEmail.textContent = u.email || '[email protected]';
+  if(profFname) profFname.value = fname;
+  if(profLname) profLname.value = lname;
+  if(profEmailInput) profEmailInput.value = u.email || '';
+  if(profPhone) profPhone.value = u.phone || '';
+}
+
 async function handleSignIn(){
   var email=document.getElementById('si-email')?.value.trim();
   var password=document.getElementById('si-password')?.value;
@@ -532,6 +588,7 @@ async function handleSignIn(){
     if(!res.ok){ T(data.error||'Sign in failed'); return; }
     localStorage.setItem('nyumba_token', data.token);
     window.currentUser=data.user;
+    updateProfileDisplay();
     T('Signed in successfully ✓');
     SP('home');
   } catch(err){ console.error(err); T('Unable to sign in — check your connection'); }
@@ -557,6 +614,7 @@ async function handleSignUp(){
     if(!res.ok){ T(data.error||'Sign up failed'); return; }
     localStorage.setItem('nyumba_token', data.token);
     window.currentUser=data.user;
+    updateProfileDisplay();
     T('Account created ✓');
     SP('home');
   } catch(err){ console.error(err); T('Unable to create account — check your connection'); }
