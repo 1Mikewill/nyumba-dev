@@ -22,9 +22,8 @@
     "jsonwebtoken": "^9.0.0",
     "knex": "^3.0.0",
     "multer": "*",
-    "nodemailer": "^6.9.0",
-    "pg": "^8.21.0",
-    "sqlite3": "^5.1.7"
+    "nodemailer": "^8.0.10",
+    "pg": "^8.21.0"
   },
   "devDependencies": {
     "concurrently": "^8.0.0",

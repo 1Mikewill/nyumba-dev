@@ -112,7 +112,7 @@ export async function initDB() {
     t.string('mpesa_receipt'); t.json('raw_callback'); t.timestamps(true, true);
   });
 
-  console.log('✅ Database ready:', DB_PATH);
+  console.log('✅ Database ready:', DB_CLIENT === 'pg' ? process.env.DATABASE_URL?.split('@')[1] : DB_PATH);
 }
 
 // ── Extended schema migrations for Agent CRM, Services Marketplace & Stays ──

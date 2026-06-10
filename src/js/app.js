@@ -576,6 +576,7 @@ function updateProfileDisplay(){
   if(profLname) profLname.value = lname;
   if(profEmailInput) profEmailInput.value = u.email || '';
   if(profPhone) profPhone.value = u.phone || '';
+  updateDashboardLabels();
 }
 
 async function handleSignIn(){
@@ -590,13 +591,23 @@ async function handleSignIn(){
     window.currentUser=data.user;
     updateProfileDisplay();
     T('Signed in successfully ✓');
-    SP('home');
+    // Redirect to dashboard based on role
+    if(window.currentUser && window.currentUser.role){
+      if(window.currentUser.role==='agent') SP('agent-dashboard');
+      else if(window.currentUser.role==='landlord') openLandlordPortal();
+      else if(window.currentUser.role==='provider') SP('provider-dashboard');
+      else SP('user-dashboard');
+    } else {
+      SP('home');
+    }
   } catch(err){ console.error(err); T('Unable to sign in — check your connection'); }
 }
 
 function toggleAgentFields(role){
-  var els=document.querySelectorAll('.agent-only');
-  els.forEach(function(e){ e.style.display = (role==='agent') ? 'block' : 'none'; });
+  var agentEls=document.querySelectorAll('.agent-only');
+  var providerEls=document.querySelectorAll('.provider-only');
+  agentEls.forEach(function(e){ e.style.display = (role==='agent') ? 'block' : 'none'; });
+  providerEls.forEach(function(e){ e.style.display = (role==='provider') ? 'block' : 'none'; });
 }
 
 async function handleSignUp(){
@@ -606,17 +617,34 @@ async function handleSignUp(){
   var role=document.getElementById('su-role')?.value || 'buyer';
   var license=document.getElementById('su-license')?.value.trim();
   var agency=document.getElementById('su-agency')?.value.trim();
+  var skills=document.getElementById('su-skills')?.value.trim().split(',').map(function(s){ return s.trim(); }).filter(Boolean);
+  var hourly_rate=parseFloat(document.getElementById('su-hourly-rate')?.value||0);
+  var location=document.getElementById('su-location')?.value.trim();
   var password=document.getElementById('su-password')?.value;
   if(!name||!email||!password){ T('Name, email and password are required'); return; }
   try {
-    var res=await fetch('/api/auth/register',{ method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ name, email, phone, role, license_number:license, agency_name:agency, password }) });
+    var body={ name, email, phone, role, license_number:license, agency_name:agency, password };
+    if(role==='provider'){
+      body.skills=skills;
+      body.hourly_rate=hourly_rate;
+      body.location=location;
+    }
+    var res=await fetch('/api/auth/register',{ method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body) });
     var data=await res.json();
     if(!res.ok){ T(data.error||'Sign up failed'); return; }
     localStorage.setItem('nyumba_token', data.token);
     window.currentUser=data.user;
     updateProfileDisplay();
     T('Account created ✓');
-    SP('home');
+    // Redirect to dashboard based on role
+    if(window.currentUser && window.currentUser.role){
+      if(window.currentUser.role==='agent') SP('agent-dashboard');
+      else if(window.currentUser.role==='landlord') openLandlordPortal();
+      else if(window.currentUser.role==='provider') SP('provider-dashboard');
+      else SP('user-dashboard');
+    } else {
+      SP('home');
+    }
   } catch(err){ console.error(err); T('Unable to create account — check your connection'); }
 }
 
@@ -2506,19 +2534,50 @@ function ldpSendMsg() {
   }, 1400);
 }
 
+function openDashboardForUser(){
+  if(window.currentUser && window.currentUser.role){
+    if(window.currentUser.role==='landlord') return openLandlordPortal();
+    if(window.currentUser.role==='agent') return SP('agent-dashboard');
+    if(window.currentUser.role==='provider') return SP('provider-dashboard');
+    return SP('user-dashboard');
+  }
+  return SP('account');
+}
+
+function getDashboardLabel(){
+  var role = window.currentUser && window.currentUser.role;
+  if(role==='agent')    return 'Agent Dashboard';
+  if(role==='provider') return 'Provider Dashboard';
+  if(role==='landlord') return 'Landlord Dashboard';
+  return 'My Dashboard';
+}
+
+function updateDashboardLabels(){
+  var label = getDashboardLabel();
+  var pl = document.querySelector('.mnl[data-ldp-account]');
+  if(pl) pl.innerHTML = '\u{1F3E2} ' + label;
+  var ll = document.querySelector('#mm [data-ldp]');
+  if(ll) ll.innerHTML = '\u{1F3E2} ' + label;
+  var cn = document.querySelector('[data-ldp-cat] .cn');
+  if(cn) cn.textContent = label;
+  var bt = document.querySelector('.db-title');
+  if(bt) bt.textContent = label;
+}
+window.updateDashboardLabels = updateDashboardLabels;
+
 // ── Wire portal into Nyumba navigation ────────────────────────
 (function(){
-  // 1. Add "Landlord Portal" to the agent dashboard page
+  // 1. Add "Dashboard" to the agent dashboard page
   var agentDash = document.getElementById('agent-dashboard');
   if (agentDash) {
     var banner = document.createElement('div');
     banner.style.cssText = 'background:linear-gradient(135deg,#1A1917,#252420);border:1px solid rgba(212,175,55,.25);border-radius:var(--rl);padding:22px 26px;margin-bottom:28px;display:flex;align-items:center;gap:20px;';
     banner.innerHTML = '<div style="font-size:32px;">🏢</div>'
       +'<div style="flex:1;">'
-        +'<div style="font-family:\'Playfair Display\',serif;font-size:18px;font-weight:700;color:#FAFAF8;margin-bottom:4px;">Landlord Portal</div>'
-        +'<div style="font-size:13px;color:#8B8880;line-height:1.6;">Manage your entire property portfolio — tenants, rent collection, maintenance, analytics, and documents — all in one dark-mode dashboard.</div>'
+        +'<div class="db-title" style="font-family:\'Playfair Display\',serif;font-size:18px;font-weight:700;color:#FAFAF8;margin-bottom:4px;">'+getDashboardLabel()+'</div>'
+        +'<div style="font-size:13px;color:#8B8880;line-height:1.6;">Open the dashboard appropriate to your current account type and continue where you left off.</div>'
       +'</div>'
-      +'<button onclick="openLandlordPortal()" style="background:var(--gold);color:#0F0E0A;border:none;border-radius:8px;padding:11px 22px;font-size:13.5px;font-weight:700;font-family:\'DM Sans\',sans-serif;cursor:pointer;white-space:nowrap;">Open Landlord Portal →</button>';
+      +'<button onclick="openDashboardForUser()" style="background:var(--gold);color:#0F0E0A;border:none;border-radius:8px;padding:11px 22px;font-size:13.5px;font-weight:700;font-family:\'DM Sans\',sans-serif;cursor:pointer;white-space:nowrap;">Open Dashboard →</button>';
     var firstChild = agentDash.querySelector('.sec > div');
     if (firstChild) agentDash.querySelector('.sec').insertBefore(banner, firstChild);
   }
@@ -2529,8 +2588,8 @@ function ldpSendMsg() {
     var portalLink = document.createElement('div');
     portalLink.className = 'mnl';
     portalLink.style.cssText = 'border-bottom:0.5px solid var(--bdr);padding:11px 16px;background:rgba(212,175,55,.06);color:var(--gm);font-weight:600;';
-    portalLink.innerHTML = '🏢 Landlord Portal';
-    portalLink.onclick = openLandlordPortal;
+    portalLink.innerHTML = '🏢 Dashboard';
+    portalLink.onclick = openDashboardForUser;
     accSidebar.parentElement.insertBefore(portalLink, accSidebar.parentElement.firstChild);
   }
 
@@ -2540,8 +2599,8 @@ function ldpSendMsg() {
     var ldpLink = document.createElement('div');
     ldpLink.className = 'mnl';
     ldpLink.setAttribute('data-ldp','1');
-    ldpLink.innerHTML = '🏢 Landlord Portal';
-    ldpLink.onclick = function(){ openLandlordPortal(); mm.classList.remove('op'); };
+    ldpLink.innerHTML = '🏢 ' + getDashboardLabel();
+    ldpLink.onclick = function(){ openDashboardForUser(); mm.classList.remove('op'); };
     mm.insertBefore(ldpLink, mm.children[1]);
   }
 
@@ -2551,8 +2610,8 @@ function ldpSendMsg() {
     var catCard = document.createElement('div');
     catCard.className = 'cc';
     catCard.setAttribute('data-ldp-cat','1');
-    catCard.innerHTML = '<div class="ci">🏢</div><div class="cn">Landlord Portal</div><div class="cct">Manage your properties</div>';
-    catCard.onclick = openLandlordPortal;
+    catCard.innerHTML = '<div class="ci">🏢</div><div class="cn">'+getDashboardLabel()+'</div><div class="cct">Open your dashboard</div>';
+    catCard.onclick = openDashboardForUser;
     cg.appendChild(catCard);
   }
 })();
@@ -2739,7 +2798,7 @@ function getAIReply(q){
 
 // Landlord Portal entry — called from home grid tile
 function openLandlordPortalFromHome(){
-  openLandlordPortal();
+  openDashboardForUser();
 }
 
 // Expose all button handlers to global scope for inline onclick attributes

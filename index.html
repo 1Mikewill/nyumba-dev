@@ -1395,6 +1395,51 @@ body.landlord-mode #ft { display: none !important; }
   <div class="mft" id="mp-foot"></div>
 </div></div>
 
+<!-- ═══ USER DASHBOARD (Buyer) ═══ -->
+<div id="user-dashboard" class="page"><div class="sec">
+  <div style="display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:16px;flex-wrap:wrap;gap:12px;">
+    <div>
+      <div class="st" style="margin-bottom:4px;">Your <span>Dashboard</span></div>
+      <div class="ssub">Quick access: properties, stays, land, services and bookings.</div>
+    </div>
+    <div style="display:flex;gap:9px;flex-wrap:wrap;">
+      <button class="btn bg" onclick="SP('home')">Search Properties</button>
+      <button class="btn bp" onclick="SP('stays')">Browse Stays</button>
+    </div>
+  </div>
+
+  <div style="display:grid;grid-template-columns:1fr 320px;gap:18px;">
+    <div>
+      <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:16px;margin-bottom:14px;">
+        <div style="font-size:14px;font-weight:700;margin-bottom:8px;">Properties</div>
+        <div id="g-user-props" style="display:grid;grid-template-columns:repeat(2,1fr);gap:12px;"></div>
+      </div>
+
+      <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:16px;margin-bottom:14px;">
+        <div style="font-size:14px;font-weight:700;margin-bottom:8px;">Stays</div>
+        <div id="g-user-stays" style="display:flex;flex-direction:column;gap:10px;"></div>
+      </div>
+
+      <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:16px;">
+        <div style="font-size:14px;font-weight:700;margin-bottom:8px;">Land</div>
+        <div id="g-user-land" style="display:flex;flex-direction:column;gap:10px;"></div>
+      </div>
+    </div>
+
+    <div>
+      <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:16px;margin-bottom:14px;">
+        <div style="font-size:14px;font-weight:700;margin-bottom:8px;">Services</div>
+        <div id="g-user-services"></div>
+      </div>
+
+      <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:16px;">
+        <div style="font-size:14px;font-weight:700;margin-bottom:8px;">My Bookings</div>
+        <div id="g-user-bookings"></div>
+      </div>
+    </div>
+  </div>
+</div></div>
+
 <!-- Stay Booking -->
 <div class="mo" id="m-stay"><div class="md">
   <div class="mh"><div class="mt" id="st-t">Book Stay</div><button class="mx" onclick="CM('m-stay')">✕</button></div>
@@ -1668,6 +1713,22 @@ body.landlord-mode #ft { display: none !important; }
         <div style="font-size:26px;">🌍</div>
         <div><div style="font-weight:600;font-size:13.5px;color:var(--dark);">Diaspora Friendly</div><div style="font-size:12px;color:var(--stone);">USD/GBP pricing</div></div>
       </div>
+    </div>
+
+    <div class="shdr" style="margin-bottom:18px;margin-top:20px;"><div><div class="st">What We <span>Offer</span></div><div class="ssub">Everything for home buyers, renters, landlords and service customers.</div></div></div>
+    <div class="cg">
+      <div class="cc" onclick="SP('properties');setTgl('buy')"><div class="ci">🏠</div><div class="cn">Property Sales</div><div class="cct">Buy homes, plots &amp; investment assets</div></div>
+      <div class="cc" onclick="SP('properties');setTgl('rent')"><div class="ci">🔑</div><div class="cn">Rentals</div><div class="cct">Long-term rentals &amp; monthly lets</div></div>
+      <div class="cc" onclick="SP('stays')"><div class="ci">🌴</div><div class="cn">Vacation Stays</div><div class="cct">Beach houses, safari lodges, city escapes</div></div>
+      <div class="cc" onclick="SP('services')"><div class="ci">🔧</div><div class="cn">Home Services</div><div class="cct">Plumbing, electrical, cleaning &amp; more</div></div>
+    </div>
+
+    <div class="shdr" style="margin-top:38px; margin-bottom:16px;"><div><div class="st">Our <span>Home Services</span></div><div class="ssub">Trusted service providers for every property need.</div></div><button class="btn bg" onclick="SP('services')">Browse services →</button></div>
+    <div class="cg">
+      <div class="cc" onclick="SP('services')"><div class="ci">🚰</div><div class="cn">Plumbing</div><div class="cct">Repairs, installs, leak fixes</div></div>
+      <div class="cc" onclick="SP('services')"><div class="ci">💡</div><div class="cn">Electrical</div><div class="cct">Wiring, light installs and safety checks</div></div>
+      <div class="cc" onclick="SP('services')"><div class="ci">🧹</div><div class="cn">Cleaning</div><div class="cct">Move-in/out, deep and regular cleans</div></div>
+      <div class="cc" onclick="SP('services')"><div class="ci">🌿</div><div class="cn">Landscaping</div><div class="cct">Gardens, gates and outdoor maintenance</div></div>
     </div>
 
     <!-- Recently Viewed strip (populated by JS) -->
@@ -2710,9 +2771,12 @@ body.landlord-mode #ft { display: none !important; }
     <div class="fg"><label class="fl">Full Name</label><input class="fi" id="su-name" type="text" placeholder="Jane Doe"></div>
     <div class="fg"><label class="fl">Email</label><input class="fi" id="su-email" type="email" placeholder="you@example.com"></div>
     <div class="fg"><label class="fl">Phone</label><input class="fi" id="su-phone" type="tel" placeholder="07xx xxx xxx"></div>
-    <div class="fg"><label class="fl">Role</label><select class="fi" id="su-role" onchange="toggleAgentFields(this.value)"><option value="buyer">User</option><option value="agent">Agent</option><option value="landlord">Landlord</option></select></div>
+    <div class="fg"><label class="fl">Role</label><select class="fi" id="su-role" onchange="toggleAgentFields(this.value)"><option value="buyer">User</option><option value="agent">Agent</option><option value="landlord">Landlord</option><option value="provider">Service Provider</option></select></div>
     <div class="fg agent-only" style="display:none;"><label class="fl">Licence Number</label><input class="fi" id="su-license" type="text" placeholder="Licence #"></div>
     <div class="fg agent-only" style="display:none;"><label class="fl">Agency Name</label><input class="fi" id="su-agency" type="text" placeholder="Agency Ltd"></div>
+    <div class="fg provider-only" style="display:none;"><label class="fl">Service Skills</label><input class="fi" id="su-skills" type="text" placeholder="Plumbing, Electrical, Cleaning"></div>
+    <div class="fg provider-only" style="display:none;"><label class="fl">Hourly Rate</label><input class="fi" id="su-hourly-rate" type="number" placeholder="KES per hour"></div>
+    <div class="fg provider-only" style="display:none;"><label class="fl">Service Location</label><input class="fi" id="su-location" type="text" placeholder="Nairobi, Mombasa, Kisumu"></div>
     <div class="fg"><label class="fl">Password</label><input class="fi" id="su-password" type="password" placeholder="••••••••"></div>
     <button class="btn bp" style="width:100%;justify-content:center;margin-bottom:10px;" onclick="handleSignUp()">Create Account</button>
     <p style="text-align:center;font-size:12.5px;color:var(--stone);">Already have an account? <a href="#" style="color:var(--gm);font-weight:600;" onclick="SP('signin')">Sign in</a></p>
@@ -3332,6 +3396,71 @@ body.landlord-mode #ft { display: none !important; }
     </div>
   </div>
 
+</div></div>
+
+<!-- ═══ SERVICE PROVIDER DASHBOARD ═══ -->
+<div id="provider-dashboard" class="page"><div class="sec">
+  <div style="display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:24px;flex-wrap:wrap;gap:16px;">
+    <div>
+      <div class="st" style="margin-bottom:4px;">SAMIRA <span>Provider Hub</span></div>
+      <div class="ssub">Manage bookings, availability, earnings and client requests.</div>
+    </div>
+    <div style="display:flex;gap:9px;flex-wrap:wrap;">
+      <button class="btn bp" style="font-size:12.5px;" onclick="SP('services')">Browse Leads</button>
+      <button class="btn bg" style="font-size:12.5px;" onclick="openJoinAsProvider()">Update profile</button>
+    </div>
+  </div>
+  <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:24px;">
+    <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:18px;">
+      <div style="font-size:11px;color:var(--stone);text-transform:uppercase;letter-spacing:.08em;margin-bottom:10px;">Upcoming Jobs</div>
+      <div style="font-size:28px;font-weight:700;color:var(--dark);">8</div>
+    </div>
+    <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:18px;">
+      <div style="font-size:11px;color:var(--stone);text-transform:uppercase;letter-spacing:.08em;margin-bottom:10px;">Earnings This Month</div>
+      <div style="font-size:28px;font-weight:700;color:#2A9D8F;">KES 322,000</div>
+    </div>
+    <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:18px;">
+      <div style="font-size:11px;color:var(--stone);text-transform:uppercase;letter-spacing:.08em;margin-bottom:10px;">Active Clients</div>
+      <div style="font-size:28px;font-weight:700;color:var(--dark);">14</div>
+    </div>
+    <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:18px;">
+      <div style="font-size:11px;color:var(--stone);text-transform:uppercase;letter-spacing:.08em;margin-bottom:10px;">Rating</div>
+      <div style="font-size:28px;font-weight:700;color:#C8A84B;">4.9</div>
+    </div>
+  </div>
+  <div style="display:grid;grid-template-columns:1.4fr 0.9fr;gap:20px;">
+    <div>
+      <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:20px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;"><div><div style="font-size:14px;font-weight:700;">Upcoming Service Requests</div><div style="font-size:12px;color:var(--stone);">Respond quickly to keep your rating high.</div></div><button class="btn bp" style="font-size:12px;">New Request</button></div>
+        <div style="display:flex;flex-direction:column;gap:12px;">
+          <div style="display:flex;justify-content:space-between;gap:12px;padding:14px;border-radius:12px;background:var(--sur2);">
+            <div><div style="font-size:13px;font-weight:600;">Plumbing — Leaking sink</div><div style="font-size:11px;color:var(--stone);">Karen · Today 11:00 AM</div></div><div style="text-align:right;"><div style="font-size:12px;color:#2A9D8F;font-weight:700;">Confirmed</div><div style="font-size:12px;color:var(--stone);">KES 3,200</div></div>
+          </div>
+          <div style="display:flex;justify-content:space-between;gap:12px;padding:14px;border-radius:12px;background:var(--sur2);">
+            <div><div style="font-size:13px;font-weight:600;">Electrical — Power outage</div><div style="font-size:11px;color:var(--stone);">Westlands · Tomorrow 9:30 AM</div></div><div style="text-align:right;"><div style="font-size:12px;color:#C8A84B;font-weight:700;">Pending</div><div style="font-size:12px;color:var(--stone);">KES 4,500</div></div>
+          </div>
+          <div style="display:flex;justify-content:space-between;gap:12px;padding:14px;border-radius:12px;background:var(--sur2);">
+            <div><div style="font-size:13px;font-weight:600;">Cleaning — End of tenancy</div><div style="font-size:11px;color:var(--stone);">Kilimani · Thu 2:00 PM</div></div><div style="text-align:right;"><div style="font-size:12px;color:#2A9D8F;font-weight:700;">Confirmed</div><div style="font-size:12px;color:var(--stone);">KES 2,100</div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div>
+      <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:20px;margin-bottom:20px;">
+        <div style="font-size:14px;font-weight:700;margin-bottom:12px;">Availability</div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;"><span class="vbdg" style="background:#E8F5EE;color:#2A9D8F;">Available</span><span class="vbdg" style="background:#FBE9E7;color:#C0392B;">Booked today</span></div>
+      </div>
+      <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:20px;">
+        <div style="font-size:14px;font-weight:700;margin-bottom:12px;">Top Skills</div>
+        <div style="display:flex;flex-direction:column;gap:8px;font-size:12.5px;color:var(--stone);">
+          <div>🔧 Plumbing</div>
+          <div>💡 Electrical</div>
+          <div>🧹 Cleaning</div>
+          <div>🌿 Landscaping</div>
+        </div>
+      </div>
+    </div>
+  </div>
 </div></div>
 
 <!-- ═══ ADD LEAD MODAL ═══ -->
@@ -4009,6 +4138,41 @@ function renderHomeAgents(){const el=document.getElementById('g-home-agents');if
 
 function renderWish(){const e=document.getElementById('g-wish'),em=document.getElementById('wl-emp');if(!e)return;if(wishlist.size===0){e.innerHTML='';if(em)em.style.display='block';return;}if(em)em.style.display='none';e.innerHTML=[...wishlist].map(pCard).join('');}
 
+// Render Buyer / User dashboard
+function renderUserDashboard(){
+  if(typeof PROPS==='undefined') return;
+  // Properties (featured)
+  rg(['buy1','buy2','buy3','buy4'],'g-user-props');
+  // Stays
+  rg(['stay1','stay2','stay3'],'g-user-stays');
+  // Land
+  rg(['land1','land2','land3'],'g-user-land');
+  // Services list (compact)
+  if(typeof SVCS!=='undefined' && document.getElementById('g-user-services')){
+    document.getElementById('g-user-services').innerHTML = SVCS.map(s=>`<div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid var(--bdr);"><div><div style="font-weight:600;">${s.icon} ${s.n}</div><div style="font-size:12px;color:var(--stone);">${s.desc}</div></div><div><button class="btn bp" onclick='OS(${JSON.stringify(s)})'>Book</button></div></div>`).join('');
+  }
+  // My bookings
+  var be=document.getElementById('g-user-bookings');
+  if(be){
+    if(typeof MY_BOOKINGS_DATA==='undefined' || MY_BOOKINGS_DATA.length===0){
+      be.innerHTML = '<div style="text-align:center;padding:20px;color:var(--stone)">No bookings yet</div>';
+    } else {
+      be.innerHTML = MY_BOOKINGS_DATA.map(function(b){
+        return '<div style="background:var(--sur);border:1px solid var(--bdr);border-radius:10px;padding:12px;margin-bottom:10px;display:flex;gap:12px;align-items:center;">'
+          +'<div style="font-size:28px;">'+(b.icon||'📦')+'</div>'
+          +'<div style="flex:1;">'
+            +'<div style="font-size:13px;font-weight:600;">'+(b.name||'Booking')+'</div>'
+            +'<div style="font-size:12px;color:var(--stone);">'+(b.provider||'')+' · '+(b.date||'')+'</div>'
+            +'<div style="font-size:12px;color:var(--dark);margin-top:4px;">'+(b.amount||'')+'</div>'
+          +'</div>'
+          +'<span style="font-size:11px;background:#E8F5E9;color:#2A9D8F;padding:4px 10px;border-radius:10px;font-weight:600;">✓ '+(b.status||'confirmed')+'</span>'
+        +'</div>';
+      }).join('');
+    }
+  }
+}
+
+
 function tFav(id){const sv=wishlist.has(id);sv?wishlist.delete(id):wishlist.add(id);document.querySelectorAll(`#fv-${id}`).forEach(el=>{el.textContent=wishlist.has(id)?'♥':'♡';el.style.color=wishlist.has(id)?'#E63946':'';});T(sv?'Removed from saved properties':'Saved to your wishlist ♥');if(document.getElementById('wishlist').classList.contains('act'))renderWish();
   if(typeof updateAccSaved==="function") updateAccSaved();
 }
@@ -4324,7 +4488,15 @@ async function handleSignIn(){
     window.currentUser=data.user;
     updateProfileDisplay();
     T('Signed in successfully ✓');
-    SP('home');
+    // Redirect to dashboard based on role
+    if(window.currentUser && window.currentUser.role){
+      if(window.currentUser.role==='agent') SP('agent-dashboard');
+      else if(window.currentUser.role==='landlord') openLandlordPortal();
+      else if(window.currentUser.role==='provider') SP('provider-dashboard');
+      else SP('user-dashboard');
+    } else {
+      SP('home');
+    }
   } catch(err){ console.error(err); T('Unable to sign in — check your connection'); }
 }
 
@@ -4350,7 +4522,15 @@ async function handleSignUp(){
     window.currentUser=data.user;
     updateProfileDisplay();
     T('Account created ✓');
-    SP('home');
+    // Redirect to dashboard based on role
+    if(window.currentUser && window.currentUser.role){
+      if(window.currentUser.role==='agent') SP('agent-dashboard');
+      else if(window.currentUser.role==='landlord') openLandlordPortal();
+      else if(window.currentUser.role==='provider') SP('provider-dashboard');
+      else SP('user-dashboard');
+    } else {
+      SP('home');
+    }
   } catch(err){ console.error(err); T('Unable to create account — check your connection'); }
 }
 
@@ -4375,6 +4555,9 @@ function SP(id,btn){
       var pb = document.getElementById('crm-panel-pipeline');
       if(pb && pb.style.display !== 'none') renderKanban();
     }, 80);
+  }
+  if(id==='user-dashboard'){
+    if(typeof renderUserDashboard==='function') renderUserDashboard();
   }
   if(id==='stays') {
     // Ensure browse tab is active by default
@@ -6296,19 +6479,29 @@ function ldpSendMsg() {
   }, 1400);
 }
 
+function openDashboardForUser(){
+  if(window.currentUser && window.currentUser.role){
+    if(window.currentUser.role==='landlord') return openLandlordPortal();
+    if(window.currentUser.role==='agent') return SP('agent-dashboard');
+    if(window.currentUser.role==='provider') return SP('provider-dashboard');
+    return SP('user-dashboard');
+  }
+  return SP('account');
+}
+
 // ── Wire portal into Nyumba navigation ────────────────────────
 (function(){
-  // 1. Add "Landlord Portal" to the agent dashboard page
+  // 1. Add "Dashboard" to the agent dashboard page
   var agentDash = document.getElementById('agent-dashboard');
   if (agentDash) {
     var banner = document.createElement('div');
     banner.style.cssText = 'background:linear-gradient(135deg,#1A1917,#252420);border:1px solid rgba(212,175,55,.25);border-radius:var(--rl);padding:22px 26px;margin-bottom:28px;display:flex;align-items:center;gap:20px;';
     banner.innerHTML = '<div style="font-size:32px;">🏢</div>'
       +'<div style="flex:1;">'
-        +'<div style="font-family:\'Playfair Display\',serif;font-size:18px;font-weight:700;color:#FAFAF8;margin-bottom:4px;">Landlord Portal</div>'
-        +'<div style="font-size:13px;color:#8B8880;line-height:1.6;">Manage your entire property portfolio — tenants, rent collection, maintenance, analytics, and documents — all in one dark-mode dashboard.</div>'
+        +'<div style="font-family:\'Playfair Display\',serif;font-size:18px;font-weight:700;color:#FAFAF8;margin-bottom:4px;">Dashboard</div>'
+        +'<div style="font-size:13px;color:#8B8880;line-height:1.6;">Open the dashboard appropriate to your current account type and continue where you left off.</div>'
       +'</div>'
-      +'<button onclick="openLandlordPortal()" style="background:var(--gold);color:#0F0E0A;border:none;border-radius:8px;padding:11px 22px;font-size:13.5px;font-weight:700;font-family:\'DM Sans\',sans-serif;cursor:pointer;white-space:nowrap;">Open Landlord Portal →</button>';
+      +'<button onclick="openDashboardForUser()" style="background:var(--gold);color:#0F0E0A;border:none;border-radius:8px;padding:11px 22px;font-size:13.5px;font-weight:700;font-family:\'DM Sans\',sans-serif;cursor:pointer;white-space:nowrap;">Open Dashboard →</button>';
     var firstChild = agentDash.querySelector('.sec > div');
     if (firstChild) agentDash.querySelector('.sec').insertBefore(banner, firstChild);
   }
@@ -6319,8 +6512,8 @@ function ldpSendMsg() {
     var portalLink = document.createElement('div');
     portalLink.className = 'mnl';
     portalLink.style.cssText = 'border-bottom:0.5px solid var(--bdr);padding:11px 16px;background:rgba(212,175,55,.06);color:var(--gm);font-weight:600;';
-    portalLink.innerHTML = '🏢 Landlord Portal';
-    portalLink.onclick = openLandlordPortal;
+    portalLink.innerHTML = '🏢 Dashboard';
+    portalLink.onclick = openDashboardForUser;
     accSidebar.parentElement.insertBefore(portalLink, accSidebar.parentElement.firstChild);
   }
 
@@ -6330,8 +6523,8 @@ function ldpSendMsg() {
     var ldpLink = document.createElement('div');
     ldpLink.className = 'mnl';
     ldpLink.setAttribute('data-ldp','1');
-    ldpLink.innerHTML = '🏢 Landlord Portal';
-    ldpLink.onclick = function(){ openLandlordPortal(); mm.classList.remove('op'); };
+    ldpLink.innerHTML = '🏢 Dashboard';
+    ldpLink.onclick = function(){ openDashboardForUser(); mm.classList.remove('op'); };
     mm.insertBefore(ldpLink, mm.children[1]);
   }
 
@@ -6341,8 +6534,8 @@ function ldpSendMsg() {
     var catCard = document.createElement('div');
     catCard.className = 'cc';
     catCard.setAttribute('data-ldp-cat','1');
-    catCard.innerHTML = '<div class="ci">🏢</div><div class="cn">Landlord Portal</div><div class="cct">Manage your properties</div>';
-    catCard.onclick = openLandlordPortal;
+    catCard.innerHTML = '<div class="ci">🏢</div><div class="cn">Dashboard</div><div class="cct">Open your dashboard</div>';
+    catCard.onclick = openDashboardForUser;
     cg.appendChild(catCard);
   }
 })();
@@ -6527,9 +6720,9 @@ function getAIReply(q){
   return '🤔 Great question! Here\'s what I can help with:<br>• <strong>Property prices</strong> — ask about any area<br>• <strong>Mortgages</strong> — rates, eligibility, calculations<br>• <strong>Neighbourhoods</strong> — Karen, Westlands, Kilimani, and more<br>• <strong>Land &amp; investment</strong> — satellite towns, yields<br>• <strong>Diaspora buying</strong> — remote purchase guide<br><br>Try asking: <em>"What are prices like in Karen?"</em>';
 }
 
-// Landlord Portal entry — called from home grid tile
+// Dashboard entry — called from home grid tile
 function openLandlordPortalFromHome(){
-  openLandlordPortal();
+  openDashboardForUser();
 }
 
 // Expose all button handlers to global scope for inline onclick attributes
@@ -7804,9 +7997,10 @@ var PROVIDER_SKILL_TO_SVC = {
   'plumbing':    's1',
   'electrical':  's2',
   'cleaning':    's3',
-  'security':    's5',
-  'landscaping': 's6',
-  'carpentry':   's7',
+  'security':    's4',
+  'landscaping': 's5',
+  'carpentry':   's6',
+  'interior design ': 's7',
 };
 
 function bookProviderFixed(providerId) {

@@ -8,8 +8,8 @@ const router = Router();
 // POST /api/auth/register
 router.post('/register', async (req, res) => {
   try {
-    const { name, email, phone, password, role = 'buyer', license_number, agency_name } = req.body;
-    const allowedRoles = ['buyer', 'agent', 'landlord'];
+    const { name, email, phone, password, role = 'buyer', license_number, agency_name, skills, hourly_rate, location } = req.body;
+    const allowedRoles = ['buyer', 'agent', 'landlord', 'provider'];
     if (!name || !email || !password) {
       return res.status(400).json({ error: 'name, email and password are required' });
     }
@@ -27,8 +27,29 @@ router.post('/register', async (req, res) => {
       try {
         await db('agents').insert({ user_id: id, license_number: license_number || null, agency_name: agency_name || null, status: 'pending' });
       } catch (e) {
-        // ignore agent insert errors but log
         console.error('Failed to create agent record:', e.message || e);
+      }
+    }
+
+    // If registering as a service provider, create a provider profile
+    if (role === 'provider') {
+      try {
+        await db('service_providers').insert({
+          user_id: id,
+          name,
+          phone,
+          skills: JSON.stringify(Array.isArray(skills) ? skills : []),
+          location: location || null,
+          hourly_rate: hourly_rate || 0,
+          bio: null,
+          verified: false,
+          available: true,
+          jobs_completed: 0,
+          rating: 0,
+          subscription_tier: 'free'
+        });
+      } catch (e) {
+        console.error('Failed to create service provider record:', e.message || e);
       }
     }
 
