@@ -25,7 +25,7 @@ router.post('/register', async (req, res) => {
     // If registering as an agent and provided agent details, create agents record
     if (role === 'agent') {
       try {
-        await db('agents').insert({ user_id: id, license_number: license_number || null, agency_name: agency_name || null, status: 'pending' });
+        await db('agents').insert({ user_id: id, license_number: license_number || null, agency_name: agency_name || null });
       } catch (e) {
         console.error('Failed to create agent record:', e.message || e);
       }
