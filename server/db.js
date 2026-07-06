@@ -1,36 +1,15 @@
 import knex from 'knex';
-import path from 'path';
-import fs from 'fs';
-import { fileURLToPath } from 'url';
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const DATA_DIR  = path.join(__dirname, '..', 'data');
-const DB_PATH   = process.env.DATABASE_PATH || path.join(DATA_DIR, 'nyumba.db');
-
-if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
-
-// Allow switching DB client via env: DB_CLIENT=pg and provide DATABASE_URL
-const DB_CLIENT = process.env.DB_CLIENT || 'sqlite3';
-let dbConfig;
-
-if (DB_CLIENT === 'pg') {
-  // Expect a DATABASE_URL like: postgres://user:pass@host:port/dbname
-  const DATABASE_URL = process.env.DATABASE_URL;
-  if (!DATABASE_URL) {
-    throw new Error('DB_CLIENT=pg requires DATABASE_URL to be set');
-  }
-  dbConfig = {
-    client: 'pg',
-    connection: DATABASE_URL,
-    pool: { min: 2, max: 10 },
-  };
-} else {
-  dbConfig = {
-    client: 'sqlite3',
-    connection: { filename: DB_PATH },
-    useNullAsDefault: true,
-  };
+const DATABASE_URL = process.env.DATABASE_URL;
+if (!DATABASE_URL) {
+  throw new Error('DATABASE_URL must be set for PostgreSQL');
 }
+
+const dbConfig = {
+  client: 'pg',
+  connection: DATABASE_URL,
+  pool: { min: 2, max: 10 },
+};
 
 export const db = knex(dbConfig);
 
@@ -112,7 +91,7 @@ export async function initDB() {
     t.string('mpesa_receipt'); t.json('raw_callback'); t.timestamps(true, true);
   });
 
-  console.log('✅ Database ready:', DB_CLIENT === 'pg' ? process.env.DATABASE_URL?.split('@')[1] : DB_PATH);
+  console.log('✅ Database ready:', process.env.DATABASE_URL?.split('@')[1]);
 }
 
 // ── Extended schema migrations for Agent CRM, Services Marketplace & Stays ──
