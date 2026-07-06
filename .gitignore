@@ -5,3 +5,5 @@ data/*.db
 public/images/uploads/
 *.log
 .DS_Store
+*.bak
+*.bak[0-9]
