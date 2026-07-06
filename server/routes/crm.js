@@ -136,6 +136,8 @@ router.post('/viewings', requireAuth, requireRole('agent', 'admin'), async (req,
     if (!lead_id || !listing_id || !scheduled_at) {
       return res.status(400).json({ error: 'lead_id, listing_id, scheduled_at required' });
     }
+    const lead = await db('leads').where({ id: lead_id, agent_id: req.user.id }).first();
+    if (!lead) return res.status(404).json({ error: 'Lead not found' });
     const [{ id }] = await db('viewings').insert({
       lead_id, listing_id, agent_id: req.user.id,
       scheduled_at, deposit_amount, status: 'pending',
@@ -150,17 +152,16 @@ router.post('/viewings', requireAuth, requireRole('agent', 'admin'), async (req,
 router.patch('/viewings/:id', requireAuth, async (req, res) => {
   try {
     const { status, feedback } = req.body;
+    const viewing = await db('viewings').where({ id: req.params.id, agent_id: req.user.id }).first();
+    if (!viewing) return res.status(404).json({ error: 'Viewing not found' });
     const update = { updated_at: new Date() };
     if (status) update.status = status;
     if (feedback) update.feedback = feedback;
     await db('viewings').where({ id: req.params.id }).update(update);
 
     // If completed, move lead to 'viewed'
-    if (status === 'completed') {
-      const viewing = await db('viewings').where({ id: req.params.id }).first();
-      if (viewing?.lead_id) {
-        await db('leads').where({ id: viewing.lead_id }).update({ stage: 'viewed', updated_at: new Date() });
-      }
+    if (status === 'completed' && viewing.lead_id) {
+      await db('leads').where({ id: viewing.lead_id }).update({ stage: 'viewed', updated_at: new Date() });
     }
     res.json({ message: 'Viewing updated' });
   } catch (err) { res.status(500).json({ error: err.message }); }

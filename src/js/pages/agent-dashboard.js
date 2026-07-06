@@ -324,4 +324,6 @@ export function renderAgentDashboardPage() {
       </div>
     </div>
   `;
+
+  if (typeof window.setCRMTab === 'function') window.setCRMTab('pipeline');
 }

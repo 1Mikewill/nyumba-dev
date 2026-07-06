@@ -2920,30 +2920,40 @@ const NEXT_ACTION = {
   lost:           '📝 Log reason — add to nurture list',
 };
 
-// Mock CRM data (in production, fetched from /api/crm/*)
-let CRM_LEADS = [
-  { id: 1, name: 'Grace Muthoni', phone: '+254 712 345 678', email: 'grace@gmail.com', source: 'whatsapp', stage: 'qualified', property_type: 'apartment', preferred_location: 'Kilimani', budget_min: 8000000, budget_max: 15000000, notes: 'Looking for 2-3 bed, needs parking', created_at: '2026-05-20' },
-  { id: 2, name: 'Peter Kamau', phone: '+254 722 456 789', email: '', source: 'referral', stage: 'viewing_booked', property_type: 'house', preferred_location: 'Karen', budget_min: 30000000, budget_max: 60000000, notes: 'Urgent — relocating from UK in August', created_at: '2026-05-18' },
-  { id: 3, name: 'Aisha Hassan', phone: '+254 733 567 890', email: 'aisha@corp.ke', source: 'listing', stage: 'new_inquiry', property_type: 'apartment', preferred_location: 'Westlands', budget_min: 5000000, budget_max: 10000000, notes: '', created_at: '2026-05-25' },
-  { id: 4, name: 'David Omondi', phone: '+254 744 678 901', email: 'david@ngo.org', source: 'social', stage: 'viewed', property_type: 'apartment', preferred_location: 'Kileleshwa', budget_min: 6000000, budget_max: 12000000, notes: 'NGO worker — prefers furnished', created_at: '2026-05-10' },
-  { id: 5, name: 'Mary Njeri', phone: '+254 755 789 012', email: '', source: 'direct', stage: 'offer_made', property_type: 'land', preferred_location: 'Ruiru', budget_min: 3000000, budget_max: 8000000, notes: 'Ready to buy — title deed required', created_at: '2026-05-05' },
-  { id: 6, name: 'Samuel Kipkoech', phone: '+254 766 890 123', email: 'kipkoech@email.com', source: 'whatsapp', stage: 'closed', property_type: 'house', preferred_location: 'Nakuru', budget_min: 10000000, budget_max: 20000000, notes: 'Deal closed KES 14.5M — Karen', created_at: '2026-04-15' },
-];
+// CRM data — loaded from /api/crm/*
+let CRM_LEADS = [];
+let CRM_VIEWINGS = [];
+let CRM_COMMISSIONS = [];
+let CRM_LOADED = false;
 
-let CRM_VIEWINGS = [
-  { id: 1, lead_id: 2, listing_id: 1, scheduled_at: '2026-05-28 10:00', status: 'confirmed', deposit_paid: true, deposit_amount: 500 },
-  { id: 2, lead_id: 4, listing_id: 4, scheduled_at: '2026-05-29 14:00', status: 'pending', deposit_paid: false, deposit_amount: 500 },
-  { id: 3, lead_id: 1, listing_id: 2, scheduled_at: '2026-05-30 11:00', status: 'pending', deposit_paid: true, deposit_amount: 500 },
-];
+function crmAuthHeaders() {
+  const token = localStorage.getItem('nyumba_token');
+  const headers = { 'Content-Type': 'application/json' };
+  if (token) headers.Authorization = 'Bearer ' + token;
+  return headers;
+}
 
-let CRM_COMMISSIONS = [
-  { id: 1, deal_type: 'sale', property_price: 14500000, commission_rate: 0.025, commission_amount: 362500, status: 'paid', paid_date: '2026-04-30', expected_date: '2026-04-30' },
-  { id: 2, deal_type: 'rental', property_price: 120000, commission_rate: 0.10, commission_amount: 12000, status: 'pending', expected_date: '2026-06-01' },
-  { id: 3, deal_type: 'sale', property_price: 42000000, commission_rate: 0.025, commission_amount: 1050000, status: 'pending', expected_date: '2026-07-15' },
-];
+async function loadCRMData(force) {
+  if (CRM_LOADED && !force) return;
+  try {
+    const [leadsRes, viewingsRes, commRes] = await Promise.all([
+      fetch('/api/crm/leads', { headers: crmAuthHeaders() }),
+      fetch('/api/crm/viewings', { headers: crmAuthHeaders() }),
+      fetch('/api/crm/commissions', { headers: crmAuthHeaders() }),
+    ]);
+    CRM_LEADS = leadsRes.ok ? await leadsRes.json() : [];
+    CRM_VIEWINGS = viewingsRes.ok ? await viewingsRes.json() : [];
+    const commData = commRes.ok ? await commRes.json() : { commissions: [] };
+    CRM_COMMISSIONS = commData.commissions || [];
+    CRM_LOADED = true;
+  } catch (err) {
+    console.error('Failed to load CRM data:', err);
+    T('Unable to load CRM data — check your connection');
+  }
+}
 
 // ── Tab switcher ────────────────────────────────────────────────────────────
-function setCRMTab(tab) {
+async function setCRMTab(tab) {
   document.querySelectorAll('.crm-tab').forEach(t => {
     t.style.background = 'transparent';
     t.style.color = 'var(--stone)';
@@ -2954,6 +2964,7 @@ function setCRMTab(tab) {
     const el = document.getElementById('crm-panel-' + p);
     if (el) el.style.display = p === tab ? '' : 'none';
   });
+  await loadCRMData();
   if (tab === 'pipeline')    renderKanban();
   if (tab === 'leads')       renderLeadsList(CRM_LEADS);
   if (tab === 'viewings')    renderViewings();
@@ -2990,15 +3001,23 @@ function renderKanban() {
   }).join('');
 }
 
-function moveLeadForward(leadId) {
+async function moveLeadForward(leadId) {
   const lead = CRM_LEADS.find(l => l.id === leadId);
   if (!lead) return;
   const stages = CRM_STAGES.map(s => s.id);
   const idx = stages.indexOf(lead.stage);
   if (idx < stages.length - 2) { // don't auto-advance past 'offer_made'
-    lead.stage = stages[idx + 1];
-    renderKanban();
-    T(`${lead.name} moved to ${CRM_STAGES[idx+1].label}`);
+    const newStage = stages[idx + 1];
+    try {
+      const res = await fetch(`/api/crm/leads/${leadId}/stage`, {
+        method: 'PATCH', headers: crmAuthHeaders(), body: JSON.stringify({ stage: newStage }),
+      });
+      const data = await res.json();
+      if (!res.ok) { T(data.error || 'Failed to update lead'); return; }
+      lead.stage = newStage;
+      renderKanban();
+      T(`${lead.name} moved to ${CRM_STAGES[idx+1].label}`);
+    } catch (err) { console.error(err); T('Unable to update lead — check your connection'); }
   }
 }
 
@@ -3058,29 +3077,31 @@ function openLeadDetail(leadId) {
 
 function openAddLeadModal() { OM2('m-add-lead'); }
 
-function submitNewLead() {
+async function submitNewLead() {
   const name  = document.getElementById('nl-name')?.value.trim();
   const phone = document.getElementById('nl-phone')?.value.trim();
   if (!name || !phone) { T('Name and phone are required'); return; }
-  const lead = {
-    id: CRM_LEADS.length + 1,
+  const payload = {
     name, phone,
     email:              document.getElementById('nl-email')?.value.trim(),
     source:             document.getElementById('nl-source')?.value,
-    stage:              'new_inquiry',
     property_type:      document.getElementById('nl-ptype')?.value,
     preferred_location: document.getElementById('nl-location')?.value.trim(),
     budget_min:         Number(document.getElementById('nl-bmin')?.value) || null,
     budget_max:         Number(document.getElementById('nl-bmax')?.value) || null,
     notes:              document.getElementById('nl-notes')?.value.trim(),
-    created_at:         new Date().toISOString().split('T')[0],
   };
-  CRM_LEADS.unshift(lead);
-  CM('m-add-lead');
-  T(`Lead added: ${lead.name} ✓`);
-  // Refresh visible tab
-  if (document.getElementById('crm-panel-pipeline')?.style.display !== 'none') renderKanban();
-  if (document.getElementById('crm-panel-leads')?.style.display !== 'none')    renderLeadsList(CRM_LEADS);
+  try {
+    const res = await fetch('/api/crm/leads', { method: 'POST', headers: crmAuthHeaders(), body: JSON.stringify(payload) });
+    const data = await res.json();
+    if (!res.ok) { T(data.error || 'Failed to add lead'); return; }
+    CRM_LEADS.unshift({ id: data.id, stage: 'new_inquiry', created_at: new Date().toISOString(), ...payload });
+    CM('m-add-lead');
+    T(`Lead added: ${name} ✓`);
+    // Refresh visible tab
+    if (document.getElementById('crm-panel-pipeline')?.style.display !== 'none') renderKanban();
+    if (document.getElementById('crm-panel-leads')?.style.display !== 'none')    renderLeadsList(CRM_LEADS);
+  } catch (err) { console.error(err); T('Unable to add lead — check your connection'); }
 }
 
 // ── VIEWINGS ────────────────────────────────────────────────────────────────
@@ -3127,29 +3148,43 @@ function renderViewings() {
   const sg = document.getElementById('v-stat-ghost');     if(sg) sg.textContent = ghostRate + '%';
 }
 
-function scheduleViewing() {
+async function scheduleViewing() {
   const leadId   = Number(document.getElementById('view-lead-id')?.value);
   const listingId= document.getElementById('view-listing-id')?.value.trim();
   const datetime = document.getElementById('view-datetime')?.value;
   if (!leadId || !listingId || !datetime) { T('Please fill all viewing fields'); return; }
-  CRM_VIEWINGS.push({ id: CRM_VIEWINGS.length + 1, lead_id: leadId, listing_id: listingId, scheduled_at: datetime, status: 'pending', deposit_paid: false, deposit_amount: 500 });
-  const lead = CRM_LEADS.find(l => l.id === leadId);
-  if (lead) lead.stage = 'viewing_booked';
-  renderViewings();
-  T('Viewing scheduled! WhatsApp reminder will be sent 24h before ✓');
+  try {
+    const res = await fetch('/api/crm/viewings', {
+      method: 'POST', headers: crmAuthHeaders(),
+      body: JSON.stringify({ lead_id: leadId, listing_id: listingId, scheduled_at: datetime }),
+    });
+    const data = await res.json();
+    if (!res.ok) { T(data.error || 'Failed to schedule viewing'); return; }
+    CRM_VIEWINGS.push({ id: data.id, lead_id: leadId, listing_id: listingId, scheduled_at: datetime, status: 'pending', deposit_paid: false, deposit_amount: 500 });
+    const lead = CRM_LEADS.find(l => l.id === leadId);
+    if (lead) lead.stage = 'viewing_booked';
+    renderViewings();
+    T('Viewing scheduled! WhatsApp reminder will be sent 24h before ✓');
+  } catch (err) { console.error(err); T('Unable to schedule viewing — check your connection'); }
 }
 
-function markViewingStatus(viewingId, status) {
+async function markViewingStatus(viewingId, status) {
   const v = CRM_VIEWINGS.find(x => x.id === viewingId);
-  if (v) {
+  if (!v) return;
+  try {
+    const res = await fetch(`/api/crm/viewings/${viewingId}`, {
+      method: 'PATCH', headers: crmAuthHeaders(), body: JSON.stringify({ status }),
+    });
+    const data = await res.json();
+    if (!res.ok) { T(data.error || 'Failed to update viewing'); return; }
     v.status = status;
     if (status === 'completed') {
       const lead = CRM_LEADS.find(l => l.id === v.lead_id);
       if (lead) lead.stage = 'viewed';
     }
-  }
-  renderViewings();
-  T(status === 'completed' ? 'Viewing marked complete — lead moved to Viewed ✓' : 'Marked as no-show — deposit forfeited');
+    renderViewings();
+    T(status === 'completed' ? 'Viewing marked complete — lead moved to Viewed ✓' : 'Marked as no-show — deposit forfeited');
+  } catch (err) { console.error(err); T('Unable to update viewing — check your connection'); }
 }
 
 // ── COMMISSIONS ──────────────────────────────────────────────────────────────
@@ -3200,21 +3235,37 @@ function renderCommissions() {
   }).join('');
 }
 
-function recordCommission() {
+async function recordCommission() {
   const price = Number(document.getElementById('comm-price')?.value);
   const rate  = Number(document.getElementById('comm-rate')?.value) / 100;
   const type  = document.getElementById('comm-deal-type')?.value;
+  const expected_date = document.getElementById('comm-date')?.value || null;
   if (!price || !rate) { T('Please enter property price and commission rate'); return; }
-  CRM_COMMISSIONS.unshift({ id: CRM_COMMISSIONS.length+1, deal_type: type, property_price: price, commission_rate: rate, commission_amount: Math.round(price*rate), status: 'pending', expected_date: document.getElementById('comm-date')?.value || '' });
-  renderCommissions();
-  T('Commission deal recorded ✓');
+  try {
+    const res = await fetch('/api/crm/commissions', {
+      method: 'POST', headers: crmAuthHeaders(),
+      body: JSON.stringify({ deal_type: type, property_price: price, commission_rate: rate, expected_date }),
+    });
+    const data = await res.json();
+    if (!res.ok) { T(data.error || 'Failed to record commission'); return; }
+    CRM_COMMISSIONS.unshift({ id: data.id, deal_type: type, property_price: price, commission_rate: rate, commission_amount: data.commission_amount, status: 'pending', expected_date });
+    renderCommissions();
+    T('Commission deal recorded ✓');
+  } catch (err) { console.error(err); T('Unable to record commission — check your connection'); }
 }
 
-function markCommPaid(id) {
+async function markCommPaid(id) {
   const c = CRM_COMMISSIONS.find(x => x.id === id);
-  if (c) { c.status = 'paid'; c.paid_date = new Date().toISOString().split('T')[0]; }
-  renderCommissions();
-  T('Commission marked as paid ✓');
+  if (!c) return;
+  try {
+    const res = await fetch(`/api/crm/commissions/${id}/paid`, { method: 'PATCH', headers: crmAuthHeaders(), body: JSON.stringify({}) });
+    const data = await res.json();
+    if (!res.ok) { T(data.error || 'Failed to mark as paid'); return; }
+    c.status = 'paid';
+    c.paid_date = new Date().toISOString().split('T')[0];
+    renderCommissions();
+    T('Commission marked as paid ✓');
+  } catch (err) { console.error(err); T('Unable to update commission — check your connection'); }
 }
 
 // ── PERFORMANCE ──────────────────────────────────────────────────────────────
