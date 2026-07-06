@@ -44,13 +44,13 @@ router.post('/', requireAuth, requireRole('agent','landlord','admin'), async (re
       return res.status(400).json({ error: 'title, type, county, town, price required' });
     }
     const slug = title.toLowerCase().replace(/[^a-z0-9]+/g,'-') + '-' + Date.now();
-    const [id] = await db('listings').insert({
+    const [{ id }] = await db('listings').insert({
       slug, title, type, county, town, area, price, price_unit,
       bedrooms, bathrooms, size, description,
       features: JSON.stringify(features || []),
       zoning, nightly_rate, cleaning_fee,
       agent_id: req.user.id, status: 'pending',
-    });
+    }).returning('id');
     res.status(201).json({ id, slug, message: 'Listing submitted for review' });
   } catch (err) { res.status(500).json({ error: err.message }); }
 });

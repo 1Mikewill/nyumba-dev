@@ -20,7 +20,7 @@ router.post('/register', async (req, res) => {
     if (existing) return res.status(409).json({ error: 'Email already registered' });
 
     const hash = await bcrypt.hash(password, 12);
-    const [id] = await db('users').insert({ name, email, phone, password_hash: hash, role });
+    const [{ id }] = await db('users').insert({ name, email, phone, password_hash: hash, role }).returning('id');
 
     // If registering as an agent and provided agent details, create agents record
     if (role === 'agent') {

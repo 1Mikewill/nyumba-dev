@@ -41,11 +41,11 @@ router.post('/', requireAuth, async (req, res) => {
     const { license_number, agency_name, location, years_experience, bio, specialties } = req.body;
     const existing = await db('agents').where({ user_id: req.user.id }).first();
     if (existing) return res.status(409).json({ error: 'Already registered as agent' });
-    const [id] = await db('agents').insert({
+    const [{ id }] = await db('agents').insert({
       user_id: req.user.id, license_number, agency_name,
       location, years_experience, bio,
       specialties: JSON.stringify(specialties || []),
-    });
+    }).returning('id');
     await db('users').where({ id: req.user.id }).update({ role: 'agent' });
     res.status(201).json({ id, message: 'Agent profile created — pending verification' });
   } catch (err) { res.status(500).json({ error: err.message }); }

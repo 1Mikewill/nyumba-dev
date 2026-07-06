@@ -50,11 +50,11 @@ router.post('/providers', requireAuth, async (req, res) => {
     }
     const existing = await db('service_providers').where({ user_id: req.user.id }).first();
     if (existing) return res.status(409).json({ error: 'Already registered as provider' });
-    const [id] = await db('service_providers').insert({
+    const [{ id }] = await db('service_providers').insert({
       user_id: req.user.id, name, phone,
       skills: JSON.stringify(Array.isArray(skills) ? skills : [skills]),
       location, hourly_rate, bio,
-    });
+    }).returning('id');
     res.status(201).json({ id, message: 'Provider profile created — pending verification' });
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
@@ -118,12 +118,12 @@ router.post('/bookings', requireAuth, async (req, res) => {
       }
     }
 
-    const [id] = await db('service_bookings').insert({
+    const [{ id }] = await db('service_bookings').insert({
       reference: svcRef(), customer_id: req.user.id,
       provider_id, service_category, description, location,
       scheduled_at, estimated_hours, quoted_amount,
       emergency, status: 'pending',
-    });
+    }).returning('id');
     res.status(201).json({ id, reference: (await db('service_bookings').where({ id }).first()).reference, quoted_amount });
   } catch (err) { res.status(500).json({ error: err.message }); }
 });

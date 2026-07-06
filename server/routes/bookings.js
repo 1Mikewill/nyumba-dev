@@ -23,11 +23,11 @@ router.post('/', requireAuth, async (req, res) => {
   try {
     const { listing_id, type, check_in, check_out, guests, total_amount, notes } = req.body;
     if (!listing_id || !type) return res.status(400).json({ error: 'listing_id and type required' });
-    const [id] = await db('bookings').insert({
+    const [{ id }] = await db('bookings').insert({
       reference: ref(), user_id: req.user.id,
       listing_id, type, check_in, check_out,
       guests, total_amount, notes, status: 'pending',
-    });
+    }).returning('id');
     res.status(201).json({ id, reference: (await db('bookings').where({ id }).first()).reference });
   } catch (err) { res.status(500).json({ error: err.message }); }
 });

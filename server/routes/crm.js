@@ -42,10 +42,10 @@ router.post('/leads', requireAuth, requireRole('agent', 'admin'), async (req, re
     const { name, phone, email, source = 'direct', stage = 'new_inquiry',
             property_type, preferred_location, budget_min, budget_max, notes } = req.body;
     if (!name || !phone) return res.status(400).json({ error: 'name and phone required' });
-    const [id] = await db('leads').insert({
+    const [{ id }] = await db('leads').insert({
       agent_id: req.user.id, name, phone, email, source, stage,
       property_type, preferred_location, budget_min, budget_max, notes,
-    });
+    }).returning('id');
     res.status(201).json({ id, message: 'Lead created' });
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
@@ -136,10 +136,10 @@ router.post('/viewings', requireAuth, requireRole('agent', 'admin'), async (req,
     if (!lead_id || !listing_id || !scheduled_at) {
       return res.status(400).json({ error: 'lead_id, listing_id, scheduled_at required' });
     }
-    const [id] = await db('viewings').insert({
+    const [{ id }] = await db('viewings').insert({
       lead_id, listing_id, agent_id: req.user.id,
       scheduled_at, deposit_amount, status: 'pending',
-    });
+    }).returning('id');
     // Also move lead to 'viewing_booked' stage
     await db('leads').where({ id: lead_id }).update({ stage: 'viewing_booked', updated_at: new Date() });
     res.status(201).json({ id, message: 'Viewing scheduled' });
@@ -206,11 +206,11 @@ router.post('/commissions', requireAuth, requireRole('agent', 'admin'), async (r
       return res.status(400).json({ error: 'property_price and commission_rate required' });
     }
     const commission_amount = property_price * commission_rate;
-    const [id] = await db('commissions').insert({
+    const [{ id }] = await db('commissions').insert({
       agent_id: req.user.id, listing_id, lead_id, deal_type,
       property_price, commission_rate, commission_amount,
       expected_date, notes, status: 'pending',
-    });
+    }).returning('id');
     res.status(201).json({ id, commission_amount, message: 'Commission recorded' });
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
@@ -317,10 +317,10 @@ router.post('/market', requireAuth, requireRole('admin'), async (req, res) => {
   try {
     const { location, property_type, avg_price_psm, avg_rent, avg_nightly_rate,
             occupancy_rate, price_change_pct, trend, period } = req.body;
-    const [id] = await db('market_data').insert({
+    const [{ id }] = await db('market_data').insert({
       location, property_type, avg_price_psm, avg_rent, avg_nightly_rate,
       occupancy_rate, price_change_pct, trend, period,
-    });
+    }).returning('id');
     res.status(201).json({ id });
   } catch (err) { res.status(500).json({ error: err.message }); }
 });

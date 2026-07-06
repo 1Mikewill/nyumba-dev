@@ -18,10 +18,10 @@ router.post('/', requireAuth, async (req, res) => {
   try {
     const { listing_id, landlord_id, title, description, priority } = req.body;
     if (!title) return res.status(400).json({ error: 'title required' });
-    const [id] = await db('maintenance').insert({
+    const [{ id }] = await db('maintenance').insert({
       listing_id, tenant_id: req.user.id, landlord_id,
       title, description, priority: priority || 'medium', status: 'new',
-    });
+    }).returning('id');
     res.status(201).json({ id, message: 'Maintenance request logged' });
   } catch (err) { res.status(500).json({ error: err.message }); }
 });

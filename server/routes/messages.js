@@ -20,9 +20,9 @@ router.post('/', requireAuth, async (req, res) => {
   try {
     const { recipient_id, listing_id, body } = req.body;
     if (!recipient_id || !body) return res.status(400).json({ error: 'recipient_id and body required' });
-    const [id] = await db('messages').insert({
+    const [{ id }] = await db('messages').insert({
       sender_id: req.user.id, recipient_id, listing_id, body
-    });
+    }).returning('id');
     res.status(201).json({ id });
   } catch (err) { res.status(500).json({ error: err.message }); }
 });

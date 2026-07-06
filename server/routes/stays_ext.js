@@ -148,11 +148,11 @@ router.post('/corporate', requireAuth, async (req, res) => {
   try {
     const { company_name, kra_pin, contact_email, contact_phone } = req.body;
     if (!company_name) return res.status(400).json({ error: 'company_name required' });
-    const [id] = await db('corporate_accounts').insert({
+    const [{ id }] = await db('corporate_accounts').insert({
       company_name, kra_pin,
       contact_email: contact_email || req.user.email,
       contact_phone,
-    });
+    }).returning('id');
     res.status(201).json({ id, message: 'Corporate account created. KES 5,000/month billed monthly.' });
   } catch (err) { res.status(500).json({ error: err.message }); }
 });

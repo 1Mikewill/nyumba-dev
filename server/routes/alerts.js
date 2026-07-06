@@ -15,11 +15,11 @@ router.post('/', requireAuth, async (req, res) => {
   try {
     const { name, transaction_type, property_type, min_price, max_price, min_bedrooms, location, notify_via } = req.body;
     if (!name || !transaction_type) return res.status(400).json({ error: 'name and transaction_type required' });
-    const [id] = await db('alerts').insert({
+    const [{ id }] = await db('alerts').insert({
       user_id: req.user.id, name, transaction_type, property_type,
       min_price, max_price, min_bedrooms, location,
       notify_via: JSON.stringify(notify_via || ['email']), active: true,
-    });
+    }).returning('id');
     res.status(201).json({ id, name, message: 'Alert created' });
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
