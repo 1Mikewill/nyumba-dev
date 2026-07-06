@@ -2774,6 +2774,13 @@ function openLandlordPortalFromHome(){
 }
 
 // Expose all button handlers to global scope for inline onclick attributes
+window.handleSignIn=handleSignIn;
+window.handleSignUp=handleSignUp;
+window.toggleAgentFields=toggleAgentFields;
+window.openDashboardForUser=openDashboardForUser;
+window.applyAdv=applyAdv;
+window.clearAdv=clearAdv;
+window.saveAlert=saveAlert;
 window.SP=SP;
 window.OProp=OProp;
 window.OBuy=OBuy;
