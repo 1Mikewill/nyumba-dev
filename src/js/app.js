@@ -1,4 +1,8 @@
 /* global google */
+import { renderUserDashboardPage } from './pages/user-dashboard.js';
+import { renderAgentDashboardPage } from './pages/agent-dashboard.js';
+import { renderProviderDashboardPage } from './pages/provider-dashboard.js';
+import { renderLandlordDashboardPage } from './pages/landlord-dashboard.js';
 
 // ══════════════════════════════════════════════════════════════
 // SESSION RESTORATION — restore user from localStorage on page load
@@ -510,7 +514,9 @@ function SP(id,btn){
   if(id==='decor')           { if(typeof renderDecor==='function') renderDecor(); }
   if(id==='messages')        { if(typeof renderMsgThreads==='function'){ renderMsgThreads(); openThread('t1'); } }
   if(id==='requests')        { if(typeof renderRequests==='function') renderRequests(); }
+  if(id==='user-dashboard')  { if(typeof renderUserDashboardPage==='function') renderUserDashboardPage(); }
   if(id==='agent-dashboard') {
+    if(typeof renderAgentDashboardPage==='function') renderAgentDashboardPage();
     if(typeof renderAgentDashboard==='function') renderAgentDashboard();
     // Init CRM pipeline on first load
     setTimeout(function(){
@@ -518,6 +524,10 @@ function SP(id,btn){
       if(pb && pb.style.display !== 'none') renderKanban();
     }, 80);
   }
+  if(id==='landlord-dashboard') {
+    if(typeof renderLandlordDashboardPage==='function') renderLandlordDashboardPage();
+  }
+  if(id==='provider-dashboard') { if(typeof renderProviderDashboardPage==='function') renderProviderDashboardPage(); }
   if(id==='stays') {
     // Ensure browse tab is active by default
     setTimeout(function(){
@@ -568,6 +578,7 @@ function updateProfileDisplay(){
   const profLname = document.getElementById('prof-lname');
   const profEmailInput = document.getElementById('prof-email-input');
   const profPhone = document.getElementById('prof-phone');
+  const greeting = document.getElementById('user-name-greeting');
   
   if(profInit) profInit.textContent = initials;
   if(profName) profName.textContent = u.name || 'User';
@@ -576,6 +587,7 @@ function updateProfileDisplay(){
   if(profLname) profLname.value = lname;
   if(profEmailInput) profEmailInput.value = u.email || '';
   if(profPhone) profPhone.value = u.phone || '';
+  if(greeting) greeting.textContent = fname;
   updateDashboardLabels();
 }
 
@@ -594,7 +606,7 @@ async function handleSignIn(){
     // Redirect to dashboard based on role
     if(window.currentUser && window.currentUser.role){
       if(window.currentUser.role==='agent') SP('agent-dashboard');
-      else if(window.currentUser.role==='landlord') openLandlordPortal();
+      else if(window.currentUser.role==='landlord') SP('landlord-dashboard');
       else if(window.currentUser.role==='provider') SP('provider-dashboard');
       else SP('user-dashboard');
     } else {
@@ -639,7 +651,7 @@ async function handleSignUp(){
     // Redirect to dashboard based on role
     if(window.currentUser && window.currentUser.role){
       if(window.currentUser.role==='agent') SP('agent-dashboard');
-      else if(window.currentUser.role==='landlord') openLandlordPortal();
+      else if(window.currentUser.role==='landlord') SP('landlord-dashboard');
       else if(window.currentUser.role==='provider') SP('provider-dashboard');
       else SP('user-dashboard');
     } else {
@@ -2228,11 +2240,6 @@ var _ldpMsgConvos = JSON.parse(JSON.stringify(LDP_MSG_CONVOS));
 
 // ── Open / Close ─────────────────────────────────────────────
 function openLandlordPortal() {
-  var portal = document.getElementById('landlord-portal');
-  if (!portal) return;
-  portal.classList.add('open');
-  document.body.classList.add('landlord-mode');
-  // Render all sub-views
   ldpRenderOccChart();
   ldpRenderTenants();
   ldpRenderRentFull();
@@ -2244,10 +2251,9 @@ function openLandlordPortal() {
 }
 
 function closeLandlordPortal() {
-  var portal = document.getElementById('landlord-portal');
-  if (!portal) return;
-  portal.classList.remove('open');
-  document.body.classList.remove('landlord-mode');
+  if (document.getElementById('landlord-dashboard')?.classList.contains('act')) {
+    SP('home');
+  }
 }
 
 // ── Navigation ────────────────────────────────────────────────
@@ -2536,7 +2542,7 @@ function ldpSendMsg() {
 
 function openDashboardForUser(){
   if(window.currentUser && window.currentUser.role){
-    if(window.currentUser.role==='landlord') return openLandlordPortal();
+    if(window.currentUser.role==='landlord') return SP('landlord-dashboard');
     if(window.currentUser.role==='agent') return SP('agent-dashboard');
     if(window.currentUser.role==='provider') return SP('provider-dashboard');
     return SP('user-dashboard');
@@ -2549,7 +2555,7 @@ function getDashboardLabel(){
   if(role==='agent')    return 'Agent Dashboard';
   if(role==='provider') return 'Provider Dashboard';
   if(role==='landlord') return 'Landlord Dashboard';
-  return 'My Dashboard';
+  return 'Buyer Dashboard';
 }
 
 function updateDashboardLabels(){
@@ -2733,40 +2739,6 @@ function openAIChat(){
     var inp=document.getElementById('ai-input');
     if(inp)inp.focus();
   },150);
-}
-
-function sendAIMsg(){
-  var inp=document.getElementById('ai-input');
-  if(!inp||!inp.value.trim()) return;
-  var msg=inp.value.trim();
-  inp.value='';
-  var box=document.getElementById('ai-msgs');
-  if(!box) return;
-
-  // User bubble
-  var userDiv=document.createElement('div');
-  userDiv.style.cssText='align-self:flex-end;background:var(--dark);color:var(--cream);border-radius:10px;padding:10px 14px;font-size:13.5px;max-width:85%;line-height:1.6;';
-  userDiv.textContent=msg;
-  box.appendChild(userDiv);
-  box.scrollTop=box.scrollHeight;
-
-  // Typing indicator
-  var typing=document.createElement('div');
-  typing.style.cssText='align-self:flex-start;background:var(--sur2);border-radius:10px;padding:10px 14px;font-size:13px;color:var(--stone);';
-  typing.textContent='Nyumba AI is thinking…';
-  box.appendChild(typing);
-  box.scrollTop=box.scrollHeight;
-
-  // Generate smart contextual reply
-  setTimeout(function(){
-    typing.remove();
-    var reply=getAIReply(msg);
-    var aiDiv=document.createElement('div');
-    aiDiv.style.cssText='align-self:flex-start;background:var(--sur2);border-radius:10px;padding:11px 14px;font-size:13.5px;color:var(--dark);max-width:88%;line-height:1.6;';
-    aiDiv.innerHTML=reply;
-    box.appendChild(aiDiv);
-    box.scrollTop=box.scrollHeight;
-  },900);
 }
 
 function getAIReply(q){

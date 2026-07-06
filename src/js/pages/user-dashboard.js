@@ -1,0 +1,83 @@
+export function renderUserDashboardPage() {
+  const root = document.getElementById('user-dashboard');
+  if (!root) return;
+
+  const firstName = (window.currentUser?.name || 'Buyer').split(' ')[0];
+  const label = getDashboardLabel();
+
+  root.innerHTML = `
+    <div class="sec">
+      <div style="display:flex;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;gap:16px;margin-bottom:24px;">
+        <div>
+          <div class="st" style="margin-bottom:4px;">${firstName} <span>${label}</span></div>
+          <div class="ssub">Your buyer hub for saved properties, market alerts, and fast property matching.</div>
+        </div>
+        <div style="display:flex;gap:9px;flex-wrap:wrap;">
+          <button class="btn bp" style="font-size:12.5px;" onclick="SP('properties')">Browse Properties</button>
+          <button class="btn bg" style="font-size:12.5px;" onclick="SP('alerts')">Manage Alerts</button>
+          <button class="btn bgo" style="font-size:12.5px;" onclick="SP('wishlist')">Saved Properties</button>
+        </div>
+      </div>
+
+      <div style="display:grid;grid-template-columns:repeat(4,minmax(160px,1fr));gap:14px;margin-bottom:24px;">
+        <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:18px;text-align:center;">
+          <div style="font-size:11px;color:var(--stone);text-transform:uppercase;letter-spacing:.08em;margin-bottom:10px;">Saved Properties</div>
+          <div style="font-size:28px;font-weight:700;color:var(--dark);" id="user-dashboard-saved">${wishlist.size}</div>
+        </div>
+        <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:18px;text-align:center;">
+          <div style="font-size:11px;color:var(--stone);text-transform:uppercase;letter-spacing:.08em;margin-bottom:10px;">Recently Viewed</div>
+          <div style="font-size:28px;font-weight:700;color:#2A9D8F;">${recentlyViewed.length}</div>
+        </div>
+        <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:18px;text-align:center;">
+          <div style="font-size:11px;color:var(--stone);text-transform:uppercase;letter-spacing:.08em;margin-bottom:10px;">Quick Actions</div>
+          <div style="font-size:20px;font-weight:700;color:var(--dark);">3 actions</div>
+        </div>
+        <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:18px;text-align:center;">
+          <div style="font-size:11px;color:var(--stone);text-transform:uppercase;letter-spacing:.08em;margin-bottom:10px;">Market Snapshot</div>
+          <div style="font-size:20px;font-weight:700;color:#C8A84B;">Kenya 2026</div>
+        </div>
+      </div>
+
+      <div style="display:grid;grid-template-columns:1.4fr 0.9fr;gap:20px;">
+        <div>
+          <div style="display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:16px;">
+            <div>
+              <div class="st" style="margin-bottom:4px;font-size:18px;">Recommended for You</div>
+              <div class="ssub">Properties selected based on your activity and saved searches.</div>
+            </div>
+            <button class="btn bg" style="font-size:12px;" onclick="SP('properties')">See all</button>
+          </div>
+          <div id="user-dashboard-recommendations" style="display:grid;grid-template-columns:1fr 1fr;gap:14px;"></div>
+        </div>
+        <div>
+          <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:20px;margin-bottom:20px;">
+            <div class="st" style="font-size:18px;margin-bottom:10px;">Recently Viewed</div>
+            <div id="rv-section">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+                <div style="font-size:12px;font-weight:700;color:var(--stone);text-transform:uppercase;letter-spacing:.08em;">History</div>
+                <button class="btn bg" style="font-size:12px;" onclick="clearRecentlyViewed()">Clear</button>
+              </div>
+              <div class="rv-strip" id="rv-strip"></div>
+            </div>
+          </div>
+          <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:20px;">
+            <div class="st" style="font-size:18px;margin-bottom:12px;">Quick Start</div>
+            <button class="btn bg" style="width:100%;justify-content:center;margin-bottom:10px;" onclick="SP('alerts')">Create Price Alert</button>
+            <button class="btn bg" style="width:100%;justify-content:center;margin-bottom:10px;" onclick="SP('map-search')">Search by Map</button>
+            <button class="btn bg" style="width:100%;justify-content:center;" onclick="OM2('m-mortg');calcMortg()">Open Mortgage Calc</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+
+  if (typeof updateDashboardLabels === 'function') updateDashboardLabels();
+  if (typeof updateAccSaved === 'function') updateAccSaved();
+  if (typeof renderRecentlyViewed === 'function') renderRecentlyViewed();
+
+  const recRoot = document.getElementById('user-dashboard-recommendations');
+  if (recRoot && typeof pCard === 'function') {
+    const ids = ['buy1', 'buy2', 'rent2', 'stay1'];
+    recRoot.innerHTML = ids.map((id) => pCard(id)).join('');
+  }
+}
