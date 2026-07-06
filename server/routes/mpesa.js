@@ -39,6 +39,21 @@ router.post('/stk', async (req, res) => {
       return res.status(400).json({ error: 'phone and amount are required' });
     }
 
+    // If this payment is tied to a booking, the booking's stored total is the
+    // only trustworthy amount — never charge whatever the client claims.
+    let payAmount = Number(amount);
+    if (booking_id) {
+      const booking = await db('bookings').where({ id: booking_id }).first();
+      if (!booking) return res.status(404).json({ error: 'Booking not found' });
+      if (booking.payment_status === 'paid') {
+        return res.status(409).json({ error: 'Booking already paid' });
+      }
+      if (!booking.total_amount) {
+        return res.status(400).json({ error: 'Booking has no amount due' });
+      }
+      payAmount = Number(booking.total_amount);
+    }
+
     // Normalise phone: 07xx → 2547xx
     let msisdn = phone.replace(/\D/g, '');
     if (msisdn.startsWith('0')) msisdn = '254' + msisdn.slice(1);
@@ -52,7 +67,7 @@ router.post('/stk', async (req, res) => {
       Password:          pwd,
       Timestamp:         ts,
       TransactionType:   'CustomerPayBillOnline',
-      Amount:            Math.ceil(Number(amount)),
+      Amount:            Math.ceil(payAmount),
       PartyA:            msisdn,
       PartyB:            SHORTCODE,
       PhoneNumber:       msisdn,
@@ -72,7 +87,7 @@ router.post('/stk', async (req, res) => {
       checkout_request_id: data.CheckoutRequestID,
       merchant_request_id: data.MerchantRequestID,
       phone:               msisdn,
-      amount:              Math.ceil(Number(amount)),
+      amount:              Math.ceil(payAmount),
       description:         description || 'Nyumba Payment',
       booking_id:          booking_id || null,
       status:              'pending',

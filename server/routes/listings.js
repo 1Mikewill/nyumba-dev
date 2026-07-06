@@ -60,10 +60,12 @@ router.put('/:id', requireAuth, async (req, res) => {
   try {
     const row = await db('listings').where({ id: req.params.id }).first();
     if (!row) return res.status(404).json({ error: 'Not found' });
-    if (row.agent_id !== req.user.id && req.user.role !== 'admin') {
+    const isAdmin = req.user.role === 'admin';
+    if (row.agent_id !== req.user.id && !isAdmin) {
       return res.status(403).json({ error: 'Not your listing' });
     }
-    const allowed = ['title','price','description','features','photos','cover_photo','status'];
+    const allowed = ['title','price','description','features','photos','cover_photo'];
+    if (isAdmin) allowed.push('status');
     const update  = {};
     allowed.forEach(k => { if (req.body[k] !== undefined) update[k] = req.body[k]; });
     await db('listings').where({ id: req.params.id }).update(update);
