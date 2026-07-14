@@ -16,6 +16,9 @@ router.post('/register', async (req, res) => {
     if (!allowedRoles.includes(role)) {
       return res.status(400).json({ error: 'Invalid role' });
     }
+    if (role === 'provider' && !phone) {
+      return res.status(400).json({ error: 'Phone number is required for service providers' });
+    }
     const existing = await db('users').where({ email }).first();
     if (existing) return res.status(409).json({ error: 'Email already registered' });
 

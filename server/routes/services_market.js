@@ -26,6 +26,15 @@ router.get('/providers', async (req, res) => {
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
+// GET /api/services/market/providers/me — caller's own provider profile
+router.get('/providers/me', requireAuth, async (req, res) => {
+  try {
+    const provider = await db('service_providers').where({ user_id: req.user.id }).first();
+    if (!provider) return res.status(404).json({ error: 'Not a provider' });
+    res.json(provider);
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
 // GET /api/services/market/providers/:id
 router.get('/providers/:id', async (req, res) => {
   try {
