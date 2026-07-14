@@ -526,6 +526,11 @@ function SP(id,btn){
   }
   if(id==='landlord-dashboard') {
     if(typeof renderLandlordDashboardPage==='function') renderLandlordDashboardPage();
+    // #landlord-portal is a fixed full-screen overlay (see main.css) hidden
+    // unless .open is present -- the .page/.act toggle alone doesn't show it.
+    var portal = document.getElementById('landlord-portal');
+    if (portal) portal.classList.add('open');
+    document.body.classList.add('landlord-mode');
   }
   if(id==='provider-dashboard') { if(typeof renderProviderDashboardPage==='function') renderProviderDashboardPage(); }
   if(id==='stays') {
@@ -2335,6 +2340,8 @@ function ldpPopulateSelects() {
 }
 
 function closeLandlordPortal() {
+  document.getElementById('landlord-portal')?.classList.remove('open');
+  document.body.classList.remove('landlord-mode');
   if (document.getElementById('landlord-dashboard')?.classList.contains('act')) {
     SP('home');
   }
