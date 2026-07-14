@@ -20,6 +20,7 @@ import svcMktRoutes    from './routes/services_market.js';
 import staysRoutes      from './routes/stays_ext.js';
 import mpesaRoutes       from './routes/mpesa.js';
 import landlordRoutes    from './routes/landlord.js';
+import adminRoutes       from './routes/admin.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app  = express();
@@ -51,6 +52,7 @@ app.use('/api/crm',         crmRoutes);
 app.use('/api/services/market', svcMktRoutes);
 app.use('/api/stays/ext',   staysRoutes);
 app.use('/api/landlord',    landlordRoutes);
+app.use('/api/admin',       adminRoutes);
 
 // ── Health check ─────────────────────────────────────────────
 app.get('/api/health', (_req, res) => res.json({

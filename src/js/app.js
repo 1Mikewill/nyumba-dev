@@ -3,6 +3,7 @@ import { renderUserDashboardPage } from './pages/user-dashboard.js';
 import { renderAgentDashboardPage } from './pages/agent-dashboard.js';
 import { renderProviderDashboardPage } from './pages/provider-dashboard.js';
 import { renderLandlordDashboardPage } from './pages/landlord-dashboard.js';
+import { renderAdminDashboardPage } from './pages/admin-dashboard.js';
 
 // ══════════════════════════════════════════════════════════════
 // SESSION RESTORATION — restore user from localStorage on page load
@@ -532,6 +533,9 @@ function SP(id,btn){
     if (portal) portal.classList.add('open');
     document.body.classList.add('landlord-mode');
   }
+  if(id==='admin-dashboard') {
+    if(typeof renderAdminDashboardPage==='function') renderAdminDashboardPage();
+  }
   if(id==='provider-dashboard') { if(typeof renderProviderDashboardPage==='function') renderProviderDashboardPage(); }
   if(id==='stays') {
     // Ensure browse tab is active by default
@@ -613,6 +617,7 @@ async function handleSignIn(){
       if(window.currentUser.role==='agent') SP('agent-dashboard');
       else if(window.currentUser.role==='landlord') SP('landlord-dashboard');
       else if(window.currentUser.role==='provider') SP('provider-dashboard');
+      else if(window.currentUser.role==='admin') SP('admin-dashboard');
       else SP('user-dashboard');
     } else {
       SP('home');
@@ -658,6 +663,7 @@ async function handleSignUp(){
       if(window.currentUser.role==='agent') SP('agent-dashboard');
       else if(window.currentUser.role==='landlord') SP('landlord-dashboard');
       else if(window.currentUser.role==='provider') SP('provider-dashboard');
+      else if(window.currentUser.role==='admin') SP('admin-dashboard');
       else SP('user-dashboard');
     } else {
       SP('home');
@@ -2847,6 +2853,7 @@ function openDashboardForUser(){
     if(window.currentUser.role==='landlord') return SP('landlord-dashboard');
     if(window.currentUser.role==='agent') return SP('agent-dashboard');
     if(window.currentUser.role==='provider') return SP('provider-dashboard');
+    if(window.currentUser.role==='admin') return SP('admin-dashboard');
     return SP('user-dashboard');
   }
   return SP('account');
