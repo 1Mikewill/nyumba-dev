@@ -2184,62 +2184,47 @@ document.querySelectorAll('.fln').forEach(function(l){
 // LANDLORD PORTAL — Full JS
 // ══════════════════════════════════════════════════════════════
 
-// ── Data ─────────────────────────────────────────────────────
-var LDP_TENANTS = [
-  {id:'t1',name:'Amina Ochieng', init:'AO',bg:'#2A9D8F',unit:'Westlands Court · 3A',rent:'KES 8,000',lease:'Jan 2025 – Dec 2025',status:'paid',phone:'+254 711 111 001'},
-  {id:'t2',name:'Brian Otieno',  init:'BO',bg:'#C8A84B',unit:'Kilimani Heights · 2C',rent:'KES 9,500',lease:'Mar 2025 – Feb 2026',status:'paid',phone:'+254 722 222 002'},
-  {id:'t3',name:'Daniel Mugo',   init:'DM',bg:'#6A4C93',unit:'Ruaka Villas · 1A',rent:'KES 7,500',lease:'Jun 2025 – May 2026',status:'due',phone:'+254 733 333 003'},
-  {id:'t4',name:'Faith Wanjiku', init:'FW',bg:'#E76F51',unit:'Thika Rd. Studio · 5',rent:'KES 5,000',lease:'Feb 2025 – Jan 2026',status:'overdue',phone:'+254 744 444 004'},
-  {id:'t5',name:'Samuel Kariuki',init:'SK',bg:'#264653',unit:"Lang'ata Block B · 2",rent:'KES 6,500',lease:'Oct 2024 – Sep 2025',status:'overdue',phone:'+254 755 555 005'},
-  {id:'t6',name:'Grace Njoroge', init:'GN',bg:'#2A9D8F',unit:"Lang'ata Block B · 4",rent:'KES 6,500',lease:'May 2025 – Apr 2026',status:'paid',phone:'+254 766 666 006'},
-  {id:'t7',name:'Peter Kamau',   init:'PK',bg:'#C8A84B',unit:'Ruaka Villas · 3',rent:'KES 7,500',lease:'Jan 2025 – Dec 2025',status:'paid',phone:'+254 777 777 007'},
-  {id:'t8',name:'Joyce Muthoni', init:'JM',bg:'#6A4C93',unit:'Westlands Court · 7',rent:'KES 8,000',lease:'Apr 2025 – Mar 2026',status:'paid',phone:'+254 788 888 008'},
-];
-
-var LDP_DOCS = [
-  {icon:'📄',name:'Lease Agreement — Amina Ochieng',meta:'Westlands Court · Signed Jan 2025 · PDF',size:'342 KB'},
-  {icon:'📄',name:'Lease Agreement — Brian Otieno',  meta:'Kilimani Heights · Signed Mar 2025 · PDF',size:'318 KB'},
-  {icon:'🧾',name:'Rent Receipt — Apr 2026',          meta:'All properties · Generated Apr 1 · PDF',size:'128 KB'},
-  {icon:'🧾',name:'Rent Receipt — Mar 2026',          meta:'All properties · Generated Mar 1 · PDF',size:'124 KB'},
-  {icon:'📊',name:'Q1 2026 Income Report',            meta:'Jan–Mar 2026 · Accountant ready · XLSX',size:'87 KB'},
-  {icon:'🏛️',name:'Title Deed — Westlands Court',    meta:'Nairobi · Registered 2018 · PDF',size:'2.1 MB'},
-  {icon:'🏛️',name:'Title Deed — Kilimani Heights',   meta:'Nairobi · Registered 2020 · PDF',size:'1.8 MB'},
-  {icon:'📋',name:'KRA Tax Compliance Certificate',   meta:'Valid to Dec 2026 · PDF',size:'214 KB'},
-];
-
-var LDP_MSG_THREADS = [
-  {id:'m1',name:'Daniel Mugo',    init:'DM',bg:'#6A4C93',last:'Regarding this month rent',time:'2h',unread:true},
-  {id:'m2',name:'Peter Kamau',    init:'PK',bg:'#C8A84B',last:'The window latch issue...',time:'1d',unread:true},
-  {id:'m3',name:'Amina Ochieng',  init:'AO',bg:'#2A9D8F',last:'Thank you for the receipt',time:'2d',unread:false},
-  {id:'m4',name:'Joyce Muthoni',  init:'JM',bg:'#6A4C93',last:'Can I renew my lease early?',time:'3d',unread:false},
-];
-
-var LDP_MSG_CONVOS = {
-  m1:[
-    {from:'tenant',text:"Good morning. I have not yet paid this month's rent. I will pay by end of day via M-Pesa.",time:'Today 8:30am'},
-    {from:'landlord',text:'Thank you for letting me know Daniel. Please ensure payment is done today to avoid any penalties.',time:'Today 9:00am'},
-    {from:'tenant',text:'Yes, I will. Regarding this month rent — can I pay in two instalments?',time:'Today 9:45am'},
-  ],
-  m2:[
-    {from:'tenant',text:'The window latch issue in my unit has not been fixed yet. It has been 4 days.',time:'Yesterday 3pm'},
-    {from:'landlord',text:'Apologies Peter. I have assigned Kamau Repairs — they will be there by Thursday.',time:'Yesterday 4pm'},
-    {from:'tenant',text:'Thank you. Please follow up with them.',time:'Yesterday 4:30pm'},
-  ],
-  m3:[
-    {from:'tenant',text:'Thank you for the receipt. Please send me the KRA PIN for the lease.',time:'2 days ago'},
-    {from:'landlord',text:'It is on the lease document you signed. I will WhatsApp you a copy.',time:'2 days ago'},
-  ],
-  m4:[
-    {from:'tenant',text:'Good evening. Can I renew my lease early? I would like to stay another 12 months.',time:'3 days ago'},
-    {from:'landlord',text:'Absolutely Joyce! I will prepare the renewal documents. Your current rate is KES 8,000/mo — same terms apply.',time:'3 days ago'},
-  ],
-};
+// ── Data — loaded from /api/landlord/* and /api/listings/mine ────────────────
+var LDP_TENANTS = [];
+var LDP_DOCS = [];
+var LDP_RENT = [];
+var LDP_MAINTENANCE = [];
+var LDP_PROPERTIES = [];
+var LDP_OVERVIEW = { total_properties: 0, occupied_units: 0, monthly_income: 0, outstanding: 0, income_trend: [] };
+var LDP_MESSAGES = []; // raw /api/messages rows
+var LDP_LOADED = false;
 
 var _ldpActiveMsgThread = null;
-var _ldpMsgConvos = JSON.parse(JSON.stringify(LDP_MSG_CONVOS));
+
+async function ldpLoadAll(force) {
+  if (LDP_LOADED && !force) return;
+  try {
+    const [overviewRes, tenantsRes, rentRes, maintRes, docsRes, propsRes, msgsRes] = await Promise.all([
+      fetch('/api/landlord/overview', { headers: crmAuthHeaders() }),
+      fetch('/api/landlord/tenants', { headers: crmAuthHeaders() }),
+      fetch('/api/landlord/rent', { headers: crmAuthHeaders() }),
+      fetch('/api/maintenance', { headers: crmAuthHeaders() }),
+      fetch('/api/landlord/documents', { headers: crmAuthHeaders() }),
+      fetch('/api/listings/mine', { headers: crmAuthHeaders() }),
+      fetch('/api/messages', { headers: crmAuthHeaders() }),
+    ]);
+    LDP_OVERVIEW    = overviewRes.ok ? await overviewRes.json() : LDP_OVERVIEW;
+    LDP_TENANTS     = tenantsRes.ok ? await tenantsRes.json() : [];
+    LDP_RENT        = rentRes.ok ? await rentRes.json() : [];
+    LDP_MAINTENANCE = maintRes.ok ? await maintRes.json() : [];
+    LDP_DOCS        = docsRes.ok ? await docsRes.json() : [];
+    LDP_PROPERTIES  = propsRes.ok ? await propsRes.json() : [];
+    LDP_MESSAGES    = msgsRes.ok ? await msgsRes.json() : [];
+    LDP_LOADED = true;
+  } catch (err) {
+    console.error('Failed to load landlord data:', err);
+    ldpToast('Unable to load your portfolio — check your connection');
+  }
+}
 
 // ── Open / Close ─────────────────────────────────────────────
-function openLandlordPortal() {
+async function openLandlordPortal() {
+  await ldpLoadAll();
   ldpRenderOccChart();
   ldpRenderTenants();
   ldpRenderRentFull();
@@ -2248,6 +2233,105 @@ function openLandlordPortal() {
   ldpRenderDocs();
   ldpRenderProperties();
   ldpRenderMsgThreads();
+  ldpUpdateSummaries();
+  ldpPopulateSelects();
+}
+
+function ldpUpdateSummaries() {
+  var set = function(id, v) { var el = document.getElementById(id); if (el) el.textContent = v; };
+  var o = LDP_OVERVIEW;
+
+  set('ldp-badge-props', o.total_properties);
+  set('ldp-badge-rent', LDP_RENT.filter(function(r) { return r.status !== 'paid'; }).length);
+  set('ldp-badge-maint', LDP_MAINTENANCE.filter(function(m) { return m.status !== 'completed' && m.status !== 'done'; }).length);
+
+  var name = (window.currentUser && window.currentUser.name) || 'Landlord';
+  set('ldp-user-name', name);
+  set('ldp-user-avatar', ldpTenantInitials(name));
+
+  set('ldp-stat-props', o.total_properties);
+  set('ldp-stat-occupied', o.occupied_units + ' / ' + o.total_properties);
+  set('ldp-stat-income', 'KES ' + o.monthly_income.toLocaleString());
+  set('ldp-stat-outstanding', 'KES ' + o.outstanding.toLocaleString());
+
+  var occPct = o.total_properties > 0 ? Math.round((o.occupied_units / o.total_properties) * 100) : 0;
+  set('ldp-an-occupancy', occPct + '%');
+  var ytd = (o.income_trend || []).filter(function(t) { return t.period.startsWith(String(new Date().getFullYear())); })
+    .reduce(function(s, t) { return s + t.total; }, 0);
+  set('ldp-an-ytd', 'KES ' + ytd.toLocaleString());
+
+  set('ldp-tenants-sub', LDP_TENANTS.filter(function(t) { return t.status === 'active'; }).length + ' active tenant(s) across ' + o.total_properties + ' propert' + (o.total_properties === 1 ? 'y' : 'ies'));
+  set('ldp-rent-sub', 'KES ' + o.monthly_income.toLocaleString() + ' collected this month · KES ' + o.outstanding.toLocaleString() + ' outstanding');
+  set('ldp-maint-sub', LDP_MAINTENANCE.filter(function(m) { return m.status !== 'completed' && m.status !== 'done'; }).length + ' open request(s)');
+  set('ldp-props-sub', o.total_properties + ' propert' + (o.total_properties === 1 ? 'y' : 'ies') + ' listed');
+  set('ldp-props-summary-sub', o.total_properties + ' propert' + (o.total_properties === 1 ? 'y' : 'ies'));
+
+  var pills = document.getElementById('ldp-rent-status-pills');
+  if (pills) {
+    var paid = LDP_RENT.filter(function(r) { return r.status === 'paid'; }).length;
+    var pending = LDP_RENT.filter(function(r) { return r.status === 'pending'; }).length;
+    var overdue = LDP_RENT.filter(function(r) { return r.status === 'overdue'; }).length;
+    pills.innerHTML = '<span class="ldp-pill high" style="font-size:11px;">Paid: '+paid+'</span>'
+      + '<span class="ldp-pill mid" style="font-size:11px;">Due: '+pending+'</span>'
+      + '<span class="ldp-pill low" style="font-size:11px;">Overdue: '+overdue+'</span>';
+  }
+
+  var propsBody = document.getElementById('ldp-props-summary-body');
+  if (propsBody) {
+    propsBody.innerHTML = LDP_PROPERTIES.slice(0, 5).map(function(p) {
+      var occupied = LDP_TENANTS.some(function(t) { return t.listing_id === p.id && t.status === 'active'; });
+      return '<tr><td><div class="ldp-prop-name">'+p.title+'</div><div class="ldp-prop-loc">📍 '+(p.area||p.town)+'</div></td>'
+        + '<td><span class="ldp-pill '+(occupied?'high':'low')+'"><span class="ldp-dot2"></span>'+(occupied?'Occupied':'Vacant')+'</span></td>'
+        + '<td>KES '+Number(p.price).toLocaleString()+'</td>'
+        + '<td><span class="ldp-pill '+(p.status==='live'?'high':'mid')+'">'+(p.status==='live'?'Active':'Pending')+'</span></td></tr>';
+    }).join('') || '<tr><td colspan="4" style="text-align:center;color:#8B8880;padding:16px;">No properties yet</td></tr>';
+  }
+
+  var rentSummary = document.getElementById('ldp-rent-summary');
+  if (rentSummary) {
+    var top5 = LDP_RENT.slice(0, 5);
+    rentSummary.innerHTML = top5.length ? top5.map(function(p) {
+      var d = p.due_date ? new Date(p.due_date) : null;
+      return '<div class="ldp-pay-item">'
+        + '<div class="ldp-pay-date"><div class="ldp-pay-day">'+(d?String(d.getDate()).padStart(2,'0'):'—')+'</div><div class="ldp-pay-month">'+(d?d.toLocaleDateString('en-KE',{month:'short'}):'')+'</div></div>'
+        + '<div class="ldp-pay-info"><div class="ldp-pay-tenant">'+p.tenant_name+'</div><div class="ldp-pay-prop">'+(p.unit_label||'')+'</div></div>'
+        + '<span class="ldp-pay-status '+(p.status==='pending'?'due':p.status)+'">'+(p.status==='paid'?'Paid':p.status==='overdue'?'Overdue':'Due')+'</span>'
+        + '<div class="ldp-pay-amt">'+Number(p.amount).toLocaleString()+'</div></div>';
+    }).join('') : '<div style="text-align:center;padding:16px;color:#8B8880;font-size:12.5px;">No rent charges yet</div>';
+  }
+
+  var maintSummary = document.getElementById('ldp-maint-summary');
+  if (maintSummary) {
+    var mtop5 = LDP_MAINTENANCE.slice(0, 5);
+    maintSummary.innerHTML = mtop5.length ? mtop5.map(function(item) {
+      var badge = item.status === 'completed' || item.status === 'done' ? 'done' : item.status === 'new' ? 'new' : 'prog';
+      return '<div class="ldp-maint-item"><div class="ldp-maint-bar '+(item.priority||'medium')+'"></div>'
+        + '<div style="flex:1"><div class="ldp-maint-title">'+item.title+'</div><div class="ldp-maint-meta">'+ldpPropTitle(item.listing_id)+'</div></div>'
+        + '<span class="ldp-maint-badge '+badge+'">'+(badge==='done'?'Done':badge==='new'?'New':'In Progress')+'</span></div>';
+    }).join('') : '<div style="text-align:center;padding:16px;color:#8B8880;font-size:12.5px;">No maintenance requests</div>';
+  }
+
+  var nameInput = document.getElementById('ldp-set-name');
+  var emailInput = document.getElementById('ldp-set-email');
+  var phoneInput = document.getElementById('ldp-set-phone');
+  if (nameInput && window.currentUser) {
+    nameInput.value = window.currentUser.name || '';
+    emailInput.value = window.currentUser.email || '';
+    phoneInput.value = window.currentUser.phone || '';
+  }
+}
+
+function ldpPopulateSelects() {
+  var listingSel = document.getElementById('ldp-nt-listing');
+  if (listingSel) {
+    listingSel.innerHTML = '<option value="">Select property…</option>'
+      + LDP_PROPERTIES.map(function(p) { return '<option value="'+p.id+'">'+p.title+'</option>'; }).join('');
+  }
+  var tenantSel = document.getElementById('ldp-maint-tenant');
+  if (tenantSel) {
+    tenantSel.innerHTML = '<option value="">Select tenant…</option>'
+      + LDP_TENANTS.map(function(t) { return '<option value="'+t.id+'" data-listing="'+t.listing_id+'">'+t.name+'</option>'; }).join('');
+  }
 }
 
 function closeLandlordPortal() {
@@ -2274,14 +2358,17 @@ function ldpNav(navEl, viewId) {
     'ldp-analytics':'Analytics','ldp-maintenance':'Maintenance Requests',
     'ldp-messages-v':'Messages','ldp-docs':'Documents','ldp-settings':'Settings'
   };
+  var openMaint = LDP_MAINTENANCE.filter(function(m) { return m.status !== 'completed' && m.status !== 'done'; }).length;
+  var unreadMsgs = ldpThreads().filter(function(t) { return t.unread; }).length;
+  var firstName = ((window.currentUser && window.currentUser.name) || 'there').split(' ')[0];
   var subs = {
-    'ldp-dashboard':'Good morning, James · April 2026',
-    'ldp-properties':'8 active listings across Nairobi & Kiambu',
-    'ldp-tenants':'31 active tenants across 8 properties',
-    'ldp-rent':'May 2026 · KES 284,000 collected',
+    'ldp-dashboard': 'Good day, ' + firstName + ' · ' + new Date().toLocaleDateString('en-KE', { month: 'long', year: 'numeric' }),
+    'ldp-properties': LDP_OVERVIEW.total_properties + ' propert' + (LDP_OVERVIEW.total_properties === 1 ? 'y' : 'ies') + ' listed',
+    'ldp-tenants': LDP_TENANTS.filter(function(t) { return t.status === 'active'; }).length + ' active tenant(s) across ' + LDP_OVERVIEW.total_properties + ' properties',
+    'ldp-rent': 'KES ' + LDP_OVERVIEW.monthly_income.toLocaleString() + ' collected · KES ' + LDP_OVERVIEW.outstanding.toLocaleString() + ' outstanding',
     'ldp-analytics':'Income, occupancy, and yield trends',
-    'ldp-maintenance':'5 open requests · 1 urgent',
-    'ldp-messages-v':'Inbox · 2 unread',
+    'ldp-maintenance': openMaint + ' open request(s)',
+    'ldp-messages-v': 'Inbox · ' + unreadMsgs + ' unread',
     'ldp-docs':'Leases, receipts, compliance documents',
     'ldp-settings':'Account & notification preferences'
   };
@@ -2316,228 +2403,434 @@ function ldpToast(msg) {
 function ldpSearch(q) {
   if (!q.trim()) return;
   var lq = q.toLowerCase();
-  var hit = LDP_TENANTS.find(function(t) { return t.name.toLowerCase().includes(lq) || t.unit.toLowerCase().includes(lq); });
+  var hit = LDP_TENANTS.find(function(t) { return t.name.toLowerCase().includes(lq) || (t.unit_label||'').toLowerCase().includes(lq); });
   if (hit) { ldpNav(null,'ldp-tenants'); ldpToast('Showing results for "'+q+'"'); }
   else { ldpToast('No results for "'+q+'" — try a tenant name or property'); }
 }
 
-// ── Render: Occupancy Chart ───────────────────────────────────
+// ── Render: Occupancy ──────────────────────────────────────────
+// No historical occupancy is tracked, so this shows the current
+// snapshot rather than fabricating an 8-month trend.
 function ldpRenderOccChart() {
   var el = document.getElementById('ldp-occ-chart'); if (!el) return;
-  var months = ['Sep','Oct','Nov','Dec','Jan','Feb','Mar','Apr'];
-  var rates  = [72,75,78,80,76,79,81,82];
-  el.innerHTML = '';
-  months.forEach(function(m, i) {
-    var h = Math.round((rates[i]/100)*82);
-    var wrap = document.createElement('div'); wrap.className='ldp-occ-wrap';
-    var bar  = document.createElement('div');
-    bar.className = 'ldp-occ-bar ' + (i===months.length-1?'filled':i===3?'teal':'filled');
-    bar.style.height = h+'px'; bar.title = rates[i]+'% occupancy';
-    var lbl = document.createElement('div'); lbl.className='ldp-occ-lbl'; lbl.textContent=m;
-    wrap.appendChild(bar); wrap.appendChild(lbl);
-    el.appendChild(wrap);
-  });
+  var occupied = LDP_OVERVIEW.occupied_units || 0;
+  var total    = LDP_OVERVIEW.total_properties || 0;
+  var pct      = total > 0 ? Math.round((occupied / Math.max(total, 1)) * 100) : 0;
+  el.innerHTML = '<div style="text-align:center;padding:12px 0;">'
+    + '<div style="font-family:\'Playfair Display\',serif;font-size:32px;font-weight:700;color:var(--gold);">' + pct + '%</div>'
+    + '<div style="font-size:12px;color:#8B8880;margin-top:4px;">' + occupied + ' active tenant' + (occupied === 1 ? '' : 's') + ' across ' + total + ' propert' + (total === 1 ? 'y' : 'ies') + '</div>'
+  + '</div>';
 }
 
 // ── Render: Tenants ──────────────────────────────────────────
+function ldpPropTitle(listingId) {
+  var p = LDP_PROPERTIES.find(function(x) { return x.id === listingId; });
+  return p ? p.title : 'Unknown property';
+}
+function ldpTenantInitials(name) {
+  return (name || '?').split(' ').map(function(w) { return w[0]; }).join('').slice(0, 2).toUpperCase();
+}
+function ldpTenantRentStatus(tenantId) {
+  var rows = LDP_RENT.filter(function(r) { return r.tenant_id === tenantId; })
+    .sort(function(a, b) { return (b.period || '').localeCompare(a.period || ''); });
+  return rows[0] || null;
+}
 function ldpRenderTenants() {
   var el = document.getElementById('ldp-tenant-grid'); if (!el) return;
-  var statusColor = {paid:'#27AE60',due:'#E67E22',overdue:'#C0392B'};
-  var statusLabel = {paid:'Paid','due':'Due Today','overdue':'Overdue'};
+  if (!LDP_TENANTS.length) {
+    el.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:40px;color:#8B8880;font-size:13px;">No tenants yet. Add your first tenant to a property.</div>';
+    return;
+  }
+  var statusColor = { paid: '#27AE60', pending: '#E67E22', overdue: '#C0392B' };
+  var statusLabel = { paid: 'Paid', pending: 'Pending', overdue: 'Overdue' };
   el.innerHTML = LDP_TENANTS.map(function(t) {
-    return '<div class="ldp-tenant-card" onclick="ldpToast(\'Opening '+t.name+' profile…\')">'
-      +'<div class="ldp-tenant-av" style="background:'+t.bg+'">'+t.init+'</div>'
+    var rent = ldpTenantRentStatus(t.id);
+    var rs = rent ? rent.status : null;
+    return '<div class="ldp-tenant-card">'
+      +'<div class="ldp-tenant-av" style="background:#C8A84B">'+ldpTenantInitials(t.name)+'</div>'
       +'<div style="flex:1;min-width:0;">'
         +'<div class="ldp-tenant-name">'+t.name+'</div>'
-        +'<div class="ldp-tenant-unit">'+t.unit+'</div>'
-        +'<div class="ldp-tenant-row">Rent: <span>'+t.rent+'</span></div>'
-        +'<div class="ldp-tenant-row" style="margin-top:2px;">Lease: <span>'+t.lease+'</span></div>'
+        +'<div class="ldp-tenant-unit">'+ldpPropTitle(t.listing_id)+(t.unit_label ? ' · '+t.unit_label : '')+'</div>'
+        +'<div class="ldp-tenant-row">Rent: <span>KES '+Number(t.monthly_rent).toLocaleString()+'</span></div>'
+        +'<div class="ldp-tenant-row" style="margin-top:2px;">Lease: <span>'+(t.lease_start || '—')+' – '+(t.lease_end || 'ongoing')+'</span></div>'
         +'<div style="display:flex;gap:6px;margin-top:7px;flex-wrap:wrap;">'
-          +'<span style="font-size:10.5px;font-weight:600;padding:2px 9px;border-radius:20px;background:rgba('+(t.status==='paid'?'39,174,96':t.status==='due'?'230,126,34':'192,57,43')+',.12);color:'+statusColor[t.status]+'">'+statusLabel[t.status]+'</span>'
-          +(t.status!=='paid'?'<button class="ldp-remind-btn" onclick="event.stopPropagation();ldpToast(\'Reminder sent to '+t.name+' via WhatsApp ✓\')">📲 Remind</button>':'')
-          +'<button class="ldp-wa-btn" onclick="event.stopPropagation();ldpToast(\'Opening WhatsApp for '+t.name+'…\')">WhatsApp</button>'
+          +(rs ? '<span style="font-size:10.5px;font-weight:600;padding:2px 9px;border-radius:20px;background:'+statusColor[rs]+'1F;color:'+statusColor[rs]+'">'+statusLabel[rs]+'</span>' : '<span style="font-size:10.5px;color:#8B8880;">No charge this period</span>')
+          +'<button class="ldp-wa-btn" onclick="event.stopPropagation();window.open(\'https://wa.me/'+t.phone.replace(/\D/g,'')+'\',\'_blank\')">WhatsApp</button>'
         +'</div>'
       +'</div>'
     +'</div>';
   }).join('');
+}
+
+async function ldpSubmitTenant() {
+  var listing_id = document.getElementById('ldp-nt-listing')?.value;
+  var name = document.getElementById('ldp-nt-name')?.value.trim();
+  var phone = document.getElementById('ldp-nt-phone')?.value.trim();
+  var unit_label = document.getElementById('ldp-nt-unit')?.value.trim();
+  var monthly_rent = Number(document.getElementById('ldp-nt-rent')?.value);
+  var lease_start = document.getElementById('ldp-nt-lease-start')?.value || null;
+  if (!listing_id || !name || !phone || !monthly_rent) { ldpToast('Property, name, phone and rent are required'); return; }
+  try {
+    const res = await fetch('/api/landlord/tenants', {
+      method: 'POST', headers: crmAuthHeaders(),
+      body: JSON.stringify({ listing_id, name, phone, unit_label, monthly_rent, lease_start }),
+    });
+    const data = await res.json();
+    if (!res.ok) { ldpToast(data.error || 'Failed to add tenant'); return; }
+    ldpToast('Tenant added ✓');
+    document.getElementById('ldp-tenant-form').style.display = 'none';
+    await ldpLoadAll(true);
+    ldpRenderTenants();
+    ldpUpdateSummaries();
+    ldpPopulateSelects();
+  } catch (err) { console.error(err); ldpToast('Unable to add tenant — check your connection'); }
+}
+
+async function ldpSubmitMaintenance() {
+  var tenantSel = document.getElementById('ldp-maint-tenant');
+  var tenant_id = tenantSel?.value;
+  var listing_id = tenantSel?.selectedOptions[0]?.dataset.listing;
+  var title = document.getElementById('ldp-maint-title')?.value.trim();
+  var priority = document.getElementById('ldp-maint-priority')?.value;
+  if (!title) { ldpToast('Issue title is required'); return; }
+  try {
+    const res = await fetch('/api/maintenance', {
+      method: 'POST', headers: crmAuthHeaders(),
+      body: JSON.stringify({ listing_id: listing_id || undefined, tenant_id: tenant_id || undefined, title, priority }),
+    });
+    const data = await res.json();
+    if (!res.ok) { ldpToast(data.error || 'Failed to log request'); return; }
+    ldpToast('Maintenance request logged ✓');
+    document.getElementById('ldp-maint-form').style.display = 'none';
+    const maintRes = await fetch('/api/maintenance', { headers: crmAuthHeaders() });
+    if (maintRes.ok) LDP_MAINTENANCE = await maintRes.json();
+    ldpRenderMaintFull();
+    ldpUpdateSummaries();
+  } catch (err) { console.error(err); ldpToast('Unable to log request — check your connection'); }
+}
+
+async function ldpSaveProfile() {
+  var name = document.getElementById('ldp-set-name')?.value.trim();
+  var phone = document.getElementById('ldp-set-phone')?.value.trim();
+  try {
+    const res = await fetch('/api/auth/me', {
+      method: 'PUT', headers: crmAuthHeaders(), body: JSON.stringify({ name, phone }),
+    });
+    const data = await res.json();
+    if (!res.ok) { ldpToast(data.error || 'Failed to save'); return; }
+    window.currentUser = data;
+    ldpUpdateSummaries();
+    ldpToast('Profile saved ✓');
+  } catch (err) { console.error(err); ldpToast('Unable to save — check your connection'); }
 }
 
 // ── Render: Full Rent Collection view ─────────────────────────
 function ldpRenderRentFull() {
   var el = document.getElementById('ldp-rent-full'); if (!el) return;
-  var allPay = [
-    {day:'01',mon:'May',name:'Amina Ochieng',  prop:'Westlands Court · 3A',    status:'paid',   amt:'8,000'},
-    {day:'01',mon:'May',name:'Brian Otieno',   prop:'Kilimani Heights · 2C',   status:'paid',   amt:'9,500'},
-    {day:'01',mon:'May',name:'Grace Njoroge',  prop:"Lang'ata Block B · 4",    status:'paid',   amt:'6,500'},
-    {day:'01',mon:'May',name:'Peter Kamau',    prop:'Ruaka Villas · 3',        status:'paid',   amt:'7,500'},
-    {day:'01',mon:'May',name:'Joyce Muthoni',  prop:'Westlands Court · 7',     status:'paid',   amt:'8,000'},
-    {day:'01',mon:'May',name:'Daniel Mugo',    prop:'Ruaka Villas · 1A',       status:'due',    amt:'7,500'},
-    {day:'24',mon:'Apr',name:'Faith Wanjiku',  prop:'Thika Rd. Studio · 5',   status:'overdue',amt:'5,000'},
-    {day:'18',mon:'Apr',name:'Samuel Kariuki', prop:"Lang'ata Block B · 2",    status:'overdue',amt:'6,500'},
-    {day:'15',mon:'Apr',name:'Unoccupied',     prop:'Thika Rd. Studio · 2,3,6',status:'overdue',amt:'—'},
-  ];
-  el.innerHTML = allPay.map(function(p) {
+  if (!LDP_RENT.length) {
+    el.innerHTML = '<div style="text-align:center;padding:40px;color:#8B8880;font-size:13px;">No rent charges yet. Generate this month\'s rent from the button above.</div>';
+    return;
+  }
+  el.innerHTML = LDP_RENT.map(function(p) {
+    var d = p.due_date ? new Date(p.due_date) : null;
+    var day = d ? String(d.getDate()).padStart(2, '0') : '—';
+    var mon = d ? d.toLocaleDateString('en-KE', { month: 'short' }) : '';
+    var displayStatus = p.status === 'pending' && d && d < new Date() ? 'overdue' : p.status;
     return '<div class="ldp-pay-item">'
-      +'<div class="ldp-pay-date"><div class="ldp-pay-day">'+p.day+'</div><div class="ldp-pay-month">'+p.mon+'</div></div>'
-      +'<div class="ldp-pay-info"><div class="ldp-pay-tenant">'+p.name+'</div><div class="ldp-pay-prop">'+p.prop+'</div></div>'
-      +'<span class="ldp-pay-status '+p.status+'">'+(p.status==='paid'?'Paid':p.status==='due'?'Due Today':'Overdue')+'</span>'
-      +(p.status!=='paid'&&p.name!=='Unoccupied'?'<button class="ldp-remind-btn" onclick="ldpToast(\'M-Pesa reminder sent to '+p.name+' ✓\')">📱 Remind</button>':'')
-      +(p.status==='paid'?'<button class="ldp-remind-btn" onclick="ldpToast(\'Receipt generated for '+p.name+' ✓\')">🧾 Receipt</button>':'')
-      +'<div class="ldp-pay-amt">'+p.amt+'</div>'
+      +'<div class="ldp-pay-date"><div class="ldp-pay-day">'+day+'</div><div class="ldp-pay-month">'+mon+'</div></div>'
+      +'<div class="ldp-pay-info"><div class="ldp-pay-tenant">'+p.tenant_name+'</div><div class="ldp-pay-prop">'+(p.unit_label||'')+' · '+p.period+'</div></div>'
+      +'<span class="ldp-pay-status '+(displayStatus==='pending'?'due':displayStatus)+'">'+(p.status==='paid'?'Paid':displayStatus==='overdue'?'Overdue':'Due')+'</span>'
+      +(p.status!=='paid'?'<button class="ldp-remind-btn" onclick="ldpMarkRentPaid('+p.id+')">✓ Mark Paid</button>':'')
+      +'<div class="ldp-pay-amt">'+Number(p.amount).toLocaleString()+'</div>'
     +'</div>';
   }).join('');
+}
+
+async function ldpGenerateRent() {
+  var period = new Date().toISOString().slice(0, 7);
+  try {
+    const res = await fetch('/api/landlord/rent/generate', {
+      method: 'POST', headers: crmAuthHeaders(), body: JSON.stringify({ period }),
+    });
+    const data = await res.json();
+    if (!res.ok) { ldpToast(data.error || 'Failed to generate rent'); return; }
+    ldpToast(data.message);
+    await ldpLoadAll(true);
+    ldpRenderRentFull();
+    ldpRenderTenants();
+    ldpRenderOccChart();
+  } catch (err) { console.error(err); ldpToast('Unable to generate rent — check your connection'); }
+}
+
+async function ldpMarkRentPaid(id) {
+  try {
+    const res = await fetch('/api/landlord/rent/'+id+'/paid', {
+      method: 'PATCH', headers: crmAuthHeaders(), body: JSON.stringify({}),
+    });
+    const data = await res.json();
+    if (!res.ok) { ldpToast(data.error || 'Failed to mark as paid'); return; }
+    const row = LDP_RENT.find(function(r) { return r.id === id; });
+    if (row) { row.status = 'paid'; row.paid_date = new Date().toISOString().split('T')[0]; }
+    ldpRenderRentFull();
+    ldpRenderTenants();
+    ldpToast('Marked as paid ✓');
+  } catch (err) { console.error(err); ldpToast('Unable to update — check your connection'); }
 }
 
 // ── Render: Full Maintenance view ─────────────────────────────
 function ldpRenderMaintFull() {
   var el = document.getElementById('ldp-maint-full'); if (!el) return;
-  var items = [
-    {priority:'urgent',title:'Leaking pipe in bathroom',meta:'Kilimani Heights · 4B · Submitted 5h ago',badge:'new',badgeLabel:'Urgent',action:'📲 Assign Plumber'},
-    {priority:'high',  title:'Electrical fault — no power in kitchen',meta:'Westlands Court · Unit 7 · Submitted 1 day ago',badge:'new',badgeLabel:'New',action:'⚡ Assign Electrician'},
-    {priority:'medium',title:'Broken window latch',meta:'Ruaka Villas · Unit 3 · Assigned to Kamau Repairs',badge:'prog',badgeLabel:'In Progress',action:null},
-    {priority:'low',   title:'Repaint common staircase',meta:"Lang'ata Block B · Scheduled May 10",badge:'prog',badgeLabel:'Scheduled',action:null},
-    {priority:'low',   title:'Garden gate repair',meta:'Ruaka Villas · Completed Apr 20 · KES 3,200',badge:'done',badgeLabel:'Done',action:null},
-  ];
-  el.innerHTML = items.map(function(item) {
+  if (!LDP_MAINTENANCE.length) {
+    el.innerHTML = '<div style="text-align:center;padding:40px;color:#8B8880;font-size:13px;">No maintenance requests yet.</div>';
+    return;
+  }
+  var validPriority = ['urgent', 'high', 'medium', 'low'];
+  el.innerHTML = LDP_MAINTENANCE.map(function(item) {
+    var priority = validPriority.includes(item.priority) ? item.priority : 'medium';
+    var badge = item.status === 'completed' || item.status === 'done' ? 'done' : item.status === 'new' ? 'new' : 'prog';
+    var badgeLabel = badge === 'done' ? 'Done' : badge === 'new' ? 'New' : (item.status || 'In Progress');
+    var when = item.created_at ? new Date(item.created_at).toLocaleDateString('en-KE', { month: 'short', day: 'numeric' }) : '';
     return '<div class="ldp-maint-item">'
-      +'<div class="ldp-maint-bar '+item.priority+'"></div>'
+      +'<div class="ldp-maint-bar '+priority+'"></div>'
       +'<div style="flex:1;">'
         +'<div class="ldp-maint-title">'+item.title+'</div>'
-        +'<div class="ldp-maint-meta">'+item.meta+'</div>'
-        +(item.action?'<button class="ldp-remind-btn" onclick="ldpToast(\''+item.action+' — provider notified ✓\')">'+item.action+'</button>':'')
-        +'<button class="ldp-wa-btn" onclick="ldpToast(\'Opening WhatsApp for maintenance update…\')">📲 Update</button>'
+        +'<div class="ldp-maint-meta">'+ldpPropTitle(item.listing_id)+' · Submitted '+when+(item.assigned_to?' · Assigned to '+item.assigned_to:'')+'</div>'
+        +(badge!=='done'?'<button class="ldp-remind-btn" style="background:var(--gold);color:#0F0E0A;border:none;" onclick="assignProviderForProblem(\''+item.title.replace(/'/g,"\\'")+'\')">🔧 Find Provider →</button>':'')
+        +(badge!=='done'?'<button class="ldp-remind-btn" onclick="ldpMarkMaintDone('+item.id+')">✓ Mark Done</button>':'')
       +'</div>'
-      +'<span class="ldp-maint-badge '+item.badge+'">'+item.badgeLabel+'</span>'
+      +'<span class="ldp-maint-badge '+badge+'">'+badgeLabel+'</span>'
     +'</div>';
   }).join('');
+}
+
+async function ldpMarkMaintDone(id) {
+  try {
+    const res = await fetch('/api/maintenance/'+id, {
+      method: 'PATCH', headers: crmAuthHeaders(), body: JSON.stringify({ status: 'completed' }),
+    });
+    const data = await res.json();
+    if (!res.ok) { ldpToast(data.error || 'Failed to update'); return; }
+    const row = LDP_MAINTENANCE.find(function(r) { return r.id === id; });
+    if (row) row.status = 'completed';
+    ldpRenderMaintFull();
+    ldpToast('Marked as done ✓');
+  } catch (err) { console.error(err); ldpToast('Unable to update — check your connection'); }
 }
 
 // ── Render: Analytics ────────────────────────────────────────
 function ldpRenderAnalytics() {
   var el = document.getElementById('ldp-income-chart-wrap'); if (!el) return;
-  var months  = ['Sep','Oct','Nov','Dec','Jan','Feb','Mar','Apr'];
-  var incomes = [210,225,238,255,242,260,271,284];
-  var maxInc  = Math.max.apply(null, incomes);
+  var trend = LDP_OVERVIEW.income_trend || [];
+  if (!trend.length) {
+    el.innerHTML = '<div style="text-align:center;padding:40px;color:#8B8880;font-size:13px;">No paid rent yet — income trend will appear once rent is collected.</div>';
+    return;
+  }
+  var totals = trend.map(function(t) { return t.total; });
+  var maxInc = Math.max.apply(null, totals, 1);
+  var best   = trend.reduce(function(a, b) { return b.total > a.total ? b : a; });
+  var avg    = totals.reduce(function(a, b) { return a + b; }, 0) / totals.length;
+  var ytd    = trend.filter(function(t) { return t.period.startsWith(String(new Date().getFullYear())); })
+    .reduce(function(s, t) { return s + t.total; }, 0);
+
   var chartHtml = '<div class="ldp-income-chart">'
-    + months.map(function(m,i){
-        var h = Math.round((incomes[i]/maxInc)*72);
+    + trend.map(function(t, i) {
+        var h = Math.round((t.total / maxInc) * 72);
         return '<div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;">'
-          +'<div class="ldp-income-bar'+(i===months.length-1?' this':'')+'" style="height:'+h+'px;width:100%;" title="KES '+incomes[i]+'K"></div>'
-          +'<div class="ldp-income-lbl">'+m+'</div>'
+          +'<div class="ldp-income-bar'+(i === trend.length - 1 ? ' this' : '')+'" style="height:'+h+'px;width:100%;" title="KES '+t.total.toLocaleString()+'"></div>'
+          +'<div class="ldp-income-lbl">'+t.period+'</div>'
         +'</div>';
       }).join('')
   + '</div>';
   chartHtml += '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:16px;">'
-    + '<div style="background:#252420;border-radius:8px;padding:12px;border:1px solid rgba(255,255,255,.07);"><div style="font-size:10px;color:#8B8880;text-transform:uppercase;letter-spacing:.08em;margin-bottom:4px;">Best Month</div><div style="font-family:\'Playfair Display\',serif;font-size:18px;color:#FAFAF8;">Apr 2026</div><div style="font-size:11px;color:#27AE60;">KES 284K</div></div>'
-    + '<div style="background:#252420;border-radius:8px;padding:12px;border:1px solid rgba(255,255,255,.07);"><div style="font-size:10px;color:#8B8880;text-transform:uppercase;letter-spacing:.08em;margin-bottom:4px;">Monthly Avg</div><div style="font-family:\'Playfair Display\',serif;font-size:18px;color:#FAFAF8;">KES 248K</div><div style="font-size:11px;color:var(--gold);">+14% YoY</div></div>'
-    + '<div style="background:#252420;border-radius:8px;padding:12px;border:1px solid rgba(255,255,255,.07);"><div style="font-size:10px;color:#8B8880;text-transform:uppercase;letter-spacing:.08em;margin-bottom:4px;">YTD Total</div><div style="font-family:\'Playfair Display\',serif;font-size:18px;color:#FAFAF8;">KES 1.8M</div><div style="font-size:11px;color:#27AE60;">On track</div></div>'
+    + '<div style="background:#252420;border-radius:8px;padding:12px;border:1px solid rgba(255,255,255,.07);"><div style="font-size:10px;color:#8B8880;text-transform:uppercase;letter-spacing:.08em;margin-bottom:4px;">Best Period</div><div style="font-family:\'Playfair Display\',serif;font-size:18px;color:#FAFAF8;">'+best.period+'</div><div style="font-size:11px;color:#27AE60;">KES '+best.total.toLocaleString()+'</div></div>'
+    + '<div style="background:#252420;border-radius:8px;padding:12px;border:1px solid rgba(255,255,255,.07);"><div style="font-size:10px;color:#8B8880;text-transform:uppercase;letter-spacing:.08em;margin-bottom:4px;">Period Avg</div><div style="font-family:\'Playfair Display\',serif;font-size:18px;color:#FAFAF8;">KES '+Math.round(avg).toLocaleString()+'</div></div>'
+    + '<div style="background:#252420;border-radius:8px;padding:12px;border:1px solid rgba(255,255,255,.07);"><div style="font-size:10px;color:#8B8880;text-transform:uppercase;letter-spacing:.08em;margin-bottom:4px;">YTD Total</div><div style="font-family:\'Playfair Display\',serif;font-size:18px;color:#FAFAF8;">KES '+ytd.toLocaleString()+'</div></div>'
   + '</div>';
   el.innerHTML = chartHtml;
 }
 
 // ── Render: Documents ────────────────────────────────────────
+var LDP_DOC_ICONS = { lease: '📄', id: '🪪', receipt: '🧾', compliance: '📋', other: '📁' };
+function ldpFileSize(bytes) {
+  if (!bytes) return '';
+  if (bytes < 1024) return bytes + ' B';
+  if (bytes < 1024 * 1024) return Math.round(bytes / 1024) + ' KB';
+  return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
+}
 function ldpRenderDocs() {
   var el = document.getElementById('ldp-docs-list'); if (!el) return;
+  var body = !LDP_DOCS.length
+    ? '<div style="text-align:center;padding:40px;color:#8B8880;font-size:13px;">No documents uploaded yet.</div>'
+    : LDP_DOCS.map(function(d) {
+        var when = d.created_at ? new Date(d.created_at).toLocaleDateString('en-KE', { year: 'numeric', month: 'short', day: 'numeric' }) : '';
+        return '<div class="ldp-doc-item">'
+          +'<div class="ldp-doc-icon">'+(LDP_DOC_ICONS[d.category] || '📁')+'</div>'
+          +'<div style="flex:1;cursor:pointer;" onclick="ldpDownloadDocument('+d.id+',\''+d.filename.replace(/'/g,"\\'")+'\')"><div class="ldp-doc-name">'+d.filename+'</div><div class="ldp-doc-meta">'+d.category+' · '+when+' · '+ldpFileSize(d.file_size)+'</div></div>'
+          +'<div class="ldp-doc-dl" onclick="ldpDownloadDocument('+d.id+',\''+d.filename.replace(/'/g,"\\'")+'\')">↓ Download</div>'
+          +'<button class="ldp-wa-btn" style="margin-left:8px;" onclick="ldpDeleteDocument('+d.id+')">✕</button>'
+        +'</div>';
+      }).join('');
   el.innerHTML = '<div class="ldp-card-hdr"><div class="ldp-card-title">All Documents</div>'
-    +'<span class="ldp-card-act" onclick="ldpToast(\'Upload dialog opened\')">＋ Upload</span></div>'
-    +'<div class="ldp-card-body" style="padding-top:6px;padding-bottom:6px;">'
-    + LDP_DOCS.map(function(d){
-      return '<div class="ldp-doc-item" onclick="ldpToast(\'Downloading '+d.name+'…\')">'
-        +'<div class="ldp-doc-icon">'+d.icon+'</div>'
-        +'<div><div class="ldp-doc-name">'+d.name+'</div><div class="ldp-doc-meta">'+d.meta+' · '+d.size+'</div></div>'
-        +'<div class="ldp-doc-dl">↓ Download</div>'
-      +'</div>';
-    }).join('')
-  +'</div>';
+    +'<span class="ldp-card-act" onclick="document.getElementById(\'ldp-doc-file-input\').click()">＋ Upload</span></div>'
+    +'<div class="ldp-card-body" style="padding-top:6px;padding-bottom:6px;">'+body+'</div>';
+}
+
+async function ldpDownloadDocument(id, filename) {
+  try {
+    const res = await fetch('/api/landlord/documents/'+id+'/file', { headers: crmAuthHeaders() });
+    if (!res.ok) { ldpToast('Unable to download document'); return; }
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = filename;
+    document.body.appendChild(a); a.click(); a.remove();
+    URL.revokeObjectURL(url);
+  } catch (err) { console.error(err); ldpToast('Unable to download — check your connection'); }
+}
+
+async function ldpUploadDocumentFile(file) {
+  if (!file) return;
+  const body = new FormData();
+  body.append('file', file);
+  body.append('category', 'other');
+  try {
+    const token = localStorage.getItem('nyumba_token');
+    const res = await fetch('/api/landlord/documents', {
+      method: 'POST',
+      headers: token ? { Authorization: 'Bearer ' + token } : {},
+      body,
+    });
+    const data = await res.json();
+    if (!res.ok) { ldpToast(data.error || 'Upload failed'); return; }
+    ldpToast('Document uploaded ✓');
+    const docsRes = await fetch('/api/landlord/documents', { headers: crmAuthHeaders() });
+    if (docsRes.ok) LDP_DOCS = await docsRes.json();
+    ldpRenderDocs();
+  } catch (err) { console.error(err); ldpToast('Unable to upload — check your connection'); }
+}
+
+async function ldpDeleteDocument(id) {
+  try {
+    const res = await fetch('/api/landlord/documents/'+id, { method: 'DELETE', headers: crmAuthHeaders() });
+    const data = await res.json();
+    if (!res.ok) { ldpToast(data.error || 'Delete failed'); return; }
+    LDP_DOCS = LDP_DOCS.filter(function(d) { return d.id !== id; });
+    ldpRenderDocs();
+    ldpToast('Document deleted');
+  } catch (err) { console.error(err); ldpToast('Unable to delete — check your connection'); }
 }
 
 // ── Render: Properties full view ─────────────────────────────
 function ldpRenderProperties() {
   var el = document.getElementById('ldp-props-full'); if (!el) return;
-  el.innerHTML = '<div class="ldp-tabs">'
-    +'<div class="ldp-tab ldp-active" onclick="ldpTab(this)">All</div>'
-    +'<div class="ldp-tab" onclick="ldpTab(this)">Occupied</div>'
-    +'<div class="ldp-tab" onclick="ldpTab(this)">Vacant</div>'
-    +'<div class="ldp-tab" onclick="ldpTab(this)">Listed on Nyumba</div>'
-  +'</div>'
-  +'<div style="overflow-x:auto;"><table class="ldp-table"><thead><tr>'
-    +'<th>Property</th><th>Units</th><th>Occupancy</th><th>Income</th><th>Status</th><th>Actions</th>'
+  if (!LDP_PROPERTIES.length) {
+    el.innerHTML = '<div style="text-align:center;padding:40px;color:#8B8880;font-size:13px;">No properties listed yet. Use "Add Property" to list your first one.</div>';
+    return;
+  }
+  el.innerHTML = '<div style="overflow-x:auto;"><table class="ldp-table"><thead><tr>'
+    +'<th>Property</th><th>Occupancy</th><th>Price</th><th>Status</th><th>Actions</th>'
   +'</tr></thead><tbody>'
-  +[
-    {n:'Westlands Court',    l:'Westlands, Nairobi',  u:'12/12',occ:'high',  pct:'100%',inc:'96,000',st:'Active',  nyumba:'buy2'},
-    {n:'Kilimani Heights',  l:'Kilimani, Nairobi',   u:'8/10', occ:'high',  pct:'80%', inc:'72,000',st:'Active',  nyumba:'rent2'},
-    {n:'Ruaka Villas',      l:'Ruaka, Kiambu',       u:'5/8',  occ:'mid',   pct:'63%', inc:'52,000',st:'Partial', nyumba:'buy3'},
-    {n:"Lang'ata Block B",  l:"Lang'ata, Nairobi",   u:'3/6',  occ:'mid',   pct:'50%', inc:'36,000',st:'Partial', nyumba:null},
-    {n:'Thika Rd. Studios', l:'Roysambu, Nairobi',   u:'3/8',  occ:'low',   pct:'38%', inc:'28,000',st:'Attention',nyumba:null},
-  ].map(function(r){
-    return '<tr>'
-      +'<td><div class="ldp-prop-name">'+r.n+'</div><div class="ldp-prop-loc">📍 '+r.l+'</div></td>'
-      +'<td>'+r.u+'</td>'
-      +'<td><span class="ldp-pill '+r.occ+'"><span class="ldp-dot2"></span>'+r.pct+'</span></td>'
-      +'<td>KES '+r.inc+'</td>'
-      +'<td><span class="ldp-pill '+(r.st==='Active'?'high':r.st==='Partial'?'mid':'low')+'">'+r.st+'</span></td>'
-      +'<td style="display:flex;gap:5px;align-items:center;">'
-        +(r.nyumba?'<button class="ldp-remind-btn" onclick="closeLandlordPortal();OProp(\''+r.nyumba+'\')">View on Nyumba</button>':'')
-        +(r.nyumba?'<button class="ldp-wa-btn" onclick="closeLandlordPortal();openShareModal(\''+r.nyumba+'\')">📤 Share</button>':'')
-        +'<button class="ldp-remind-btn" onclick="ldpToast(\'Opening edit form for '+r.n+'…\')">✏️ Edit</button>'
-      +'</td>'
-    +'</tr>';
-  }).join('')
+  + LDP_PROPERTIES.map(function(p) {
+      var occupied = LDP_TENANTS.some(function(t) { return t.listing_id === p.id && t.status === 'active'; });
+      var st = p.status === 'live' ? 'Active' : p.status === 'pending' ? 'Pending Review' : p.status;
+      return '<tr>'
+        +'<td><div class="ldp-prop-name">'+p.title+'</div><div class="ldp-prop-loc">📍 '+(p.area || p.town)+', '+p.county+'</div></td>'
+        +'<td><span class="ldp-pill '+(occupied ? 'high' : 'low')+'"><span class="ldp-dot2"></span>'+(occupied ? 'Occupied' : 'Vacant')+'</span></td>'
+        +'<td>KES '+Number(p.price).toLocaleString()+'</td>'
+        +'<td><span class="ldp-pill '+(p.status==='live'?'high':'mid')+'">'+st+'</span></td>'
+        +'<td></td>'
+      +'</tr>';
+    }).join('')
   +'</tbody></table></div>';
 }
 
 // ── Render: Message threads ───────────────────────────────────
+// /api/messages is generic (sender/recipient ids, no names) -- group into
+// threads by counterpart id client-side, same approach as the buyer-facing
+// messages page.
+function ldpThreads() {
+  var myId = window.currentUser && window.currentUser.id;
+  var byContact = {};
+  LDP_MESSAGES.forEach(function(m) {
+    var contactId = m.sender_id === myId ? m.recipient_id : m.sender_id;
+    if (!byContact[contactId]) byContact[contactId] = [];
+    byContact[contactId].push(m);
+  });
+  return Object.keys(byContact).map(function(cid) {
+    var msgs = byContact[cid].sort(function(a, b) { return new Date(a.created_at) - new Date(b.created_at); });
+    var last = msgs[msgs.length - 1];
+    var unread = msgs.some(function(m) { return !m.read && m.recipient_id === myId; });
+    return { contactId: Number(cid), msgs: msgs, last: last, unread: unread };
+  }).sort(function(a, b) { return new Date(b.last.created_at) - new Date(a.last.created_at); });
+}
 function ldpRenderMsgThreads() {
   var el = document.getElementById('ldp-msg-threads'); if (!el) return;
-  el.innerHTML = LDP_MSG_THREADS.map(function(t) {
-    return '<div onclick="ldpOpenThread(\''+t.id+'\')" style="padding:12px 14px;border-bottom:1px solid rgba(255,255,255,.06);cursor:pointer;display:flex;gap:9px;align-items:center;transition:background .15s;" onmouseenter="this.style.background=\'rgba(255,255,255,.04)\'" onmouseleave="this.style.background=\'\'">'
-      +'<div style="width:34px;height:34px;border-radius:50%;background:'+t.bg+';display:flex;align-items:center;justify-content:center;font-weight:700;font-size:12px;color:#0F0E0A;flex-shrink:0;">'+t.init+'</div>'
+  var threads = ldpThreads();
+  if (!threads.length) {
+    el.innerHTML = '<div style="padding:24px;text-align:center;color:#8B8880;font-size:13px;">No messages yet.</div>';
+    return;
+  }
+  el.innerHTML = threads.map(function(t) {
+    var time = new Date(t.last.created_at).toLocaleDateString('en-KE', { month: 'short', day: 'numeric' });
+    return '<div onclick="ldpOpenThread('+t.contactId+')" style="padding:12px 14px;border-bottom:1px solid rgba(255,255,255,.06);cursor:pointer;display:flex;gap:9px;align-items:center;">'
+      +'<div style="width:34px;height:34px;border-radius:50%;background:#C8A84B;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:12px;color:#0F0E0A;flex-shrink:0;">#'+t.contactId+'</div>'
       +'<div style="flex:1;min-width:0;">'
         +'<div style="display:flex;justify-content:space-between;margin-bottom:2px;">'
-          +'<span style="font-size:12.5px;font-weight:'+(t.unread?'600':'400')+';color:#FAFAF8;">'+t.name+'</span>'
-          +(t.unread?'<span style="width:7px;height:7px;border-radius:50%;background:var(--gold);flex-shrink:0;margin-top:5px;"></span>':'<span style="font-size:10px;color:#8B8880;">'+t.time+'</span>')
+          +'<span style="font-size:12.5px;font-weight:'+(t.unread?'600':'400')+';color:#FAFAF8;">Contact #'+t.contactId+'</span>'
+          +(t.unread?'<span style="width:7px;height:7px;border-radius:50%;background:var(--gold);flex-shrink:0;margin-top:5px;"></span>':'<span style="font-size:10px;color:#8B8880;">'+time+'</span>')
         +'</div>'
-        +'<div style="font-size:11.5px;color:#8B8880;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">'+t.last+'</div>'
+        +'<div style="font-size:11.5px;color:#8B8880;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">'+t.last.body+'</div>'
       +'</div>'
     +'</div>';
   }).join('');
-  // Open first thread by default
-  ldpOpenThread('m1');
+  ldpOpenThread(threads[0].contactId);
 }
 
-function ldpOpenThread(id) {
-  _ldpActiveMsgThread = id;
-  var thread = LDP_MSG_THREADS.find(function(t){return t.id===id;});
-  var msgs = _ldpMsgConvos[id] || [];
-  var body = document.getElementById('ldp-msg-body'); if (!body) return;
-  thread.unread = false;
-  ldpRenderMsgThreads();
+function ldpOpenThread(contactId) {
+  _ldpActiveMsgThread = contactId;
+  var myId = window.currentUser && window.currentUser.id;
+  var thread = ldpThreads().find(function(t) { return t.contactId === contactId; });
+  var body = document.getElementById('ldp-msg-body'); if (!body || !thread) return;
   body.style.alignItems = 'flex-start';
   body.style.padding = '16px';
-  body.innerHTML = msgs.map(function(m) {
-    var isMe = m.from === 'landlord';
+  body.innerHTML = thread.msgs.map(function(m) {
+    var isMe = m.sender_id === myId;
+    var time = new Date(m.created_at).toLocaleString('en-KE', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
     return '<div style="display:flex;'+(isMe?'justify-content:flex-end':'justify-content:flex-start')+';margin-bottom:10px;">'
       +'<div style="max-width:75%;background:'+(isMe?'rgba(212,175,55,.14)':'#252420')+';border-radius:10px;padding:10px 13px;font-size:12.5px;line-height:1.55;color:'+(isMe?'var(--gold)':'#E8E5DF')+';">'
-        +'<div>'+m.text+'</div>'
-        +'<div style="font-size:10px;color:#8B8880;margin-top:4px;text-align:'+(isMe?'right':'left')+';">'+m.time+'</div>'
+        +'<div>'+m.body+'</div>'
+        +'<div style="font-size:10px;color:#8B8880;margin-top:4px;text-align:'+(isMe?'right':'left')+';">'+time+'</div>'
       +'</div>'
     +'</div>';
   }).join('');
   body.scrollTop = body.scrollHeight;
+
+  // Mark unread messages from this contact as read
+  thread.msgs.filter(function(m) { return !m.read && m.recipient_id === myId; }).forEach(function(m) {
+    fetch('/api/messages/'+m.id+'/read', { method: 'PATCH', headers: crmAuthHeaders() }).catch(function() {});
+    m.read = true;
+  });
+  ldpRenderMsgThreads();
 }
 
-function ldpSendMsg() {
+async function ldpSendMsg() {
   var inp = document.getElementById('ldp-msg-input'); if (!inp || !inp.value.trim()) return;
-  var text = inp.value.trim(); inp.value = '';
+  var text = inp.value.trim();
   if (!_ldpActiveMsgThread) return;
-  if (!_ldpMsgConvos[_ldpActiveMsgThread]) _ldpMsgConvos[_ldpActiveMsgThread] = [];
-  _ldpMsgConvos[_ldpActiveMsgThread].push({from:'landlord',text:text,time:'Just now'});
-  ldpOpenThread(_ldpActiveMsgThread);
-  // Simulate tenant reply
-  setTimeout(function(){
-    _ldpMsgConvos[_ldpActiveMsgThread].push({from:'tenant',text:'Thank you for your message. I will get back to you shortly.',time:'Just now'});
+  try {
+    const res = await fetch('/api/messages', {
+      method: 'POST', headers: crmAuthHeaders(),
+      body: JSON.stringify({ recipient_id: _ldpActiveMsgThread, body: text }),
+    });
+    const data = await res.json();
+    if (!res.ok) { ldpToast(data.error || 'Failed to send'); return; }
+    inp.value = '';
+    LDP_MESSAGES.push({
+      id: data.id, sender_id: window.currentUser.id, recipient_id: _ldpActiveMsgThread,
+      body: text, read: true, created_at: new Date().toISOString(),
+    });
     ldpOpenThread(_ldpActiveMsgThread);
-  }, 1400);
+  } catch (err) { console.error(err); ldpToast('Unable to send — check your connection'); }
 }
 
 function openDashboardForUser(){
@@ -2807,6 +3100,15 @@ window.ldpToast=ldpToast;
 window.ldpSearch=ldpSearch;
 window.ldpOpenThread=ldpOpenThread;
 window.ldpSendMsg=ldpSendMsg;
+window.ldpGenerateRent=ldpGenerateRent;
+window.ldpMarkRentPaid=ldpMarkRentPaid;
+window.ldpMarkMaintDone=ldpMarkMaintDone;
+window.ldpDownloadDocument=ldpDownloadDocument;
+window.ldpUploadDocumentFile=ldpUploadDocumentFile;
+window.ldpDeleteDocument=ldpDeleteDocument;
+window.ldpSubmitTenant=ldpSubmitTenant;
+window.ldpSubmitMaintenance=ldpSubmitMaintenance;
+window.ldpSaveProfile=ldpSaveProfile;
 window.tFav=tFav;
 window.waChat=waChat;
 window.requestCallback=requestCallback;
@@ -3821,51 +4123,13 @@ function assignProviderForProblem(problemText) {
 // Expose to global scope
 window.assignProviderForProblem = assignProviderForProblem;
 
-// ── Override ldpRenderMaintFull so "Assign" buttons use smart routing ────────
-function ldpRenderMaintFullFixed() {
-  var el = document.getElementById('ldp-maint-full'); if (!el) return;
-  var items = [
-    {priority:'urgent', title:'Leaking pipe in bathroom',            meta:'Kilimani Heights · 4B · Submitted 5h ago',             badge:'new',  badgeLabel:'Urgent',      skill:'plumbing'},
-    {priority:'high',   title:'Electrical fault — no power in kitchen', meta:'Westlands Court · Unit 7 · Submitted 1 day ago',    badge:'new',  badgeLabel:'New',         skill:'electrical'},
-    {priority:'medium', title:'Broken window latch',                  meta:'Ruaka Villas · Unit 3 · Assigned to Kamau Repairs',   badge:'prog', badgeLabel:'In Progress', skill:'carpentry'},
-    {priority:'low',    title:'Repaint common staircase',             meta:"Lang'ata Block B · Scheduled May 10",                  badge:'prog', badgeLabel:'Scheduled',   skill:'carpentry'},
-    {priority:'low',    title:'Garden gate repair',                   meta:'Ruaka Villas · Completed Apr 20 · KES 3,200',         badge:'done', badgeLabel:'Done',        skill:'landscaping'},
-  ];
-  var actionLabels = {
-    plumbing:    '🔧 Assign Plumber',
-    electrical:  '⚡ Assign Electrician',
-    carpentry:   '🔨 Assign Carpenter',
-    landscaping: '🌿 Assign Landscaper',
-    security:    '🔒 Assign Security',
-    cleaning:    '🧹 Assign Cleaner',
-  };
-  el.innerHTML = items.map(function(item) {
-    var showBtn = (item.badge === 'new' || item.badge === 'prog') && item.badge !== 'done';
-    var btnLabel = actionLabels[item.skill] || '🔧 Assign Provider';
-    return '<div class="ldp-maint-item">'
-      + '<div class="ldp-maint-bar ' + item.priority + '"></div>'
-      + '<div style="flex:1;">'
-        + '<div class="ldp-maint-title">' + item.title + '</div>'
-        + '<div class="ldp-maint-meta">' + item.meta + '</div>'
-        + (showBtn
-          ? '<button class="ldp-remind-btn" style="background:var(--gold);color:#0F0E0A;border:none;" '
-            + 'onclick="assignProviderForProblem(\'' + item.title.replace(/'/g, "\\'") + '\')">'
-            + btnLabel + ' →</button>'
-          : '')
-        + '<button class="ldp-wa-btn" onclick="ldpToast(\'Opening WhatsApp for maintenance update…\')">📲 Update</button>'
-      + '</div>'
-      + '<span class="ldp-maint-badge ' + item.badge + '">' + item.badgeLabel + '</span>'
-    + '</div>';
-  }).join('');
-}
-
-// Patch: override the old function
+// ldpRenderMaintFull already renders real /api/maintenance data with the
+// smart "Find Provider" routing folded in (see its definition above) --
+// this used to be a second function that overwrote it with fake data on a
+// setTimeout race. Kept as an alias so the two "Fixed"-suffix call sites
+// below still resolve.
+function ldpRenderMaintFullFixed() { ldpRenderMaintFull(); }
 window.ldpRenderMaintFull = ldpRenderMaintFullFixed;
-// Immediately re-render if portal is already open
-(function() {
-  var el = document.getElementById('ldp-maint-full');
-  if (el && el.innerHTML) ldpRenderMaintFullFixed();
-})();
 
 
 // ══════════════════════════════════════════════════════════════
@@ -3877,24 +4141,28 @@ function getAIReplyFull(q) {
 
   // ── TENANTS ────────────────────────────────────────────────
   if (ql.includes('tenant') || ql.includes('overdue') || ql.includes('rent collection') || ql.includes('paid') || ql.includes('evict')) {
-    var paid    = LDP_TENANTS.filter(function(t) { return t.status === 'paid'; }).length;
-    var due     = LDP_TENANTS.filter(function(t) { return t.status === 'due'; }).length;
-    var overdue = LDP_TENANTS.filter(function(t) { return t.status === 'overdue'; }).length;
+    var rentPaid    = LDP_RENT.filter(function(r) { return r.status === 'paid'; }).length;
+    var rentPending = LDP_RENT.filter(function(r) { return r.status === 'pending'; }).length;
+    var rentOverdue = LDP_RENT.filter(function(r) { return r.status === 'overdue'; }).length;
+    var overdueNames = LDP_RENT.filter(function(r) { return r.status === 'overdue'; }).map(function(r) { return r.tenant_name; });
     return '🏢 <strong>Tenant Overview (' + LDP_TENANTS.length + ' total):</strong><br>'
-      + '✅ Paid: ' + paid + ' tenants<br>'
-      + '⏳ Due today: ' + due + ' tenants<br>'
-      + '🚨 Overdue: ' + overdue + ' tenants<br><br>'
-      + 'Overdue tenants: <strong>' + LDP_TENANTS.filter(function(t){return t.status==='overdue';}).map(function(t){return t.name;}).join(', ') + '</strong><br><br>'
-      + 'Send WhatsApp reminders from the <strong>Landlord Portal → Tenants</strong> tab. M-Pesa payment links can be attached.';
+      + '✅ Rent paid this period: ' + rentPaid + '<br>'
+      + '⏳ Pending: ' + rentPending + '<br>'
+      + '🚨 Overdue: ' + rentOverdue + '<br><br>'
+      + (overdueNames.length ? 'Overdue tenants: <strong>' + overdueNames.join(', ') + '</strong><br><br>' : '')
+      + 'Manage tenants and mark rent paid from the <strong>Landlord Portal → Tenants / Rent Collection</strong> tabs.';
   }
 
   // ── MAINTENANCE ────────────────────────────────────────────
   if (ql.includes('mainten') || ql.includes('repair') || ql.includes('plumb') || ql.includes('electric') || ql.includes('broken') || ql.includes('leak') || ql.includes('fault') || ql.includes('fix')) {
-    return '🔧 <strong>Maintenance Requests (5 open):</strong><br>'
-      + '🚨 Urgent: Leaking pipe in bathroom — Kilimani Heights<br>'
-      + '🔴 High: Electrical fault, no power — Westlands Court<br>'
-      + '🟡 Medium: Broken window latch — Ruaka Villas<br><br>'
-      + 'Use the <strong>"Assign Provider"</strong> button in the Landlord Portal → Maintenance tab to instantly navigate to the right service specialist.<br><br>'
+    var openItems = LDP_MAINTENANCE.filter(function(m) { return m.status !== 'completed' && m.status !== 'done'; });
+    var itemLines = openItems.slice(0, 5).map(function(m) {
+      var icon = m.priority === 'urgent' ? '🚨' : m.priority === 'high' ? '🔴' : m.priority === 'low' ? '🟢' : '🟡';
+      return icon + ' ' + (m.priority || 'medium') + ': ' + m.title + ' — ' + ldpPropTitle(m.listing_id);
+    }).join('<br>');
+    return '🔧 <strong>Maintenance Requests (' + openItems.length + ' open):</strong><br>'
+      + (itemLines || 'No open requests.') + '<br><br>'
+      + 'Use the <strong>"Find Provider"</strong> button in the Landlord Portal → Maintenance tab to navigate to the right service specialist.<br><br>'
       + 'The system auto-detects the problem type (plumbing, electrical, etc.) and shows the best-rated available provider.';
   }
 
@@ -3922,16 +4190,16 @@ function getAIReplyFull(q) {
 
   // ── ANALYTICS / INCOME ─────────────────────────────────────
   if (ql.includes('income') || ql.includes('revenue') || ql.includes('earning') || ql.includes('analytic') || ql.includes('occupancy') || ql.includes('yield') || ql.includes('profit')) {
-    return '📊 <strong>Portfolio Analytics (Apr 2026):</strong><br>'
-      + '💰 Monthly income: <strong>KES 284,000</strong><br>'
-      + '📈 YTD total: <strong>KES 1.8M</strong><br>'
-      + '📈 Growth: <strong>+14% YoY</strong><br>'
-      + '🏠 Occupancy: <strong>82%</strong> (8 properties)<br><br>'
-      + '<strong>Property breakdown:</strong><br>'
-      + '• Westlands Court: 100% occupied — KES 96,000/mo<br>'
-      + '• Kilimani Heights: 80% — KES 72,000/mo<br>'
-      + '• Ruaka Villas: 63% — KES 52,000/mo<br>'
-      + '• Thika Rd Studios: 38% — needs attention ⚠️<br><br>'
+    var occPct = LDP_OVERVIEW.total_properties > 0 ? Math.round((LDP_OVERVIEW.occupied_units / LDP_OVERVIEW.total_properties) * 100) : 0;
+    var propLines = LDP_PROPERTIES.slice(0, 5).map(function(p) {
+      var occ = LDP_TENANTS.some(function(t) { return t.listing_id === p.id && t.status === 'active'; });
+      return '• ' + p.title + ': ' + (occ ? 'occupied' : 'vacant') + ' — KES ' + Number(p.price).toLocaleString() + '/mo';
+    }).join('<br>');
+    return '📊 <strong>Portfolio Analytics (' + new Date().toLocaleDateString('en-KE', { month: 'long', year: 'numeric' }) + '):</strong><br>'
+      + '💰 Monthly income: <strong>KES ' + LDP_OVERVIEW.monthly_income.toLocaleString() + '</strong><br>'
+      + '⚠️ Outstanding: <strong>KES ' + LDP_OVERVIEW.outstanding.toLocaleString() + '</strong><br>'
+      + '🏠 Occupancy: <strong>' + occPct + '%</strong> (' + LDP_OVERVIEW.total_properties + ' properties)<br><br>'
+      + (propLines ? '<strong>Property breakdown:</strong><br>' + propLines + '<br><br>' : '')
       + 'View full charts in <strong>Landlord Portal → Analytics</strong>.';
   }
 
@@ -4043,7 +4311,7 @@ function getAIReplyFull(q) {
       + '• <strong>' + SVCS.length + ' service categories</strong> — ' + MOCK_PROVIDERS.length + ' active providers<br>'
       + '• <strong>' + LDP_TENANTS.length + ' tenants</strong> in landlord portfolio<br>'
       + '• <strong>' + CRM_LEADS.length + ' CRM leads</strong> — ' + CRM_LEADS.filter(function(l){return l.stage==='closed';}).length + ' closed deals<br>'
-      + '• <strong>KES 284,000</strong> monthly rental income (Apr 2026)<br><br>'
+      + '• <strong>KES ' + LDP_OVERVIEW.monthly_income.toLocaleString() + '</strong> monthly rental income<br><br>'
       + 'Ask me about any section — properties, tenants, maintenance, services, market trends, or the agent CRM.';
   }
 
@@ -4188,12 +4456,9 @@ window.setSvcTab = setSvcTabFixed;
 // FIX 7: Patch openLandlordPortal to always re-render maintenance
 //         using the fixed version
 // ══════════════════════════════════════════════════════════════
-var _origOpenLandlordPortal = openLandlordPortal;
-function openLandlordPortalFixed() {
-  _origOpenLandlordPortal();
-  // Override maintenance render with smart version
-  setTimeout(function() { ldpRenderMaintFullFixed(); }, 100);
-}
-window.openLandlordPortal = openLandlordPortalFixed;
+// openLandlordPortal already renders real data including the smart
+// maintenance routing -- this alias just keeps the later window.openLandlordPortal
+// assignment (which used to add a delayed fake-data override) a no-op passthrough.
+window.openLandlordPortal = openLandlordPortal;
 
 console.log('[NyumbaKE] All fixes applied: buttons, AI agent, smart provider routing, My Bookings tab.');

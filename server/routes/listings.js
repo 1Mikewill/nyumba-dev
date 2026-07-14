@@ -25,6 +25,14 @@ router.get('/', async (req, res) => {
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
+// GET /api/listings/mine — caller's own listings, any status
+router.get('/mine', requireAuth, async (req, res) => {
+  try {
+    const rows = await db('listings').where({ agent_id: req.user.id }).orderBy('created_at', 'desc');
+    res.json(rows);
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
 // GET /api/listings/:id
 router.get('/:id', async (req, res) => {
   try {

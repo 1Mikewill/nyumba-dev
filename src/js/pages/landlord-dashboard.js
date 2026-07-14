@@ -23,7 +23,7 @@ export function renderLandlordDashboardPage() {
           </div>
           <div class="ldp-nav-item" onclick="ldpNav(this,'ldp-properties')">
             <span class="ldp-nav-icon">🏘</span> My Properties
-            <span class="ldp-badge amber">8</span>
+            <span class="ldp-badge amber" id="ldp-badge-props">—</span>
           </div>
           <div class="ldp-nav-item" onclick="ldpNav(this,'ldp-tenants')">
             <span class="ldp-nav-icon">👥</span> Tenants
@@ -32,7 +32,7 @@ export function renderLandlordDashboardPage() {
           <div class="ldp-nav-label">Finance</div>
           <div class="ldp-nav-item" onclick="ldpNav(this,'ldp-rent')">
             <span class="ldp-nav-icon">💳</span> Rent Collection
-            <span class="ldp-badge">3</span>
+            <span class="ldp-badge" id="ldp-badge-rent">—</span>
           </div>
           <div class="ldp-nav-item" onclick="ldpNav(this,'ldp-analytics')">
             <span class="ldp-nav-icon">📊</span> Analytics
@@ -44,7 +44,7 @@ export function renderLandlordDashboardPage() {
           <div class="ldp-nav-label">Management</div>
           <div class="ldp-nav-item" onclick="ldpNav(this,'ldp-maintenance')">
             <span class="ldp-nav-icon">🔧</span> Maintenance
-            <span class="ldp-badge">5</span>
+            <span class="ldp-badge" id="ldp-badge-maint">—</span>
           </div>
           <div class="ldp-nav-item" onclick="ldpNav(this,'ldp-messages-v')">
             <span class="ldp-nav-icon">💬</span> Messages
@@ -60,12 +60,11 @@ export function renderLandlordDashboardPage() {
         </nav>
 
         <div class="ldp-user">
-          <div class="ldp-avatar">JM</div>
+          <div class="ldp-avatar" id="ldp-user-avatar">—</div>
           <div>
-            <div class="ldp-user-name">James Mwangi</div>
-            <div class="ldp-user-role">Portfolio Manager</div>
+            <div class="ldp-user-name" id="ldp-user-name">—</div>
+            <div class="ldp-user-role">Landlord</div>
           </div>
-          <div class="ldp-verified">✓</div>
         </div>
       </aside>
 
@@ -133,26 +132,22 @@ export function renderLandlordDashboardPage() {
             <div class="ldp-stats">
               <div class="ldp-stat">
                 <div class="ldp-stat-label">Total Properties</div>
-                <div class="ldp-stat-val">8<span class="ldp-stat-unit">units</span></div>
-                <div class="ldp-stat-chg up">↑ +2 this quarter</div>
+                <div class="ldp-stat-val" id="ldp-stat-props">—</div>
                 <div class="ldp-stat-icon">🏘</div>
               </div>
               <div class="ldp-stat teal">
                 <div class="ldp-stat-label">Occupied Units</div>
-                <div class="ldp-stat-val">31<span class="ldp-stat-unit">/ 38</span></div>
-                <div class="ldp-stat-chg up">↑ 81.6% occupancy</div>
+                <div class="ldp-stat-val" id="ldp-stat-occupied">—</div>
                 <div class="ldp-stat-icon">🔑</div>
               </div>
               <div class="ldp-stat green">
                 <div class="ldp-stat-label">Monthly Income</div>
-                <div class="ldp-stat-val">284<span class="ldp-stat-unit">K KES</span></div>
-                <div class="ldp-stat-chg up">↑ +14% vs last month</div>
+                <div class="ldp-stat-val" id="ldp-stat-income">—</div>
                 <div class="ldp-stat-icon">💵</div>
               </div>
               <div class="ldp-stat amber">
                 <div class="ldp-stat-label">Outstanding</div>
-                <div class="ldp-stat-val">36<span class="ldp-stat-unit">K KES</span></div>
-                <div class="ldp-stat-chg dn">↓ 3 tenants overdue</div>
+                <div class="ldp-stat-val" id="ldp-stat-outstanding">—</div>
                 <div class="ldp-stat-icon">⚠</div>
               </div>
             </div>
@@ -165,57 +160,16 @@ export function renderLandlordDashboardPage() {
                 <div class="ldp-card-hdr">
                   <div>
                     <div class="ldp-card-title">My Properties</div>
-                    <div class="ldp-card-sub">8 active listings across Nairobi &amp; Kiambu</div>
+                    <div class="ldp-card-sub" id="ldp-props-summary-sub">Loading…</div>
                   </div>
                   <span class="ldp-card-act" onclick="ldpNav(null,'ldp-properties')">View All →</span>
-                </div>
-                <div class="ldp-tabs">
-                  <div class="ldp-tab ldp-active" onclick="ldpTab(this)">All</div>
-                  <div class="ldp-tab" onclick="ldpTab(this)">Occupied</div>
-                  <div class="ldp-tab" onclick="ldpTab(this)">Vacant</div>
                 </div>
                 <div style="overflow-x:auto;">
                   <table class="ldp-table">
                     <thead><tr>
-                      <th>Property</th><th>Units</th><th>Occupancy</th><th>Monthly Income</th><th>Status</th>
+                      <th>Property</th><th>Occupancy</th><th>Price</th><th>Status</th>
                     </tr></thead>
-                    <tbody>
-                      <tr onclick="ldpNav(null,'ldp-properties');ldpToast('Westlands Court selected')" style="cursor:pointer">
-                        <td><div class="ldp-prop-name">Westlands Court</div><div class="ldp-prop-loc">📍 Westlands, Nairobi</div></td>
-                        <td>12 / 12</td>
-                        <td><span class="ldp-pill high"><span class="ldp-dot2"></span>100%</span></td>
-                        <td>KES 96,000</td>
-                        <td><span class="ldp-pill high">Active</span></td>
-                      </tr>
-                      <tr onclick="ldpNav(null,'ldp-properties');ldpToast('Kilimani Heights selected')" style="cursor:pointer">
-                        <td><div class="ldp-prop-name">Kilimani Heights</div><div class="ldp-prop-loc">📍 Kilimani, Nairobi</div></td>
-                        <td>8 / 10</td>
-                        <td><span class="ldp-pill high"><span class="ldp-dot2"></span>80%</span></td>
-                        <td>KES 72,000</td>
-                        <td><span class="ldp-pill high">Active</span></td>
-                      </tr>
-                      <tr onclick="ldpNav(null,'ldp-properties');ldpToast('Ruaka Villas selected')" style="cursor:pointer">
-                        <td><div class="ldp-prop-name">Ruaka Villas</div><div class="ldp-prop-loc">📍 Ruaka, Kiambu</div></td>
-                        <td>5 / 8</td>
-                        <td><span class="ldp-pill mid"><span class="ldp-dot2"></span>63%</span></td>
-                        <td>KES 52,000</td>
-                        <td><span class="ldp-pill mid">Partial</span></td>
-                      </tr>
-                      <tr onclick="ldpNav(null,'ldp-properties');ldpToast('Lang'ata Block B selected')" style="cursor:pointer">
-                        <td><div class="ldp-prop-name">Lang'ata Block B</div><div class="ldp-prop-loc">📍 Lang'ata, Nairobi</div></td>
-                        <td>3 / 6</td>
-                        <td><span class="ldp-pill mid"><span class="ldp-dot2"></span>50%</span></td>
-                        <td>KES 36,000</td>
-                        <td><span class="ldp-pill mid">Partial</span></td>
-                      </tr>
-                      <tr onclick="ldpNav(null,'ldp-properties');ldpToast('Thika Rd Studio selected')" style="cursor:pointer">
-                        <td><div class="ldp-prop-name">Thika Rd. Studio Block</div><div class="ldp-prop-loc">📍 Roysambu, Nairobi</div></td>
-                        <td>3 / 8</td>
-                        <td><span class="ldp-pill low"><span class="ldp-dot2"></span>38%</span></td>
-                        <td>KES 28,000</td>
-                        <td><span class="ldp-pill low">Needs Attention</span></td>
-                      </tr>
-                    </tbody>
+                    <tbody id="ldp-props-summary-body"></tbody>
                   </table>
                 </div>
               </div>
@@ -233,12 +187,9 @@ export function renderLandlordDashboardPage() {
                   </div>
                 </div>
                 <div class="ldp-card">
-                  <div class="ldp-card-hdr"><div class="ldp-card-title">Recent Activity</div><span class="ldp-card-act" onclick="ldpToast('Full activity log')">See all</span></div>
+                  <div class="ldp-card-hdr"><div class="ldp-card-title">Recent Activity</div></div>
                   <div class="ldp-card-body" style="padding-top:6px;padding-bottom:6px;">
-                    <div class="ldp-act-item"><div class="ldp-act-dot gold">💰</div><div><div class="ldp-act-text">Rent from <strong style="color:#FAFAF8">Amina Ochieng</strong> - <span class="ldp-act-amt">KES 8,000</span></div><div class="ldp-act-meta">Westlands Court · 2 hrs ago · M-Pesa</div></div></div>
-                    <div class="ldp-act-item"><div class="ldp-act-dot red">🔧</div><div><div class="ldp-act-text">Maintenance: <strong style="color:#FAFAF8">Leaking pipe</strong></div><div class="ldp-act-meta">Kilimani Heights · 4B · 5h ago</div><button class="ldp-remind-btn" onclick="ldpToast('Plumber notified via WhatsApp ✓')">📲 Assign Plumber</button></div><span class="ldp-maint-badge new">Urgent</span></div>
-                    <div class="ldp-act-item"><div class="ldp-act-dot teal">💬</div><div><div class="ldp-act-text">Message from <strong style="color:#FAFAF8">Peter Kamau</strong></div><div class="ldp-act-meta">Ruaka Villas · Yesterday</div></div></div>
-                    <div class="ldp-act-item"><div class="ldp-act-dot green">✅</div><div><div class="ldp-act-text"><strong style="color:#FAFAF8">Grace Njoroge</strong> lease renewed</div><div class="ldp-act-meta">Lang'ata Block B · 2 days · 12 months</div></div></div>
+                    <div style="text-align:center;padding:20px;color:#8B8880;font-size:12.5px;">Activity feed coming soon — check Rent Collection and Maintenance for the latest updates.</div>
                   </div>
                 </div>
               </div>
@@ -248,25 +199,13 @@ export function renderLandlordDashboardPage() {
             <div class="ldp-bottom-grid">
               <!-- Rent Collection -->
               <div class="ldp-card">
-                <div class="ldp-card-hdr"><div><div class="ldp-card-title">Rent Collection</div><div class="ldp-card-sub">May 2026 · 3 overdue</div></div><span class="ldp-card-act" onclick="ldpNav(null,'ldp-rent')">View All</span></div>
-                <div class="ldp-card-body" style="padding-top:6px;padding-bottom:6px;">
-                  <div class="ldp-pay-item"><div class="ldp-pay-date"><div class="ldp-pay-day">01</div><div class="ldp-pay-month">May</div></div><div class="ldp-pay-info"><div class="ldp-pay-tenant">Amina Ochieng</div><div class="ldp-pay-prop">Westlands Court · 3A</div></div><span class="ldp-pay-status paid">Paid</span><div class="ldp-pay-amt">8,000</div></div>
-                  <div class="ldp-pay-item"><div class="ldp-pay-date"><div class="ldp-pay-day">01</div><div class="ldp-pay-month">May</div></div><div class="ldp-pay-info"><div class="ldp-pay-tenant">Brian Otieno</div><div class="ldp-pay-prop">Kilimani Heights · 2C</div></div><span class="ldp-pay-status paid">Paid</span><div class="ldp-pay-amt">9,500</div></div>
-                  <div class="ldp-pay-item"><div class="ldp-pay-date"><div class="ldp-pay-day">01</div><div class="ldp-pay-month">May</div></div><div class="ldp-pay-info"><div class="ldp-pay-tenant">Daniel Mugo</div><div class="ldp-pay-prop">Ruaka Villas · 1A</div></div><span class="ldp-pay-status due">Due Today</span><div class="ldp-pay-amt">7,500</div></div>
-                  <div class="ldp-pay-item"><div class="ldp-pay-date"><div class="ldp-pay-day">24</div><div class="ldp-pay-month">Apr</div></div><div class="ldp-pay-info"><div class="ldp-pay-tenant">Faith Wanjiku</div><div class="ldp-pay-prop">Thika Rd. Studio · 5</div></div><span class="ldp-pay-status overdue">7 Days Overdue</span><div class="ldp-pay-amt">5,000</div></div>
-                  <div class="ldp-pay-item"><div class="ldp-pay-date"><div class="ldp-pay-day">18</div><div class="ldp-pay-month">Apr</div></div><div class="ldp-pay-info"><div class="ldp-pay-tenant">Samuel Kariuki</div><div class="ldp-pay-prop">Lang'ata Block B · 2</div></div><span class="ldp-pay-status overdue">13 Days Overdue</span><div class="ldp-pay-amt">6,500</div></div>
-                </div>
+                <div class="ldp-card-hdr"><div><div class="ldp-card-title">Rent Collection</div></div><span class="ldp-card-act" onclick="ldpNav(null,'ldp-rent')">View All</span></div>
+                <div class="ldp-card-body" style="padding-top:6px;padding-bottom:6px;" id="ldp-rent-summary"></div>
               </div>
               <!-- Maintenance -->
               <div class="ldp-card">
-                <div class="ldp-card-hdr"><div><div class="ldp-card-title">Maintenance Requests</div><div class="ldp-card-sub">5 open · 1 urgent</div></div><span class="ldp-card-act" onclick="ldpNav(null,'ldp-maintenance')">View All</span></div>
-                <div class="ldp-card-body" style="padding-top:6px;padding-bottom:6px;">
-                  <div class="ldp-maint-item"><div class="ldp-maint-bar urgent"></div><div style="flex:1"><div class="ldp-maint-title">Leaking pipe in bathroom</div><div class="ldp-maint-meta">Kilimani Heights · 4B · 5h ago</div><button class="ldp-remind-btn" onclick="ldpToast('Plumber notified via WhatsApp ✓')">📲 Assign Plumber</button></div><span class="ldp-maint-badge new">Urgent</span></div>
-                  <div class="ldp-maint-item"><div class="ldp-maint-bar high"></div><div style="flex:1"><div class="ldp-maint-title">Electrical fault - kitchen</div><div class="ldp-maint-meta">Westlands Court · 7 · 1 day ago</div><button class="ldp-remind-btn" onclick="ldpToast('Electrician assigned ✓')">⚡ Assign Electrician</button></div><span class="ldp-maint-badge new">New</span></div>
-                  <div class="ldp-maint-item"><div class="ldp-maint-bar medium"></div><div style="flex:1"><div class="ldp-maint-title">Broken window latch</div><div class="ldp-maint-meta">Ruaka Villas · 3 · Kamau Repairs</div></div><span class="ldp-maint-badge prog">In Progress</span></div>
-                  <div class="ldp-maint-item"><div class="ldp-maint-bar low"></div><div style="flex:1"><div class="ldp-maint-title">Repaint common staircase</div><div class="ldp-maint-meta">Lang'ata Block B · Scheduled May 10</div></div><span class="ldp-maint-badge prog">Scheduled</span></div>
-                  <div class="ldp-maint-item"><div class="ldp-maint-bar low"></div><div style="flex:1"><div class="ldp-maint-title">Garden gate repair</div><div class="ldp-maint-meta">Ruaka Villas · Done Apr 20 · KES 3,200</div></div><span class="ldp-maint-badge done">Done</span></div>
-                </div>
+                <div class="ldp-card-hdr"><div><div class="ldp-card-title">Maintenance Requests</div></div><span class="ldp-card-act" onclick="ldpNav(null,'ldp-maintenance')">View All</span></div>
+                <div class="ldp-card-body" style="padding-top:6px;padding-bottom:6px;" id="ldp-maint-summary"></div>
               </div>
             </div>
           </div>
@@ -274,8 +213,19 @@ export function renderLandlordDashboardPage() {
           <!-- ── VIEW: TENANTS ── -->
           <div class="ldp-view" id="ldp-tenants">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;">
-              <div><div style="font-family:'Playfair Display',serif;font-size:22px;font-weight:700;color:#FAFAF8;">Tenants</div><div style="font-size:12px;color:#8B8880;margin-top:2px;">31 active tenants across 8 properties</div></div>
-              <button class="ldp-btn-gold" onclick="ldpToast('Add tenant form opened')">＋ Add Tenant</button>
+              <div><div style="font-family:'Playfair Display',serif;font-size:22px;font-weight:700;color:#FAFAF8;">Tenants</div><div style="font-size:12px;color:#8B8880;margin-top:2px;" id="ldp-tenants-sub">Loading…</div></div>
+              <button class="ldp-btn-gold" onclick="document.getElementById('ldp-tenant-form').style.display=document.getElementById('ldp-tenant-form').style.display==='none'?'block':'none'">＋ Add Tenant</button>
+            </div>
+            <div class="ldp-card" id="ldp-tenant-form" style="display:none;margin-bottom:16px;padding:16px;">
+              <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:10px;">
+                <select id="ldp-nt-listing" style="background:#252420;border:1px solid rgba(255,255,255,.1);border-radius:8px;padding:9px 12px;color:#FAFAF8;font-size:13px;"><option value="">Select property…</option></select>
+                <input id="ldp-nt-name" placeholder="Tenant name" style="background:#252420;border:1px solid rgba(255,255,255,.1);border-radius:8px;padding:9px 12px;color:#FAFAF8;font-size:13px;">
+                <input id="ldp-nt-phone" placeholder="Phone" style="background:#252420;border:1px solid rgba(255,255,255,.1);border-radius:8px;padding:9px 12px;color:#FAFAF8;font-size:13px;">
+                <input id="ldp-nt-unit" placeholder="Unit label (e.g. 3A)" style="background:#252420;border:1px solid rgba(255,255,255,.1);border-radius:8px;padding:9px 12px;color:#FAFAF8;font-size:13px;">
+                <input id="ldp-nt-rent" type="number" placeholder="Monthly rent (KES)" style="background:#252420;border:1px solid rgba(255,255,255,.1);border-radius:8px;padding:9px 12px;color:#FAFAF8;font-size:13px;">
+                <input id="ldp-nt-lease-start" type="date" style="background:#252420;border:1px solid rgba(255,255,255,.1);border-radius:8px;padding:9px 12px;color:#FAFAF8;font-size:13px;">
+              </div>
+              <button class="ldp-btn-gold" onclick="ldpSubmitTenant()">Add Tenant</button>
             </div>
             <div class="ldp-tenant-grid" id="ldp-tenant-grid"></div>
           </div>
@@ -283,17 +233,13 @@ export function renderLandlordDashboardPage() {
           <!-- ── VIEW: RENT COLLECTION ── -->
           <div class="ldp-view" id="ldp-rent">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;">
-              <div><div style="font-family:'Playfair Display',serif;font-size:22px;font-weight:700;color:#FAFAF8;">Rent Collection</div><div style="font-size:12px;color:#8B8880;margin-top:2px;">May 2026 · KES 284,000 collected · KES 36,000 outstanding</div></div>
-              <button class="ldp-btn-gold" onclick="ldpToast('M-Pesa bulk reminder sent to 3 overdue tenants ✓')">📱 Send All Reminders</button>
+              <div><div style="font-family:'Playfair Display',serif;font-size:22px;font-weight:700;color:#FAFAF8;">Rent Collection</div><div style="font-size:12px;color:#8B8880;margin-top:2px;" id="ldp-rent-sub">Loading…</div></div>
+              <button class="ldp-btn-gold" onclick="ldpGenerateRent()">💳 Generate This Month's Rent</button>
             </div>
             <div class="ldp-card">
               <div class="ldp-card-hdr">
-                <div><div class="ldp-card-title">Payment Status - May 2026</div></div>
-                <div style="display:flex;gap:8px;">
-                  <span class="ldp-pill high" style="font-size:11px;">Paid: 28</span>
-                  <span class="ldp-pill mid" style="font-size:11px;">Due: 1</span>
-                  <span class="ldp-pill low" style="font-size:11px;">Overdue: 3</span>
-                </div>
+                <div><div class="ldp-card-title">Payment Status</div></div>
+                <div style="display:flex;gap:8px;" id="ldp-rent-status-pills"></div>
               </div>
               <div class="ldp-card-body" id="ldp-rent-full"></div>
             </div>
@@ -302,10 +248,9 @@ export function renderLandlordDashboardPage() {
           <!-- ── VIEW: ANALYTICS ── -->
           <div class="ldp-view" id="ldp-analytics">
             <div style="margin-bottom:20px;"><div style="font-family:'Playfair Display',serif;font-size:22px;font-weight:700;color:#FAFAF8;">Analytics</div><div style="font-size:12px;color:#8B8880;margin-top:2px;">Income, occupancy, and yield trends</div></div>
-            <div class="ldp-stats" style="grid-template-columns:repeat(3,1fr);">
-              <div class="ldp-stat green"><div class="ldp-stat-label">Avg Rental Yield</div><div class="ldp-stat-val">7.2<span class="ldp-stat-unit">%</span></div><div class="ldp-stat-chg up">↑ Above market avg</div></div>
-              <div class="ldp-stat teal"><div class="ldp-stat-label">Avg Occupancy (YTD)</div><div class="ldp-stat-val">79<span class="ldp-stat-unit">%</span></div><div class="ldp-stat-chg up">↑ +3% vs 2025</div></div>
-              <div class="ldp-stat"><div class="ldp-stat-label">Total Income (YTD)</div><div class="ldp-stat-val">1.8<span class="ldp-stat-unit">M KES</span></div><div class="ldp-stat-chg up">↑ +14% YoY</div></div>
+            <div class="ldp-stats" style="grid-template-columns:repeat(2,1fr);">
+              <div class="ldp-stat teal"><div class="ldp-stat-label">Current Occupancy</div><div class="ldp-stat-val" id="ldp-an-occupancy">—</div></div>
+              <div class="ldp-stat"><div class="ldp-stat-label">Total Income (YTD)</div><div class="ldp-stat-val" id="ldp-an-ytd">—</div></div>
             </div>
             <div class="ldp-card">
               <div class="ldp-card-hdr"><div class="ldp-card-title">Monthly Income (Last 8 months)</div></div>
@@ -316,8 +261,18 @@ export function renderLandlordDashboardPage() {
           <!-- ── VIEW: MAINTENANCE ── -->
           <div class="ldp-view" id="ldp-maintenance">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;">
-              <div><div style="font-family:'Playfair Display',serif;font-size:22px;font-weight:700;color:#FAFAF8;">Maintenance</div><div style="font-size:12px;color:#8B8880;margin-top:2px;">5 open requests · 1 urgent · 1 completed this week</div></div>
-              <button class="ldp-btn-gold" onclick="ldpToast('New maintenance request form opened')">＋ Log Request</button>
+              <div><div style="font-family:'Playfair Display',serif;font-size:22px;font-weight:700;color:#FAFAF8;">Maintenance</div><div style="font-size:12px;color:#8B8880;margin-top:2px;" id="ldp-maint-sub">Loading…</div></div>
+              <button class="ldp-btn-gold" onclick="document.getElementById('ldp-maint-form').style.display=document.getElementById('ldp-maint-form').style.display==='none'?'block':'none'">＋ Log Request</button>
+            </div>
+            <div class="ldp-card" id="ldp-maint-form" style="display:none;margin-bottom:16px;padding:16px;">
+              <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-bottom:10px;">
+                <select id="ldp-maint-tenant" style="background:#252420;border:1px solid rgba(255,255,255,.1);border-radius:8px;padding:9px 12px;color:#FAFAF8;font-size:13px;"><option value="">Select tenant…</option></select>
+                <input id="ldp-maint-title" placeholder="Issue title" style="background:#252420;border:1px solid rgba(255,255,255,.1);border-radius:8px;padding:9px 12px;color:#FAFAF8;font-size:13px;">
+                <select id="ldp-maint-priority" style="background:#252420;border:1px solid rgba(255,255,255,.1);border-radius:8px;padding:9px 12px;color:#FAFAF8;font-size:13px;">
+                  <option value="low">Low</option><option value="medium" selected>Medium</option><option value="high">High</option><option value="urgent">Urgent</option>
+                </select>
+              </div>
+              <button class="ldp-btn-gold" onclick="ldpSubmitMaintenance()">Log Request</button>
             </div>
             <div class="ldp-card">
               <div class="ldp-card-body" style="padding-top:8px;padding-bottom:8px;" id="ldp-maint-full"></div>
@@ -328,7 +283,8 @@ export function renderLandlordDashboardPage() {
           <div class="ldp-view" id="ldp-docs">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;">
               <div><div style="font-family:'Playfair Display',serif;font-size:22px;font-weight:700;color:#FAFAF8;">Documents</div><div style="font-size:12px;color:#8B8880;margin-top:2px;">Leases, receipts, and compliance documents</div></div>
-              <button class="ldp-btn-gold" onclick="ldpToast('Upload document dialog opened')">＋ Upload</button>
+              <button class="ldp-btn-gold" onclick="document.getElementById('ldp-doc-file-input').click()">＋ Upload</button>
+              <input type="file" id="ldp-doc-file-input" style="display:none;" accept=".pdf,.jpg,.jpeg,.png,.doc,.docx" onchange="ldpUploadDocumentFile(this.files[0]);this.value=''">
             </div>
             <div class="ldp-card" id="ldp-docs-list"></div>
           </div>
@@ -351,11 +307,8 @@ export function renderLandlordDashboardPage() {
           <!-- ── VIEW: PROPERTIES ── -->
           <div class="ldp-view" id="ldp-properties">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;">
-              <div><div style="font-family:'Playfair Display',serif;font-size:22px;font-weight:700;color:#FAFAF8;">My Properties</div><div style="font-size:12px;color:#8B8880;margin-top:2px;">8 active listings · Share on Nyumba marketplace</div></div>
-              <div style="display:flex;gap:8px;">
-                <button class="ldp-btn-outline" onclick="closeLandlordPortal();openShareModal('buy2')">📤 Share a Listing</button>
-                <button class="ldp-btn-gold" onclick="closeLandlordPortal();SP('list-property')">＋ Add to Nyumba</button>
-              </div>
+              <div><div style="font-family:'Playfair Display',serif;font-size:22px;font-weight:700;color:#FAFAF8;">My Properties</div><div style="font-size:12px;color:#8B8880;margin-top:2px;" id="ldp-props-sub">Loading…</div></div>
+              <button class="ldp-btn-gold" onclick="closeLandlordPortal();SP('list-property')">＋ Add to Nyumba</button>
             </div>
             <div class="ldp-card" id="ldp-props-full"></div>
           </div>
@@ -367,10 +320,10 @@ export function renderLandlordDashboardPage() {
               <div class="ldp-card">
                 <div class="ldp-card-hdr"><div class="ldp-card-title">Profile</div></div>
                 <div class="ldp-card-body" style="display:flex;flex-direction:column;gap:13px;">
-                  <div><label style="font-size:11px;color:#8B8880;display:block;margin-bottom:4px;text-transform:uppercase;letter-spacing:.04em;">Full Name</label><input value="James Mwangi" style="width:100%;background:#252420;border:1px solid rgba(255,255,255,.1);border-radius:8px;padding:9px 12px;color:#FAFAF8;font-family:'DM Sans',sans-serif;font-size:13px;outline:none;"></div>
-                  <div><label style="font-size:11px;color:#8B8880;display:block;margin-bottom:4px;text-transform:uppercase;letter-spacing:.04em;">Email</label><input value="james@example.co.ke" style="width:100%;background:#252420;border:1px solid rgba(255,255,255,.1);border-radius:8px;padding:9px 12px;color:#FAFAF8;font-family:'DM Sans',sans-serif;font-size:13px;outline:none;"></div>
-                  <div><label style="font-size:11px;color:#8B8880;display:block;margin-bottom:4px;text-transform:uppercase;letter-spacing:.04em;">Phone (M-Pesa)</label><input value="+254 722 345 678" style="width:100%;background:#252420;border:1px solid rgba(255,255,255,.1);border-radius:8px;padding:9px 12px;color:#FAFAF8;font-family:'DM Sans',sans-serif;font-size:13px;outline:none;"></div>
-                  <button class="ldp-btn-gold" onclick="ldpToast('Profile saved ✓')">Save Changes</button>
+                  <div><label style="font-size:11px;color:#8B8880;display:block;margin-bottom:4px;text-transform:uppercase;letter-spacing:.04em;">Full Name</label><input id="ldp-set-name" style="width:100%;background:#252420;border:1px solid rgba(255,255,255,.1);border-radius:8px;padding:9px 12px;color:#FAFAF8;font-family:'DM Sans',sans-serif;font-size:13px;outline:none;"></div>
+                  <div><label style="font-size:11px;color:#8B8880;display:block;margin-bottom:4px;text-transform:uppercase;letter-spacing:.04em;">Email</label><input id="ldp-set-email" disabled style="width:100%;background:#1a1917;border:1px solid rgba(255,255,255,.1);border-radius:8px;padding:9px 12px;color:#8B8880;font-family:'DM Sans',sans-serif;font-size:13px;outline:none;"></div>
+                  <div><label style="font-size:11px;color:#8B8880;display:block;margin-bottom:4px;text-transform:uppercase;letter-spacing:.04em;">Phone (M-Pesa)</label><input id="ldp-set-phone" style="width:100%;background:#252420;border:1px solid rgba(255,255,255,.1);border-radius:8px;padding:9px 12px;color:#FAFAF8;font-family:'DM Sans',sans-serif;font-size:13px;outline:none;"></div>
+                  <button class="ldp-btn-gold" onclick="ldpSaveProfile()">Save Changes</button>
                 </div>
               </div>
               <div class="ldp-card">
@@ -391,4 +344,6 @@ export function renderLandlordDashboardPage() {
       </div><!-- /ldp-main -->
     </div>
   `;
+
+  if (typeof window.openLandlordPortal === 'function') window.openLandlordPortal();
 }

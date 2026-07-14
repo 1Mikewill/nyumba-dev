@@ -263,5 +263,48 @@ export async function initExtendedDB() {
     t.timestamps(true, true);
   });
 
+  // Landlord portal: tenants
+  if (!await has('tenants')) await db.schema.createTable('tenants', t => {
+    t.increments('id');
+    t.integer('landlord_id').notNullable();
+    t.integer('listing_id').notNullable();
+    t.string('name').notNullable();
+    t.string('phone').notNullable();
+    t.string('email');
+    t.string('unit_label');
+    t.decimal('monthly_rent', 12, 2).notNullable();
+    t.date('lease_start');
+    t.date('lease_end');
+    t.string('status').defaultTo('active'); // active, ended, notice
+    t.timestamps(true, true);
+  });
+
+  // Landlord portal: rent collection
+  if (!await has('rent_payments')) await db.schema.createTable('rent_payments', t => {
+    t.increments('id');
+    t.integer('tenant_id').notNullable();
+    t.integer('landlord_id').notNullable();
+    t.decimal('amount', 12, 2).notNullable();
+    t.date('due_date').notNullable();
+    t.date('paid_date');
+    t.string('status').defaultTo('pending'); // pending, paid, overdue
+    t.string('mpesa_ref');
+    t.string('period'); // '2026-05'
+    t.timestamps(true, true);
+  });
+
+  // Landlord portal: documents (lease agreements, ID copies, receipts)
+  if (!await has('documents')) await db.schema.createTable('documents', t => {
+    t.increments('id');
+    t.integer('landlord_id').notNullable();
+    t.integer('tenant_id');
+    t.integer('listing_id');
+    t.string('category').defaultTo('other'); // lease, id, receipt, compliance, other
+    t.string('filename').notNullable();
+    t.string('file_path').notNullable();
+    t.integer('file_size');
+    t.timestamps(true, true);
+  });
+
   console.log('✅ Extended database tables ready');
 }

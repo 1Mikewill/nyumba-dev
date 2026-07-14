@@ -2,6 +2,7 @@ node_modules/
 dist/
 .env
 data/*.db
+data/uploads/
 public/images/uploads/
 *.log
 .DS_Store

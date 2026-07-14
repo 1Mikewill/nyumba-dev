@@ -1,0 +1,212 @@
+import { Router } from 'express';
+import multer from 'multer';
+import path from 'path';
+import fs from 'fs';
+import { fileURLToPath } from 'url';
+import { db } from '../db.js';
+import { requireAuth, requireRole } from '../middleware/auth.js';
+
+const router = Router();
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.join(__dirname, '..', '..');
+const UPLOAD_DIR = path.join(ROOT, 'data', 'uploads', 'documents');
+
+const ALLOWED_MIME = new Set([
+  'application/pdf', 'image/jpeg', 'image/png',
+  'application/msword',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+]);
+
+const storage = multer.diskStorage({
+  destination: (req, _file, cb) => {
+    const dir = path.join(UPLOAD_DIR, String(req.user.id));
+    fs.mkdirSync(dir, { recursive: true });
+    cb(null, dir);
+  },
+  filename: (_req, file, cb) => {
+    const safeName = file.originalname.replace(/[^a-zA-Z0-9.\-_]/g, '_');
+    cb(null, `${Date.now()}-${Math.round(Math.random() * 1e9)}-${safeName}`);
+  },
+});
+
+const upload = multer({
+  storage,
+  limits: { fileSize: 10 * 1024 * 1024 },
+  fileFilter: (_req, file, cb) => {
+    if (!ALLOWED_MIME.has(file.mimetype)) return cb(new Error('Unsupported file type'));
+    cb(null, true);
+  },
+});
+
+router.use(requireAuth, requireRole('landlord', 'admin'));
+
+// ── OVERVIEW (dashboard tab stats) ──────────────────────────────────────────
+router.get('/overview', async (req, res) => {
+  try {
+    const landlordId = req.user.id;
+    const currentPeriod = new Date().toISOString().slice(0, 7);
+
+    const [totalProperties, occupiedUnits, monthIncome, outstanding, trend] = await Promise.all([
+      db('listings').where({ agent_id: landlordId }).count('id as n').first(),
+      db('tenants').where({ landlord_id: landlordId, status: 'active' }).count('id as n').first(),
+      db('rent_payments').where({ landlord_id: landlordId, status: 'paid', period: currentPeriod }).sum('amount as total').first(),
+      db('rent_payments').where({ landlord_id: landlordId }).whereIn('status', ['pending', 'overdue']).sum('amount as total').first(),
+      db('rent_payments').where({ landlord_id: landlordId, status: 'paid' })
+        .groupBy('period').orderBy('period', 'desc').limit(8).select('period', db.raw('sum(amount) as total')),
+    ]);
+
+    res.json({
+      total_properties: Number(totalProperties.n) || 0,
+      occupied_units: Number(occupiedUnits.n) || 0,
+      monthly_income: Number(monthIncome.total) || 0,
+      outstanding: Number(outstanding.total) || 0,
+      income_trend: trend.reverse().map(r => ({ period: r.period, total: Number(r.total) })),
+    });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+// ── TENANTS ──────────────────────────────────────────────────────────────────
+router.get('/tenants', async (req, res) => {
+  try {
+    const rows = await db('tenants').where({ landlord_id: req.user.id }).orderBy('created_at', 'desc');
+    res.json(rows);
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+router.post('/tenants', async (req, res) => {
+  try {
+    const { listing_id, name, phone, email, unit_label, monthly_rent, lease_start, lease_end } = req.body;
+    if (!listing_id || !name || !phone || !monthly_rent) {
+      return res.status(400).json({ error: 'listing_id, name, phone and monthly_rent are required' });
+    }
+    const listing = await db('listings').where({ id: listing_id, agent_id: req.user.id }).first();
+    if (!listing) return res.status(404).json({ error: 'Listing not found' });
+    const [{ id }] = await db('tenants').insert({
+      landlord_id: req.user.id, listing_id, name, phone, email, unit_label,
+      monthly_rent, lease_start, lease_end,
+    }).returning('id');
+    res.status(201).json({ id, message: 'Tenant added' });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+router.put('/tenants/:id', async (req, res) => {
+  try {
+    const tenant = await db('tenants').where({ id: req.params.id, landlord_id: req.user.id }).first();
+    if (!tenant) return res.status(404).json({ error: 'Tenant not found' });
+    const allowed = ['name', 'phone', 'email', 'unit_label', 'monthly_rent', 'lease_start', 'lease_end', 'status'];
+    const update = {};
+    allowed.forEach(k => { if (req.body[k] !== undefined) update[k] = req.body[k]; });
+    update.updated_at = new Date();
+    await db('tenants').where({ id: req.params.id }).update(update);
+    res.json({ message: 'Tenant updated' });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+router.delete('/tenants/:id', async (req, res) => {
+  try {
+    const tenant = await db('tenants').where({ id: req.params.id, landlord_id: req.user.id }).first();
+    if (!tenant) return res.status(404).json({ error: 'Tenant not found' });
+    await db('tenants').where({ id: req.params.id }).update({ status: 'ended', updated_at: new Date() });
+    res.json({ message: 'Tenant marked as ended' });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+// ── RENT COLLECTION ───────────────────────────────────────────────────────────
+router.get('/rent', async (req, res) => {
+  try {
+    const rows = await db('rent_payments as rp')
+      .join('tenants as t', 'rp.tenant_id', 't.id')
+      .select('rp.*', 't.name as tenant_name', 't.unit_label')
+      .where('rp.landlord_id', req.user.id)
+      .orderBy('rp.due_date', 'desc');
+    res.json(rows);
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+router.post('/rent/generate', async (req, res) => {
+  try {
+    const { period } = req.body;
+    if (!period) return res.status(400).json({ error: 'period required, e.g. 2026-07' });
+    const tenants = await db('tenants').where({ landlord_id: req.user.id, status: 'active' });
+    let created = 0;
+    for (const t of tenants) {
+      const existing = await db('rent_payments').where({ tenant_id: t.id, period }).first();
+      if (existing) continue;
+      await db('rent_payments').insert({
+        tenant_id: t.id, landlord_id: req.user.id, amount: t.monthly_rent,
+        due_date: `${period}-01`, period, status: 'pending',
+      });
+      created++;
+    }
+    res.status(201).json({ message: `Generated ${created} rent charge(s) for ${period}`, created });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+router.patch('/rent/:id/paid', async (req, res) => {
+  try {
+    const row = await db('rent_payments').where({ id: req.params.id, landlord_id: req.user.id }).first();
+    if (!row) return res.status(404).json({ error: 'Rent payment not found' });
+    const { mpesa_ref } = req.body;
+    await db('rent_payments').where({ id: req.params.id }).update({
+      status: 'paid', paid_date: new Date().toISOString().split('T')[0],
+      mpesa_ref: mpesa_ref || null, updated_at: new Date(),
+    });
+    res.json({ message: 'Marked as paid' });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+// ── DOCUMENTS ──────────────────────────────────────────────────────────────
+router.get('/documents', async (req, res) => {
+  try {
+    const rows = await db('documents').where({ landlord_id: req.user.id })
+      .orderBy('created_at', 'desc')
+      .select('id', 'category', 'filename', 'file_size', 'tenant_id', 'listing_id', 'created_at');
+    res.json(rows);
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+router.post('/documents', (req, res, next) => {
+  upload.single('file')(req, res, err => {
+    if (err) return res.status(400).json({ error: err.message });
+    next();
+  });
+}, async (req, res) => {
+  try {
+    if (!req.file) return res.status(400).json({ error: 'file is required' });
+    const { category, tenant_id, listing_id } = req.body;
+    const relPath = path.relative(ROOT, req.file.path);
+    const [{ id }] = await db('documents').insert({
+      landlord_id: req.user.id,
+      tenant_id: tenant_id || null,
+      listing_id: listing_id || null,
+      category: category || 'other',
+      filename: req.file.originalname,
+      file_path: relPath,
+      file_size: req.file.size,
+    }).returning('id');
+    res.status(201).json({ id, filename: req.file.originalname, message: 'Document uploaded' });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+router.get('/documents/:id/file', async (req, res) => {
+  try {
+    const doc = await db('documents').where({ id: req.params.id, landlord_id: req.user.id }).first();
+    if (!doc) return res.status(404).json({ error: 'Document not found' });
+    const absPath = path.join(ROOT, doc.file_path);
+    if (!fs.existsSync(absPath)) return res.status(404).json({ error: 'File missing on server' });
+    res.download(absPath, doc.filename);
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+router.delete('/documents/:id', async (req, res) => {
+  try {
+    const doc = await db('documents').where({ id: req.params.id, landlord_id: req.user.id }).first();
+    if (!doc) return res.status(404).json({ error: 'Document not found' });
+    const absPath = path.join(ROOT, doc.file_path);
+    fs.unlink(absPath, () => {});
+    await db('documents').where({ id: req.params.id }).delete();
+    res.json({ message: 'Document deleted' });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+export default router;

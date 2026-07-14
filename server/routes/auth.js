@@ -2,6 +2,7 @@ import { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { db } from '../db.js';
+import { requireAuth } from '../middleware/auth.js';
 
 const router = Router();
 
@@ -100,6 +101,21 @@ router.get('/me', async (req, res) => {
   } catch {
     res.status(401).json({ error: 'Invalid token' });
   }
+});
+
+// PUT /api/auth/me
+router.put('/me', requireAuth, async (req, res) => {
+  try {
+    const allowed = ['name', 'phone'];
+    const update = {};
+    allowed.forEach(k => { if (req.body[k] !== undefined) update[k] = req.body[k]; });
+    if (Object.keys(update).length === 0) return res.status(400).json({ error: 'Nothing to update' });
+    update.updated_at = new Date();
+    await db('users').where({ id: req.user.id }).update(update);
+    const user = await db('users').where({ id: req.user.id })
+      .select('id', 'name', 'email', 'phone', 'role', 'verified', 'created_at').first();
+    res.json(user);
+  } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
 export default router;
