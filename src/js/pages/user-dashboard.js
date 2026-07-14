@@ -3,7 +3,7 @@ export function renderUserDashboardPage() {
   if (!root) return;
 
   const firstName = (window.currentUser?.name || 'Buyer').split(' ')[0];
-  const label = getDashboardLabel();
+  const label = typeof window.getDashboardLabel === 'function' ? window.getDashboardLabel() : 'Dashboard';
 
   root.innerHTML = `
     <div class="sec">
@@ -19,22 +19,14 @@ export function renderUserDashboardPage() {
         </div>
       </div>
 
-      <div style="display:grid;grid-template-columns:repeat(4,minmax(160px,1fr));gap:14px;margin-bottom:24px;">
+      <div style="display:grid;grid-template-columns:repeat(2,minmax(160px,1fr));gap:14px;margin-bottom:24px;max-width:400px;">
         <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:18px;text-align:center;">
           <div style="font-size:11px;color:var(--stone);text-transform:uppercase;letter-spacing:.08em;margin-bottom:10px;">Saved Properties</div>
-          <div style="font-size:28px;font-weight:700;color:var(--dark);" id="user-dashboard-saved">${wishlist.size}</div>
+          <div style="font-size:28px;font-weight:700;color:var(--dark);" id="user-dashboard-saved">${typeof window.getWishlistSize === 'function' ? window.getWishlistSize() : 0}</div>
         </div>
         <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:18px;text-align:center;">
           <div style="font-size:11px;color:var(--stone);text-transform:uppercase;letter-spacing:.08em;margin-bottom:10px;">Recently Viewed</div>
-          <div style="font-size:28px;font-weight:700;color:#2A9D8F;">${recentlyViewed.length}</div>
-        </div>
-        <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:18px;text-align:center;">
-          <div style="font-size:11px;color:var(--stone);text-transform:uppercase;letter-spacing:.08em;margin-bottom:10px;">Quick Actions</div>
-          <div style="font-size:20px;font-weight:700;color:var(--dark);">3 actions</div>
-        </div>
-        <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:18px;text-align:center;">
-          <div style="font-size:11px;color:var(--stone);text-transform:uppercase;letter-spacing:.08em;margin-bottom:10px;">Market Snapshot</div>
-          <div style="font-size:20px;font-weight:700;color:#C8A84B;">Kenya 2026</div>
+          <div style="font-size:28px;font-weight:700;color:#2A9D8F;">${typeof window.getRecentlyViewedCount === 'function' ? window.getRecentlyViewedCount() : 0}</div>
         </div>
       </div>
 
@@ -42,8 +34,8 @@ export function renderUserDashboardPage() {
         <div>
           <div style="display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:16px;">
             <div>
-              <div class="st" style="margin-bottom:4px;font-size:18px;">Recommended for You</div>
-              <div class="ssub">Properties selected based on your activity and saved searches.</div>
+              <div class="st" style="margin-bottom:4px;font-size:18px;">Featured Properties</div>
+              <div class="ssub">A sample of current listings on Nyumba.</div>
             </div>
             <button class="btn bg" style="font-size:12px;" onclick="SP('properties')">See all</button>
           </div>
@@ -75,9 +67,36 @@ export function renderUserDashboardPage() {
   if (typeof updateAccSaved === 'function') updateAccSaved();
   if (typeof renderRecentlyViewed === 'function') renderRecentlyViewed();
 
+  loadFeaturedListings();
+}
+
+function userDashboardListingCard(l) {
+  const priceLabel = l.price_unit === 'KES' ? `KES ${Number(l.price).toLocaleString()}` : `${l.price_unit || ''} ${Number(l.price).toLocaleString()}`;
+  return `
+    <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;overflow:hidden;cursor:pointer;" onclick="SP('properties')">
+      <div style="height:120px;background:var(--sur2);display:flex;align-items:center;justify-content:center;color:var(--stone);font-size:24px;">🏠</div>
+      <div style="padding:12px 14px;">
+        <div style="font-size:13px;font-weight:600;color:var(--dark);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${l.title}</div>
+        <div style="font-size:11.5px;color:var(--stone);margin:2px 0 6px;">📍 ${l.area || l.town}, ${l.county}</div>
+        <div style="font-size:13px;font-weight:700;color:var(--dark);">${priceLabel}</div>
+      </div>
+    </div>`;
+}
+
+async function loadFeaturedListings() {
   const recRoot = document.getElementById('user-dashboard-recommendations');
-  if (recRoot && typeof pCard === 'function') {
-    const ids = ['buy1', 'buy2', 'rent2', 'stay1'];
-    recRoot.innerHTML = ids.map((id) => pCard(id)).join('');
+  if (!recRoot) return;
+  try {
+    let res = await fetch('/api/listings?limit=4&featured=true');
+    let data = await res.json();
+    if (!data.data || !data.data.length) {
+      res = await fetch('/api/listings?limit=4');
+      data = await res.json();
+    }
+    recRoot.innerHTML = (data.data || []).map(userDashboardListingCard).join('')
+      || '<div style="grid-column:1/-1;color:var(--stone);font-size:13px;padding:20px;text-align:center;">No listings available yet.</div>';
+  } catch (err) {
+    console.error('Failed to load featured listings:', err);
+    recRoot.innerHTML = '<div style="grid-column:1/-1;color:var(--stone);font-size:13px;padding:20px;text-align:center;">Unable to load listings — check your connection.</div>';
   }
 }

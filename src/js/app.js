@@ -2872,6 +2872,12 @@ function updateDashboardLabels(){
   if(bt) bt.textContent = label;
 }
 window.updateDashboardLabels = updateDashboardLabels;
+window.getDashboardLabel = getDashboardLabel;
+// wishlist/recentlyViewed are reassigned (not just mutated) elsewhere in this
+// module, so a one-time window.wishlist=wishlist snapshot would go stale --
+// expose live getters instead.
+window.getWishlistSize = function() { return wishlist.size; };
+window.getRecentlyViewedCount = function() { return recentlyViewed.length; };
 
 // ── Wire portal into Nyumba navigation ────────────────────────
 (function(){

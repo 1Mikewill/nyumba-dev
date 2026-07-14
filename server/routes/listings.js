@@ -8,7 +8,7 @@ const router = Router();
 router.get('/', async (req, res) => {
   try {
     const { type, county, min_price, max_price, beds, q, featured, limit = 50, offset = 0 } = req.query;
-    let query = db('listings').where({ status: 'live' }).orderBy('created_at', 'desc');
+    let query = db('listings').where({ status: 'live' });
     if (type)      query = query.where({ type });
     if (county)    query = query.where({ county });
     if (min_price) query = query.where('price', '>=', Number(min_price));
@@ -20,7 +20,7 @@ router.get('/', async (req, res) => {
       query = query.where(b => b.whereLike('title', s).orWhereLike('area', s).orWhereLike('town', s));
     }
     const total = await query.clone().count('id as count').first();
-    const rows  = await query.limit(Number(limit)).offset(Number(offset));
+    const rows  = await query.clone().orderBy('created_at', 'desc').limit(Number(limit)).offset(Number(offset));
     res.json({ total: total.count, data: rows });
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
