@@ -218,7 +218,7 @@ function renderProvs(){
 function renderAgents(){
   if(typeof AGENTS==='undefined'||!AGENTS.length)return;document.getElementById('g-agents').innerHTML=Object.entries(AGENTS).map(([k,ag])=>`<div class="agc"><div class="agcv ${ag.cov}"></div><div class="agb">${ag.avbg?`<div style="width:58px;height:58px;border-radius:50%;background:${ag.avbg};display:flex;align-items:center;justify-content:center;font-size:19px;font-weight:700;color:#fff;border:3px solid var(--sur);position:absolute;top:-29px;left:16px;">${ag.i}</div>`:`<div class="agav av ${ag.avc}">${ag.i}</div>`}<div class="agi"><div class="agn2">${ag.n}</div><div class="agt">${ag.tx} · ${ag.loc}</div><div class="agm"><div class="agmi"><strong>${ag.sales}</strong> Sales</div><div class="agmi"><strong>⭐ ${ag.r}</strong></div><div class="agmi"><strong>${ag.exp}</strong></div></div><div class="agtgs">${ag.tags.map(t=>`<span class="atg">${t}</span>`).join('')}</div><button class="btn bp" style="width:100%;justify-content:center;font-size:12px;padding:8px;" onclick="OAgent('${k}')">Contact Agent</button></div></div></div>`).join('');}
 
-function renderHomeAgents(){const el=document.getElementById('g-home-agents');if(!el)return;const keys=Object.keys(AGENTS).slice(0,3);el.innerHTML=keys.map(k=>{const ag=AGENTS[k];return`<div class="agc"><div class="agcv ${ag.cov}"></div><div class="agb">${ag.avbg?`<div style="width:58px;height:58px;border-radius:50%;background:${ag.avbg};display:flex;align-items:center;justify-content:center;font-size:19px;font-weight:700;color:#fff;border:3px solid var(--sur);position:absolute;top:-29px;left:16px;">${ag.i}</div>`:`<div class="agav av ${ag.avc}">${ag.i}</div>`}<div class="agi"><div class="agn2">${ag.n}</div><div class="agt">${ag.tx} · ${ag.loc}</div><div class="agm"><div class="agmi"><strong>${ag.sales}</strong> Sales</div><div class="agmi"><strong>⭐ ${ag.r}</strong></div><div class="agmi"><strong>${ag.exp}</strong></div></div><div class="agtgs">${ag.tags.map(t=>`<span class="atg">${t}</span>`).join('')}</div><button class="btn bp" style="width:100%;justify-content:center;font-size:12px;padding:8px;" onclick="OAgent('${k}')">Contact Agent</button><div style=\"display:flex;gap:6px;padding:6px 14px 12px;margin-top:-4px;\"><button class=\"btn bg\" style=\"flex:1;justify-content:center;font-size:11px;padding:5px 0;\" onclick=\"event.stopPropagation();openVirtualTour2(\'${id}\')\">🏠 Tour</button><button class=\"btn bg\" style=\"flex:1;justify-content:center;font-size:11px;padding:5px 0;\" onclick=\"event.stopPropagation();openShareModal(\'${id}\')\">📤 Share</button></div></div></div></div>`;}).join('');}
+function renderHomeAgents(){const el=document.getElementById('g-home-agents');if(!el)return;const keys=Object.keys(AGENTS).slice(0,3);el.innerHTML=keys.map(k=>{const ag=AGENTS[k];return`<div class="agc"><div class="agcv ${ag.cov}"></div><div class="agb">${ag.avbg?`<div style="width:58px;height:58px;border-radius:50%;background:${ag.avbg};display:flex;align-items:center;justify-content:center;font-size:19px;font-weight:700;color:#fff;border:3px solid var(--sur);position:absolute;top:-29px;left:16px;">${ag.i}</div>`:`<div class="agav av ${ag.avc}">${ag.i}</div>`}<div class="agi"><div class="agn2">${ag.n}</div><div class="agt">${ag.tx} · ${ag.loc}</div><div class="agm"><div class="agmi"><strong>${ag.sales}</strong> Sales</div><div class="agmi"><strong>⭐ ${ag.r}</strong></div><div class="agmi"><strong>${ag.exp}</strong></div></div><div class="agtgs">${ag.tags.map(t=>`<span class="atg">${t}</span>`).join('')}</div><button class="btn bp" style="width:100%;justify-content:center;font-size:12px;padding:8px;" onclick="OAgent('${k}')">Contact Agent</button><div style=\"display:flex;gap:6px;padding:6px 14px 12px;margin-top:-4px;\"><button class=\"btn bg\" style=\"flex:1;justify-content:center;font-size:11px;padding:5px 0;\" onclick=\"event.stopPropagation();openVirtualTour2(\'${k}\')\">🏠 Tour</button><button class=\"btn bg\" style=\"flex:1;justify-content:center;font-size:11px;padding:5px 0;\" onclick=\"event.stopPropagation();openShareModal(\'${k}\')\">📤 Share</button></div></div></div></div>`;}).join('');}
 
 function renderWish(){const e=document.getElementById('g-wish'),em=document.getElementById('wl-emp');if(!e)return;if(wishlist.size===0){e.innerHTML='';if(em)em.style.display='block';return;}if(em)em.style.display='none';e.innerHTML=[...wishlist].map(pCard).join('');}
 
@@ -1756,7 +1756,9 @@ function updateRadiusCircle(center) {
 // (SP consolidated)
 
 // Also init map if it loads while map-search is already the active page
-// (initNyumbaMap wrapper removed)
+// Google Maps' JS API invokes this as a global callback (?callback=initNyumbaMap)
+// on window, not as a module-scoped identifier -- must be exposed explicitly.
+window.initNyumbaMap = initNyumbaMap;
 
 // Fallback: if Maps API fails to load, show a nice error
 window.gm_authFailure = function() {
@@ -3192,14 +3194,14 @@ window.renderRecentlyViewed=renderRecentlyViewed;
 window.clearRecentlyViewed=clearRecentlyViewed;
 window.showSkeletons=showSkeletons;
 window.updateAccSaved=updateAccSaved;
-window.setNotif=setNotif;
-window.closeNotif=closeNotif;
-window.renderNotifs=renderNotifs;
+window.setNotif=function(msg) { T(msg || 'Notification set'); };
+window.closeNotif=function() { closeNotifications(); };
+window.renderNotifs=function() { renderNotifList(); };
 window.initSearchOverlay=initSearchOverlay;
 window.renderMapPanel=renderMapPanel;
 window.filterAndRenderMarkers=filterAndRenderMarkers;
 window.showMapInfoWindow=showMapInfoWindow;
-window.mapSearch=mapSearch;
+window.mapSearch=function() { mapSearchPlace(); };
 
 renderAll();
 calcMortg();
@@ -4014,23 +4016,6 @@ window.openMpesaBooking     = openMpesaBooking;
 window.filterMediumStays    = filterMediumStays;
 window.openListOnStays      = openListOnStays;
 window.openCorporateSignup  = openCorporateSignup;
-
-// ══════════════════════════════════════════════════════════════
-// FIX 2: UNDEFINED STUBS — functions referenced in window exports
-//         but never defined (setNotif, closeNotif, renderNotifs, mapSearch)
-// ══════════════════════════════════════════════════════════════
-if (typeof setNotif === 'undefined') {
-  window.setNotif = function(msg) { T(msg || 'Notification set'); };
-}
-if (typeof closeNotif === 'undefined') {
-  window.closeNotif = function() { closeNotifications(); };
-}
-if (typeof renderNotifs === 'undefined') {
-  window.renderNotifs = function() { renderNotifList(); };
-}
-if (typeof mapSearch === 'undefined') {
-  window.mapSearch = function() { mapSearchPlace(); };
-}
 
 // ══════════════════════════════════════════════════════════════
 // FIX 3: LANDLORD PORTAL — "Assign Plumber/Electrician" should

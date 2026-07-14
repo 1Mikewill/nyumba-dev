@@ -400,7 +400,7 @@ footer{background:var(--dark);color:var(--cream);padding:48px 36px 26px;margin-t
 .rv-chip-price{font-size:11px;color:var(--stone);}
 /* All classes prefixed ldp- to avoid conflicts with Nyumba
 ════════════════════════════════════════════════════════ */
-body.landlord-mode nav,
+body.landlord-mode > nav,
 .crm-tab {
   transition: background .18s, color .18s;
   white-space: nowrap;
@@ -556,7 +556,7 @@ body.landlord-mode nav,
    All classes prefixed ldp- to avoid conflicts with Nyumba
 ════════════════════════════════════════════════════════ */
 body.landlord-mode { overflow: hidden; }
-body.landlord-mode nav,
+body.landlord-mode > nav,
 body.landlord-mode #ft { display: none !important; }
 
 #landlord-portal {
