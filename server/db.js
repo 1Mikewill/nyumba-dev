@@ -20,8 +20,13 @@ export async function initDB() {
     t.increments('id'); t.string('name').notNullable();
     t.string('email').unique().notNullable(); t.string('phone');
     t.string('password_hash').notNullable(); t.string('role').defaultTo('buyer');
+    t.string('provider').defaultTo('local'); // 'local' or 'google'
     t.boolean('verified').defaultTo(false); t.timestamps(true, true);
   });
+  // Existing databases predate the provider column -- add it if missing.
+  if (await has('users') && !await db.schema.hasColumn('users', 'provider')) {
+    await db.schema.alterTable('users', t => { t.string('provider').defaultTo('local'); });
+  }
 
   if (!await has('listings')) await db.schema.createTable('listings', t => {
     t.increments('id'); t.string('slug').unique(); t.string('title').notNullable();

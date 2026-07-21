@@ -597,6 +597,49 @@ function handleSignOut(){
   SP('signin');
 }
 
+function redirectToRoleDashboard(){
+  const role = window.currentUser && window.currentUser.role;
+  if(!role){ SP('home'); return; }
+  if(role==='agent') SP('agent-dashboard');
+  else if(role==='landlord') SP('landlord-dashboard');
+  else if(role==='provider') SP('provider-dashboard');
+  else if(role==='admin') SP('admin-dashboard');
+  else SP('user-dashboard');
+}
+
+async function handleGoogleCredential(response){
+  try {
+    const res = await fetch('/api/auth/google', {
+      method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({ credential: response.credential }),
+    });
+    const data = await res.json();
+    if(!res.ok){ T(data.error || 'Google sign-in failed'); return; }
+    localStorage.setItem('nyumba_token', data.token);
+    window.currentUser = data.user;
+    updateProfileDisplay();
+    T('Signed in with Google ✓');
+    redirectToRoleDashboard();
+  } catch(err){ console.error(err); T('Unable to sign in with Google — check your connection'); }
+}
+
+function initGoogleSignIn(retriesLeft){
+  if (retriesLeft === undefined) retriesLeft = 50;
+  const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
+  if (!clientId) return; // not configured yet -- button container just stays empty
+  if (!window.google?.accounts?.id) {
+    if (retriesLeft <= 0) return;
+    setTimeout(() => initGoogleSignIn(retriesLeft - 1), 100);
+    return;
+  }
+  window.google.accounts.id.initialize({ client_id: clientId, callback: handleGoogleCredential });
+  const container = document.getElementById('google-signin-btn');
+  if (container) {
+    window.google.accounts.id.renderButton(container, { theme: 'outline', size: 'large', width: 320, text: 'continue_with' });
+  }
+}
+initGoogleSignIn();
+
 function updateProfileDisplay(){
   updateNavAuthButton();
   if(!window.currentUser) return;
@@ -640,15 +683,7 @@ async function handleSignIn(){
     updateProfileDisplay();
     T('Signed in successfully ✓');
     // Redirect to dashboard based on role
-    if(window.currentUser && window.currentUser.role){
-      if(window.currentUser.role==='agent') SP('agent-dashboard');
-      else if(window.currentUser.role==='landlord') SP('landlord-dashboard');
-      else if(window.currentUser.role==='provider') SP('provider-dashboard');
-      else if(window.currentUser.role==='admin') SP('admin-dashboard');
-      else SP('user-dashboard');
-    } else {
-      SP('home');
-    }
+    redirectToRoleDashboard();
   } catch(err){ console.error(err); T('Unable to sign in — check your connection'); }
 }
 
@@ -686,15 +721,7 @@ async function handleSignUp(){
     updateProfileDisplay();
     T('Account created ✓');
     // Redirect to dashboard based on role
-    if(window.currentUser && window.currentUser.role){
-      if(window.currentUser.role==='agent') SP('agent-dashboard');
-      else if(window.currentUser.role==='landlord') SP('landlord-dashboard');
-      else if(window.currentUser.role==='provider') SP('provider-dashboard');
-      else if(window.currentUser.role==='admin') SP('admin-dashboard');
-      else SP('user-dashboard');
-    } else {
-      SP('home');
-    }
+    redirectToRoleDashboard();
   } catch(err){ console.error(err); T('Unable to create account — check your connection'); }
 }
 

@@ -1,10 +1,13 @@
 import { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
+import crypto from 'crypto';
+import { OAuth2Client } from 'google-auth-library';
 import { db } from '../db.js';
 import { requireAuth } from '../middleware/auth.js';
 
 const router = Router();
+const googleClient = process.env.GOOGLE_CLIENT_ID ? new OAuth2Client(process.env.GOOGLE_CLIENT_ID) : null;
 
 // POST /api/auth/register
 router.post('/register', async (req, res) => {
@@ -86,6 +89,48 @@ router.post('/login', async (req, res) => {
     res.json({ token, user: safeUser });
   } catch (err) {
     res.status(500).json({ error: err.message });
+  }
+});
+
+// POST /api/auth/google — Sign in with Google (ID-token flow)
+router.post('/google', async (req, res) => {
+  try {
+    if (!googleClient) {
+      return res.status(503).json({ error: 'Google Sign-In is not configured on this server' });
+    }
+    const { credential } = req.body;
+    if (!credential) return res.status(400).json({ error: 'credential is required' });
+
+    const ticket = await googleClient.verifyIdToken({
+      idToken: credential,
+      audience: process.env.GOOGLE_CLIENT_ID,
+    });
+    const payload = ticket.getPayload();
+    const { email, name } = payload;
+    if (!email) return res.status(400).json({ error: 'Google account has no email' });
+
+    let user = await db('users').where({ email }).first();
+    if (!user) {
+      // Random placeholder the user will never know -- keeps password_hash
+      // NOT NULL satisfied without ever enabling password login for this account.
+      const placeholderHash = await bcrypt.hash(crypto.randomBytes(32).toString('hex'), 12);
+      const [{ id }] = await db('users').insert({
+        name: name || email.split('@')[0],
+        email,
+        password_hash: placeholderHash,
+        role: 'buyer',
+        provider: 'google',
+      }).returning('id');
+      user = await db('users').where({ id }).first();
+    }
+
+    const token = jwt.sign({ id: user.id, email: user.email, role: user.role },
+      process.env.JWT_SECRET, { expiresIn: process.env.JWT_EXPIRES_IN || '7d' });
+
+    const { password_hash, ...safeUser } = user;
+    res.json({ token, user: safeUser });
+  } catch (err) {
+    res.status(401).json({ error: 'Google sign-in failed: ' + err.message });
   }
 });
 
