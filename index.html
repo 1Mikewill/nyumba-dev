@@ -33,7 +33,7 @@
     <button class="btn bg" style="position:relative;padding:9px 13px;" onclick="openNotifications()" title="Notifications" id="notif-btn">
       🔔<span id="notif-badge" style="position:absolute;top:4px;right:4px;width:16px;height:16px;border-radius:50%;background:#E63946;color:#fff;font-size:9px;font-weight:700;display:flex;align-items:center;justify-content:center;line-height:1;">3</span>
     </button>
-    <button class="btn bp" onclick="SP('account')">👤 Account</button>
+    <button class="btn bp" id="nav-account-btn" onclick="SP('account')">👤 Account</button>
     <div class="hbg2" onclick="document.getElementById('mm').classList.toggle('op')"><span></span><span></span><span></span></div>
   </div>
 </nav>
@@ -54,7 +54,7 @@
   <div class="mnl" onclick="SP('wishlist');this.closest('#mm').classList.remove('op')">♡ Saved Properties</div>
   <div class="mnl" onclick="SP('bookings');this.closest('#mm').classList.remove('op')">📅 My Bookings</div>
   <div class="mnl" onclick="SP('agent-dashboard');this.closest('#mm').classList.remove('op')">📋 Agent CRM</div>
-  <div class="mnl" onclick="SP('account');this.closest('#mm').classList.remove('op')">👤 My Account</div>
+  <div class="mnl" id="nav-account-btn-mobile" onclick="SP('account');this.closest('#mm').classList.remove('op')">👤 My Account</div>
   <div class="mnl" onclick="SP('list-property');this.closest('#mm').classList.remove('op')">➕ List a Property</div>
   <div class="mnl" onclick="SP('signin');this.closest('#mm').classList.remove('op')">🔑 Sign In</div>
 </div>
@@ -1275,7 +1275,7 @@
         <div class="mnl" style="border-bottom:0.5px solid var(--bdr);padding:11px 16px;" onclick="SP('wishlist')">♡ Saved Properties</div>
         <div class="mnl" style="border-bottom:0.5px solid var(--bdr);padding:11px 16px;" onclick="SP('alerts')">🔔 Property Alerts</div>
         <div class="mnl" style="border-bottom:0.5px solid var(--bdr);padding:11px 16px;" onclick="SP('list-property')">📋 My Listings</div>
-        <div class="mnl" style="padding:11px 16px;" onclick="T('Signed out ✓');SP('signin')">🚪 Sign Out</div>
+        <div class="mnl" style="padding:11px 16px;" onclick="handleSignOut()">🚪 Sign Out</div>
       </div>
     </div>
     <div>

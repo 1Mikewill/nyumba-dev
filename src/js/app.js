@@ -9,6 +9,7 @@ import { renderAdminDashboardPage } from './pages/admin-dashboard.js';
 // SESSION RESTORATION — restore user from localStorage on page load
 // ══════════════════════════════════════════════════════════════
 async function restoreSession(){
+  updateNavAuthButton(); // set the correct default immediately, before the async check below resolves
   const token = localStorage.getItem('nyumba_token');
   if(!token) return;
   try {
@@ -22,6 +23,7 @@ async function restoreSession(){
     } else {
       localStorage.removeItem('nyumba_token');
       window.currentUser = null;
+      updateNavAuthButton();
     }
   } catch(err) {
     console.error('Session restore failed:', err);
@@ -571,7 +573,32 @@ function SP(id,btn){
   if(id==='list-property') setTimeout(initPhotoUpload,50);
 }
 
+function updateNavAuthButton(){
+  const loggedIn = !!window.currentUser;
+  const label = loggedIn ? '👤 Account' : 'Login / Sign Up';
+  const mobileLabel = loggedIn ? '👤 My Account' : '🔑 Login / Sign Up';
+  const target = loggedIn ? 'account' : 'signin';
+
+  const btn = document.getElementById('nav-account-btn');
+  if(btn){ btn.textContent = label; btn.onclick = () => SP(target); }
+
+  const mBtn = document.getElementById('nav-account-btn-mobile');
+  if(mBtn){
+    mBtn.textContent = mobileLabel;
+    mBtn.onclick = () => { SP(target); mBtn.closest('#mm')?.classList.remove('op'); };
+  }
+}
+
+function handleSignOut(){
+  localStorage.removeItem('nyumba_token');
+  window.currentUser = null;
+  updateNavAuthButton();
+  T('Signed out ✓');
+  SP('signin');
+}
+
 function updateProfileDisplay(){
+  updateNavAuthButton();
   if(!window.currentUser) return;
   const u = window.currentUser;
   const nameParts = (u.name || 'User').split(' ');
@@ -3091,6 +3118,7 @@ function openLandlordPortalFromHome(){
 // Expose all button handlers to global scope for inline onclick attributes
 window.handleSignIn=handleSignIn;
 window.handleSignUp=handleSignUp;
+window.handleSignOut=handleSignOut;
 window.toggleAgentFields=toggleAgentFields;
 window.openDashboardForUser=openDashboardForUser;
 window.applyAdv=applyAdv;
