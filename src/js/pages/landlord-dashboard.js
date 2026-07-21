@@ -16,7 +16,7 @@ export function renderLandlordDashboardPage() {
           <button class="ldp-exit" onclick="closeLandlordPortal()" title="Back to Nyumba">✕</button>
         </div>
 
-        <nav class="ldp-nav">
+        <div class="ldp-nav">
           <div class="ldp-nav-label">Overview</div>
           <div class="ldp-nav-item ldp-active" onclick="ldpNav(this,'ldp-dashboard')">
             <span class="ldp-nav-icon">⊞</span> Dashboard
@@ -57,7 +57,7 @@ export function renderLandlordDashboardPage() {
           <div class="ldp-nav-item" onclick="closeLandlordPortal();SP('list-property')">
             <span class="ldp-nav-icon">➕</span> List a Property
           </div>
-        </nav>
+        </div>
 
         <div class="ldp-user">
           <div class="ldp-avatar" id="ldp-user-avatar">—</div>
