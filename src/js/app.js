@@ -54,6 +54,20 @@ if(document.readyState === 'loading') {
   restoreSession();
 }
 
+// The footer's visibility is toggled inside SP() on every navigation, but
+// nothing calls SP() on the very first load -- so on a fresh visit the
+// footer (and everything in it, including the county directory) stays at
+// its hardcoded display:none forever unless the user clicks a nav link first.
+function syncFooterVisibility(){
+  var ft = document.getElementById('ft');
+  if(ft) ft.style.display = document.getElementById('home')?.classList.contains('act') ? 'block' : 'none';
+}
+if(document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', syncFooterVisibility);
+} else {
+  syncFooterVisibility();
+}
+
 /*
 
 // ── Neighbourhood data (keyed by property ID) ────────────────
@@ -215,7 +229,7 @@ function pCard(id){
   +'</div>';
 }
 
-function rg(ids,el){const e=document.getElementById(el);if(e)e.innerHTML=ids.map(pCard).join('');}
+function rg(ids,el){const e=document.getElementById(el);if(e){e.innerHTML=ids.map(pCard).join('');if(typeof applyCurrencyToPrices==='function')applyCurrencyToPrices();}}
 
 function renderAll(){
   if(typeof PROPS==='undefined'||typeof AGENTS==='undefined')return;
@@ -240,7 +254,7 @@ function renderAgents(){
 
 function renderHomeAgents(){const el=document.getElementById('g-home-agents');if(!el)return;const keys=Object.keys(AGENTS).slice(0,3);el.innerHTML=keys.map(k=>{const ag=AGENTS[k];return`<div class="agc"><div class="agcv ${ag.cov}"></div><div class="agb">${ag.avbg?`<div style="width:58px;height:58px;border-radius:50%;background:${ag.avbg};display:flex;align-items:center;justify-content:center;font-size:19px;font-weight:700;color:#fff;border:3px solid var(--sur);position:absolute;top:-29px;left:16px;">${ag.i}</div>`:`<div class="agav av ${ag.avc}">${ag.i}</div>`}<div class="agi"><div class="agn2">${ag.n}</div><div class="agt">${ag.tx} · ${ag.loc}</div><div class="agm"><div class="agmi"><strong>${ag.sales}</strong> Sales</div><div class="agmi"><strong>⭐ ${ag.r}</strong></div><div class="agmi"><strong>${ag.exp}</strong></div></div><div class="agtgs">${ag.tags.map(t=>`<span class="atg">${t}</span>`).join('')}</div><button class="btn bp" style="width:100%;justify-content:center;font-size:12px;padding:8px;" onclick="OAgent('${k}')">Contact Agent</button><div style=\"display:flex;gap:6px;padding:6px 14px 12px;margin-top:-4px;\"><button class=\"btn bg\" style=\"flex:1;justify-content:center;font-size:11px;padding:5px 0;\" onclick=\"event.stopPropagation();openVirtualTour2(\'${k}\')\">🏠 Tour</button><button class=\"btn bg\" style=\"flex:1;justify-content:center;font-size:11px;padding:5px 0;\" onclick=\"event.stopPropagation();openShareModal(\'${k}\')\">📤 Share</button></div></div></div></div>`;}).join('');}
 
-function renderWish(){const e=document.getElementById('g-wish'),em=document.getElementById('wl-emp');if(!e)return;if(wishlist.size===0){e.innerHTML='';if(em)em.style.display='block';return;}if(em)em.style.display='none';e.innerHTML=[...wishlist].map(pCard).join('');}
+function renderWish(){const e=document.getElementById('g-wish'),em=document.getElementById('wl-emp');if(!e)return;if(wishlist.size===0){e.innerHTML='';if(em)em.style.display='block';return;}if(em)em.style.display='none';e.innerHTML=[...wishlist].map(pCard).join('');if(typeof applyCurrencyToPrices==='function')applyCurrencyToPrices();}
 
 function tFav(id){const sv=wishlist.has(id);sv?wishlist.delete(id):wishlist.add(id);document.querySelectorAll(`#fv-${id}`).forEach(el=>{el.textContent=wishlist.has(id)?'♥':'♡';el.style.color=wishlist.has(id)?'#E63946':'';});T(sv?'Removed from saved properties':'Saved to your wishlist ♥');if(document.getElementById('wishlist').classList.contains('act'))renderWish();
   if(typeof updateAccSaved==="function") updateAccSaved();
@@ -901,54 +915,65 @@ document.body.appendChild(aiBtn);
 // ═══ SIMILAR PROPERTIES in property detail modal ═══
 // (OProp consolidated)
 
-// ═══ FOREX DISPLAY (Diaspora) ═══
-let showUSD=false;
-const USD_RATE=130; // KES per USD (approx)
-function toggleForex(){
-  showUSD=!showUSD;
-  T(showUSD?'Showing prices in USD (approx)':'Showing prices in KES');
-  // Update property card prices
+// ═══ CURRENCY SWITCHER (top-right nav dropdown, Diaspora) ═══
+// KES is the canonical currency everywhere in PROPS/rendered markup; other
+// currencies are display-only conversions derived from the original KES text,
+// never a second source of truth.
+let CURRENT_CURRENCY = localStorage.getItem('nyumba_currency') || 'KES';
+const FX_RATES = { KES: 1, USD: 130, GBP: 165 }; // KES per unit (approx)
+
+function applyCurrencyToPrices(){
+  // .trend-price (Market Trends) uses abbreviated "178K/m²" notation rather
+  // than comma-grouped digits -- left in KES rather than mis-converting it.
+  var rate = FX_RATES[CURRENT_CURRENCY];
+  var label = CURRENT_CURRENCY;
   document.querySelectorAll('.pp').forEach(function(el){
-    var orig=el.dataset.origKes||el.innerHTML;
-    if(!el.dataset.origKes) el.dataset.origKes=el.innerHTML;
-    if(showUSD){
-      el.innerHTML=orig.replace(/KES ([\d,]+)/g,function(m,n){
-        var kes=parseInt(n.replace(/,/g,''));
-        return 'USD '+Math.round(kes/USD_RATE).toLocaleString();
-      });
+    if(el.dataset.origKes === undefined) el.dataset.origKes = el.innerHTML;
+    if(CURRENT_CURRENCY === 'KES'){
+      el.innerHTML = el.dataset.origKes;
     } else {
-      el.innerHTML=el.dataset.origKes;
+      el.innerHTML = el.dataset.origKes.replace(/KES ([\d,]+)/g, function(m, n){
+        var kes = parseInt(n.replace(/,/g,''));
+        return label + ' ' + Math.round(kes / rate).toLocaleString();
+      });
     }
   });
-  // Update trend cards on market page
-  document.querySelectorAll('.trend-price').forEach(function(el){
-    var orig=el.dataset.origKes||el.textContent;
-    if(!el.dataset.origKes) el.dataset.origKes=el.textContent;
-    if(showUSD){
-      el.textContent=orig.replace(/KES ([\d,]+)/g,function(m,n){
-        var kes=parseInt(n.replace(/,/g,''));
-        return 'USD '+Math.round(kes/USD_RATE).toLocaleString();
-      });
-    } else {
-      el.textContent=el.dataset.origKes;
-    }
-  });
-  // Update forex button label
-  var btn=document.querySelector('#market .btn[onclick="toggleForex()"]');
-  if(btn) btn.innerHTML=showUSD?'💱 Switch to KES':'💱 Switch to USD';
 }
 
-// Add forex toggle to market page
-const mktPage=document.getElementById('market');
-if(mktPage){
-  const fxBtn=document.createElement('button');
-  fxBtn.className='btn bg';
-  fxBtn.style.cssText='font-size:12px;margin-bottom:20px;';
-  fxBtn.innerHTML='💱 Toggle USD / KES';
-  fxBtn.onclick=toggleForex;
-  const firstChild=mktPage.querySelector('.sec');
-  if(firstChild)firstChild.insertBefore(fxBtn,firstChild.querySelector('.diaspora-banner'));
+function toggleCurrencyMenu(){
+  document.getElementById('cur-menu')?.classList.toggle('open');
 }
+
+function setCurrency(cur){
+  CURRENT_CURRENCY = cur;
+  localStorage.setItem('nyumba_currency', cur);
+  document.querySelectorAll('.cur-opt').forEach(function(o){ o.classList.toggle('on', o.dataset.cur === cur); });
+  var label = document.getElementById('cur-label'); if(label) label.textContent = cur;
+  document.getElementById('cur-menu')?.classList.remove('open');
+  applyCurrencyToPrices();
+  T(cur === 'KES' ? 'Showing prices in KES' : 'Showing prices in ' + cur + ' (approx.)');
+}
+
+// Close the currency dropdown on an outside click, same convention as modals.
+document.addEventListener('click', function(e){
+  var wrap = document.getElementById('cur-wrap');
+  if(wrap && !wrap.contains(e.target)) document.getElementById('cur-menu')?.classList.remove('open');
+});
+
+function initCurrencySwitcher(){
+  document.querySelectorAll('.cur-opt').forEach(function(o){ o.classList.toggle('on', o.dataset.cur === CURRENT_CURRENCY); });
+  var label = document.getElementById('cur-label'); if(label) label.textContent = CURRENT_CURRENCY;
+  applyCurrencyToPrices();
+}
+if(document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', initCurrencySwitcher);
+} else {
+  initCurrencySwitcher();
+}
+
+window.toggleCurrencyMenu = toggleCurrencyMenu;
+window.setCurrency = setCurrency;
+window.applyCurrencyToPrices = applyCurrencyToPrices;
 
 // ═══ VIEWING CALENDAR ═══
 function openViewingCalendar(propId){
@@ -3104,11 +3129,98 @@ function setF(el){
   el.classList.add('on');
 }
 
+// ── Browse by county directory (all 47 Kenya counties) ─────────────────────
+const COUNTY_DIRECTORY = [
+  { county:'Baringo', towns:['Kabarnet','Eldama Ravine'] },
+  { county:'Bomet', towns:['Bomet Town','Sotik'] },
+  { county:'Bungoma', towns:['Bungoma Town','Webuye'] },
+  { county:'Busia', towns:['Busia Town','Malaba'] },
+  { county:'Elgeyo-Marakwet', towns:['Iten','Kapsowar'] },
+  { county:'Embu', towns:['Embu Town','Runyenjes'] },
+  { county:'Garissa', towns:['Garissa Town','Dadaab'] },
+  { county:'Homa Bay', towns:['Homa Bay Town','Mbita'] },
+  { county:'Isiolo', towns:['Isiolo Town'] },
+  { county:'Kajiado', towns:['Kitengela','Ongata Rongai','Ngong','Kajiado Town'] },
+  { county:'Kakamega', towns:['Kakamega Town','Mumias'] },
+  { county:'Kericho', towns:['Kericho Town','Litein'] },
+  { county:'Kiambu', towns:['Thika','Ruiru','Kikuyu','Juja','Kiambu Town','Limuru'] },
+  { county:'Kilifi', towns:['Kilifi Town','Malindi','Watamu','Mtwapa'] },
+  { county:'Kirinyaga', towns:['Kerugoya','Kutus','Sagana'] },
+  { county:'Kisii', towns:['Kisii Town','Ogembo'] },
+  { county:'Kisumu', towns:['Kisumu Town','Ahero','Maseno'] },
+  { county:'Kitui', towns:['Kitui Town','Mwingi'] },
+  { county:'Kwale', towns:['Ukunda','Diani','Msambweni'] },
+  { county:'Laikipia', towns:['Nanyuki','Rumuruti','Nyahururu'] },
+  { county:'Lamu', towns:['Lamu Town','Mpeketoni','Witu'] },
+  { county:'Machakos', towns:['Machakos Town','Athi River','Syokimau'] },
+  { county:'Makueni', towns:['Wote','Emali'] },
+  { county:'Mandera', towns:['Mandera Town'] },
+  { county:'Marsabit', towns:['Marsabit Town','Moyale'] },
+  { county:'Meru', towns:['Meru Town','Nkubu','Maua'] },
+  { county:'Migori', towns:['Migori Town','Awendo','Rongo'] },
+  { county:'Mombasa', towns:['Mombasa Island','Nyali','Bamburi','Likoni'] },
+  { county:"Murang'a", towns:["Murang'a Town",'Kenol','Kangema'] },
+  { county:'Nairobi', towns:['Westlands','Karen','Kilimani','Kileleshwa','Lang\'ata','Embakasi'] },
+  { county:'Nakuru', towns:['Nakuru Town','Naivasha','Molo','Gilgil'] },
+  { county:'Nandi', towns:['Kapsabet'] },
+  { county:'Narok', towns:['Narok Town','Kilgoris'] },
+  { county:'Nyamira', towns:['Nyamira Town','Keroka'] },
+  { county:'Nyandarua', towns:['Ol Kalou'] },
+  { county:'Nyeri', towns:['Nyeri Town','Karatina','Othaya'] },
+  { county:'Samburu', towns:['Maralal'] },
+  { county:'Siaya', towns:['Siaya Town','Bondo','Ugunja'] },
+  { county:'Taita-Taveta', towns:['Voi','Taveta','Wundanyi'] },
+  { county:'Tana River', towns:['Hola','Garsen'] },
+  { county:'Tharaka-Nithi', towns:['Chuka','Marimanti'] },
+  { county:'Trans-Nzoia', towns:['Kitale'] },
+  { county:'Turkana', towns:['Lodwar'] },
+  { county:'Uasin Gishu', towns:['Eldoret'] },
+  { county:'Vihiga', towns:['Mbale','Vihiga Town'] },
+  { county:'Wajir', towns:['Wajir Town'] },
+  { county:'West Pokot', towns:['Kapenguria'] },
+];
+
+function browseLocation(name){
+  SP('properties'); setTgl('buy');
+  T('Showing properties in '+name);
+}
+
+function toggleCountyDirectory(){
+  var panel = document.getElementById('county-panel');
+  var toggle = document.getElementById('county-toggle-el');
+  var arrow = document.getElementById('county-arrow');
+  if(!panel) return;
+  var open = panel.style.display !== 'none';
+  panel.style.display = open ? 'none' : 'block';
+  if(toggle) toggle.classList.toggle('open', !open);
+  if(arrow) arrow.textContent = open ? '⌄' : '⌃';
+  if(!open && !panel.dataset.rendered){
+    panel.dataset.rendered = '1';
+    panel.innerHTML = COUNTY_DIRECTORY.map(function(c){
+      return '<div class="cpcol">'
+        + '<div class="cpcounty" onclick="browseLocation(\''+c.county.replace(/'/g,"\\'")+'\')">'+c.county+'</div>'
+        + c.towns.map(function(t){ return '<div class="cptown" onclick="browseLocation(\''+t.replace(/'/g,"\\'")+'\')">'+t+'</div>'; }).join('')
+        + '</div>';
+    }).join('');
+  }
+}
+window.browseLocation=browseLocation;
+window.toggleCountyDirectory=toggleCountyDirectory;
+
+// Hero search tabs (Buy / Rent / Stays / Land)
+let HERO_MODE = 'buy';
+function heroSetMode(el, mode){
+  HERO_MODE = mode;
+  document.querySelectorAll('.hstab').forEach(function(t){ t.classList.remove('on'); });
+  if(el) el.classList.add('on');
+}
+
 // Hero search bar submit
 function doSearch(){
   var q=(document.getElementById('hs')||{}).value||'';
-  SP('properties');
-  setTgl('buy');
+  if(HERO_MODE==='stays'){ SP('stays'); }
+  else if(HERO_MODE==='land'){ SP('land'); }
+  else { SP('properties'); setTgl(HERO_MODE); }
   if(q.trim()) T('Showing results for "'+q.trim()+'"');
 }
 
@@ -3250,6 +3362,7 @@ window.OAgent=OAgent;
 window.T=T;
 window.setF=setF;
 window.doSearch=doSearch;
+window.heroSetMode=heroSetMode;
 window.toggleAdv=toggleAdv;
 window.selectDay=selectDay;
 window.selectSlot=selectSlot;
@@ -3281,7 +3394,6 @@ window.openViewingCalendar=openViewingCalendar;
 window.openCompare=openCompare;
 window.openBlogArticle=openBlogArticle;
 window.openPriceHistory=openPriceHistory;
-window.toggleForex=toggleForex;
 window.qCalc=qCalc;
 window.calcMortg=calcMortg;
 window.calcStay=calcStay;

@@ -28,6 +28,14 @@
     <button class="nl" id="nl-wishlist" onclick="SP('wishlist',this)">♡ Saved</button>
   </div>
   <div class="nr">
+    <div class="cur-wrap" id="cur-wrap">
+      <button class="btn bg" style="font-size:12.5px;" onclick="toggleCurrencyMenu()">💱 <span id="cur-label">KES</span></button>
+      <div class="cur-menu" id="cur-menu">
+        <div class="cur-opt on" data-cur="KES" onclick="setCurrency('KES')">🇰🇪 KES — Kenyan Shilling</div>
+        <div class="cur-opt" data-cur="USD" onclick="setCurrency('USD')">🇺🇸 USD — US Dollar</div>
+        <div class="cur-opt" data-cur="GBP" onclick="setCurrency('GBP')">🇬🇧 GBP — British Pound</div>
+      </div>
+    </div>
     <button class="btn bg" onclick="SP('bookings')">My Bookings</button>
     <button class="btn bg" style="font-size:12.5px;" onclick="SP('agent-dashboard')">📋 Agent CRM</button>
     <button class="btn bg" style="font-size:12.5px;" onclick="SP('list-property')">+ List</button>
@@ -237,14 +245,22 @@
         <button class="btn hg" onclick="SP('agents')">Find an Agent</button>
         <button class="btn bgo" onclick="openDashboardForUser()">My Dashboard</button>
       </div>
-      <div class="sbar">
-        <svg width="15" height="15" fill="none" stroke="#8A8070" stroke-width="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg>
-        <input type="text" placeholder="Search by location, property type…" id="hs">
-        <div class="sdv"></div>
-        <select class="ssel"><option>All Types</option><option>Apartment</option><option>Villa</option><option>Land</option><option>Townhouse</option></select>
-        <div class="sdv"></div>
-        <select class="ssel" id="hs-price"><option>Any Price</option><option>Under 5M</option><option>5M–20M</option><option>20M–50M</option><option>50M+</option></select>
-        <button class="btn bp" style="white-space:nowrap;font-size:12.5px;" onclick="doSearch()">Search</button>
+      <div class="hsc">
+        <div class="hstabs">
+          <div class="hstab on" onclick="heroSetMode(this,'buy')">🏠 Buy</div>
+          <div class="hstab" onclick="heroSetMode(this,'rent')">🔑 Rent</div>
+          <div class="hstab" onclick="heroSetMode(this,'stays')">🌴 Stays</div>
+          <div class="hstab" onclick="heroSetMode(this,'land')">📐 Land</div>
+        </div>
+        <div class="sbar">
+          <svg width="15" height="15" fill="none" stroke="#8A8070" stroke-width="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg>
+          <input type="text" placeholder="Search by location, property type…" id="hs">
+          <div class="sdv"></div>
+          <select class="ssel"><option>All Types</option><option>Apartment</option><option>Villa</option><option>Land</option><option>Townhouse</option></select>
+          <div class="sdv"></div>
+          <select class="ssel" id="hs-price"><option>Any Price</option><option>Under 5M</option><option>5M–20M</option><option>20M–50M</option><option>50M+</option></select>
+          <button class="btn bp" style="white-space:nowrap;font-size:12.5px;" onclick="doSearch()">Search</button>
+        </div>
       </div>
       <div class="hsts">
         <div><div class="hsv">3,200+</div><div class="hsl">Properties Listed</div></div>
@@ -1401,6 +1417,10 @@
 
 <!-- FOOTER -->
 <footer id="ft" style="display:none;">
+  <div class="county-toggle" id="county-toggle-el" onclick="toggleCountyDirectory()">
+    Browse by county in Kenya <span id="county-arrow">⌄</span>
+  </div>
+  <div class="county-panel" id="county-panel" style="display:none;"></div>
   <div class="fi2">
     <div>
       <div class="flo"><div class="lm" style="background:var(--gold);color:var(--dark);">N</div>Nyumba</div>

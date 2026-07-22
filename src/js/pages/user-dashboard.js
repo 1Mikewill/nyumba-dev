@@ -78,7 +78,7 @@ function userDashboardListingCard(l) {
       <div style="padding:12px 14px;">
         <div style="font-size:13px;font-weight:600;color:var(--dark);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${l.title}</div>
         <div style="font-size:11.5px;color:var(--stone);margin:2px 0 6px;">📍 ${l.area || l.town}, ${l.county}</div>
-        <div style="font-size:13px;font-weight:700;color:var(--dark);">${priceLabel}</div>
+        <div class="pp" style="font-size:13px;font-weight:700;color:var(--dark);">${priceLabel}</div>
       </div>
     </div>`;
 }
@@ -95,6 +95,7 @@ async function loadFeaturedListings() {
     }
     recRoot.innerHTML = (data.data || []).map(userDashboardListingCard).join('')
       || '<div style="grid-column:1/-1;color:var(--stone);font-size:13px;padding:20px;text-align:center;">No listings available yet.</div>';
+    if (typeof window.applyCurrencyToPrices === 'function') window.applyCurrencyToPrices();
   } catch (err) {
     console.error('Failed to load featured listings:', err);
     recRoot.innerHTML = '<div style="grid-column:1/-1;color:var(--stone);font-size:13px;padding:20px;text-align:center;">Unable to load listings — check your connection.</div>';
