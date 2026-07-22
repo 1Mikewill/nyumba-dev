@@ -5,7 +5,7 @@ import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { initDB, initExtendedDB } from './db.js';
+import { db, initDB, initExtendedDB } from './db.js';
 
 import authRoutes        from './routes/auth.js';
 import listingsRoutes    from './routes/listings.js';
@@ -26,6 +26,26 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app  = express();
 const PORT = process.env.PORT || 3001;
 const PROD = process.env.NODE_ENV === 'production';
+let server;
+
+// Once uncaughtException/unhandledRejection fire, Node's own state (event loop,
+// open handles) is no longer trustworthy — resuming as if nothing happened risks
+// silent corruption. So we log the real error (previously lost the moment the
+// process died), then exit on purpose and let nodemon/PM2 restart us clean.
+function crashSafely(kind, err) {
+  console.error(`\n[FATAL] ${kind} — ${new Date().toISOString()}`);
+  console.error(err);
+  const forceExit = setTimeout(() => process.exit(1), 5000);
+  Promise.allSettled([
+    server ? new Promise(resolve => server.close(resolve)) : Promise.resolve(),
+    db.destroy(),
+  ]).finally(() => {
+    clearTimeout(forceExit);
+    process.exit(1);
+  });
+}
+process.on('uncaughtException', err => crashSafely('Uncaught exception', err));
+process.on('unhandledRejection', reason => crashSafely('Unhandled rejection', reason));
 
 // ── Security ────────────────────────────────────────────────
 app.use(helmet({ contentSecurityPolicy: false }));
@@ -71,7 +91,7 @@ if (PROD) {
 async function start() {
   await initDB();
   await initExtendedDB();
-  app.listen(PORT, () => {
+  server = app.listen(PORT, () => {
     console.log(`\n🏠 Nyumba API  →  http://localhost:${PORT}`);
     console.log(`   Health      →  http://localhost:${PORT}/api/health`);
     console.log(`   M-Pesa STK  →  POST http://localhost:${PORT}/api/mpesa/stk\n`);
