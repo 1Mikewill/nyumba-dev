@@ -177,9 +177,14 @@ export async function initExtendedDB() {
     t.string('earb_number');
     t.date('issue_date');
     t.date('expiry_date');
-    t.string('status').defaultTo('pending'); // verified, pending, expired
+    t.string('status').defaultTo('pending'); // verified, pending, rejected, expired
+    t.text('rejection_reason');
     t.timestamps(true, true);
   });
+  // Existing databases predate the rejection_reason column -- add it if missing.
+  if (await has('agent_licences') && !await db.schema.hasColumn('agent_licences', 'rejection_reason')) {
+    await db.schema.alterTable('agent_licences', t => { t.text('rejection_reason'); });
+  }
 
   // Services marketplace: worker/provider profiles
   if (!await has('service_providers')) await db.schema.createTable('service_providers', t => {
@@ -308,6 +313,18 @@ export async function initExtendedDB() {
     t.string('filename').notNullable();
     t.string('file_path').notNullable();
     t.integer('file_size');
+    t.timestamps(true, true);
+  });
+
+  // Password reset tokens. token_hash stores a SHA-256 digest, never the raw
+  // token -- the raw value only ever exists in the emailed link, so a DB leak
+  // alone can't be used to hijack a pending reset.
+  if (!await has('password_resets')) await db.schema.createTable('password_resets', t => {
+    t.increments('id');
+    t.integer('user_id').notNullable();
+    t.string('token_hash').notNullable().unique();
+    t.timestamp('expires_at').notNullable();
+    t.boolean('used').defaultTo(false);
     t.timestamps(true, true);
   });
 
