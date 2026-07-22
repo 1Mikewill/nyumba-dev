@@ -5,9 +5,13 @@ import crypto from 'crypto';
 import { OAuth2Client } from 'google-auth-library';
 import { db } from '../db.js';
 import { requireAuth } from '../middleware/auth.js';
+import { sendMail } from '../mailer.js';
 
 const router = Router();
 const googleClient = process.env.GOOGLE_CLIENT_ID ? new OAuth2Client(process.env.GOOGLE_CLIENT_ID) : null;
+const RESET_TOKEN_TTL_MS = 60 * 60 * 1000; // 1 hour
+
+const hashToken = token => crypto.createHash('sha256').update(token).digest('hex');
 
 // POST /api/auth/register
 router.post('/register', async (req, res) => {
@@ -90,6 +94,59 @@ router.post('/login', async (req, res) => {
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
+});
+
+// POST /api/auth/forgot-password
+router.post('/forgot-password', async (req, res) => {
+  try {
+    const { email } = req.body;
+    if (!email) return res.status(400).json({ error: 'email is required' });
+
+    // Always return the same response whether or not the account exists --
+    // a different response here would let an attacker enumerate registered emails.
+    const genericResponse = { message: 'If an account exists for that email, a reset link has been sent.' };
+
+    const user = await db('users').where({ email }).first();
+    if (!user) return res.json(genericResponse);
+
+    const rawToken = crypto.randomBytes(32).toString('hex');
+    await db('password_resets').where({ user_id: user.id, used: false }).delete();
+    await db('password_resets').insert({
+      user_id: user.id,
+      token_hash: hashToken(rawToken),
+      expires_at: new Date(Date.now() + RESET_TOKEN_TTL_MS),
+    });
+
+    const resetUrl = `${process.env.ALLOWED_ORIGIN || 'http://localhost:5173'}/?reset_token=${rawToken}`;
+    await sendMail({
+      to: user.email,
+      subject: 'Reset your Nyumba password',
+      text: `Hi ${user.name || ''},\n\nSomeone requested a password reset for this account. If this was you, set a new password here (link expires in 1 hour):\n${resetUrl}\n\nIf you didn't request this, you can safely ignore this email.`,
+    });
+
+    res.json(genericResponse);
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+// POST /api/auth/reset-password
+router.post('/reset-password', async (req, res) => {
+  try {
+    const { token, password } = req.body;
+    if (!token || !password) return res.status(400).json({ error: 'token and password are required' });
+    if (password.length < 8) return res.status(400).json({ error: 'Password must be at least 8 characters' });
+
+    const row = await db('password_resets')
+      .where({ token_hash: hashToken(token), used: false })
+      .where('expires_at', '>', new Date())
+      .first();
+    if (!row) return res.status(400).json({ error: 'This reset link is invalid or has expired' });
+
+    const hash = await bcrypt.hash(password, 12);
+    await db('users').where({ id: row.user_id }).update({ password_hash: hash });
+    await db('password_resets').where({ id: row.id }).update({ used: true });
+
+    res.json({ message: 'Password reset successfully' });
+  } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
 // POST /api/auth/google — Sign in with Google (ID-token flow)
