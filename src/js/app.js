@@ -5,6 +5,23 @@ import { renderProviderDashboardPage } from './pages/provider-dashboard.js';
 import { renderLandlordDashboardPage } from './pages/landlord-dashboard.js';
 import { renderAdminDashboardPage } from './pages/admin-dashboard.js';
 
+// Holds the raw token from a password-reset email link (?reset_token=...)
+// for the duration of the reset-password page visit only.
+let RESET_TOKEN = null;
+
+// A reset link lands on a fresh browser tab with no app state, so the token
+// has to be read straight off the URL before anything else runs.
+(function captureResetTokenFromUrl(){
+  const params = new URLSearchParams(window.location.search);
+  const token = params.get('reset_token');
+  if (!token) return;
+  RESET_TOKEN = token;
+  window.history.replaceState({}, '', window.location.pathname);
+  const openResetPage = () => SP('reset-password');
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', openResetPage);
+  else openResetPage();
+})();
+
 // ══════════════════════════════════════════════════════════════
 // SESSION RESTORATION — restore user from localStorage on page load
 // ══════════════════════════════════════════════════════════════
@@ -513,6 +530,17 @@ function SP(id,btn){
   var ft=document.getElementById('ft');
   if(ft)ft.style.display=id==='home'?'block':'none';
   // Per-page render hooks — all in one place, no wrapper stacking
+  if(id==='forgot-password') {
+    var fpForm=document.getElementById('fp-form'), fpSent=document.getElementById('fp-sent'), fpEmail=document.getElementById('fp-email');
+    if(fpForm) fpForm.style.display='';
+    if(fpSent) fpSent.style.display='none';
+    if(fpEmail) fpEmail.value='';
+  }
+  if(id==='reset-password' && !RESET_TOKEN) {
+    T('This reset link is invalid — please request a new one');
+    SP('forgot-password');
+    return;
+  }
   if(id==='wishlist')        renderWish();
   if(id==='decor')           { if(typeof renderDecor==='function') renderDecor(); }
   if(id==='messages')        { if(typeof renderMsgThreads==='function'){ renderMsgThreads(); openThread('t1'); } }
@@ -521,6 +549,11 @@ function SP(id,btn){
   if(id==='agent-dashboard') {
     if(typeof renderAgentDashboardPage==='function') renderAgentDashboardPage();
     if(typeof renderAgentDashboard==='function') renderAgentDashboard();
+    // #agent-portal is a fixed full-screen overlay (see main.css) hidden
+    // unless .open is present -- the .page/.act toggle alone doesn't show it.
+    var agentPortal = document.getElementById('agent-portal');
+    if (agentPortal) agentPortal.classList.add('open');
+    document.body.classList.add('agent-mode');
     // Init CRM pipeline on first load
     setTimeout(function(){
       var pb = document.getElementById('crm-panel-pipeline');
@@ -685,6 +718,44 @@ async function handleSignIn(){
     // Redirect to dashboard based on role
     redirectToRoleDashboard();
   } catch(err){ console.error(err); T('Unable to sign in — check your connection'); }
+}
+
+async function handleForgotPassword(){
+  const email = document.getElementById('fp-email')?.value.trim();
+  if(!email){ T('Please enter your email'); return; }
+  try {
+    await fetch('/api/auth/forgot-password', {
+      method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({ email }),
+    });
+  } catch(err) {
+    console.error('Forgot-password request failed:', err);
+  }
+  // Same confirmation regardless of outcome -- matches the backend, which
+  // never reveals whether the email actually belongs to an account.
+  const form = document.getElementById('fp-form');
+  const sent = document.getElementById('fp-sent');
+  if(form) form.style.display = 'none';
+  if(sent) sent.style.display = '';
+}
+
+async function handleResetPassword(){
+  const pw1 = document.getElementById('rp-password')?.value;
+  const pw2 = document.getElementById('rp-password2')?.value;
+  if(!pw1 || pw1.length < 8){ T('Password must be at least 8 characters'); return; }
+  if(pw1 !== pw2){ T('Passwords do not match'); return; }
+  if(!RESET_TOKEN){ T('This reset link is invalid — please request a new one'); return; }
+  try {
+    const res = await fetch('/api/auth/reset-password', {
+      method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({ token: RESET_TOKEN, password: pw1 }),
+    });
+    const data = await res.json();
+    if(!res.ok){ T(data.error || 'Unable to reset password'); return; }
+    RESET_TOKEN = null;
+    T('Password reset — please sign in');
+    SP('signin');
+  } catch(err){ console.error(err); T('Unable to reset password — check your connection'); }
 }
 
 function toggleAgentFields(role){
@@ -2401,9 +2472,23 @@ function ldpPopulateSelects() {
   }
 }
 
+// Shared by both portals -- toggles whichever one is currently open, since
+// the sidebar/backdrop/drawer CSS (.ldp-*) is generic, not portal-specific.
+function togglePortalSidebar() {
+  const portal = document.querySelector('#landlord-portal.open, #agent-portal.open');
+  if (!portal) return;
+  portal.querySelector('.ldp-sidebar')?.classList.toggle('mobile-open');
+  portal.querySelector('.ldp-sidebar-backdrop')?.classList.toggle('mobile-open');
+}
+function closePortalSidebar() {
+  document.querySelectorAll('.ldp-sidebar.mobile-open').forEach(el => el.classList.remove('mobile-open'));
+  document.querySelectorAll('.ldp-sidebar-backdrop.mobile-open').forEach(el => el.classList.remove('mobile-open'));
+}
+
 function closeLandlordPortal() {
   document.getElementById('landlord-portal')?.classList.remove('open');
   document.body.classList.remove('landlord-mode');
+  closePortalSidebar();
   if (document.getElementById('landlord-dashboard')?.classList.contains('act')) {
     SP('home');
   }
@@ -2411,6 +2496,7 @@ function closeLandlordPortal() {
 
 // ── Navigation ────────────────────────────────────────────────
 function ldpNav(navEl, viewId) {
+  closePortalSidebar(); // tapping a nav item closes the mobile drawer
   // Update sidebar active state
   if (navEl) {
     document.querySelectorAll('.ldp-nav-item').forEach(function(n) { n.classList.remove('ldp-active'); });
@@ -3145,6 +3231,8 @@ function openLandlordPortalFromHome(){
 // Expose all button handlers to global scope for inline onclick attributes
 window.handleSignIn=handleSignIn;
 window.handleSignUp=handleSignUp;
+window.handleForgotPassword=handleForgotPassword;
+window.handleResetPassword=handleResetPassword;
 window.handleSignOut=handleSignOut;
 window.toggleAgentFields=toggleAgentFields;
 window.openDashboardForUser=openDashboardForUser;
@@ -3332,23 +3420,52 @@ async function loadCRMData(force) {
 }
 
 // ── Tab switcher ────────────────────────────────────────────────────────────
-async function setCRMTab(tab) {
-  document.querySelectorAll('.crm-tab').forEach(t => {
-    t.style.background = 'transparent';
-    t.style.color = 'var(--stone)';
-  });
-  const active = document.getElementById('crmt-' + tab);
-  if (active) { active.style.background = 'var(--sur)'; active.style.color = 'var(--dark)'; }
+async function setCRMTab(tab, navEl) {
+  closePortalSidebar(); // tapping a nav item closes the mobile drawer
+  // navEl is omitted on programmatic calls (e.g. the initial default tab) --
+  // in that case leave whatever's currently marked active alone, matching ldpNav().
+  if (navEl) {
+    document.querySelectorAll('#agent-portal .ldp-nav-item').forEach(t => t.classList.remove('ldp-active'));
+    navEl.classList.add('ldp-active');
+  }
   ['pipeline','leads','viewings','commission','earb','performance','market'].forEach(p => {
     const el = document.getElementById('crm-panel-' + p);
     if (el) el.style.display = p === tab ? '' : 'none';
   });
   await loadCRMData();
+  agpUpdateBadges();
   if (tab === 'pipeline')    renderKanban();
   if (tab === 'leads')       renderLeadsList(CRM_LEADS);
   if (tab === 'viewings')    renderViewings();
   if (tab === 'commission')  renderCommissions();
   if (tab === 'performance') renderPerformance();
+  if (tab === 'earb')        loadEARBStatus();
+}
+
+function agpUpdateBadges() {
+  const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+  set('agp-badge-leads', CRM_LEADS.filter(l => l.stage === 'new_inquiry').length);
+  set('agp-badge-viewings', CRM_VIEWINGS.filter(v => v.status === 'pending').length);
+  const name = (window.currentUser && window.currentUser.name) || 'Agent';
+  set('agp-user-name', name);
+  set('agp-user-avatar', ldpTenantInitials(name));
+}
+
+function agpSearchLeads(q) {
+  if (!q.trim()) return;
+  setCRMTab('leads', document.getElementById('agp-nav-leads'));
+  const leadSearchInput = document.getElementById('lead-search');
+  if (leadSearchInput) leadSearchInput.value = q;
+  filterLeads(q);
+}
+
+function closeAgentPortal() {
+  document.getElementById('agent-portal')?.classList.remove('open');
+  document.body.classList.remove('agent-mode');
+  closePortalSidebar();
+  if (document.getElementById('agent-dashboard')?.classList.contains('act')) {
+    SP('home');
+  }
 }
 
 // ── KANBAN PIPELINE ─────────────────────────────────────────────────────────
@@ -3683,28 +3800,77 @@ function renderPerformance() {
 }
 
 // ── EARB ─────────────────────────────────────────────────────────────────────
-function submitEARBLicence() {
+async function submitEARBLicence() {
   const num    = document.getElementById('earb-number')?.value.trim();
+  const issue  = document.getElementById('earb-issue')?.value;
   const expiry = document.getElementById('earb-expiry')?.value;
   if (!num) { T('Please enter your EARB licence number'); return; }
-  const el = document.getElementById('earb-status-display');
-  if (el) el.innerHTML = `<div style="display:flex;align-items:center;gap:10px;padding:12px;background:#E8F5E9;border-radius:8px;border:1px solid #2A9D8F;">
-    <div style="font-size:24px;">⏳</div>
-    <div><div style="font-size:13px;font-weight:600;color:#2A9D8F;">Verification submitted</div>
-    <div style="font-size:12px;color:var(--stone);">Licence: ${num} · We'll confirm within 48 hrs</div></div></div>`;
-  // Renewal countdown
-  if (expiry) {
-    const days = Math.round((new Date(expiry) - new Date()) / 86400000);
-    const el2  = document.getElementById('earb-renewal-countdown');
-    const color = days < 30 ? '#E63946' : days < 90 ? '#C8A84B' : '#2A9D8F';
-    if (el2) el2.innerHTML = `<div style="text-align:center;padding:16px;background:${color}1A;border-radius:8px;border:1px solid ${color};">
-      <div style="font-size:28px;font-weight:700;color:${color};font-family:'Playfair Display',serif;">${days}</div>
-      <div style="font-size:12px;color:${color};">days until renewal</div>
-      <div style="font-size:11px;color:var(--stone);margin-top:6px;">Expires: ${new Date(expiry).toLocaleDateString('en-KE',{year:'numeric',month:'long',day:'numeric'})}</div>
-      ${days < 90 ? `<div style="font-size:11px;color:${color};margin-top:8px;font-weight:600;">⚠️ ${days < 30 ? 'Urgent:' : ''} Start renewal process now</div>` : ''}
-    </div>`;
+  try {
+    const res = await fetch('/api/crm/licence', {
+      method: 'POST', headers: crmAuthHeaders(),
+      body: JSON.stringify({ earb_number: num, issue_date: issue || null, expiry_date: expiry || null }),
+    });
+    const data = await res.json();
+    if (!res.ok) { T(data.error || 'Failed to submit licence'); return; }
+    T('EARB licence submitted for verification ✓');
+    await loadEARBStatus();
+  } catch (err) {
+    console.error('Failed to submit EARB licence:', err);
+    T('Unable to submit — check your connection');
   }
-  T('EARB licence submitted for verification ✓');
+}
+
+async function loadEARBStatus() {
+  try {
+    const res = await fetch('/api/crm/licence', { headers: crmAuthHeaders() });
+    renderEARBStatus(res.ok ? await res.json() : { status: 'not_registered' });
+  } catch (err) {
+    console.error('Failed to load licence status:', err);
+    renderEARBStatus({ status: 'not_registered' });
+  }
+}
+
+const EARB_STATUS_UI = {
+  not_registered: { icon: '⏳', color: '#8A8070', bg: 'var(--sur2)', label: 'Not yet verified',     sub: () => 'Submit your EARB number to get the verified badge' },
+  pending:        { icon: '⏳', color: '#2A9D8F', bg: '#E8F5E9',     label: 'Verification submitted', sub: l => `Licence: ${l.earb_number} · We'll confirm within 48 hrs` },
+  verified:       { icon: '✓',  color: '#2A9D8F', bg: '#E8F5E9',     label: 'EARB Verified',          sub: l => `Licence: ${l.earb_number}` },
+  rejected:       { icon: '✕',  color: '#E63946', bg: '#FCEBEC',     label: 'Verification rejected',  sub: l => l.rejection_reason || 'Please review your details and resubmit' },
+  expired:        { icon: '⚠',  color: '#E63946', bg: '#FCEBEC',     label: 'Licence expired',        sub: () => 'Please resubmit with updated dates' },
+};
+
+function renderEARBStatus(licence) {
+  const el = document.getElementById('earb-status-display');
+  if (el) {
+    const s = EARB_STATUS_UI[licence.status] || EARB_STATUS_UI.not_registered;
+    el.innerHTML = `<div style="display:flex;align-items:center;gap:10px;padding:12px;background:${s.bg};border-radius:8px;border:1px solid ${s.color};">
+      <div style="font-size:24px;">${s.icon}</div>
+      <div><div style="font-size:13px;font-weight:600;color:${s.color};">${s.label}</div>
+      <div style="font-size:12px;color:var(--stone);">${s.sub(licence)}</div></div></div>`;
+  }
+  const numEl = document.getElementById('earb-number');
+  const issueEl = document.getElementById('earb-issue');
+  const expiryEl = document.getElementById('earb-expiry');
+  if (numEl && !numEl.value && licence.earb_number) numEl.value = licence.earb_number;
+  if (issueEl && !issueEl.value && licence.issue_date) issueEl.value = licence.issue_date.slice(0, 10);
+  if (expiryEl && !expiryEl.value && licence.expiry_date) expiryEl.value = licence.expiry_date.slice(0, 10);
+  renderEARBCountdown(licence.expiry_date);
+}
+
+function renderEARBCountdown(expiry) {
+  const el2 = document.getElementById('earb-renewal-countdown');
+  if (!el2) return;
+  if (!expiry) {
+    el2.innerHTML = '<div style="font-size:12.5px;color:var(--stone);">Enter your expiry date above to see your renewal countdown and receive automatic alerts.</div>';
+    return;
+  }
+  const days = Math.round((new Date(expiry) - new Date()) / 86400000);
+  const color = days < 30 ? '#E63946' : days < 90 ? '#C8A84B' : '#2A9D8F';
+  el2.innerHTML = `<div style="text-align:center;padding:16px;background:${color}1A;border-radius:8px;border:1px solid ${color};">
+    <div style="font-size:28px;font-weight:700;color:${color};font-family:'Playfair Display',serif;">${days}</div>
+    <div style="font-size:12px;color:${color};">days until renewal</div>
+    <div style="font-size:11px;color:var(--stone);margin-top:6px;">Expires: ${new Date(expiry).toLocaleDateString('en-KE',{year:'numeric',month:'long',day:'numeric'})}</div>
+    ${days < 90 ? `<div style="font-size:11px;color:${color};margin-top:8px;font-weight:600;">${days < 30 ? 'Urgent: ' : ''}Start renewal process now</div>` : ''}
+  </div>`;
 }
 
 // ── CMA (Market Intelligence) ─────────────────────────────────────────────
@@ -4048,6 +4214,9 @@ window.filterMediumStays    = filterMediumStays;
 window.mapFilter            = mapFilter;
 window.mapSearchPlace       = mapSearchPlace;
 window.closeLandlordPortal  = closeLandlordPortal;
+window.togglePortalSidebar  = togglePortalSidebar;
+window.closeAgentPortal     = closeAgentPortal;
+window.agpSearchLeads       = agpSearchLeads;
 window.openLandlordPortalFromHome = openLandlordPortalFromHome;
 window.adjH                 = adjH;
 window.calcRent             = calcRent;

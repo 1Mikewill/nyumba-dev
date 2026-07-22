@@ -510,7 +510,6 @@ body.landlord-mode > nav,
 
 /* Slim tab rows on mobile */
 @media(max-width:600px) {
-  #agent-dashboard .crm-tab,
   #stays .stays-tab,
   #services .svc-tab {
     font-size: 11px !important;
@@ -570,6 +569,24 @@ body.landlord-mode #ft { display: none !important; }
   overflow: hidden;
 }
 #landlord-portal.open { display: flex; animation: fi .2s ease; }
+
+/* Agent CRM portal — same full-screen shell, reusing the .ldp-* classes above
+   (sidebar/topbar/card/table primitives) since they're generic, not landlord-specific. */
+body.agent-mode { overflow: hidden; }
+body.agent-mode > nav,
+body.agent-mode #ft { display: none !important; }
+
+#agent-portal {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 9000;
+  font-family: 'DM Sans', sans-serif;
+  background: var(--cream);
+  color: var(--dark);
+  overflow: hidden;
+}
+#agent-portal.open { display: flex; animation: fi .2s ease; }
 
 /* ── sidebar ── */
 .ldp-sidebar {
@@ -910,6 +927,22 @@ body.landlord-mode #ft { display: none !important; }
 .ldp-view { display: none; }
 .ldp-view.active { display: block; }
 
+/* ── mobile sidebar drawer + hamburger toggle ── */
+.ldp-hamburger {
+  display: none;
+  width: 34px; height: 34px; border-radius: 8px;
+  background: var(--sur2); border: 1px solid var(--bdr);
+  align-items: center; justify-content: center;
+  cursor: pointer; font-size: 16px; color: var(--dark);
+  flex-shrink: 0;
+}
+.ldp-sidebar-backdrop {
+  display: none;
+  position: fixed; inset: 0;
+  background: rgba(0,0,0,.35);
+  z-index: 9400;
+}
+
 /* ── responsive ── */
 @media(max-width:1024px){
   .ldp-sidebar{width:200px;}
@@ -918,8 +951,36 @@ body.landlord-mode #ft { display: none !important; }
   .ldp-quick{grid-template-columns:repeat(2,1fr);}
 }
 @media(max-width:700px){
-  .ldp-sidebar{display:none;}
+  .ldp-hamburger { display: flex; }
+  /* Below 700px the sidebar becomes a slide-in drawer (toggled via
+     .mobile-open) instead of just vanishing with no way back. */
+  .ldp-sidebar {
+    position: fixed;
+    top: 0; left: 0; bottom: 0;
+    z-index: 9500;
+    width: 260px;
+    transform: translateX(-100%);
+    transition: transform .25s ease;
+    box-shadow: 6px 0 24px rgba(0,0,0,.18);
+  }
+  .ldp-sidebar.mobile-open { transform: translateX(0); }
+  .ldp-sidebar-backdrop.mobile-open { display: block; }
   .ldp-stats,.ldp-bottom-grid,.ldp-tenant-grid{grid-template-columns:1fr;}
+
+  .ldp-topbar {
+    height: auto;
+    min-height: 60px;
+    flex-wrap: wrap;
+    padding: 10px 14px;
+    row-gap: 8px;
+  }
+  .ldp-topbar-right {
+    width: 100%;
+    margin-left: 0;
+    flex-wrap: wrap;
+  }
+  .ldp-searchbar { display: none; }
+  .ldp-content { padding: 16px; }
 }
 
 @media(max-width:900px){.adv-grid{grid-template-columns:1fr 1fr;}.trend-grid,.blog-grid,.list-steps{grid-template-columns:1fr 1fr;}.diaspora-banner{flex-direction:column;gap:14px;}}
@@ -929,6 +990,32 @@ body.landlord-mode #ft { display: none !important; }
 .cptag button{background:none;border:none;cursor:pointer;font-size:14px;color:var(--stone);padding:0;line-height:1;}
 @media(max-width:900px){.nls,.nr .bg{display:none;}.hbg2{display:flex;}.hero h1{font-size:36px;}.hbg{display:none;}.pg,.agd,.cg{grid-template-columns:1fr 1fr;}.sg{grid-template-columns:1fr 1fr;}.fi2{grid-template-columns:1fr 1fr;gap:24px;}.sec{padding:40px 16px;}nav{padding:0 16px;}.hero{padding:48px 16px 68px;}.hsts{gap:24px;}.bkg{grid-template-columns:1fr 1fr;}.fr{grid-template-columns:1fr;}}
 @media(max-width:560px){.pg,.agd,.cg,.sg{grid-template-columns:1fr;}.hero h1{font-size:28px;}.hbtns{flex-direction:column;align-items:flex-start;}.hsts{flex-wrap:wrap;gap:16px;}.fi2{grid-template-columns:1fr;gap:20px;}.sbar{flex-direction:column;padding:10px;gap:7px;}.sdv{width:100%;height:1px;}.bkg{grid-template-columns:1fr;}.mft{flex-direction:column;}.msps{gap:10px;}.mfg{grid-template-columns:1fr;}.pg2{grid-template-columns:1fr;}.calcres{grid-template-columns:1fr;}}
+
+/* User Dashboard (buyer hub) and Provider Dashboard (provider hub) use inline
+   grid-template-columns rather than a shared class, so they're targeted here
+   by their literal inline value -- same [style*=] override technique already
+   used for the Agent CRM panels below. */
+@media(max-width:900px){
+  #user-dashboard div[style*="grid-template-columns:1.4fr 0.9fr"],
+  #provider-dashboard div[style*="grid-template-columns:1.4fr 0.9fr"] {
+    grid-template-columns: 1fr !important;
+  }
+  #provider-dashboard div[style*="grid-template-columns:repeat(4,1fr)"] {
+    grid-template-columns: repeat(2,1fr) !important;
+  }
+}
+@media(max-width:560px){
+  #user-dashboard div[style*="grid-template-columns:repeat(2,minmax(160px,1fr))"] {
+    grid-template-columns: 1fr !important;
+  }
+  #provider-dashboard div[style*="grid-template-columns:repeat(4,1fr)"] {
+    grid-template-columns: 1fr !important;
+  }
+  #user-dashboard-recommendations {
+    grid-template-columns: 1fr !important;
+  }
+}
+
 /* ═══════════════════════════════════════════════════════════
    AGENT CRM — Pipeline, Leads, Viewings, Commissions
 ═══════════════════════════════════════════════════════════ */
@@ -1487,7 +1574,6 @@ body.landlord-mode #ft { display: none !important; }
 
 /* Slim tab rows on mobile */
 @media(max-width:600px) {
-  #agent-dashboard .crm-tab,
   #stays .stays-tab,
   #services .svc-tab {
     font-size: 11px !important;

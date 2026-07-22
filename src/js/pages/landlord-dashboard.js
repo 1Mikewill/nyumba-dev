@@ -5,6 +5,8 @@ export function renderLandlordDashboardPage() {
   root.innerHTML = `
     <div id="landlord-portal">
 
+      <div class="ldp-sidebar-backdrop" onclick="togglePortalSidebar()"></div>
+
       <!-- SIDEBAR -->
       <aside class="ldp-sidebar">
         <div class="ldp-logo">
@@ -73,6 +75,7 @@ export function renderLandlordDashboardPage() {
 
         <!-- TOPBAR -->
         <div class="ldp-topbar">
+          <div class="ldp-hamburger" onclick="togglePortalSidebar()">☰</div>
           <div id="ldp-topbar-info">
             <div class="ldp-topbar-title">Landlord Dashboard</div>
             <div class="ldp-topbar-sub">Good morning, James · April 2026</div>
