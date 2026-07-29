@@ -9,6 +9,9 @@ nav{position:fixed;top:0;left:0;right:0;z-index:300;background:rgba(245,240,232,
 .nl{font-size:13px;font-weight:500;color:var(--stone);padding:7px 12px;border-radius:8px;cursor:pointer;border:none;background:none;font-family:'DM Sans',sans-serif;transition:all .2s;}
 .nl:hover,.nl.on{color:var(--dark);background:rgba(15,15,13,.06);}
 .nl.on{font-weight:600;}
+.nl-dropdown{position:relative;display:inline-block;}
+.nl-menu{position:absolute;top:100%;left:0;margin-top:6px;background:var(--sur);border:1px solid var(--bdr);border-radius:10px;box-shadow:var(--shm);min-width:250px;padding:6px;display:none;z-index:500;}
+.nl-menu.open{display:block;animation:fi .15s ease;}
 .nr{display:flex;gap:8px;align-items:center;}
 .btn{display:inline-flex;align-items:center;gap:6px;padding:9px 17px;border-radius:8px;font-family:'DM Sans',sans-serif;font-size:13px;font-weight:600;cursor:pointer;border:none;transition:all .2s;}
 .bg{background:transparent;color:var(--dark);border:1px solid var(--bdr);}.bg:hover{background:rgba(15,15,13,.06);}

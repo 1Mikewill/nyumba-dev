@@ -21,6 +21,9 @@ import staysRoutes      from './routes/stays_ext.js';
 import mpesaRoutes       from './routes/mpesa.js';
 import landlordRoutes    from './routes/landlord.js';
 import adminRoutes       from './routes/admin.js';
+import savedPropertiesRoutes from './routes/saved-properties.js';
+import recentlyViewedRoutes  from './routes/recently-viewed.js';
+import requestsRoutes from './routes/requests.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app  = express();
@@ -73,6 +76,9 @@ app.use('/api/services/market', svcMktRoutes);
 app.use('/api/stays/ext',   staysRoutes);
 app.use('/api/landlord',    landlordRoutes);
 app.use('/api/admin',       adminRoutes);
+app.use('/api/saved-properties', savedPropertiesRoutes);
+app.use('/api/recently-viewed',  recentlyViewedRoutes);
+app.use('/api/requests', requestsRoutes);
 
 // ── Health check ─────────────────────────────────────────────
 app.get('/api/health', (_req, res) => res.json({

@@ -22,11 +22,11 @@ export function renderUserDashboardPage() {
       <div style="display:grid;grid-template-columns:repeat(2,minmax(160px,1fr));gap:14px;margin-bottom:24px;max-width:400px;">
         <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:18px;text-align:center;">
           <div style="font-size:11px;color:var(--stone);text-transform:uppercase;letter-spacing:.08em;margin-bottom:10px;">Saved Properties</div>
-          <div style="font-size:28px;font-weight:700;color:var(--dark);" id="user-dashboard-saved">${typeof window.getWishlistSize === 'function' ? window.getWishlistSize() : 0}</div>
+          <div style="font-size:28px;font-weight:700;color:var(--dark);" id="user-dashboard-saved">${typeof window.getSavedListingsCount === 'function' ? window.getSavedListingsCount() : 0}</div>
         </div>
         <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:18px;text-align:center;">
           <div style="font-size:11px;color:var(--stone);text-transform:uppercase;letter-spacing:.08em;margin-bottom:10px;">Recently Viewed</div>
-          <div style="font-size:28px;font-weight:700;color:#2A9D8F;">${typeof window.getRecentlyViewedCount === 'function' ? window.getRecentlyViewedCount() : 0}</div>
+          <div style="font-size:28px;font-weight:700;color:#2A9D8F;" id="user-dashboard-rv-count">${typeof window.getRecentlyViewedCount === 'function' ? window.getRecentlyViewedCount() : 0}</div>
         </div>
       </div>
 

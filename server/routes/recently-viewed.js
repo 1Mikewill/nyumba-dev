@@ -1,0 +1,43 @@
+import { Router } from 'express';
+import { db } from '../db.js';
+import { requireAuth } from '../middleware/auth.js';
+
+const router = Router();
+
+// POST /api/recently-viewed — upsert-on-view. Body: { listing_id }
+router.post('/', requireAuth, async (req, res) => {
+  try {
+    const { listing_id } = req.body;
+    if (!listing_id) return res.status(400).json({ error: 'listing_id required' });
+    const listing = await db('listings').where({ id: listing_id }).first();
+    if (!listing) return res.status(404).json({ error: 'Listing not found' });
+    await db('recently_viewed').insert({ user_id: req.user.id, listing_id, viewed_at: db.fn.now() })
+      .onConflict(['user_id', 'listing_id']).merge({ viewed_at: db.fn.now() });
+    res.status(201).json({ message: 'Tracked' });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+// GET /api/recently-viewed?limit=8 — most-recent first, joined, capped
+router.get('/', requireAuth, async (req, res) => {
+  try {
+    const limit = Math.min(Number(req.query.limit) || 8, 50);
+    const rows = await db('recently_viewed as rv')
+      .join('listings as l', 'rv.listing_id', 'l.id')
+      .join('users as u', 'l.agent_id', 'u.id')
+      .where('rv.user_id', req.user.id)
+      .orderBy('rv.viewed_at', 'desc')
+      .limit(limit)
+      .select('l.*', 'u.name as agent_name', 'u.phone as agent_phone', 'rv.viewed_at');
+    res.json(rows);
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+// DELETE /api/recently-viewed — clear all
+router.delete('/', requireAuth, async (req, res) => {
+  try {
+    await db('recently_viewed').where({ user_id: req.user.id }).del();
+    res.json({ message: 'Cleared' });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+export default router;

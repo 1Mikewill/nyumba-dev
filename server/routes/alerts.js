@@ -31,4 +31,14 @@ router.delete('/:id', requireAuth, async (req, res) => {
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
+router.patch('/:id/pause', requireAuth, async (req, res) => {
+  try {
+    const alert = await db('alerts').where({ id: req.params.id, user_id: req.user.id, active: true }).first();
+    if (!alert) return res.status(404).json({ error: 'Alert not found' });
+    const paused = !alert.paused;
+    await db('alerts').where({ id: req.params.id, user_id: req.user.id }).update({ paused });
+    res.json({ id: alert.id, paused, message: paused ? 'Alert paused' : 'Alert resumed' });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
 export default router;

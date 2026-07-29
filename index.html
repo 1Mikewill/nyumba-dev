@@ -6,6 +6,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="theme-color" content="#0F0F0D">
+  <meta name="description" id="meta-description" content="Kenya's premier real estate platform — buy, rent, stay, or invest across Kenya.">
   <title>Nyumba - Kenya Real Estate</title>
   <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,600;0,700;1,400&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/src/css/main.css">
@@ -18,10 +19,16 @@
   <a class="logo" onclick="SP('home')"><div class="lm">N</div>Nyumba</a>
   <div class="nls">
     <button class="nl on" id="nl-home" onclick="SP('home',this)">Home</button>
-    <button class="nl" id="nl-properties" onclick="SP('properties',this)">Properties</button>
+    <div class="nl-dropdown">
+      <button class="nl" id="nl-properties" onclick="toggleNavPropertiesMenu(event)">Properties ▾</button>
+      <div class="nl-menu" id="nav-properties-menu">
+        <div class="cur-opt" onclick="navGoProperties('buy')">🏠 Buy — listed properties for sale</div>
+        <div class="cur-opt" onclick="navGoProperties('rent')">🔑 Rent — rentals</div>
+        <div class="cur-opt" onclick="navGoProperties('stays')">🌴 Stays — staycations &amp; BnBs</div>
+        <div class="cur-opt" onclick="navGoProperties('land')">📐 Land — land for sale</div>
+      </div>
+    </div>
     <button class="nl" id="nl-map-search" onclick="SP('map-search',this)">🗺️ Map</button>
-    <button class="nl" id="nl-stays" onclick="SP('stays',this)">Stays</button>
-    <button class="nl" id="nl-land" onclick="SP('land',this)">Land</button>
     <button class="nl" id="nl-services" onclick="SP('services',this)">Services</button>
     <button class="nl" id="nl-agents" onclick="SP('agents',this)">Agents</button>
     <button class="nl" id="nl-market" onclick="SP('market',this)">Trends</button>
@@ -36,9 +43,9 @@
         <div class="cur-opt" data-cur="GBP" onclick="setCurrency('GBP')">🇬🇧 GBP — British Pound</div>
       </div>
     </div>
-    <button class="btn bg" onclick="SP('bookings')">My Bookings</button>
-    <button class="btn bg" style="font-size:12.5px;" onclick="SP('agent-dashboard')">📋 Agent CRM</button>
-    <button class="btn bg" style="font-size:12.5px;" onclick="SP('list-property')">+ List</button>
+    <button class="btn bg" id="nav-bookings-btn" onclick="SP('bookings')">My Bookings</button>
+    <button class="btn bg" id="nav-agentcrm-btn" style="font-size:12.5px;" onclick="SP('agent-dashboard')">📋 Agent CRM</button>
+    <button class="btn bg" id="nav-list-btn" style="font-size:12.5px;" onclick="SP('list-property')">+ List</button>
     <button class="btn bg" style="position:relative;padding:9px 13px;" onclick="openNotifications()" title="Notifications" id="notif-btn">
       🔔<span id="notif-badge" style="position:absolute;top:4px;right:4px;width:16px;height:16px;border-radius:50%;background:#E63946;color:#fff;font-size:9px;font-weight:700;display:flex;align-items:center;justify-content:center;line-height:1;">3</span>
     </button>
@@ -1035,50 +1042,18 @@
         </div>
         <div class="fg"><label class="fl">Notify Me Via</label>
           <div style="display:flex;gap:14px;margin-top:4px;font-size:13px;">
-            <label style="display:flex;align-items:center;gap:7px;cursor:pointer;"><input type="checkbox" checked> Email</label>
-            <label style="display:flex;align-items:center;gap:7px;cursor:pointer;"><input type="checkbox" checked> SMS</label>
-            <label style="display:flex;align-items:center;gap:7px;cursor:pointer;"><input type="checkbox"> WhatsApp</label>
-            <label style="display:flex;align-items:center;gap:7px;cursor:pointer;"><input type="checkbox"> Push Notification</label>
+            <label style="display:flex;align-items:center;gap:7px;cursor:pointer;"><input type="checkbox" checked id="al-notify-email"> Email</label>
+            <label style="display:flex;align-items:center;gap:7px;cursor:pointer;"><input type="checkbox" checked id="al-notify-sms"> SMS</label>
+            <label style="display:flex;align-items:center;gap:7px;cursor:pointer;"><input type="checkbox" id="al-notify-whatsapp"> WhatsApp</label>
+            <label style="display:flex;align-items:center;gap:7px;cursor:pointer;"><input type="checkbox" id="al-notify-push"> Push Notification</label>
           </div>
         </div>
-        <button class="btn bp" style="width:100%;justify-content:center;" onclick="saveAlert()">🔔 Save Alert</button>
+        <button class="btn bp" style="width:100%;justify-content:center;" id="al-save-btn" onclick="saveAlert()">🔔 Save Alert</button>
       </div>
     </div>
     <div style="flex:1;min-width:280px;">
-      <div style="font-size:13px;font-weight:700;color:var(--stone);text-transform:uppercase;letter-spacing:.05em;margin-bottom:14px;">Your Active Alerts (3)</div>
-      <div class="alert-card">
-        <div class="alert-ic">🏠</div>
-        <div class="alert-body">
-          <div class="alert-nm">3-Bed Apartments - Westlands</div>
-          <div class="alert-desc">Buy · KES 15M–30M · Any beds · Email + SMS</div>
-        </div>
-        <div class="alert-act">
-          <button class="btn bg" style="font-size:11px;padding:5px 9px;" onclick="T('Alert paused')">Pause</button>
-          <button class="btn bda" style="font-size:11px;padding:5px 9px;" onclick="T('Alert deleted')">✕</button>
-        </div>
-      </div>
-      <div class="alert-card">
-        <div class="alert-ic">📐</div>
-        <div class="alert-body">
-          <div class="alert-nm">Land - Kiambu County</div>
-          <div class="alert-desc">Land · Under KES 10M · Email only</div>
-        </div>
-        <div class="alert-act">
-          <button class="btn bg" style="font-size:11px;padding:5px 9px;">Pause</button>
-          <button class="btn bda" style="font-size:11px;padding:5px 9px;" onclick="T('Alert deleted')">✕</button>
-        </div>
-      </div>
-      <div class="alert-card">
-        <div class="alert-ic">🔑</div>
-        <div class="alert-body">
-          <div class="alert-nm">Rentals - Karen &amp; Langata</div>
-          <div class="alert-desc">Rent · Under KES 150K/mo · 3+ beds · WhatsApp</div>
-        </div>
-        <div class="alert-act">
-          <button class="btn bg" style="font-size:11px;padding:5px 9px;">Pause</button>
-          <button class="btn bda" style="font-size:11px;padding:5px 9px;" onclick="T('Alert deleted')">✕</button>
-        </div>
-      </div>
+      <div style="font-size:13px;font-weight:700;color:var(--stone);text-transform:uppercase;letter-spacing:.05em;margin-bottom:14px;">Your Active Alerts (<span id="al-count">0</span>)</div>
+      <div id="al-list"></div>
       <div style="background:var(--sur2);border-radius:var(--r);padding:13px 15px;border:1px solid var(--bdr);font-size:12.5px;color:var(--stone);margin-top:14px;">
         📩 Your alerts are checked every 15 minutes. You'll only be notified when new listings match - no spam.
       </div>
@@ -1137,28 +1112,33 @@
     <div class="lst-step"><div class="lst-num">2</div><div class="lst-title">Verification check</div><div class="lst-desc">Our team verifies the title deed and agent credentials. Verified badge added within 24 hours.</div></div>
     <div class="lst-step"><div class="lst-num">3</div><div class="lst-title">Go live &amp; get leads</div><div class="lst-desc">Your listing goes live to 50,000+ monthly visitors. Leads come directly to your inbox.</div></div>
   </div>
-  <div style="display:grid;grid-template-columns:1.5fr 1fr;gap:24px;">
+  <div id="lp-role-gate" style="display:none;background:var(--sur2);border:1px solid var(--bdr);border-radius:var(--rl);padding:28px;text-align:center;margin-bottom:24px;">
+    <div style="font-size:15px;font-weight:700;color:var(--dark);margin-bottom:8px;">You need an Agent or Landlord account to list a property</div>
+    <div style="font-size:13px;color:var(--stone);margin-bottom:16px;max-width:440px;margin-left:auto;margin-right:auto;">Buyer accounts can browse, save, and enquire — listing a property requires a verified agent or landlord account.</div>
+    <button class="btn bp" onclick="SP('signup')">Create an Agent / Landlord Account</button>
+  </div>
+  <div id="lp-form-wrap" style="display:grid;grid-template-columns:1.5fr 1fr;gap:24px;">
     <div>
       <div style="font-size:13px;font-weight:700;color:var(--stone);text-transform:uppercase;letter-spacing:.05em;margin-bottom:14px;">Property Details</div>
       <div class="fr">
-        <div class="fg"><label class="fl">Listing Type</label><select class="fs"><option>For Sale</option><option>For Rent</option><option>Vacation Stay</option><option>Land / Plot</option><option>Commercial</option></select></div>
-        <div class="fg"><label class="fl">Property Type</label><select class="fs"><option>Apartment</option><option>Villa / House</option><option>Townhouse</option><option>Maisonette</option><option>Land / Plot</option><option>Commercial</option></select></div>
+        <div class="fg"><label class="fl">Listing Type</label><select class="fs" id="lp-listing-type"><option>For Sale</option><option>For Rent</option><option>Vacation Stay</option><option>Land / Plot</option><option>Commercial</option></select></div>
+        <div class="fg"><label class="fl">Property Type</label><select class="fs" id="lp-property-type"><option>Apartment</option><option>Villa / House</option><option>Townhouse</option><option>Maisonette</option><option>Land / Plot</option><option>Commercial</option></select></div>
       </div>
-      <div class="fg"><label class="fl">Property Title / Name</label><input class="fi" placeholder="e.g. Modern 3-Bed Apartment - Westlands"></div>
+      <div class="fg"><label class="fl">Property Title / Name</label><input class="fi" id="lp-title" placeholder="e.g. Modern 3-Bed Apartment - Westlands"></div>
       <div class="fr">
-        <div class="fg"><label class="fl">County</label><select class="fs"><option>Nairobi</option><option>Mombasa</option><option>Kisumu</option><option>Kiambu</option><option>Nakuru</option><option>Kajiado</option></select></div>
-        <div class="fg"><label class="fl">Town / Area</label><input class="fi" placeholder="e.g. Westlands"></div>
-      </div>
-      <div class="fr">
-        <div class="fg"><label class="fl">Price (KES)</label><input class="fi" type="number" placeholder="e.g. 25,000,000"></div>
-        <div class="fg"><label class="fl">Size</label><input class="fi" placeholder="e.g. 120 m² or 1/8 Acre"></div>
+        <div class="fg"><label class="fl">County</label><select class="fs" id="lp-county"><option>Nairobi</option><option>Mombasa</option><option>Kisumu</option><option>Kiambu</option><option>Nakuru</option><option>Kajiado</option></select></div>
+        <div class="fg"><label class="fl">Town / Area</label><input class="fi" id="lp-town" placeholder="e.g. Westlands"></div>
       </div>
       <div class="fr">
-        <div class="fg"><label class="fl">Bedrooms</label><select class="fs"><option>Studio / Bedsit</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5+</option><option>N/A (Land)</option></select></div>
-        <div class="fg"><label class="fl">Bathrooms</label><select class="fs"><option>1</option><option>2</option><option>3</option><option>4+</option><option>N/A</option></select></div>
+        <div class="fg"><label class="fl">Price (KES)</label><input class="fi" type="number" id="lp-price" placeholder="e.g. 25,000,000"></div>
+        <div class="fg"><label class="fl">Size</label><input class="fi" id="lp-size" placeholder="e.g. 120 m² or 1/8 Acre"></div>
       </div>
-      <div class="fg"><label class="fl">Key Features (comma-separated)</label><input class="fi" placeholder="e.g. Swimming Pool, Generator, DSQ, Solar Panels"></div>
-      <div class="fg"><label class="fl">Description</label><textarea class="ft" placeholder="Describe the property - location advantages, condition, nearby amenities…"></textarea></div>
+      <div class="fr">
+        <div class="fg"><label class="fl">Bedrooms</label><select class="fs" id="lp-beds"><option>Studio / Bedsit</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5+</option><option>N/A (Land)</option></select></div>
+        <div class="fg"><label class="fl">Bathrooms</label><select class="fs" id="lp-baths"><option>1</option><option>2</option><option>3</option><option>4+</option><option>N/A</option></select></div>
+      </div>
+      <div class="fg"><label class="fl">Key Features (comma-separated)</label><input class="fi" id="lp-features" placeholder="e.g. Swimming Pool, Generator, DSQ, Solar Panels"></div>
+      <div class="fg"><label class="fl">Description</label><textarea class="ft" id="lp-desc" placeholder="Describe the property - location advantages, condition, nearby amenities…"></textarea></div>
       <div class="fg"><label class="fl">Upload Photos (up to 20)</label>
         <input type="file" id="photo-input" accept="image/*" multiple style="display:none;">
         <div id="photo-drop-zone" style="border:2px dashed var(--bdr);border-radius:var(--r);padding:24px;text-align:center;cursor:pointer;transition:border-color .2s;" onmouseenter="this.style.borderColor='var(--gold)'" onmouseleave="this.style.borderColor='var(--bdr)'">
@@ -1173,8 +1153,8 @@
         <div id="photo-preview" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;"></div>
       </div>
       <div class="fr">
-        <div class="fg"><label class="fl">Your Name</label><input class="fi" placeholder="Full name"></div>
-        <div class="fg"><label class="fl">Phone</label><input class="fi" placeholder="07xx xxx xxx"></div>
+        <div class="fg"><label class="fl">Your Name</label><input class="fi" id="lp-name" placeholder="Full name"></div>
+        <div class="fg"><label class="fl">Phone</label><input class="fi" id="lp-phone" placeholder="07xx xxx xxx"></div>
       </div>
       <div class="fg"><label class="fl">You are listing as</label>
         <div style="display:flex;gap:14px;margin-top:4px;font-size:13px;">
@@ -1183,7 +1163,7 @@
           <label style="display:flex;align-items:center;gap:7px;cursor:pointer;"><input type="radio" name="src"> Developer</label>
         </div>
       </div>
-      <button class="btn bp" style="width:100%;justify-content:center;padding:13px;font-size:14px;" onclick="T('Listing submitted! Our team will review and contact you within 24 hours ✓')">Submit Listing for Review</button>
+      <button class="btn bp" id="lp-submit-btn" style="width:100%;justify-content:center;padding:13px;font-size:14px;" onclick="submitListing()">Submit Listing for Review</button>
     </div>
     <div>
       <div style="font-size:13px;font-weight:700;color:var(--stone);text-transform:uppercase;letter-spacing:.05em;margin-bottom:14px;">Listing Plans</div>
@@ -1541,14 +1521,14 @@
             <label style="display:flex;align-items:center;gap:7px;cursor:pointer;font-size:13px;"><input type="radio" name="req-type"> Commercial</label>
           </div>
         </div>
-        <div class="fr"><div class="fg"><label class="fl">Property Type</label><select class="fs"><option>Any</option><option>Apartment</option><option>Villa</option><option>Townhouse</option><option>Bungalow</option></select></div><div class="fg"><label class="fl">Bedrooms</label><select class="fs"><option>Any</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5+</option></select></div></div>
-        <div class="fr"><div class="fg"><label class="fl">Budget Min (KES)</label><input class="fi" type="number" placeholder="e.g. 5,000,000"></div><div class="fg"><label class="fl">Budget Max (KES)</label><input class="fi" type="number" placeholder="e.g. 20,000,000"></div></div>
-        <div class="fg"><label class="fl">Preferred Location(s)</label><input class="fi" placeholder="e.g. Karen, Westlands, Kilimani"></div>
-        <div class="fg"><label class="fl">Must-have Features</label><input class="fi" placeholder="e.g. Swimming pool, DSQ, generator, gated"></div>
-        <div class="fg"><label class="fl">Your Name</label><input class="fi" placeholder="Full name"></div>
-        <div class="fg"><label class="fl">Phone / WhatsApp</label><input class="fi" placeholder="07xx xxx xxx"></div>
-        <div class="fg"><label class="fl">Additional Notes</label><textarea class="ft" style="min-height:80px;" placeholder="Tell agents any specific requirements, timeline, or circumstances…"></textarea></div>
-        <button class="btn bp" style="width:100%;justify-content:center;padding:12px;" onclick="T('Request submitted! Matching agents will contact you within 24 hours ✓')">Submit Request to Agents</button>
+        <div class="fr"><div class="fg"><label class="fl">Property Type</label><select class="fs" id="rq-ptype"><option>Any</option><option>Apartment</option><option>Villa</option><option>Townhouse</option><option>Bungalow</option></select></div><div class="fg"><label class="fl">Bedrooms</label><select class="fs" id="rq-beds"><option>Any</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5+</option></select></div></div>
+        <div class="fr"><div class="fg"><label class="fl">Budget Min (KES)</label><input class="fi" type="number" placeholder="e.g. 5,000,000" id="rq-budget-min"></div><div class="fg"><label class="fl">Budget Max (KES)</label><input class="fi" type="number" placeholder="e.g. 20,000,000" id="rq-budget-max"></div></div>
+        <div class="fg"><label class="fl">Preferred Location(s)</label><input class="fi" placeholder="e.g. Karen, Westlands, Kilimani" id="rq-location"></div>
+        <div class="fg"><label class="fl">Must-have Features</label><input class="fi" placeholder="e.g. Swimming pool, DSQ, generator, gated" id="rq-features"></div>
+        <div class="fg"><label class="fl">Your Name</label><input class="fi" placeholder="Full name" id="rq-name"></div>
+        <div class="fg"><label class="fl">Phone / WhatsApp</label><input class="fi" placeholder="07xx xxx xxx" id="rq-phone"></div>
+        <div class="fg"><label class="fl">Additional Notes</label><textarea class="ft" style="min-height:80px;" placeholder="Tell agents any specific requirements, timeline, or circumstances…" id="rq-notes"></textarea></div>
+        <button class="btn bp" style="width:100%;justify-content:center;padding:12px;" id="rq-submit-btn" onclick="submitRequest()">Submit Request to Agents</button>
       </div>
     </div>
     <div>

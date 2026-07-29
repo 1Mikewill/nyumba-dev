@@ -61,6 +61,16 @@ export async function initDB() {
     t.text('notes'); t.timestamps(true, true);
   });
 
+  if (!await has('saved_properties')) await db.schema.createTable('saved_properties', t => {
+    t.increments('id'); t.integer('user_id').notNullable(); t.integer('listing_id').notNullable();
+    t.unique(['user_id', 'listing_id']); t.timestamps(true, true);
+  });
+
+  if (!await has('recently_viewed')) await db.schema.createTable('recently_viewed', t => {
+    t.increments('id'); t.integer('user_id').notNullable(); t.integer('listing_id').notNullable();
+    t.timestamp('viewed_at').defaultTo(db.fn.now()); t.unique(['user_id', 'listing_id']); t.timestamps(true, true);
+  });
+
   if (!await has('alerts')) await db.schema.createTable('alerts', t => {
     t.increments('id'); t.integer('user_id'); t.string('name').notNullable();
     t.string('transaction_type'); t.decimal('min_price', 14, 2);
@@ -69,10 +79,35 @@ export async function initDB() {
     t.timestamps(true, true);
   });
 
+  // Existing databases predate property_type/paused -- add them if missing.
+  if (await has('alerts') && !await db.schema.hasColumn('alerts', 'property_type')) {
+    await db.schema.alterTable('alerts', t => { t.string('property_type'); });
+  }
+  if (await has('alerts') && !await db.schema.hasColumn('alerts', 'paused')) {
+    await db.schema.alterTable('alerts', t => { t.boolean('paused').defaultTo(false); });
+  }
+
   if (!await has('enquiries')) await db.schema.createTable('enquiries', t => {
     t.increments('id'); t.integer('listing_id'); t.integer('user_id');
     t.string('name').notNullable(); t.string('email'); t.string('phone').notNullable();
     t.text('message'); t.string('status').defaultTo('new'); t.timestamps(true, true);
+  });
+
+  if (!await has('requests')) await db.schema.createTable('requests', t => {
+    t.increments('id');
+    t.integer('user_id').notNullable();
+    t.string('req_type').notNullable();
+    t.string('property_type');
+    t.integer('min_bedrooms');
+    t.decimal('budget_min', 14, 2);
+    t.decimal('budget_max', 14, 2);
+    t.string('location');
+    t.text('features');
+    t.string('contact_name').notNullable();
+    t.string('contact_phone').notNullable();
+    t.text('notes');
+    t.string('status').defaultTo('open');
+    t.timestamps(true, true);
   });
 
   if (!await has('messages')) await db.schema.createTable('messages', t => {

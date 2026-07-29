@@ -22,6 +22,40 @@ let RESET_TOKEN = null;
   else openResetPage();
 })();
 
+// Active county filter for the Properties (Buy/Rent) page -- read by setTgl()
+// when building both the URL and the real /api/listings query.
+let PROPERTY_COUNTY_FILTER = null;
+
+// A deep link (e.g. /for-sale/kiambu) lands on a fresh tab with no app state,
+// so the path has to be parsed and dispatched before anything else runs --
+// same reasoning, same boot-time pattern, as the reset-token handling above.
+(function bootstrapRouteFromUrl(){
+  const route = pathToRoute(window.location.pathname);
+  if (route.id === 'home') return; // already the default state, nothing to do
+  const dispatch = () => {
+    if (route.id === 'properties') {
+      PROPERTY_COUNTY_FILTER = route.county;
+      SP('properties');
+      setTgl(route.mode || 'buy');
+    } else if (document.getElementById(route.id)) {
+      SP(route.id);
+    }
+  };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', dispatch);
+  else setTimeout(dispatch, 0); // defer -- module scripts run before later const/let declarations in this same file are initialized
+})();
+
+window.addEventListener('popstate', function(){
+  const route = pathToRoute(window.location.pathname);
+  if (route.id === 'properties') {
+    PROPERTY_COUNTY_FILTER = route.county;
+    SP('properties');
+    setTgl(route.mode || 'buy');
+  } else {
+    SP(route.id);
+  }
+});
+
 // ══════════════════════════════════════════════════════════════
 // SESSION RESTORATION — restore user from localStorage on page load
 // ══════════════════════════════════════════════════════════════
@@ -233,13 +267,13 @@ function rg(ids,el){const e=document.getElementById(el);if(e){e.innerHTML=ids.ma
 
 function renderAll(){
   if(typeof PROPS==='undefined'||typeof AGENTS==='undefined')return;
-  rg(['buy1','buy2','buy3'],'g-home');
-  rg(['stay1','stay2','stay3'],'g-home-stays');
-  rg(['buy1','buy2','buy3','buy4','buy5','buy6','buy7'],'g-props');
-  rg(['stay1','stay2','stay3','stay4','stay5'],'g-stays');
-  rg(['land1','land2','land3','land4','land5','land6'],'g-land');
+  loadListingsGrid('g-home', 'buy', null, {limit:3}, 'listings');
+  loadListingsGrid('g-home-stays', 'stay', null, {limit:3}, 'stays');
+  // g-props/g-stays/g-land are intentionally NOT boot-populated here --
+  // they're loaded on demand the moment their page is actually shown, by
+  // setTgl() (Properties) and the SP() page-show hooks (Land, Stays).
   renderSvcs(); renderProvs(); renderAgents();
-  renderHomeAgents(); renderWish();
+  renderHomeAgents(); renderWish(); renderRecentlyViewed();
   renderDecor(); renderRequests(); renderMsgThreads();
 }
 
@@ -254,13 +288,170 @@ function renderAgents(){
 
 function renderHomeAgents(){const el=document.getElementById('g-home-agents');if(!el)return;const keys=Object.keys(AGENTS).slice(0,3);el.innerHTML=keys.map(k=>{const ag=AGENTS[k];return`<div class="agc"><div class="agcv ${ag.cov}"></div><div class="agb">${ag.avbg?`<div style="width:58px;height:58px;border-radius:50%;background:${ag.avbg};display:flex;align-items:center;justify-content:center;font-size:19px;font-weight:700;color:#fff;border:3px solid var(--sur);position:absolute;top:-29px;left:16px;">${ag.i}</div>`:`<div class="agav av ${ag.avc}">${ag.i}</div>`}<div class="agi"><div class="agn2">${ag.n}</div><div class="agt">${ag.tx} · ${ag.loc}</div><div class="agm"><div class="agmi"><strong>${ag.sales}</strong> Sales</div><div class="agmi"><strong>⭐ ${ag.r}</strong></div><div class="agmi"><strong>${ag.exp}</strong></div></div><div class="agtgs">${ag.tags.map(t=>`<span class="atg">${t}</span>`).join('')}</div><button class="btn bp" style="width:100%;justify-content:center;font-size:12px;padding:8px;" onclick="OAgent('${k}')">Contact Agent</button><div style=\"display:flex;gap:6px;padding:6px 14px 12px;margin-top:-4px;\"><button class=\"btn bg\" style=\"flex:1;justify-content:center;font-size:11px;padding:5px 0;\" onclick=\"event.stopPropagation();openVirtualTour2(\'${k}\')\">🏠 Tour</button><button class=\"btn bg\" style=\"flex:1;justify-content:center;font-size:11px;padding:5px 0;\" onclick=\"event.stopPropagation();openShareModal(\'${k}\')\">📤 Share</button></div></div></div></div>`;}).join('');}
 
-function renderWish(){const e=document.getElementById('g-wish'),em=document.getElementById('wl-emp');if(!e)return;if(wishlist.size===0){e.innerHTML='';if(em)em.style.display='block';return;}if(em)em.style.display='none';e.innerHTML=[...wishlist].map(pCard).join('');if(typeof applyCurrencyToPrices==='function')applyCurrencyToPrices();}
+async function renderWish(){
+  var e=document.getElementById('g-wish'), em=document.getElementById('wl-emp');
+  if(!e) return;
+  var realRows = [];
+  var token = localStorage.getItem('nyumba_token');
+  if(token){
+    try{
+      var res = await fetch('/api/saved-properties', {headers:{Authorization:'Bearer '+token}});
+      if(res.ok) realRows = await res.json();
+    } catch(err){ console.error('Failed to load saved properties:', err); }
+  }
+  realRows.forEach(function(r){ REAL_PROPERTIES_CACHE[r.id]=r; });
+  if(realRows.length===0 && wishlist.size===0){ e.innerHTML=''; if(em) em.style.display='block'; return; }
+  if(em) em.style.display='none';
+  e.innerHTML = realRows.map(realPropCard).join('') + [...wishlist].map(pCard).join('');
+  if(typeof applyCurrencyToPrices==='function') applyCurrencyToPrices();
+}
 
 function tFav(id){const sv=wishlist.has(id);sv?wishlist.delete(id):wishlist.add(id);document.querySelectorAll(`#fv-${id}`).forEach(el=>{el.textContent=wishlist.has(id)?'♥':'♡';el.style.color=wishlist.has(id)?'#E63946':'';});T(sv?'Removed from saved properties':'Saved to your wishlist ♥');if(document.getElementById('wishlist').classList.contains('act'))renderWish();
   if(typeof updateAccSaved==="function") updateAccSaved();
 }
 
-function setTgl(m){document.getElementById('tg-buy').classList.toggle('on',m==='buy');document.getElementById('tg-rent').classList.toggle('on',m==='rent');rg(m==='buy'?['buy1','buy2','buy3','buy4','buy5','buy6','buy7']:['rent1','rent2','rent3','rent4','rent5','rent6'],'g-props');document.getElementById('prop-title').innerHTML=m==='buy'?'Buy <span>Properties</span>':'Rent <span>Properties</span>';document.getElementById('prop-sub').textContent=m==='buy'?'Residential & commercial properties across Kenya':'Monthly & long-term rentals across Kenya';}
+function setTgl(m){
+  document.getElementById('tg-buy').classList.toggle('on',m==='buy');
+  document.getElementById('tg-rent').classList.toggle('on',m==='rent');
+  var county = PROPERTY_COUNTY_FILTER;
+  var titleBase = m==='buy' ? 'Buy' : 'Rent';
+  document.getElementById('prop-title').innerHTML = county ? titleBase+' Properties in <span>'+county+'</span>' : titleBase+' <span>Properties</span>';
+  document.getElementById('prop-sub').textContent = county
+    ? (m==='buy' ? 'Properties for sale in '+county : 'Rentals in '+county)
+    : (m==='buy' ? 'Residential & commercial properties across Kenya' : 'Monthly & long-term rentals across Kenya');
+  var path = '/for-'+(m==='buy'?'sale':'rent')+(county?'/'+slugifyCounty(county):'');
+  if(window.location.pathname!==path) window.history.pushState({id:'properties',mode:m,county:county}, '', path);
+  updatePageMeta('properties', {mode:m, county:county});
+  loadRealProperties(m, county);
+}
+
+// ── Real, county-filterable Properties grid (replaces the mock PROPS grid
+// for this one page — Land/Stays/Home-featured/Wishlist are unchanged) ──
+let REAL_PROPERTIES_CACHE = {};
+let SAVED_LISTING_IDS = new Set();
+
+function realPropCard(row){
+  var loc = (row.town||row.area||'') + (row.county ? ', '+row.county : '');
+  var priceLabel = 'KES '+Number(row.price).toLocaleString()+(row.type==='rent'?'<span>/mo</span>':row.type==='stay'?'<span>/night</span>':'');
+  var specs='';
+  if(row.bedrooms)  specs+='<span class="psp">🛏 '+row.bedrooms+'</span>';
+  if(row.bathrooms) specs+='<span class="psp">🚿 '+row.bathrooms+'</span>';
+  if(row.size)      specs+='<span class="psp">📐 '+row.size+'</span>';
+  var waDigits = row.agent_phone ? String(row.agent_phone).replace(/\D/g,'').replace(/^0/,'254') : null;
+  var badgeText = row.type==='rent' ? 'For Rent' : row.type==='land' ? 'Land' : row.type==='stay' ? 'Vacation' : 'For Sale';
+  var badgeClass = row.type==='rent' ? 'bbr' : row.type==='land' ? 'bbl' : row.type==='stay' ? 'bby' : 'bbs';
+  return '<div class="pc" data-pid="'+row.id+'" onclick="showRealListingQuickView('+row.id+')">'
+    +'<div class="pi" style="position:relative;background:var(--sur2);display:flex;align-items:center;justify-content:center;font-size:32px;overflow:hidden;">'
+      +(row.cover_photo ? '<img src="'+row.cover_photo+'" style="width:100%;height:100%;object-fit:cover;" alt="">' : '🏠')
+      +'<div class="plbl">'+(row.town||row.area||row.county||'')+'</div>'
+      +'<div class="pbdg '+badgeClass+'">'+badgeText+'</div>'
+      +'<div class="pfv" id="rfv-'+row.id+'" onclick="event.stopPropagation();toggleSavedListing('+row.id+')">'+(SAVED_LISTING_IDS.has(row.id)?'♥':'♡')+'</div>'
+    +'</div>'
+    +'<div class="pb">'
+      +'<span class="listing-src src-agent" style="margin-bottom:5px;">👤 Agent</span>'
+      +'<div class="pn">'+row.title+'</div>'
+      +'<div class="plc">📍 '+loc+'</div>'
+      +'<div class="pp">'+priceLabel+'</div>'
+      +'<div class="ps">'+specs+'</div>'
+      +'<div class="pf">'
+        +(row.agent_name ? '<div class="pag"><div class="agn">'+row.agent_name+'</div></div>' : '<span></span>')
+        +'<div style="display:flex;gap:5px;align-items:center;">'
+          +(waDigits ? '<a class="wa-btn" href="https://wa.me/'+waDigits+'" target="_blank" rel="noopener" onclick="event.stopPropagation()">WhatsApp</a>' : '')
+          +'<button class="pcta" onclick="event.stopPropagation();showRealListingQuickView('+row.id+')">View</button>'
+        +'</div>'
+      +'</div>'
+    +'</div>'
+  +'</div>';
+}
+
+function showRealListingQuickView(id){
+  var row = REAL_PROPERTIES_CACHE[id];
+  if(!row) return;
+  T(row.title+' — KES '+Number(row.price).toLocaleString()+(row.agent_phone?' · Call '+row.agent_phone:''));
+  trackRealListingView(id);
+}
+
+function trackRealListingView(id){
+  var token = localStorage.getItem('nyumba_token');
+  if(!token) return;
+  fetch('/api/recently-viewed', {
+    method:'POST',
+    headers:{'Content-Type':'application/json', Authorization:'Bearer '+token},
+    body: JSON.stringify({listing_id:id}),
+  }).catch(function(err){ console.error('Failed to track view:', err); });
+}
+
+async function toggleSavedListing(id){
+  if(!window.currentUser){ T('Sign in to save properties'); SP('signin'); return; }
+  var wasSaved = SAVED_LISTING_IDS.has(id);
+  if(wasSaved) SAVED_LISTING_IDS.delete(id); else SAVED_LISTING_IDS.add(id);
+  refreshSavedHeartIcons();
+  var token = localStorage.getItem('nyumba_token');
+  try{
+    var res = await fetch('/api/saved-properties'+(wasSaved?'/'+id:''), {
+      method: wasSaved ? 'DELETE' : 'POST',
+      headers: Object.assign({Authorization:'Bearer '+token}, wasSaved?{}:{'Content-Type':'application/json'}),
+      body: wasSaved ? undefined : JSON.stringify({listing_id:id}),
+    });
+    if(!res.ok) throw new Error('save failed');
+    T(wasSaved?'Removed from saved properties':'Saved to your wishlist ♥');
+    if(document.getElementById('wishlist') && document.getElementById('wishlist').classList.contains('act')) renderWish();
+  } catch(err){
+    if(wasSaved) SAVED_LISTING_IDS.add(id); else SAVED_LISTING_IDS.delete(id);
+    refreshSavedHeartIcons();
+    T('Unable to update saved properties — check your connection');
+  }
+}
+window.toggleSavedListing = toggleSavedListing;
+
+async function loadSavedListingIdsCache(){
+  var token = localStorage.getItem('nyumba_token');
+  if(!token){ SAVED_LISTING_IDS = new Set(); return; }
+  try{
+    var res = await fetch('/api/saved-properties/ids', { headers:{Authorization:'Bearer '+token} });
+    if(res.ok) SAVED_LISTING_IDS = new Set(await res.json());
+  } catch(err){ console.error('Failed to load saved listing ids:', err); }
+}
+
+function refreshSavedHeartIcons(){
+  document.querySelectorAll('[id^="rfv-"]').forEach(function(el){
+    var id = Number(el.id.slice(4));
+    var sv = SAVED_LISTING_IDS.has(id);
+    el.textContent = sv?'♥':'♡';
+    el.style.color  = sv?'#E63946':'';
+  });
+}
+
+async function loadListingsGrid(gridId, mode, county, extra, emptyNoun){
+  var grid = document.getElementById(gridId);
+  if(!grid) return;
+  grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:40px;color:var(--stone);">Loading…</div>';
+  try{
+    var limit = (extra && extra.limit) ? extra.limit : 50;
+    var qs = 'type='+encodeURIComponent(mode)+(county?'&county='+encodeURIComponent(county):'')+'&limit='+limit;
+    if(extra){
+      if(extra.min_price) qs += '&min_price='+encodeURIComponent(extra.min_price);
+      if(extra.max_price) qs += '&max_price='+encodeURIComponent(extra.max_price);
+      if(extra.beds)      qs += '&beds='+encodeURIComponent(extra.beds);
+    }
+    var res = await fetch('/api/listings?'+qs);
+    var data = res.ok ? await res.json() : {data:[]};
+    var rows = data.data || [];
+    rows.forEach(function(r){ REAL_PROPERTIES_CACHE[r.id]=r; });
+    grid.innerHTML = rows.length
+      ? rows.map(realPropCard).join('')
+      : '<div style="grid-column:1/-1;text-align:center;padding:40px;color:var(--stone);">No '+(emptyNoun||'listings')+' found'+(county?' in '+county:'')+' yet.</div>';
+    if(typeof applyCurrencyToPrices==='function') applyCurrencyToPrices();
+  } catch(err){
+    console.error('Failed to load '+gridId+':', err);
+    grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:40px;color:var(--stone);">Unable to load listings — check your connection.</div>';
+  }
+}
+
+async function loadRealProperties(mode, county, extra){
+  return loadListingsGrid('g-props', mode, county, extra, mode==='rent'?'rentals':'listings');
+}
+window.showRealListingQuickView = showRealListingQuickView;
 
 function OM2(id){document.getElementById(id).classList.add('op');document.body.style.overflow='hidden';}
 function CM(id){document.getElementById(id).classList.remove('op');document.body.style.overflow='';}
@@ -534,12 +725,65 @@ function calcMortg(){
   document.getElementById('mg-total').textContent=fmt(totalPay);
 }
 
+// ── URL routing ──────────────────────────────────────────────────────────
+// Every page gets a real address automatically (falls back to "/"+id), with
+// a couple of specially-shaped, SEO-style paths for Properties.
+function slugifyCounty(name){ return name.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,''); }
+function unslugifyCounty(slug){ return slug.split('-').map(function(w){ return w.charAt(0).toUpperCase()+w.slice(1); }).join(' '); }
+
+function pageToPath(id){
+  if(id==='home') return '/';
+  return '/'+id;
+}
+
+function pathToRoute(pathname){
+  if(pathname==='/'||pathname===''){ return {id:'home'}; }
+  var m = pathname.match(/^\/for-(sale|rent)(?:\/([a-z0-9-]+))?\/?$/);
+  if(m){ return {id:'properties', mode:(m[1]==='rent'?'rent':'buy'), county:m[2]?unslugifyCounty(m[2]):null}; }
+  return {id:pathname.replace(/^\/|\/$/g,'') || 'home'};
+}
+
+const PAGE_META = {
+  stays:    {title:'Vacation Stays - Nyumba',   desc:'Short-term vacation rentals across Kenya.'},
+  land:     {title:'Land & Plots - Nyumba',     desc:'Land and plots for sale across Kenya.'},
+  agents:   {title:'Find an Agent - Nyumba',    desc:'Verified real estate agents across Kenya.'},
+  market:   {title:'Market Trends - Nyumba',    desc:'Kenya property market trends and price data.'},
+  services: {title:'Home Services - Nyumba',    desc:'Trusted home service providers across Kenya.'},
+};
+
+function updatePageMeta(id, ctx){
+  var title, desc;
+  if(id==='properties'){
+    var modeLabel = (ctx && ctx.mode==='rent') ? 'Rent' : 'Buy';
+    var county = ctx && ctx.county;
+    title = (county ? modeLabel+' Properties in '+county : modeLabel+' Properties') + ' - Nyumba';
+    desc = county ? ('Properties to '+(ctx.mode==='rent'?'rent':'buy')+' in '+county+', Kenya.') : 'Browse properties for sale and rent across Kenya.';
+  } else if(id==='home'){
+    title = 'Nyumba - Kenya Real Estate';
+    desc = "Kenya's premier real estate platform — buy, rent, stay, or invest across Kenya.";
+  } else if(PAGE_META[id]){
+    title = PAGE_META[id].title;
+    desc = PAGE_META[id].desc;
+  } else {
+    title = 'Nyumba - Kenya Real Estate';
+    desc = "Kenya's premier real estate platform.";
+  }
+  document.title = title;
+  var metaDesc = document.getElementById('meta-description');
+  if(metaDesc) metaDesc.setAttribute('content', desc);
+}
+
 function SP(id,btn){
   document.querySelectorAll('.page').forEach(function(p){p.classList.remove('act');});
   var el=document.getElementById(id);if(el)el.classList.add('act');
   document.querySelectorAll('.nl').forEach(function(l){l.classList.remove('on');});
   if(btn)btn.classList.add('on');
-  else{var nb=document.getElementById('nl-'+id);if(nb)nb.classList.add('on');}
+  else{
+    // Stays/Land were folded into the Properties dropdown -- their own
+    // nl-stays/nl-land nav buttons no longer exist, so highlight that instead.
+    var fallbackId=(id==='stays'||id==='land')?'properties':id;
+    var nb=document.getElementById('nl-'+fallbackId);if(nb)nb.classList.add('on');
+  }
   window.scrollTo({top:0,behavior:'smooth'});
   var ft=document.getElementById('ft');
   if(ft)ft.style.display=id==='home'?'block':'none';
@@ -556,6 +800,9 @@ function SP(id,btn){
     return;
   }
   if(id==='wishlist')        renderWish();
+  if(id==='alerts')          renderAlerts();
+  if(id==='home')            renderRecentlyViewed();
+  if(id==='land')            loadListingsGrid('g-land', 'land', null, null, 'land parcels');
   if(id==='decor')           { if(typeof renderDecor==='function') renderDecor(); }
   if(id==='messages')        { if(typeof renderMsgThreads==='function'){ renderMsgThreads(); openThread('t1'); } }
   if(id==='requests')        { if(typeof renderRequests==='function') renderRequests(); }
@@ -592,7 +839,7 @@ function SP(id,btn){
       var bt = document.getElementById('stab-browse');
       if(bt && !bt.classList.contains('active')) { /* already set */ }
       // Init stays grid
-      rg(['stay1','stay2','stay3','stay4','stay5'],'g-stays');
+      loadListingsGrid('g-stays', 'stay', null, null, 'stays');
     }, 50);
   }
   if(id==='services') {
@@ -617,7 +864,24 @@ function SP(id,btn){
       } else if(n>0){ setTimeout(function(){tryResize(n-1);},300); }
     }(10));
   }
-  if(id==='list-property') setTimeout(initPhotoUpload,50);
+  if(id==='list-property') {
+    setTimeout(initPhotoUpload,50);
+    var lpRole = window.currentUser && window.currentUser.role;
+    var lpCanList = lpRole==='agent' || lpRole==='landlord' || lpRole==='admin';
+    var lpGate = document.getElementById('lp-role-gate');
+    var lpFormWrap = document.getElementById('lp-form-wrap');
+    if(lpGate) lpGate.style.display = lpCanList ? 'none' : '';
+    if(lpFormWrap) lpFormWrap.style.display = lpCanList ? 'grid' : 'none';
+  }
+
+  // Properties gets a more specific URL (mode + optional county) set by
+  // setTgl() right after this call returns, so skip the generic push here
+  // to avoid a meaningless intermediate history entry.
+  if(id!=='properties'){
+    var path=pageToPath(id);
+    if(window.location.pathname!==path) window.history.pushState({id:id}, '', path);
+    updatePageMeta(id);
+  }
 }
 
 function updateNavAuthButton(){
@@ -634,11 +898,20 @@ function updateNavAuthButton(){
     mBtn.textContent = mobileLabel;
     mBtn.onclick = () => { SP(target); mBtn.closest('#mm')?.classList.remove('op'); };
   }
+
+  // These only make sense once signed in -- a guest has nothing saved, booked,
+  // listed, or to be notified about yet.
+  ['nl-wishlist', 'nav-bookings-btn', 'nav-list-btn', 'notif-btn', 'nav-agentcrm-btn'].forEach(function(id){
+    const el = document.getElementById(id);
+    if(el) el.style.display = loggedIn ? '' : 'none';
+  });
 }
 
 function handleSignOut(){
   localStorage.removeItem('nyumba_token');
   window.currentUser = null;
+  SAVED_LISTING_IDS = new Set();
+  refreshSavedHeartIcons();
   updateNavAuthButton();
   T('Signed out ✓');
   SP('signin');
@@ -664,6 +937,8 @@ async function handleGoogleCredential(response){
     if(!res.ok){ T(data.error || 'Google sign-in failed'); return; }
     localStorage.setItem('nyumba_token', data.token);
     window.currentUser = data.user;
+    await loadSavedListingIdsCache();
+    refreshSavedHeartIcons();
     updateProfileDisplay();
     T('Signed in with Google ✓');
     redirectToRoleDashboard();
@@ -727,6 +1002,8 @@ async function handleSignIn(){
     if(!res.ok){ T(data.error||'Sign in failed'); return; }
     localStorage.setItem('nyumba_token', data.token);
     window.currentUser=data.user;
+    await loadSavedListingIdsCache();
+    refreshSavedHeartIcons();
     updateProfileDisplay();
     T('Signed in successfully ✓');
     // Redirect to dashboard based on role
@@ -803,6 +1080,8 @@ async function handleSignUp(){
     if(!res.ok){ T(data.error||'Sign up failed'); return; }
     localStorage.setItem('nyumba_token', data.token);
     window.currentUser=data.user;
+    await loadSavedListingIdsCache();
+    refreshSavedHeartIcons();
     updateProfileDisplay();
     T('Account created ✓');
     // Redirect to dashboard based on role
@@ -959,6 +1238,25 @@ document.addEventListener('click', function(e){
   var wrap = document.getElementById('cur-wrap');
   if(wrap && !wrap.contains(e.target)) document.getElementById('cur-menu')?.classList.remove('open');
 });
+
+// ── Nav "Properties" dropdown (Buy / Rent / Stays / Land) ──────────────────
+function toggleNavPropertiesMenu(e){
+  if(e) e.stopPropagation();
+  document.getElementById('nav-properties-menu')?.classList.toggle('open');
+}
+function navGoProperties(mode){
+  document.getElementById('nav-properties-menu')?.classList.remove('open');
+  var trigger = document.getElementById('nl-properties');
+  if(mode==='stays'){ SP('stays', trigger); }
+  else if(mode==='land'){ SP('land', trigger); }
+  else { SP('properties', trigger); setTgl(mode); }
+}
+document.addEventListener('click', function(e){
+  var wrap = document.querySelector('.nl-dropdown');
+  if(wrap && !wrap.contains(e.target)) document.getElementById('nav-properties-menu')?.classList.remove('open');
+});
+window.toggleNavPropertiesMenu = toggleNavPropertiesMenu;
+window.navGoProperties = navGoProperties;
 
 function initCurrencySwitcher(){
   document.querySelectorAll('.cur-opt').forEach(function(o){ o.classList.toggle('on', o.dataset.cur === CURRENT_CURRENCY); });
@@ -1481,31 +1779,101 @@ function sendMsg(){
 // ══════════════════════════════════════════════════
 // PROPERTY REQUESTS
 // ══════════════════════════════════════════════════
-var SAMPLE_REQUESTS=[
-  {name:'Kevin Omondi',  seek:'3-bed apartment, Westlands',  budget:'KES 15M–25M', time:'Posted 1h ago',  type:'buy'},
-  {name:'Sarah Wambua',  seek:'2-bed rental, Kilimani',       budget:'KES 60K–100K/mo',time:'Posted 3h ago',type:'rent'},
-  {name:'Diaspora Buyer',seek:'4+ bed villa, Karen or Runda',budget:'KES 50M+',      time:'Posted 6h ago',  type:'buy'},
-  {name:'Startup Co.',   seek:'Office space, Westlands CBD',  budget:'KES 120K–200K/mo',time:'Posted 1d ago',type:'rent'},
-  {name:'James K.',      seek:'Land, Ruaka/Ruiru area',       budget:'Under KES 10M', time:'Posted 2d ago',  type:'land'},
-];
+var REQUEST_TYPE_MAP = {'Buy':'buy','Rent':'rent','Land':'land','Commercial':'commercial'};
 
-function renderRequests(){
+function timeAgo(dateStr){
+  var mins = Math.floor((Date.now() - new Date(dateStr).getTime()) / 60000);
+  if(mins < 1) return 'Posted just now';
+  if(mins < 60) return 'Posted '+mins+'m ago';
+  var hours = Math.floor(mins/60);
+  if(hours < 24) return 'Posted '+hours+'h ago';
+  return 'Posted '+Math.floor(hours/24)+'d ago';
+}
+
+function requestSummary(row){
+  if(!row.min_bedrooms && !row.property_type && !row.location) return 'Any property request';
+  var lead = (row.min_bedrooms ? row.min_bedrooms+'-bed ' : '') + (row.property_type || 'property');
+  return row.location ? lead+', '+row.location : lead;
+}
+
+function requestBudgetLabel(row){
+  var suffix = row.req_type==='rent' ? '/mo' : '';
+  if(row.budget_min && row.budget_max) return 'KES '+fmtM(Number(row.budget_min))+'–'+fmtM(Number(row.budget_max))+suffix;
+  if(row.budget_min) return 'KES '+fmtM(Number(row.budget_min))+'+'+suffix;
+  if(row.budget_max) return 'Under KES '+fmtM(Number(row.budget_max))+suffix;
+  return 'Any budget';
+}
+
+async function submitRequest(){
+  if(!window.currentUser){ T('Please sign in to submit a request'); SP('signin'); return; }
+  var typeEl = document.querySelector('input[name="req-type"]:checked');
+  var reqType = REQUEST_TYPE_MAP[typeEl ? typeEl.parentElement.textContent.trim() : 'Buy'] || 'buy';
+  var ptypeVal = (document.getElementById('rq-ptype')||{}).value;
+  var propertyType = ptypeVal==='Any' ? null : ptypeVal;
+  var bedsVal = (document.getElementById('rq-beds')||{}).value;
+  var minBedrooms = (!bedsVal||bedsVal==='Any') ? null : (parseInt(bedsVal,10) || null);
+  var budgetMin = parseFloat((document.getElementById('rq-budget-min')||{}).value) || null;
+  var budgetMax = parseFloat((document.getElementById('rq-budget-max')||{}).value) || null;
+  var location = (document.getElementById('rq-location')||{}).value.trim() || null;
+  var features = (document.getElementById('rq-features')||{}).value.trim() || null;
+  var contactName = (document.getElementById('rq-name')||{}).value.trim();
+  var contactPhone = (document.getElementById('rq-phone')||{}).value.trim();
+  var notes = (document.getElementById('rq-notes')||{}).value.trim() || null;
+
+  if(!contactName || !contactPhone){ T('Please fill in your name and phone'); return; }
+
+  var btn = document.getElementById('rq-submit-btn');
+  if(btn){ btn.disabled = true; btn.textContent = 'Submitting…'; }
+  try{
+    var res = await fetch('/api/requests', {
+      method:'POST',
+      headers:{'Content-Type':'application/json', Authorization:'Bearer '+localStorage.getItem('nyumba_token')},
+      body: JSON.stringify({ req_type:reqType, property_type:propertyType, min_bedrooms:minBedrooms,
+        budget_min:budgetMin, budget_max:budgetMax, location:location, features:features,
+        contact_name:contactName, contact_phone:contactPhone, notes:notes }),
+    });
+    var data = await res.json();
+    if(!res.ok){ T(data.error || 'Failed to submit request'); return; }
+    T('Request submitted! Matching agents will contact you within 24 hours ✓');
+    ['rq-budget-min','rq-budget-max','rq-location','rq-features','rq-name','rq-phone','rq-notes'].forEach(function(id){
+      var el = document.getElementById(id); if(el) el.value = '';
+    });
+    var ptypeEl = document.getElementById('rq-ptype'); if(ptypeEl) ptypeEl.selectedIndex = 0;
+    var bedsEl = document.getElementById('rq-beds'); if(bedsEl) bedsEl.selectedIndex = 0;
+    renderRequests();
+  } catch(err){ console.error('Failed to submit request:', err); T('Unable to submit — check your connection'); }
+  finally{ if(btn){ btn.disabled = false; btn.textContent = 'Submit Request to Agents'; } }
+}
+window.submitRequest = submitRequest;
+
+async function renderRequests(){
   var el=document.getElementById('g-requests');if(!el)return;
-  el.innerHTML=SAMPLE_REQUESTS.map(function(r){
+  var rows = [];
+  try{
+    var res = await fetch('/api/requests');
+    if(res.ok) rows = await res.json();
+  } catch(err){ console.error('Failed to load requests:', err); }
+  if(rows.length===0){
+    el.innerHTML = '<div style="background:var(--sur2);border-radius:var(--r);padding:16px;border:1px solid var(--bdr);font-size:13px;color:var(--stone);">No open requests right now — be the first to submit one.</div>';
+    return;
+  }
+  el.innerHTML=rows.map(function(r){
+    var waDigits = r.contact_phone ? String(r.contact_phone).replace(/\D/g,'').replace(/^0/,'254') : null;
+    var waBtn = waDigits
+      ? '<a class="wa-btn" style="font-size:11.5px;padding:5px 11px;" href="https://wa.me/'+waDigits+'" target="_blank" rel="noopener">WhatsApp</a>'
+      : '';
     return '<div style="background:var(--sur);border-radius:var(--r);border:1px solid var(--bdr);padding:14px 16px;margin-bottom:10px;">'
       +'<div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:8px;">'
-        +'<div style="font-weight:600;font-size:13px;color:var(--dark);">'+r.seek+'</div>'
-        +'<span style="font-size:10px;padding:2px 8px;border-radius:20px;background:var(--sur2);color:var(--stone);border:1px solid var(--bdr);">'+r.type.toUpperCase()+'</span>'
+        +'<div style="font-weight:600;font-size:13px;color:var(--dark);">'+requestSummary(r)+'</div>'
+        +'<span style="font-size:10px;padding:2px 8px;border-radius:20px;background:var(--sur2);color:var(--stone);border:1px solid var(--bdr);">'+r.req_type.toUpperCase()+'</span>'
       +'</div>'
-      +'<div style="font-size:12px;color:var(--stone);margin-bottom:3px;">💰 Budget: '+r.budget+'</div>'
-      +'<div style="font-size:11.5px;color:var(--stone);margin-bottom:10px;">'+r.time+' · By: '+r.name+'</div>'
-      +'<div style="display:flex;gap:7px;">'
-        +'<button class="wa-btn" style="font-size:11.5px;padding:5px 11px;" onclick="T(this.dataset.msg)" data-msg="Contacting '+r.name+' via WhatsApp…">WhatsApp</button>'
-        +'<button class="btn bg" style="font-size:11.5px;padding:5px 11px;" onclick="T(this.dataset.msg)" data-msg="Sending listings to '+r.name+' ✓">Send Listings</button>'
-      +'</div>'
+      +'<div style="font-size:12px;color:var(--stone);margin-bottom:3px;">💰 Budget: '+requestBudgetLabel(r)+'</div>'
+      +'<div style="font-size:11.5px;color:var(--stone);margin-bottom:10px;">'+timeAgo(r.created_at)+' · By: '+r.contact_name+'</div>'
+      +'<div style="display:flex;gap:7px;">'+waBtn+'</div>'
     +'</div>';
   }).join('');
 }
+window.renderRequests = renderRequests;
 
 // ── Wire new pages into renderAll and SP ─────────────────────────
 // (SP consolidated)
@@ -2136,23 +2504,53 @@ function trackView(id){
   renderRecentlyViewed();
 }
 
-function renderRecentlyViewed(){
+let REAL_RECENTLY_VIEWED_CACHE = [];
+async function loadRealRecentlyViewed(){
+  var token = localStorage.getItem('nyumba_token');
+  if(!token){ REAL_RECENTLY_VIEWED_CACHE = []; return; }
+  try{
+    var res = await fetch('/api/recently-viewed?limit=8', {headers:{Authorization:'Bearer '+token}});
+    if(res.ok) REAL_RECENTLY_VIEWED_CACHE = await res.json();
+  } catch(err){ console.error('Failed to load recently viewed:', err); }
+}
+
+async function renderRecentlyViewed(){
   var sec=document.getElementById('rv-section');
   var strip=document.getElementById('rv-strip');
   if(!sec||!strip)return;
-  if(recentlyViewed.length===0){sec.style.display='none';return;}
+  await loadRealRecentlyViewed();
+  REAL_RECENTLY_VIEWED_CACHE.forEach(function(r){ REAL_PROPERTIES_CACHE[r.id]=r; });
+  var slotsLeft = Math.max(0, 8 - REAL_RECENTLY_VIEWED_CACHE.length);
+  var mockIds = recentlyViewed.slice(0, slotsLeft);
+  var dashCount = document.getElementById('user-dashboard-rv-count');
+  if(dashCount) dashCount.textContent = String(REAL_RECENTLY_VIEWED_CACHE.length + mockIds.length);
+  if(REAL_RECENTLY_VIEWED_CACHE.length===0 && mockIds.length===0){sec.style.display='none';return;}
   sec.style.display='block';
-  strip.innerHTML=recentlyViewed.map(function(id){
+  var realChips = REAL_RECENTLY_VIEWED_CACHE.map(function(r){
+    return '<div class="rv-chip" onclick="showRealListingQuickView('+r.id+')">'
+      +'<div class="rv-chip-img pi" style="min-height:unset;background:var(--sur2);display:flex;align-items:center;justify-content:center;overflow:hidden;">'
+        +(r.cover_photo?'<img src="'+r.cover_photo+'" style="width:100%;height:100%;object-fit:cover;" alt="">':'🏠')
+      +'</div>'
+      +'<div style="min-width:0;"><div class="rv-chip-name">'+r.title+'</div><div class="rv-chip-price">KES '+Number(r.price).toLocaleString()+'</div></div>'
+    +'</div>';
+  }).join('');
+  var mockChips = mockIds.map(function(id){
     var p=PROPS[id];if(!p)return'';
     return '<div class="rv-chip" onclick="OProp(\''+id+'\')">'
       +'<div class="rv-chip-img pi '+p.ic+'" style="min-height:unset;"></div>'
       +'<div style="min-width:0;"><div class="rv-chip-name">'+p.n+'</div><div class="rv-chip-price">'+p.p+(p.s||'')+'</div></div>'
     +'</div>';
   }).join('');
+  strip.innerHTML = realChips + mockChips;
 }
 
 function clearRecentlyViewed(){
   recentlyViewed=[];
+  var token = localStorage.getItem('nyumba_token');
+  if(token){
+    fetch('/api/recently-viewed', {method:'DELETE', headers:{Authorization:'Bearer '+token}}).catch(function(err){ console.error('Failed to clear recently viewed:', err); });
+  }
+  REAL_RECENTLY_VIEWED_CACHE = [];
   renderRecentlyViewed();
   T('Recently viewed cleared');
 }
@@ -2206,7 +2604,9 @@ function handlePhotoFiles(files){
   if(uploadedPhotos.length+arr.length>20){T('Max 20 photos allowed');arr=arr.slice(0,20-uploadedPhotos.length);}
   arr.forEach(function(file){
     var url=URL.createObjectURL(file);
-    uploadedPhotos.push({url:url,name:file.name,size:Math.round(file.size/1024)+'KB'});
+    // Keep the real File object too, not just a local preview URL -- that's
+    // what actually gets uploaded once the listing is created.
+    uploadedPhotos.push({url:url,name:file.name,size:Math.round(file.size/1024)+'KB',file:file});
   });
   renderPhotoPreview();
   T(arr.length+' photo'+(arr.length>1?'s':'')+' added ✓');
@@ -2233,6 +2633,87 @@ function removePhoto(idx){
 
 // Wire photo upload after DOM ready
 // (SP consolidated)
+
+// "For Sale"/"For Rent"/etc are display labels on the form -- map them to the
+// same 'buy'|'rent'|'stay'|'land' vocabulary the rest of the app already uses
+// (HERO_MODE, setTgl, navGoProperties). Commercial doesn't cleanly fit that
+// 4-way split (a real commercial listing could be either for sale or for
+// rent) -- defaulting to 'buy' is a simplification, not a hidden distinction
+// the form actually collects.
+var LISTING_TYPE_MAP = {'For Sale':'buy','For Rent':'rent','Vacation Stay':'stay','Land / Plot':'land','Commercial':'buy'};
+
+async function submitListing(){
+  if(!window.currentUser){ T('Please sign in to list a property'); SP('signin'); return; }
+  var typeLabel = (document.getElementById('lp-listing-type')||{}).value;
+  var type = LISTING_TYPE_MAP[typeLabel] || 'buy';
+  var propertyType = (document.getElementById('lp-property-type')||{}).value;
+  var title = (document.getElementById('lp-title')||{}).value.trim();
+  var county = (document.getElementById('lp-county')||{}).value;
+  var town = (document.getElementById('lp-town')||{}).value.trim();
+  var price = parseFloat((document.getElementById('lp-price')||{}).value);
+  var size = (document.getElementById('lp-size')||{}).value.trim();
+  var bedsRaw = (document.getElementById('lp-beds')||{}).value;
+  var bedrooms = bedsRaw==='Studio / Bedsit' ? 0 : (bedsRaw==='N/A (Land)' ? null : (parseInt(bedsRaw,10) || null));
+  var bathsRaw = (document.getElementById('lp-baths')||{}).value;
+  var bathrooms = bathsRaw==='N/A' ? null : (parseInt(bathsRaw,10) || null);
+  var featuresRaw = (document.getElementById('lp-features')||{}).value.trim();
+  var features = featuresRaw ? featuresRaw.split(',').map(function(f){return f.trim();}).filter(Boolean) : [];
+  var description = (document.getElementById('lp-desc')||{}).value.trim();
+
+  if(!title || !county || !town || !price){
+    T('Please fill in title, county, town, and price');
+    return;
+  }
+
+  var body = {
+    title:title, type:type, property_type:propertyType, county:county, town:town,
+    price:price, price_unit:'KES', bedrooms:bedrooms, bathrooms:bathrooms,
+    size:size, description:description, features:features,
+  };
+  if(type==='stay') body.nightly_rate = price;
+
+  var btn = document.getElementById('lp-submit-btn');
+  if(btn){ btn.disabled = true; btn.textContent = 'Submitting…'; }
+  try{
+    var res = await fetch('/api/listings', {
+      method:'POST',
+      headers:{'Content-Type':'application/json', Authorization:'Bearer '+localStorage.getItem('nyumba_token')},
+      body: JSON.stringify(body),
+    });
+    var data = await res.json();
+    if(!res.ok){ T(data.error || 'Failed to submit listing'); return; }
+
+    var successMsg = 'Listing submitted for review — you\'ll be notified once it\'s approved ✓';
+    if(uploadedPhotos.length){
+      var photoForm = new FormData();
+      uploadedPhotos.forEach(function(p){ photoForm.append('photos', p.file); });
+      try{
+        var photoRes = await fetch('/api/listings/'+data.id+'/photos', {
+          method:'POST',
+          headers:{Authorization:'Bearer '+localStorage.getItem('nyumba_token')},
+          body: photoForm,
+        });
+        if(!photoRes.ok) successMsg = 'Listing submitted, but the photos didn\'t upload.';
+      } catch(photoErr){
+        console.error('Photo upload failed:', photoErr);
+        successMsg = 'Listing submitted, but the photos didn\'t upload.';
+      }
+      uploadedPhotos = [];
+      renderPhotoPreview();
+    }
+    T(successMsg);
+
+    ['lp-title','lp-town','lp-price','lp-size','lp-features','lp-desc'].forEach(function(id){
+      var el = document.getElementById(id); if(el) el.value = '';
+    });
+  } catch(err){
+    console.error('Failed to submit listing:', err);
+    T('Unable to submit — check your connection');
+  } finally {
+    if(btn){ btn.disabled = false; btn.textContent = 'Submit Listing for Review'; }
+  }
+}
+window.submitListing = submitListing;
 
 // ══════════════════════════════════════════════════════════════
 // PROPERTY SEARCH — live results overlay
@@ -3050,6 +3531,7 @@ window.getDashboardLabel = getDashboardLabel;
 // expose live getters instead.
 window.getWishlistSize = function() { return wishlist.size; };
 window.getRecentlyViewedCount = function() { return recentlyViewed.length; };
+window.getSavedListingsCount = function() { return SAVED_LISTING_IDS.size + wishlist.size; };
 
 // ── Wire portal into Nyumba navigation ────────────────────────
 (function(){
@@ -3122,11 +3604,26 @@ function T(msg){
 }
 
 // Filter chip toggle (called 47+ times on every filter bar)
+// Chips on #prop-filters mix location names in with property-type/status
+// labels; only the ones that are real county names can be honestly wired to
+// the real county= filter today -- the rest stay visual-only rather than
+// pretend to filter something the backend doesn't support yet.
+var PROP_FILTER_COUNTIES = ['Nairobi','Mombasa','Kisumu'];
+
 function setF(el){
   var bar=el.closest('.fb');
   if(!bar) return;
   bar.querySelectorAll('.fc').forEach(function(c){c.classList.remove('on');});
   el.classList.add('on');
+  if(bar.id==='prop-filters'){
+    var label = el.textContent.trim();
+    var mode = document.getElementById('tg-buy').classList.contains('on') ? 'buy' : 'rent';
+    PROPERTY_COUNTY_FILTER = PROP_FILTER_COUNTIES.indexOf(label)!==-1 ? label : null;
+    var path = '/for-'+(mode==='buy'?'sale':'rent')+(PROPERTY_COUNTY_FILTER?'/'+slugifyCounty(PROPERTY_COUNTY_FILTER):'');
+    if(window.location.pathname!==path) window.history.pushState({id:'properties',mode:mode,county:PROPERTY_COUNTY_FILTER}, '', path);
+    updatePageMeta('properties', {mode:mode, county:PROPERTY_COUNTY_FILTER});
+    loadRealProperties(mode, PROPERTY_COUNTY_FILTER);
+  }
 }
 
 // ── Browse by county directory (all 47 Kenya counties) ─────────────────────
@@ -3232,9 +3729,20 @@ function toggleAdv(){
 
 // Apply advanced filters
 function applyAdv(){
+  var mode = document.getElementById('tg-buy').classList.contains('on') ? 'buy' : 'rent';
+  var loc = (document.getElementById('adv-loc')||{}).value;
+  if(loc) PROPERTY_COUNTY_FILTER = loc;
+  var minp = (document.getElementById('adv-minp')||{}).value;
+  var maxp = (document.getElementById('adv-maxp')||{}).value;
+  var bedsSel = (document.getElementById('adv-beds')||{}).value;
+  var beds = (bedsSel && bedsSel!=='Any') ? bedsSel.replace('+','') : null;
+  var path = '/for-'+(mode==='buy'?'sale':'rent')+(PROPERTY_COUNTY_FILTER?'/'+slugifyCounty(PROPERTY_COUNTY_FILTER):'');
+  if(window.location.pathname!==path) window.history.pushState({id:'properties',mode:mode,county:PROPERTY_COUNTY_FILTER}, '', path);
+  updatePageMeta('properties', {mode:mode, county:PROPERTY_COUNTY_FILTER});
   T('Filters applied ✓');
   var w=document.getElementById('adv-wrap');
   if(w) w.style.display='none';
+  loadRealProperties(mode, PROPERTY_COUNTY_FILTER, {min_price:minp, max_price:maxp, beds:beds});
 }
 
 // Clear advanced filters
@@ -3246,13 +3754,140 @@ function clearAdv(){
     var e=document.getElementById(id);if(e)e.selectedIndex=0;
   });
   T('Filters cleared');
+  PROPERTY_COUNTY_FILTER = null;
+  var mode = document.getElementById('tg-buy').classList.contains('on') ? 'buy' : 'rent';
+  var path = '/for-'+(mode==='buy'?'sale':'rent');
+  if(window.location.pathname!==path) window.history.pushState({id:'properties',mode:mode,county:null}, '', path);
+  updatePageMeta('properties', {mode:mode, county:null});
+  loadRealProperties(mode, null);
 }
 
-// Save property alert
-function saveAlert(){
-  var nm=(document.getElementById('al-name')||{}).value||'My Alert';
+var ALERT_TX_MAP = {'Buy':'buy','Rent':'rent','Vacation Stay':'stay','Land':'land'};
+var ALERT_TX_LABELS = {'buy':'Buy','rent':'Rent','stay':'Vacation Stay','land':'Land'};
+var ALERT_NOTIFY_LABELS = {email:'Email', sms:'SMS', whatsapp:'WhatsApp', push:'Push'};
+
+function alertDescription(row){
+  var tx = ALERT_TX_LABELS[row.transaction_type] || row.transaction_type || 'Any';
+  var priceRange;
+  if(row.min_price && row.max_price) priceRange = 'KES '+Number(row.min_price).toLocaleString()+'–'+Number(row.max_price).toLocaleString();
+  else if(row.min_price) priceRange = 'KES '+Number(row.min_price).toLocaleString()+'+';
+  else if(row.max_price) priceRange = 'Under KES '+Number(row.max_price).toLocaleString();
+  else priceRange = 'Any price';
+  var beds = row.min_bedrooms ? row.min_bedrooms+'+ beds' : 'Any beds';
+  var notify;
+  try{ notify = (Array.isArray(row.notify_via) ? row.notify_via : JSON.parse(row.notify_via||'["email"]')).map(function(n){return ALERT_NOTIFY_LABELS[n]||n;}).join(' + '); }
+  catch(e){ notify = 'Email'; }
+  return tx+' · '+priceRange+' · '+beds+' · '+notify;
+}
+
+function alertIcon(row){
+  if((row.property_type||'').indexOf('Land')!==-1 || row.transaction_type==='land') return '📐';
+  if(row.transaction_type==='rent') return '🔑';
+  return '🏠';
+}
+
+async function renderAlerts(){
+  var list = document.getElementById('al-list');
+  var countEl = document.getElementById('al-count');
+  if(!list) return;
+  var token = localStorage.getItem('nyumba_token');
+  if(!token){
+    list.innerHTML = '<div style="background:var(--sur2);border-radius:var(--r);padding:16px;border:1px solid var(--bdr);font-size:13px;color:var(--stone);">Sign in to view your alerts.</div>';
+    if(countEl) countEl.textContent = '0';
+    return;
+  }
+  var rows = [];
+  try{
+    var res = await fetch('/api/alerts', {headers:{Authorization:'Bearer '+token}});
+    if(res.ok) rows = await res.json();
+  } catch(err){ console.error('Failed to load alerts:', err); }
+  if(countEl) countEl.textContent = String(rows.length);
+  if(rows.length===0){
+    list.innerHTML = '<div style="background:var(--sur2);border-radius:var(--r);padding:16px;border:1px solid var(--bdr);font-size:13px;color:var(--stone);">You don\'t have any alerts yet — create one on the left to get notified the moment a matching property is listed.</div>';
+    return;
+  }
+  list.innerHTML = rows.map(function(row){
+    return '<div class="alert-card">'
+      +'<div class="alert-ic">'+alertIcon(row)+'</div>'
+      +'<div class="alert-body">'
+        +'<div class="alert-nm">'+row.name+(row.paused?' (Paused)':'')+'</div>'
+        +'<div class="alert-desc">'+alertDescription(row)+'</div>'
+      +'</div>'
+      +'<div class="alert-act">'
+        +'<button class="btn bg" style="font-size:11px;padding:5px 9px;" onclick="pauseAlert('+row.id+')">'+(row.paused?'Resume':'Pause')+'</button>'
+        +'<button class="btn bda" style="font-size:11px;padding:5px 9px;" onclick="deleteAlert('+row.id+')">✕</button>'
+      +'</div>'
+    +'</div>';
+  }).join('');
+}
+window.renderAlerts = renderAlerts;
+
+async function pauseAlert(id){
+  try{
+    var res = await fetch('/api/alerts/'+id+'/pause', {method:'PATCH', headers:{Authorization:'Bearer '+localStorage.getItem('nyumba_token')}});
+    var data = await res.json();
+    if(!res.ok){ T(data.error||'Unable to update alert'); return; }
+    T(data.paused ? 'Alert paused' : 'Alert resumed ✓');
+    renderAlerts();
+  } catch(err){ T('Unable to update alert — check your connection'); }
+}
+window.pauseAlert = pauseAlert;
+
+async function deleteAlert(id){
+  try{
+    var res = await fetch('/api/alerts/'+id, {method:'DELETE', headers:{Authorization:'Bearer '+localStorage.getItem('nyumba_token')}});
+    if(!res.ok) throw new Error('delete failed');
+    T('Alert deleted');
+    renderAlerts();
+  } catch(err){ T('Unable to delete alert — check your connection'); }
+}
+window.deleteAlert = deleteAlert;
+
+async function saveAlert(){
+  if(!window.currentUser){ T('Please sign in to create an alert'); SP('signin'); return; }
+  var nm=(document.getElementById('al-name')||{}).value||'';
   nm=nm.trim()||'My Alert';
-  T('Alert "'+nm+'" saved — you\'ll be notified via Email & SMS ✓');
+  var typeVal=(document.getElementById('al-type')||{}).value;
+  var propertyType = typeVal==='Any Type' ? null : typeVal;
+  var txVal=(document.getElementById('al-tx')||{}).value;
+  var transactionType = ALERT_TX_MAP[txVal] || 'buy';
+  var minPrice = parseFloat((document.getElementById('al-minp')||{}).value) || null;
+  var maxPrice = parseFloat((document.getElementById('al-maxp')||{}).value) || null;
+  var bedsVal=(document.getElementById('al-beds')||{}).value;
+  var minBedrooms = (!bedsVal||bedsVal==='Any') ? null : parseInt(bedsVal,10) || null;
+  var locVal=(document.getElementById('al-loc')||{}).value;
+  var location = locVal==='All Kenya' ? null : locVal;
+  var notifyVia = [];
+  if((document.getElementById('al-notify-email')||{}).checked) notifyVia.push('email');
+  if((document.getElementById('al-notify-sms')||{}).checked) notifyVia.push('sms');
+  if((document.getElementById('al-notify-whatsapp')||{}).checked) notifyVia.push('whatsapp');
+  if((document.getElementById('al-notify-push')||{}).checked) notifyVia.push('push');
+  if(!notifyVia.length) notifyVia = ['email'];
+
+  var btn = document.getElementById('al-save-btn');
+  if(btn){ btn.disabled = true; btn.textContent = 'Saving…'; }
+  try{
+    var res = await fetch('/api/alerts', {
+      method:'POST', headers:{'Content-Type':'application/json', Authorization:'Bearer '+localStorage.getItem('nyumba_token')},
+      body: JSON.stringify({ name:nm, transaction_type:transactionType, property_type:propertyType, min_price:minPrice, max_price:maxPrice, min_bedrooms:minBedrooms, location:location, notify_via:notifyVia }),
+    });
+    var data = await res.json();
+    if(!res.ok){ T(data.error || 'Unable to create alert'); return; }
+    T('Alert "'+nm+'" saved ✓');
+    var nameEl = document.getElementById('al-name'); if(nameEl) nameEl.value='';
+    var typeEl = document.getElementById('al-type'); if(typeEl) typeEl.selectedIndex=0;
+    var txEl = document.getElementById('al-tx'); if(txEl) txEl.selectedIndex=0;
+    var minpEl = document.getElementById('al-minp'); if(minpEl) minpEl.value='';
+    var maxpEl = document.getElementById('al-maxp'); if(maxpEl) maxpEl.value='';
+    var bedsEl = document.getElementById('al-beds'); if(bedsEl) bedsEl.selectedIndex=0;
+    var locEl = document.getElementById('al-loc'); if(locEl) locEl.selectedIndex=0;
+    var emailEl = document.getElementById('al-notify-email'); if(emailEl) emailEl.checked=true;
+    var smsEl = document.getElementById('al-notify-sms'); if(smsEl) smsEl.checked=true;
+    var waEl = document.getElementById('al-notify-whatsapp'); if(waEl) waEl.checked=false;
+    var pushEl = document.getElementById('al-notify-push'); if(pushEl) pushEl.checked=false;
+    renderAlerts();
+  } catch(err){ console.error('Failed to create alert:', err); T('Unable to create alert — check your connection'); }
+  finally{ if(btn){ btn.disabled = false; btn.textContent = '🔔 Save Alert'; } }
 }
 
 // Viewing calendar day/slot selection
@@ -3474,6 +4109,7 @@ window.mapSearch=function() { mapSearchPlace(); };
 renderAll();
 calcMortg();
 updateAccSaved();
+loadSavedListingIdsCache().then(refreshSavedHeartIcons);
 // ═══════════════════════════════════════════════════════════════════════════
 // AGENT CRM — Lead Pipeline, Viewings, Commissions, EARB, Performance
 // ═══════════════════════════════════════════════════════════════════════════
@@ -4080,16 +4716,15 @@ function setStaysTab(tab) {
   });
   if (tab === 'destinations') renderDestinations();
   if (tab === 'medium')       renderMediumStays();
-  if (tab === 'corporate')    rg(['stay1','stay2','stay3'],'g-corporate-stays');
+  if (tab === 'corporate')    loadListingsGrid('g-corporate-stays', 'stay', null, null, 'corporate stays');
   if (tab === 'host')         loadHostDashboard();
 }
 
 function filterStays(el, cat) {
   document.querySelectorAll('.stays-page .fb .fc, #stays .fb .fc').forEach(f => f.classList.remove('on'));
   el.classList.add('on');
-  const all = ['stay1','stay2','stay3','stay4','stay5'];
-  const catMap = { beachfront:['stay1','stay4'], safari:['stay2'], mountain:['stay3'], city:['stay4'], lake:['stay5'], budget:['stay3','stay4'] };
-  rg(cat === 'all' ? all : (catMap[cat] || all), 'g-stays');
+  // Visual only -- no DB field backs these mood categories against real
+  // type='stay' listings, so unlike Buy/Rent this must NOT touch #g-stays.
 }
 
 function renderDestinations() {
