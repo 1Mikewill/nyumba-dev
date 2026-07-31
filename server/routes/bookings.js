@@ -11,9 +11,12 @@ function ref() {
 // GET /api/bookings — my bookings
 router.get('/', requireAuth, async (req, res) => {
   try {
-    const rows = await db('bookings')
-      .where({ user_id: req.user.id })
-      .orderBy('created_at', 'desc');
+    const rows = await db('bookings as b')
+      .leftJoin('listings as l', 'b.listing_id', 'l.id')
+      .where('b.user_id', req.user.id)
+      .orderBy('b.created_at', 'desc')
+      .select('b.*', 'l.title as listing_title', 'l.county as listing_county',
+        'l.town as listing_town', 'l.cover_photo as listing_cover_photo');
     res.json(rows);
   } catch (err) { res.status(500).json({ error: err.message }); }
 });

@@ -193,6 +193,7 @@ const PROVS=[
 ];
 
 let wishlist=new Set(), _mpType='', _stayId=null, _rentId=null, _curSvc=null, _svcHrs=2;
+let _activeBooking=null, _cancelBookingId=null;
 
 function avH(ag,sz){sz=sz||26;if(ag.avbg)return`<div style="width:${sz}px;height:${sz}px;border-radius:50%;background:${ag.avbg};display:flex;align-items:center;justify-content:center;font-size:${Math.round(sz*.38)}px;font-weight:700;color:#fff;">${ag.i}</div>`;return`<div class="av ${ag.avc}" style="width:${sz}px;height:${sz}px;font-size:${Math.round(sz*.38)}px;">${ag.i}</div>`;}
 function fmt(n){return'KES '+Math.round(n).toLocaleString();}
@@ -340,6 +341,9 @@ function realPropCard(row){
   var waDigits = row.agent_phone ? String(row.agent_phone).replace(/\D/g,'').replace(/^0/,'254') : null;
   var badgeText = row.type==='rent' ? 'For Rent' : row.type==='land' ? 'Land' : row.type==='stay' ? 'Vacation' : 'For Sale';
   var badgeClass = row.type==='rent' ? 'bbr' : row.type==='land' ? 'bbl' : row.type==='stay' ? 'bby' : 'bbs';
+  var realActMap = {stay:{label:'Book', fn:'OS_stay'}, rent:{label:'Enquire', fn:'ORent'}, buy:{label:'Schedule Viewing', fn:'OBuy'}};
+  var realAction = realActMap[row.type];
+  var actionBtn = realAction ? '<button class="pcta" onclick="event.stopPropagation();'+realAction.fn+'('+row.id+')">'+realAction.label+'</button>' : '';
   return '<div class="pc" data-pid="'+row.id+'" onclick="showRealListingQuickView('+row.id+')">'
     +'<div class="pi" style="position:relative;background:var(--sur2);display:flex;align-items:center;justify-content:center;font-size:32px;overflow:hidden;">'
       +(row.cover_photo ? '<img src="'+row.cover_photo+'" style="width:100%;height:100%;object-fit:cover;" alt="">' : '🏠')
@@ -357,6 +361,7 @@ function realPropCard(row){
         +(row.agent_name ? '<div class="pag"><div class="agn">'+row.agent_name+'</div></div>' : '<span></span>')
         +'<div style="display:flex;gap:5px;align-items:center;">'
           +(waDigits ? '<a class="wa-btn" href="https://wa.me/'+waDigits+'" target="_blank" rel="noopener" onclick="event.stopPropagation()">WhatsApp</a>' : '')
+          +actionBtn
           +'<button class="pcta" onclick="event.stopPropagation();showRealListingQuickView('+row.id+')">View</button>'
         +'</div>'
       +'</div>'
@@ -552,60 +557,96 @@ function qCalc(id){
 }
 
 function OBuy(id){
-  const p=PROPS[id];if(!p)return;
-  document.getElementById('by-t').textContent='Schedule Viewing';
-  document.getElementById('by-nm').textContent=p.n;
-  document.getElementById('by-lc').textContent='📍 '+p.l+' · '+p.p;
-  const td=new Date().toISOString().split('T')[0];
-  document.getElementById('by-form').innerHTML=`
-    <div class="fr"><div><label class="fl">Preferred Date</label><input class="fi" type="date" value="${td}"></div><div><label class="fl">Time</label><select class="fs"><option>9:00 AM</option><option>11:00 AM</option><option>2:00 PM</option><option>4:00 PM</option></select></div></div>
-    <div class="fg"><label class="fl">Your Name</label><input class="fi" placeholder="Full name"></div>
-    <div class="fg"><label class="fl">Phone</label><input class="fi" id="by-ph" placeholder="07xx xxx xxx"></div>
-    <div class="fg"><label class="fl">Finance Method</label><select class="fs"><option>Cash purchase</option><option>Bank mortgage</option><option>SACCO loan</option><option>Developer payment plan</option></select></div>
-    <div class="fg"><label class="fl">Notes (optional)</label><textarea class="ft" style="min-height:65px;" placeholder="Any questions for the agent?"></textarea></div>
-    <div style="display:flex;gap:8px;">
-      <button class="btn bp" style="flex:1;justify-content:center;" onclick="CM('m-buy');T('Viewing booked! Confirmation SMS sent ✓')">Book Viewing</button>
-      <button class="btn bg" style="flex:1;justify-content:center;" onclick="CM('m-buy');OM2('m-mortg');document.getElementById('mg-price').value=${p.raw||25000000};calcMortg()">🏦 Mortgage Calc</button>
-    </div>`;
-  OM2('m-buy');
-
-  // Add viewing calendar link to the buy form
-  setTimeout(function(){
-    var form=document.getElementById('by-form');
-    if(form&&!form.querySelector('[data-cal-link]')){
-      var calLink=document.createElement('div');
-      calLink.setAttribute('data-cal-link','1');
-      calLink.style.cssText='margin-top:10px;text-align:center;font-size:12.5px;color:var(--stone);';
-      calLink.innerHTML='Or use our <a href="#" style="color:var(--gm);font-weight:600;" onclick="CM(\'m-buy\');openViewingCalendar(\''+id+'\')">interactive calendar →</a>';
-      form.appendChild(calLink);
-    }
-  },50);
+  const row=REAL_PROPERTIES_CACHE[id];if(!row)return;
+  if(!window.currentUser){ T('Please sign in to schedule a viewing'); SP('signin'); return; }
+  _activeBooking={type:'buy',listingId:id};
+  document.getElementById('bkb-nm').textContent=row.title;
+  document.getElementById('bkb-lc').textContent='📍 '+(row.town||row.area||'')+', '+row.county+' · KES '+Number(row.price).toLocaleString();
+  document.getElementById('bkb-date').value=new Date().toISOString().split('T')[0];
+  document.getElementById('bkb-time').selectedIndex=0;
+  document.getElementById('bkb-ph').value='';
+  document.getElementById('bkb-notes').value='';
+  OM2('m-book-buy');
 }
+
+async function startBuyBooking(){
+  if(!window.currentUser){ T('Please sign in to schedule a viewing'); SP('signin'); return; }
+  var b=_activeBooking; if(!b||b.type!=='buy') return;
+  var date=(document.getElementById('bkb-date')||{}).value;
+  var time=(document.getElementById('bkb-time')||{}).value;
+  var phone=(document.getElementById('bkb-ph')||{}).value.trim();
+  var notes=(document.getElementById('bkb-notes')||{}).value.trim();
+  if(!date||!phone){ T('Please fill in a preferred date and phone number'); return; }
+  var btn=document.getElementById('bkb-submit-btn');
+  if(btn){ btn.disabled=true; btn.textContent='Submitting…'; }
+  try{
+    var res=await fetch('/api/bookings',{
+      method:'POST', headers:{'Content-Type':'application/json', Authorization:'Bearer '+localStorage.getItem('nyumba_token')},
+      body: JSON.stringify({ listing_id:b.listingId, type:'buy', check_in:date,
+        notes:'Preferred time: '+time+' · Phone: '+phone+(notes?'\n'+notes:'') }),
+    });
+    var data=await res.json();
+    if(!res.ok){ T(data.error||'Unable to schedule viewing'); return; }
+    CM('m-book-buy');
+    T('Viewing requested! An agent will confirm shortly ✓');
+    if(typeof renderBookings==='function') renderBookings();
+  } catch(err){ console.error('Failed to schedule viewing:',err); T('Unable to submit — check your connection'); }
+  finally{ if(btn){ btn.disabled=false; btn.textContent='Request Viewing'; } }
+}
+window.startBuyBooking=startBuyBooking;
 
 function ORent(id){
-  const p=PROPS[id];if(!p)return;
-  _rentId=id;
-  document.getElementById('re-t').textContent='Rental Enquiry';
-  document.getElementById('re-nm').textContent=p.n;
-  document.getElementById('re-lc').textContent='📍 '+p.l+' · '+p.p+p.s;
-  document.getElementById('re-dt').value=new Date().toISOString().split('T')[0];
-  calcRent();
-  OM2('m-rent');
+  const row=REAL_PROPERTIES_CACHE[id];if(!row)return;
+  if(!window.currentUser){ T('Please sign in to enquire'); SP('signin'); return; }
+  _activeBooking={type:'rent',listingId:id};
+  document.getElementById('bkr-nm').textContent=row.title;
+  document.getElementById('bkr-lc').textContent='📍 '+(row.town||row.area||'')+', '+row.county+' · KES '+Number(row.price).toLocaleString()+'/mo';
+  document.getElementById('bkr-movein').value=new Date().toISOString().split('T')[0];
+  document.getElementById('bkr-dur').selectedIndex=1;
+  document.getElementById('bkr-ph').value='';
+  calcBookRent();
+  OM2('m-book-rent');
 }
 
-function calcRent(){
-  const p=PROPS[_rentId];if(!p||!p.raw)return;
-  const dur=parseInt(document.getElementById('re-dur')?.value||12);
-  const dep=p.raw*2,af=p.raw,total=p.raw*dur,due=dep+af;
-  document.getElementById('re-l1').textContent='Monthly rent ('+p.p+p.s+')';
-  document.getElementById('re-l1v').textContent=p.p;
-  document.getElementById('re-l2').textContent='Total cost ('+dur+' months)';
-  document.getElementById('re-l2v').textContent=fmt(total);
-  document.getElementById('re-dep').textContent=fmt(dep);
-  document.getElementById('re-ag').textContent=fmt(af);
-  document.getElementById('re-tot').textContent=fmt(due);
-  document.getElementById('re-tot').dataset.amt=due;
+function calcBookRent(){
+  var b=_activeBooking; if(!b||b.type!=='rent') return;
+  var row=REAL_PROPERTIES_CACHE[b.listingId]; if(!row) return;
+  var rent=Number(row.price);
+  var dep=rent*2, af=rent, due=dep+af;
+  document.getElementById('bkr-l1').textContent='Monthly rent';
+  document.getElementById('bkr-l1v').textContent='KES '+rent.toLocaleString();
+  document.getElementById('bkr-dep').textContent='KES '+dep.toLocaleString();
+  document.getElementById('bkr-af').textContent='KES '+af.toLocaleString();
+  document.getElementById('bkr-tot').textContent='KES '+due.toLocaleString();
+  document.getElementById('bkr-tot').dataset.amt=due;
 }
+window.calcBookRent=calcBookRent;
+
+async function startRentBooking(){
+  if(!window.currentUser){ T('Please sign in to enquire'); SP('signin'); return; }
+  var b=_activeBooking; if(!b||b.type!=='rent') return;
+  var moveIn=(document.getElementById('bkr-movein')||{}).value;
+  var phone=(document.getElementById('bkr-ph')||{}).value.trim();
+  var total=Number((document.getElementById('bkr-tot')||{}).dataset.amt||0);
+  if(!phone){ T('Please enter your M-Pesa phone number'); return; }
+  if(!total){ T('Unable to compute deposit amount'); return; }
+  var row=REAL_PROPERTIES_CACHE[b.listingId];
+  var btn=document.getElementById('bkr-submit-btn');
+  if(btn){ btn.disabled=true; btn.textContent='Creating booking…'; }
+  try{
+    var bres=await fetch('/api/bookings',{
+      method:'POST', headers:{'Content-Type':'application/json', Authorization:'Bearer '+localStorage.getItem('nyumba_token')},
+      body: JSON.stringify({ listing_id:b.listingId, type:'rent', check_in:moveIn, total_amount:total }),
+    });
+    var bdata=await bres.json();
+    if(!bres.ok){ T(bdata.error||'Unable to create booking'); return; }
+    b.bookingId=bdata.id;
+    CM('m-book-rent');
+    startStkPayment(bdata.id, phone, total, (row?row.title+' Deposit':'Rental Deposit'));
+  } catch(err){ console.error('Failed to create booking:',err); T('Unable to submit — check your connection'); }
+  finally{ if(btn){ btn.disabled=false; btn.textContent='Pay with M-Pesa'; } }
+}
+window.startRentBooking=startRentBooking;
 
 function OLand(id){
   const p=PROPS[id];if(!p)return;
@@ -625,30 +666,179 @@ function OLand(id){
 }
 
 function OS_stay(id){
-  const p=PROPS[id];if(!p)return;
-  _stayId=id;
-  document.getElementById('st-t').textContent='Book — '+p.n;
-  document.getElementById('st-nm').textContent=p.n;
-  document.getElementById('st-lc').textContent='📍 '+p.l+' · '+p.p+p.s;
+  const row=REAL_PROPERTIES_CACHE[id];if(!row)return;
+  if(!window.currentUser){ T('Please sign in to book'); SP('signin'); return; }
+  _activeBooking={type:'stay',listingId:id};
+  document.getElementById('bks-nm').textContent=row.title;
+  document.getElementById('bks-lc').textContent='📍 '+(row.town||row.area||'')+', '+row.county;
   const td=new Date(),td2=new Date(td);td2.setDate(td2.getDate()+3);
-  document.getElementById('st-in').value=td.toISOString().split('T')[0];
-  document.getElementById('st-out').value=td2.toISOString().split('T')[0];
-  document.getElementById('st-ph').value='';
-  calcStay();OM2('m-stay');
+  document.getElementById('bks-in').value=td.toISOString().split('T')[0];
+  document.getElementById('bks-out').value=td2.toISOString().split('T')[0];
+  document.getElementById('bks-guests').value=2;
+  document.getElementById('bks-ph').value='';
+  calcBookStay();
+  OM2('m-book-stay');
 }
-function calcStay(){
-  const p=PROPS[_stayId];if(!p)return;
-  const i=document.getElementById('st-in'),o=document.getElementById('st-out');
-  if(!i.value||!o.value)return;
-  const nights=Math.max(1,Math.round((new Date(o.value)-new Date(i.value))/86400000));
-  const nl=p.nightly||10000,cl=p.cleanFee||2000,sf=Math.round((nl*nights+cl)*.08),tot=nl*nights+cl+sf;
-  document.getElementById('st-l1').textContent=`${fmt(nl)} × ${nights} night${nights>1?'s':''}`;
-  document.getElementById('st-l1v').textContent=fmt(nl*nights);
-  document.getElementById('st-cl').textContent=fmt(cl);
-  document.getElementById('st-sf').textContent=fmt(sf);
-  document.getElementById('st-tot').textContent=fmt(tot);
-  document.getElementById('st-tot').dataset.amt=tot;
+
+function calcBookStay(){
+  var b=_activeBooking; if(!b||b.type!=='stay') return;
+  var row=REAL_PROPERTIES_CACHE[b.listingId]; if(!row) return;
+  var i=document.getElementById('bks-in'), o=document.getElementById('bks-out');
+  if(!i.value||!o.value) return;
+  var nights=Math.max(1,Math.round((new Date(o.value)-new Date(i.value))/86400000));
+  var nl=Number(row.nightly_rate||row.price), cl=Number(row.cleaning_fee||0);
+  var sf=Math.round((nl*nights+cl)*.08), tot=nl*nights+cl+sf;
+  document.getElementById('bks-l1').textContent='KES '+nl.toLocaleString()+' × '+nights+' night'+(nights>1?'s':'');
+  document.getElementById('bks-l1v').textContent='KES '+(nl*nights).toLocaleString();
+  document.getElementById('bks-cl').textContent='KES '+cl.toLocaleString();
+  document.getElementById('bks-sf').textContent='KES '+sf.toLocaleString();
+  document.getElementById('bks-tot').textContent='KES '+tot.toLocaleString();
+  document.getElementById('bks-tot').dataset.amt=tot;
 }
+window.calcBookStay=calcBookStay;
+
+async function startStayBooking(){
+  if(!window.currentUser){ T('Please sign in to book'); SP('signin'); return; }
+  var b=_activeBooking; if(!b||b.type!=='stay') return;
+  var checkIn=(document.getElementById('bks-in')||{}).value;
+  var checkOut=(document.getElementById('bks-out')||{}).value;
+  var guests=parseInt((document.getElementById('bks-guests')||{}).value,10)||1;
+  var phone=(document.getElementById('bks-ph')||{}).value.trim();
+  var total=Number((document.getElementById('bks-tot')||{}).dataset.amt||0);
+  if(!phone){ T('Please enter your M-Pesa phone number'); return; }
+  if(!total){ T('Please select valid check-in/check-out dates'); return; }
+  var row=REAL_PROPERTIES_CACHE[b.listingId];
+  var btn=document.getElementById('bks-submit-btn');
+  if(btn){ btn.disabled=true; btn.textContent='Creating booking…'; }
+  try{
+    var bres=await fetch('/api/bookings',{
+      method:'POST', headers:{'Content-Type':'application/json', Authorization:'Bearer '+localStorage.getItem('nyumba_token')},
+      body: JSON.stringify({ listing_id:b.listingId, type:'stay', check_in:checkIn, check_out:checkOut, guests:guests, total_amount:total }),
+    });
+    var bdata=await bres.json();
+    if(!bres.ok){ T(bdata.error||'Unable to create booking'); return; }
+    b.bookingId=bdata.id;
+    CM('m-book-stay');
+    startStkPayment(bdata.id, phone, total, (row?row.title:'Stay booking'));
+  } catch(err){ console.error('Failed to create booking:',err); T('Unable to submit — check your connection'); }
+  finally{ if(btn){ btn.disabled=false; btn.textContent='Pay with M-Pesa'; } }
+}
+window.startStayBooking=startStayBooking;
+
+// ── Real M-Pesa STK push + polling (no in-browser PIN -- Safaricom prompts the user's own phone) ──
+var _stkPollHandle=null, _stkElapsedHandle=null, _stkCurrentCheckoutId=null, _stkCurrentBookingId=null;
+
+function stkShowState(state){
+  ['stk-sending','stk-waiting','stk-result'].forEach(function(id){
+    var el=document.getElementById(id); if(el) el.style.display = id===state ? 'block' : 'none';
+  });
+}
+
+async function startStkPayment(bookingId, phone, amount, description){
+  _stkCurrentBookingId=bookingId;
+  document.getElementById('stk-phone-1').textContent=phone;
+  document.getElementById('stk-phone-2').textContent=phone;
+  document.getElementById('stk-amount').textContent='KES '+Number(amount).toLocaleString();
+  document.getElementById('stk-desc').textContent=description;
+  stkShowState('stk-sending');
+  OM2('m-stk');
+  try{
+    var res=await fetch('/api/mpesa/stk',{
+      method:'POST', headers:{'Content-Type':'application/json', Authorization:'Bearer '+localStorage.getItem('nyumba_token')},
+      body: JSON.stringify({ phone:phone, amount:amount, description:description, booking_id:bookingId }),
+    });
+    var data=await res.json();
+    if(!res.ok || !data.success){
+      stkFinish(false, data.error||'Unable to send payment request');
+      return;
+    }
+    _stkCurrentCheckoutId=data.checkout_request_id;
+    stkShowState('stk-waiting');
+    stkStartElapsedCounter();
+    pollStkStatus(data.checkout_request_id, bookingId);
+  } catch(err){
+    console.error('STK push failed:',err);
+    stkFinish(false, 'Unable to reach M-Pesa — check your connection');
+  }
+}
+window.startStkPayment=startStkPayment;
+
+function stkStartElapsedCounter(){
+  var start=Date.now();
+  if(_stkElapsedHandle) clearInterval(_stkElapsedHandle);
+  _stkElapsedHandle=setInterval(function(){
+    var el=document.getElementById('stk-elapsed');
+    if(el) el.textContent=Math.floor((Date.now()-start)/1000);
+  }, 1000);
+}
+
+function stkFinish(success, message){
+  if(_stkPollHandle){ clearTimeout(_stkPollHandle); _stkPollHandle=null; }
+  if(_stkElapsedHandle){ clearInterval(_stkElapsedHandle); _stkElapsedHandle=null; }
+  document.getElementById('stk-result-icon').textContent = success ? '✅' : (message==='timeout' ? '⏳' : '❌');
+  document.getElementById('stk-result-msg').textContent = success
+    ? 'Payment confirmed! Your booking is confirmed.'
+    : (message==='timeout'
+        ? "We couldn't confirm this payment yet. If you completed it on your phone, it may still be processing."
+        : (message || 'Payment was not completed.'));
+  var retryBtn=document.getElementById('stk-retry-btn');
+  if(retryBtn) retryBtn.style.display = success ? 'none' : 'inline-flex';
+  stkShowState('stk-result');
+  if(success && typeof renderBookings==='function') renderBookings();
+}
+
+function pollStkStatus(checkoutId, bookingId, attempt){
+  attempt = attempt || 0;
+  if(attempt >= 45){ stkFinish(false, 'timeout'); return; }
+  _stkPollHandle = setTimeout(async function(){
+    try{
+      var res=await fetch('/api/mpesa/query',{
+        method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({ checkout_request_id: checkoutId }),
+      });
+      if(!res.ok){
+        // Safaricom's own query endpoint errors while genuinely still pending --
+        // that's the expected/common case, just keep polling.
+        pollStkStatus(checkoutId, bookingId, attempt+1);
+        return;
+      }
+      var data=await res.json();
+      var code=String(data.result_code);
+      var desc=String(data.result_desc||'');
+      if(code==='0'){ stkFinish(true); return; }
+      // Safaricom can report "still processing" as a normal 200 response with a
+      // non-zero result code, not only as a thrown/500 error -- either shape
+      // means "keep polling," not a real failure.
+      if(/process/i.test(desc)){ pollStkStatus(checkoutId, bookingId, attempt+1); return; }
+      // Any other definitive result code (cancelled, timeout, insufficient funds, etc.) is terminal.
+      stkFinish(false, desc || 'Payment was not completed.');
+    } catch(err){
+      pollStkStatus(checkoutId, bookingId, attempt+1);
+    }
+  }, 4000);
+}
+
+async function retryStkQuery(){
+  if(!_stkCurrentCheckoutId) return;
+  stkShowState('stk-waiting');
+  stkStartElapsedCounter();
+  pollStkStatus(_stkCurrentCheckoutId, _stkCurrentBookingId);
+}
+window.retryStkQuery=retryStkQuery;
+
+async function resumeStkPayment(bookingId){
+  if(!window.currentUser){ T('Please sign in'); SP('signin'); return; }
+  try{
+    var res=await fetch('/api/bookings',{headers:{Authorization:'Bearer '+localStorage.getItem('nyumba_token')}});
+    var rows=await res.json();
+    var row=rows.find(function(r){return r.id===bookingId;});
+    if(!row){ T('Booking not found'); return; }
+    var phone=prompt('Enter your M-Pesa phone number to complete payment:');
+    if(!phone) return;
+    startStkPayment(bookingId, phone.trim(), row.total_amount, row.listing_title||'Booking payment');
+  } catch(err){ T('Unable to resume payment — check your connection'); }
+}
+window.resumeStkPayment=resumeStkPayment;
 
 function OS(s){
   _curSvc=s;_svcHrs=2;
@@ -801,6 +991,7 @@ function SP(id,btn){
   }
   if(id==='wishlist')        renderWish();
   if(id==='alerts')          renderAlerts();
+  if(id==='bookings')        renderBookings();
   if(id==='home')            renderRecentlyViewed();
   if(id==='land')            loadListingsGrid('g-land', 'land', null, null, 'land parcels');
   if(id==='decor')           { if(typeof renderDecor==='function') renderDecor(); }
@@ -1874,6 +2065,101 @@ async function renderRequests(){
   }).join('');
 }
 window.renderRequests = renderRequests;
+
+var BOOKING_STATUS_PILL = {pending:'spp', confirmed:'spc', completed:'spk', cancelled:'spx'};
+var BOOKING_STATUS_LABEL = {pending:'Pending', confirmed:'Confirmed', completed:'Completed', cancelled:'Cancelled'};
+
+function bookingFields(row){
+  var loc = (row.listing_town||row.listing_county||'');
+  if(row.type==='stay'){
+    return [
+      ['Property', row.listing_title||'Listing'],
+      ['Check-in', row.check_in ? new Date(row.check_in).toLocaleDateString('en-KE',{day:'numeric',month:'short',year:'numeric'}) : '—'],
+      ['Check-out', row.check_out ? new Date(row.check_out).toLocaleDateString('en-KE',{day:'numeric',month:'short',year:'numeric'}) : '—'],
+      [row.payment_status==='paid'?'Total Paid':'Total Due', row.total_amount ? 'KES '+Number(row.total_amount).toLocaleString() : '—'],
+    ];
+  }
+  if(row.type==='rent'){
+    return [
+      ['Property', row.listing_title||'Listing'],
+      ['Move-in', row.check_in ? new Date(row.check_in).toLocaleDateString('en-KE',{day:'numeric',month:'short',year:'numeric'}) : '—'],
+      ['Payment Status', row.payment_status==='paid'?'Paid':'Unpaid'],
+      [row.payment_status==='paid'?'Deposit Paid':'Deposit Due', row.total_amount ? 'KES '+Number(row.total_amount).toLocaleString() : '—'],
+    ];
+  }
+  // buy
+  return [
+    ['Property', row.listing_title||'Listing'],
+    ['Type', 'Viewing Scheduled'],
+    ['Date', row.check_in ? new Date(row.check_in).toLocaleDateString('en-KE',{day:'numeric',month:'short',year:'numeric'}) : '—'],
+    ['Notes', row.notes ? row.notes.split('\n')[0] : '—'],
+  ];
+}
+
+function bookingActions(row){
+  var btns='';
+  if((row.type==='stay'||row.type==='rent') && row.payment_status!=='paid' && row.status!=='cancelled'){
+    btns += '<button class="btn bp" onclick="resumeStkPayment('+row.id+')">Pay via M-Pesa</button>';
+  }
+  if(row.status!=='cancelled' && row.status!=='completed'){
+    var label=(row.listing_title||'this booking').replace(/'/g,"\\'");
+    btns += '<button class="btn bda" onclick="openCancelModal('+row.id+',\''+label+'\')">Cancel</button>';
+  }
+  return btns;
+}
+
+function openCancelModal(id, label){
+  _cancelBookingId=id;
+  var el=document.getElementById('cx-n'); if(el) el.textContent=label;
+  OM2('m-cancel');
+}
+window.openCancelModal=openCancelModal;
+
+async function renderBookings(){
+  var list=document.getElementById('bk-list'), emp=document.getElementById('bk-emp');
+  if(!list) return;
+  var token=localStorage.getItem('nyumba_token');
+  if(!token){
+    list.innerHTML='';
+    if(emp){ emp.style.display='block'; emp.querySelector('div:nth-child(2)').textContent='Sign in to view your bookings'; }
+    return;
+  }
+  var rows=[];
+  try{
+    var res=await fetch('/api/bookings',{headers:{Authorization:'Bearer '+token}});
+    if(res.ok) rows=await res.json();
+  } catch(err){ console.error('Failed to load bookings:',err); }
+  if(rows.length===0){
+    list.innerHTML='';
+    if(emp) emp.style.display='block';
+    return;
+  }
+  if(emp) emp.style.display='none';
+  list.innerHTML=rows.map(function(row){
+    var pill=BOOKING_STATUS_PILL[row.status]||'spp';
+    var label=BOOKING_STATUS_LABEL[row.status]||row.status;
+    var fields=bookingFields(row);
+    return '<div class="bkc">'
+      +'<div class="bkt"><div class="bkid">'+row.reference+'</div><div class="sp '+pill+'">'+label+'</div></div>'
+      +'<div class="bkg">'+fields.map(function(f){return '<div><div class="bkl">'+f[0]+'</div><div class="bkv">'+f[1]+'</div></div>';}).join('')+'</div>'
+      +'<div class="bka">'+bookingActions(row)+'</div>'
+    +'</div>';
+  }).join('');
+}
+window.renderBookings=renderBookings;
+
+async function confirmCancelBooking(){
+  var id=_cancelBookingId; if(!id) return;
+  try{
+    var res=await fetch('/api/bookings/'+id+'/cancel',{method:'PATCH',headers:{Authorization:'Bearer '+localStorage.getItem('nyumba_token')}});
+    var data=await res.json();
+    CM('m-cancel');
+    if(!res.ok){ T(data.error||'Unable to cancel booking'); return; }
+    T('Booking cancelled');
+    renderBookings();
+  } catch(err){ CM('m-cancel'); T('Unable to cancel — check your connection'); }
+}
+window.confirmCancelBooking=confirmCancelBooking;
 
 // ── Wire new pages into renderAll and SP ─────────────────────────
 // (SP consolidated)
@@ -4031,7 +4317,6 @@ window.openBlogArticle=openBlogArticle;
 window.openPriceHistory=openPriceHistory;
 window.qCalc=qCalc;
 window.calcMortg=calcMortg;
-window.calcStay=calcStay;
 window.pf=pf;
 window.doPayComplete=doPayComplete;
 window.openRev=openRev;
@@ -4966,7 +5251,6 @@ window.closeAgentPortal     = closeAgentPortal;
 window.agpSearchLeads       = agpSearchLeads;
 window.openLandlordPortalFromHome = openLandlordPortalFromHome;
 window.adjH                 = adjH;
-window.calcRent             = calcRent;
 window.scheduleViewing      = scheduleViewing;
 window.recordCommission     = recordCommission;
 window.markCommPaid         = markCommPaid;

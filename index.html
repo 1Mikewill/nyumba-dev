@@ -104,6 +104,82 @@
   </div>
 </div></div>
 
+<!-- Buy: Schedule Viewing (real, no payment) -->
+<div class="mo" id="m-book-buy"><div class="md">
+  <div class="mh"><div class="mt" id="bkb-t">Schedule Viewing</div><button class="mx" onclick="CM('m-book-buy')">✕</button></div>
+  <div class="mb">
+    <div style="background:var(--sur2);border-radius:var(--r);padding:12px 14px;margin-bottom:16px;border:1px solid var(--bdr);"><div style="font-weight:600;font-size:14px;" id="bkb-nm"></div><div style="font-size:12px;color:var(--stone);margin-top:2px;" id="bkb-lc"></div></div>
+    <div class="fr"><div class="fg"><label class="fl">Preferred Date</label><input class="fi" type="date" id="bkb-date"></div><div class="fg"><label class="fl">Preferred Time</label><select class="fs" id="bkb-time"><option>Morning (9am–12pm)</option><option>Afternoon (12pm–4pm)</option><option>Evening (4pm–7pm)</option><option>Flexible</option></select></div></div>
+    <div class="fg"><label class="fl">Phone / WhatsApp</label><input class="fi" id="bkb-ph" placeholder="07xx xxx xxx"></div>
+    <div class="fg"><label class="fl">Notes (optional)</label><textarea class="ft" style="min-height:70px;" id="bkb-notes" placeholder="Anything the agent should know before the viewing…"></textarea></div>
+    <button class="btn bp" style="width:100%;justify-content:center;padding:12px;" id="bkb-submit-btn" onclick="startBuyBooking()">Request Viewing</button>
+  </div>
+</div></div>
+
+<!-- Stay: Book (real payment via M-Pesa) -->
+<div class="mo" id="m-book-stay"><div class="md">
+  <div class="mh"><div class="mt" id="bks-t">Book Stay</div><button class="mx" onclick="CM('m-book-stay')">✕</button></div>
+  <div class="mb">
+    <div style="background:var(--sur2);border-radius:var(--r);padding:12px 14px;margin-bottom:16px;border:1px solid var(--bdr);"><div style="font-weight:600;font-size:14px;" id="bks-nm"></div><div style="font-size:12px;color:var(--stone);margin-top:2px;" id="bks-lc"></div></div>
+    <div class="fr"><div class="fg"><label class="fl">Check-in</label><input class="fi" type="date" id="bks-in" oninput="calcBookStay()"></div><div class="fg"><label class="fl">Check-out</label><input class="fi" type="date" id="bks-out" oninput="calcBookStay()"></div></div>
+    <div class="fg"><label class="fl">Guests</label><input class="fi" type="number" min="1" value="2" id="bks-guests"></div>
+    <div class="fg"><label class="fl">Phone / M-Pesa Number</label><input class="fi" id="bks-ph" placeholder="07xx xxx xxx"></div>
+    <div class="cb" id="stay-cost">
+      <div class="ms" style="margin-bottom:9px;">Cost Breakdown</div>
+      <div class="cr"><span id="bks-l1">Nightly rate</span><span id="bks-l1v">—</span></div>
+      <div class="cr"><span>Cleaning fee</span><span id="bks-cl">—</span></div>
+      <div class="cr"><span>Service fee (8%)</span><span id="bks-sf">—</span></div>
+      <div class="ctt"><div class="ctl">Total Due</div><div class="cta" id="bks-tot">—</div></div>
+    </div>
+    <button class="btn bp" style="width:100%;justify-content:center;padding:12px;" id="bks-submit-btn" onclick="startStayBooking()">Pay with M-Pesa</button>
+  </div>
+</div></div>
+
+<!-- Real M-Pesa STK push -- no in-browser PIN entry, that stays on the user's own phone -->
+<div class="mo" id="m-stk"><div class="md" style="max-width:400px;">
+  <div class="mh"><div class="mt">M-Pesa Payment</div><button class="mx" id="stk-close-btn" onclick="CM('m-stk')">✕</button></div>
+  <div class="mb">
+    <div id="stk-sending" style="text-align:center;padding:10px 0;">
+      <div class="vt-hotspot" style="position:static;display:inline-flex;width:48px;height:48px;font-size:22px;margin-bottom:14px;">📱</div>
+      <div style="font-size:14px;color:var(--dark);">Sending payment request to <strong id="stk-phone-1"></strong>…</div>
+    </div>
+    <div id="stk-waiting" style="display:none;text-align:center;padding:10px 0;">
+      <div class="vt-hotspot" style="position:static;display:inline-flex;width:48px;height:48px;font-size:22px;margin-bottom:14px;">📲</div>
+      <div style="font-size:14px;font-weight:600;color:var(--dark);margin-bottom:6px;">Check your phone</div>
+      <div style="font-size:13px;color:var(--stone);margin-bottom:14px;">Enter your M-Pesa PIN on <strong id="stk-phone-2"></strong> to pay <strong id="stk-amount"></strong> for <span id="stk-desc"></span></div>
+      <div style="font-size:12px;color:var(--stone);">Waiting… <span id="stk-elapsed">0</span>s</div>
+      <button class="btn bg" style="margin-top:14px;" onclick="CM('m-stk')">Close (booking stays pending)</button>
+    </div>
+    <div id="stk-result" style="display:none;text-align:center;padding:10px 0;">
+      <div style="font-size:44px;margin-bottom:10px;" id="stk-result-icon"></div>
+      <div style="font-size:14px;color:var(--dark);margin-bottom:16px;" id="stk-result-msg"></div>
+      <div style="display:flex;gap:8px;">
+        <button class="btn bg" style="flex:1;justify-content:center;" id="stk-retry-btn" onclick="retryStkQuery()">Check Again</button>
+        <button class="btn bp" style="flex:1;justify-content:center;" onclick="CM('m-stk');SP('bookings')">View My Bookings</button>
+      </div>
+    </div>
+  </div>
+</div></div>
+
+<!-- Rent: Enquiry + deposit (real payment via M-Pesa) -->
+<div class="mo" id="m-book-rent"><div class="md">
+  <div class="mh"><div class="mt" id="bkr-t">Rental Enquiry</div><button class="mx" onclick="CM('m-book-rent')">✕</button></div>
+  <div class="mb">
+    <div style="background:var(--sur2);border-radius:var(--r);padding:12px 14px;margin-bottom:16px;border:1px solid var(--bdr);"><div style="font-weight:600;font-size:14px;" id="bkr-nm"></div><div style="font-size:12px;color:var(--stone);margin-top:2px;" id="bkr-lc"></div></div>
+    <div class="fr"><div class="fg"><label class="fl">Move-in Date</label><input class="fi" type="date" id="bkr-movein"></div><div class="fg"><label class="fl">Lease Duration</label><select class="fs" id="bkr-dur" onchange="calcBookRent()"><option value="6">6 months</option><option value="12" selected>12 months</option><option value="24">24 months</option></select></div></div>
+    <div class="fg"><label class="fl">Phone / M-Pesa Number</label><input class="fi" id="bkr-ph" placeholder="07xx xxx xxx"></div>
+    <div class="cb" id="rent-cost">
+      <div class="ms" style="margin-bottom:9px;">Cost Breakdown</div>
+      <div class="cr"><span id="bkr-l1">Monthly rent</span><span id="bkr-l1v">—</span></div>
+      <div class="cr"><span>Deposit (2 months)</span><span id="bkr-dep">—</span></div>
+      <div class="cr"><span>Agency fee (1 month)</span><span id="bkr-af">—</span></div>
+      <div class="ctt"><div class="ctl">Due Now</div><div class="cta" id="bkr-tot">—</div></div>
+      <div class="ctn">Full lease total is billed monthly after move-in — only the deposit and agency fee are due now.</div>
+    </div>
+    <button class="btn bp" style="width:100%;justify-content:center;padding:12px;" id="bkr-submit-btn" onclick="startRentBooking()">Pay with M-Pesa</button>
+  </div>
+</div></div>
+
 <!-- Service Booking -->
 <div class="mo" id="m-svc"><div class="md">
   <div class="mh"><div class="mt" id="sv-t">Book Service</div><button class="mx" onclick="CM('m-svc')">✕</button></div>
@@ -181,7 +257,7 @@
   <div class="mb">
     <p style="font-size:14px;color:var(--stone);line-height:1.6;margin-bottom:20px;">Cancel <strong id="cx-n" style="color:var(--dark);"></strong>? Refunds take 3–5 business days.</p>
     <div style="display:flex;gap:8px;">
-      <button class="btn bda" style="flex:1;justify-content:center;" onclick="CM('m-cancel');T('Booking cancelled. Refund processing…')">Yes, Cancel</button>
+      <button class="btn bda" style="flex:1;justify-content:center;" onclick="confirmCancelBooking()">Yes, Cancel</button>
       <button class="btn bg" style="flex:1;justify-content:center;" onclick="CM('m-cancel')">Keep Booking</button>
     </div>
   </div>
@@ -865,103 +941,8 @@
 <div id="bookings" class="page"><div class="sec">
   <div class="st" style="margin-bottom:4px;">My <span>Bookings</span></div>
   <div class="ssub" style="margin-bottom:32px;">Manage all your reservations and enquiries</div>
-  <div style="font-size:11px;font-weight:700;color:var(--stone);text-transform:uppercase;letter-spacing:.06em;margin-bottom:12px;">Active</div>
-  <div class="bkc">
-    <div class="bkt"><div class="bkid">STAY-2026-0041</div><div class="sp spc">Confirmed</div></div>
-    <div class="bkg">
-      <div><div class="bkl">Property</div><div class="bkv">Luxury Beachfront Villa</div></div>
-      <div><div class="bkl">Check-in</div><div class="bkv">15 May 2026</div></div>
-      <div><div class="bkl">Check-out</div><div class="bkv">20 May 2026</div></div>
-      <div><div class="bkl">Total Paid</div><div class="bkv">KES 92,000</div></div>
-    </div>
-    <div class="bka">
-      <button class="btn bp" onclick="OProp('stay1')">View Details</button>
-      <button class="btn bg" onclick="OAgent('agt-fw')">Contact Host</button>
-      <button class="btn bda" onclick="document.getElementById('cx-n').textContent='Luxury Beachfront Villa (15 May)';OM2('m-cancel')">Cancel</button>
-    </div>
-  </div>
-  <div class="bkc">
-    <div class="bkt"><div class="bkid">BUY-2026-0128</div><div class="sp spp">Pending Viewing</div></div>
-    <div class="bkg">
-      <div><div class="bkl">Property</div><div class="bkv">3-Bed Modern Apartment</div></div>
-      <div><div class="bkl">Type</div><div class="bkv">Viewing Scheduled</div></div>
-      <div><div class="bkl">Date</div><div class="bkv">22 Apr 2026, 11:00 AM</div></div>
-      <div><div class="bkl">Agent</div><div class="bkv">James Mutua</div></div>
-    </div>
-    <div class="bka">
-      <button class="btn bp" onclick="OProp('buy2')">View Details</button>
-      <button class="btn bg" onclick="OAgent('agt-jm')">Contact Agent</button>
-      <button class="btn bg" onclick="T('Reschedule link sent to your email ✓')">Reschedule</button>
-    </div>
-  </div>
-  <div class="bkc">
-    <div class="bkt"><div class="bkid">RENT-2026-0215</div><div class="sp spc">Confirmed</div></div>
-    <div class="bkg">
-      <div><div class="bkl">Property</div><div class="bkv">3-Bed Exec. Apartment</div></div>
-      <div><div class="bkl">Lease Start</div><div class="bkv">1 May 2026</div></div>
-      <div><div class="bkl">Duration</div><div class="bkv">12 months</div></div>
-      <div><div class="bkl">Deposit Paid</div><div class="bkv">KES 360,000</div></div>
-    </div>
-    <div class="bka">
-      <button class="btn bp" onclick="OProp('rent2')">View Details</button>
-      <button class="btn bg" onclick="OAgent('agt-ak')">Contact Agent</button>
-      <button class="btn bg" onclick="T('Lease agreement downloaded ✓')">Download Lease</button>
-    </div>
-  </div>
-  <div class="bkc">
-    <div class="bkt"><div class="bkid">SVC-2026-0072</div><div class="sp spp">Upcoming</div></div>
-    <div class="bkg">
-      <div><div class="bkl">Service</div><div class="bkv">Professional Cleaning</div></div>
-      <div><div class="bkl">Provider</div><div class="bkv">CleanPro Kenya</div></div>
-      <div><div class="bkl">Date</div><div class="bkv">28 Apr 2026</div></div>
-      <div><div class="bkl">Amount</div><div class="bkv">KES 5,040</div></div>
-    </div>
-    <div class="bka">
-      <button class="btn bg" onclick="T('Provider contact: +254 722 345 678')">Contact Provider</button>
-      <button class="btn bda" onclick="document.getElementById('cx-n').textContent='Cleaning Service (28 Apr)';OM2('m-cancel')">Cancel</button>
-    </div>
-  </div>
-  <div style="font-size:11px;font-weight:700;color:var(--stone);text-transform:uppercase;letter-spacing:.06em;margin-bottom:12px;margin-top:32px;">Completed</div>
-  <div class="bkc" style="opacity:.78;">
-    <div class="bkt"><div class="bkid">LAND-2026-0018</div><div class="sp spk">Completed</div></div>
-    <div class="bkg">
-      <div><div class="bkl">Property</div><div class="bkv">Prime Residential Plot</div></div>
-      <div><div class="bkl">Location</div><div class="bkv">Ruaka, Kiambu</div></div>
-      <div><div class="bkl">Date</div><div class="bkv">Mar 10, 2026</div></div>
-      <div><div class="bkl">Amount</div><div class="bkv">KES 8,000,000</div></div>
-    </div>
-    <div class="bka">
-      <button class="btn bg" onclick="OProp('land1')">View Details</button>
-      <button class="btn bg" onclick="T('Title deed copy downloaded ✓')">Download Title Deed</button>
-      <button class="btn bg" onclick="OAgent('agt-jm')">Contact Agent</button>
-    </div>
-  </div>
-  <div class="bkc" style="opacity:.78;">
-    <div class="bkt"><div class="bkid">SRV-042</div><div class="sp spk">Completed</div></div>
-    <div class="bkg">
-      <div><div class="bkl">Service</div><div class="bkv">Plumbing Installation</div></div>
-      <div><div class="bkl">Provider</div><div class="bkv">John Kipchoge</div></div>
-      <div><div class="bkl">Date</div><div class="bkv">10 Apr 2026</div></div>
-      <div><div class="bkl">Amount Paid</div><div class="bkv">KES 3,300</div></div>
-    </div>
-    <div class="bka">
-      <button class="btn bg" onclick="openRev('John Kipchoge - Plumbing Installation','10 Apr 2026')">Leave Review</button>
-      <button class="btn bg" onclick="OS(SVCS[0])">Rebook</button>
-    </div>
-  </div>
-  <div class="bkc" style="opacity:.78;">
-    <div class="bkt"><div class="bkid">VAC-001</div><div class="sp spk">Completed</div></div>
-    <div class="bkg">
-      <div><div class="bkl">Property</div><div class="bkv">Luxury Beachfront Villa</div></div>
-      <div><div class="bkl">Check-in</div><div class="bkv">Apr 15, 2026</div></div>
-      <div><div class="bkl">Check-out</div><div class="bkv">Apr 20, 2026</div></div>
-      <div><div class="bkl">Total Paid</div><div class="bkv">KES 75,000</div></div>
-    </div>
-    <div class="bka">
-      <button class="btn bg" onclick="openRev('Luxury Beachfront Villa, Diani','Apr 15–20, 2026')">Leave Review</button>
-      <button class="btn bg" onclick="OS_stay('stay1')">Book Again</button>
-    </div>
-  </div>
+  <div id="bk-list"></div>
+  <div class="wle" id="bk-emp" style="display:none;"><div class="icon">📋</div><div style="font-family:'Playfair Display',serif;font-size:21px;font-weight:600;margin-bottom:7px;">No bookings yet</div><div style="font-size:13.5px;color:var(--stone);margin-bottom:22px;">Browse Stays, Buy, or Rent listings to get started</div><button class="btn bp" onclick="SP('properties')">Browse Properties</button></div>
 </div></div>
 
 <!-- MAP SEARCH -->

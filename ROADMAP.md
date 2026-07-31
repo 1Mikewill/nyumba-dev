@@ -1,6 +1,6 @@
 # Nyumba — Production Readiness Roadmap
 
-Status as of 2026-07-27. This is a working document — update the status markers as phases progress, don't let it drift from reality.
+Status as of 2026-07-30. This is a working document — update the status markers as phases progress, don't let it drift from reality.
 
 ## Phase 0 — List a Property + photo upload *(pulled forward, done ahead of schedule)*
 
@@ -23,7 +23,7 @@ Status as of 2026-07-27. This is a working document — update the status marker
 
 ## Phase 2 — Saved Properties / Recently Viewed / Alerts / Requests / Bookings persistence
 
-**Status: ◐ Partial — Saved Properties, Recently Viewed, Alerts, and Requests all done; only Bookings remains**
+**Status: ✅ Done**
 
 - ✅ **Saved Properties**: new `saved_properties` table + `server/routes/saved-properties.js` (`GET /`, `GET /ids`, `POST /`, `DELETE /:listingId`). Real listing cards (`realPropCard`) now have a working heart button (`toggleSavedListing`), persisted server-side, rehydrated on boot/login via a `SAVED_LISTING_IDS` cache. Verified end-to-end: save → survives hard reload → appears on Wishlist page → un-save removes it.
 - ✅ **Recently Viewed**: new `recently_viewed` table + `server/routes/recently-viewed.js` (upsert-on-view via `onConflict().merge()`). Wired into `showRealListingQuickView()`, fire-and-forget, logged-in users only. Home page strip shows real recently-viewed first, mock second.
@@ -31,7 +31,7 @@ Status as of 2026-07-27. This is a working document — update the status marker
 - **Discovered, pre-existing, out-of-scope bug**: `OProp(id)` (the old mock property modal opener) throws a null-reference error — `document.getElementById('mp-img')` at `app.js:465` — because `#mp-img` doesn't exist anywhere in `index.html`. Not caused by this or the prior phase's changes; affects all six mock surfaces whenever they try to open the mock detail modal. Not fixed here (out of scope), but worth prioritizing since it likely breaks "View Details" on the Bookings page and similar entry points today.
 - ✅ **Alerts**: fixed the `property_type` schema crash (added the missing column + a `paused` column), added `PATCH /api/alerts/:id/pause`. Frontend form fully wired — real create/list/pause/resume/delete, all persisted, verified end-to-end including reload persistence and a graceful signed-out state.
 - ✅ **Requests**: new `requests` table + `server/routes/requests.js` (`GET /` public, `POST /` auth-required). Form fields (previously had zero `id` attributes) fully wired, real public feed with proper budget/time-ago formatting and real WhatsApp links. Verified end-to-end including persistence, the public feed staying visible while signed out, and the auth-gate blocking submission (no network call) while signed out.
-- ⬜ **Bookings** (buyer-side "My Bookings" page): backend (`GET/POST/PATCH cancel` in `server/routes/bookings.js`) exists and looks solid, but the entire checkout flow (`OS_stay` → `goMpesa` → `doPayComplete`) is a client-only simulation that never calls any real endpoint. M-Pesa sandbox credentials are configured in `.env`, so real STK push is technically possible, but that's a bigger, separate scope from just making bookings persist. Not started.
+- ✅ **Bookings** (Stays, Buy, Rent): the checkout flow was actually *broken*, not just mock — `OS_stay`/`OBuy`/`ORent` targeted modals (`m-stay`/`m-buy`/`m-rent`) that didn't exist anywhere in `index.html`, and real listing cards had no Book/Enquire button at all. Rebuilt as three real modals (`m-book-buy`, `m-book-stay`, `m-book-rent`) reading from `REAL_PROPERTIES_CACHE`. Buy is a real viewing-request booking (no payment, matches the original "Viewing Scheduled" semantics). Stay and Rent create a real `bookings` row, then trigger a **real Safaricom M-Pesa STK push** (`POST /api/mpesa/stk`) — verified live against the sandbox, including a real `CheckoutRequestID`. New `m-stk` modal replaces the old 4-digit fake-PIN pattern entirely (a real STK push prompts the user's own phone; an in-browser PIN field would be an anti-pattern) with a poll-based confirmation loop (`POST /api/mpesa/query` every 4s, ~45 attempts). Two real backend bugs found and fixed: `/api/mpesa/query`'s success path never updated the linked `bookings` row (only `/callback` did, which can never reach localhost) — now fixed symmetrically for both success and failure; `GET /api/bookings` had no listing join, so the real bookings page had nothing to show for "Property" — added. The `#bookings` page is now fully real (`renderBookings()`), including a working Cancel action. **Known, accepted verification gap**: full success/failure resolution can't be observed end-to-end without a human approving the prompt on a real sandbox test line — verified instead via the real `CheckoutRequestID` being issued and the poller correctly classifying both "still processing" responses (which can arrive as either a request-level error or, observed live, as a 200 with a non-zero result code — both are now handled) and genuine terminal codes (observed live: `1037`, "DS timeout user cannot be reached").
 
 ## Phase 3 — Landlord identity verification
 

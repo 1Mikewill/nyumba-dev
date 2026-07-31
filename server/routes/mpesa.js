@@ -191,11 +191,22 @@ router.post('/query', async (req, res) => {
       { headers: { Authorization: `Bearer ${token}` } }
     );
 
-    // Update local record
-    if (data.ResultCode === '0') {
-      await db('mpesa_transactions')
-        .where({ checkout_request_id })
-        .update({ status: 'success' });
+    // Update local record. This is the only path that can ever run in local
+    // dev (the /callback route needs a publicly-reachable URL Safaricom can
+    // reach, which localhost never is) -- so it must update the linked
+    // booking itself, not just the transaction row, mirroring /callback.
+    const resolved = data.ResultCode === '0' || data.ResultCode === 0;
+    const newStatus = resolved ? 'success' : 'failed';
+    await db('mpesa_transactions')
+      .where({ checkout_request_id })
+      .update({ status: newStatus });
+
+    const txn = await db('mpesa_transactions').where({ checkout_request_id }).first();
+    if (txn?.booking_id) {
+      await db('bookings').where({ id: txn.booking_id })
+        .update(resolved
+          ? { payment_status: 'paid', status: 'confirmed' }
+          : { payment_status: 'unpaid', status: 'pending' });
     }
 
     res.json({ result_code: data.ResultCode, result_desc: data.ResultDesc });
