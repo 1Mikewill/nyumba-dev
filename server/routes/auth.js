@@ -13,6 +13,14 @@ const RESET_TOKEN_TTL_MS = 60 * 60 * 1000; // 1 hour
 
 const hashToken = token => crypto.createHash('sha256').update(token).digest('hex');
 
+// Pragmatic format check (local@domain.tld, no whitespace) -- not full RFC
+// 5322, which is famously impractical to validate correctly. Only applied
+// where a malformed value would cause lasting harm (creating an account with
+// an address that can never receive a reset link) or is cheap to reject
+// before touching the DB -- not on login, since that could lock out an
+// existing account whose email predates this check.
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
 // POST /api/auth/register
 router.post('/register', async (req, res) => {
   try {
@@ -20,6 +28,9 @@ router.post('/register', async (req, res) => {
     const allowedRoles = ['buyer', 'agent', 'landlord', 'provider'];
     if (!name || !email || !password) {
       return res.status(400).json({ error: 'name, email and password are required' });
+    }
+    if (!EMAIL_RE.test(email)) {
+      return res.status(400).json({ error: 'Please enter a valid email address' });
     }
     if (!allowedRoles.includes(role)) {
       return res.status(400).json({ error: 'Invalid role' });
@@ -64,10 +75,11 @@ router.post('/register', async (req, res) => {
       }
     }
 
-    const user = await db('users').where({ id }).select('id','name','email','phone','role').first();
-    const token = jwt.sign({ id: user.id, email: user.email, role: user.role },
+    const user = await db('users').where({ id }).select('id','name','email','phone','role','token_version').first();
+    const token = jwt.sign({ id: user.id, email: user.email, role: user.role, token_version: user.token_version || 0 },
       process.env.JWT_SECRET, { expiresIn: process.env.JWT_EXPIRES_IN || '7d' });
 
+    delete user.token_version;
     res.status(201).json({ token, user });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -86,10 +98,10 @@ router.post('/login', async (req, res) => {
     const match = await bcrypt.compare(password, user.password_hash);
     if (!match) return res.status(401).json({ error: 'Invalid credentials' });
 
-    const token = jwt.sign({ id: user.id, email: user.email, role: user.role },
+    const token = jwt.sign({ id: user.id, email: user.email, role: user.role, token_version: user.token_version || 0 },
       process.env.JWT_SECRET, { expiresIn: process.env.JWT_EXPIRES_IN || '7d' });
 
-    const { password_hash, ...safeUser } = user;
+    const { password_hash, token_version, ...safeUser } = user;
     res.json({ token, user: safeUser });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -101,6 +113,7 @@ router.post('/forgot-password', async (req, res) => {
   try {
     const { email } = req.body;
     if (!email) return res.status(400).json({ error: 'email is required' });
+    if (!EMAIL_RE.test(email)) return res.status(400).json({ error: 'Please enter a valid email address' });
 
     // Always return the same response whether or not the account exists --
     // a different response here would let an attacker enumerate registered emails.
@@ -142,7 +155,9 @@ router.post('/reset-password', async (req, res) => {
     if (!row) return res.status(400).json({ error: 'This reset link is invalid or has expired' });
 
     const hash = await bcrypt.hash(password, 12);
-    await db('users').where({ id: row.user_id }).update({ password_hash: hash });
+    // Bumping token_version invalidates every session token issued before this
+    // reset -- a compromised/leaked token can't survive a password change.
+    await db('users').where({ id: row.user_id }).update({ password_hash: hash, token_version: db.raw('token_version + 1') });
     await db('password_resets').where({ id: row.id }).update({ used: true });
 
     res.json({ message: 'Password reset successfully' });
@@ -181,23 +196,21 @@ router.post('/google', async (req, res) => {
       user = await db('users').where({ id }).first();
     }
 
-    const token = jwt.sign({ id: user.id, email: user.email, role: user.role },
+    const token = jwt.sign({ id: user.id, email: user.email, role: user.role, token_version: user.token_version || 0 },
       process.env.JWT_SECRET, { expiresIn: process.env.JWT_EXPIRES_IN || '7d' });
 
-    const { password_hash, ...safeUser } = user;
+    const { password_hash, token_version, ...safeUser } = user;
     res.json({ token, user: safeUser });
   } catch (err) {
     res.status(401).json({ error: 'Google sign-in failed: ' + err.message });
   }
 });
 
-// GET /api/auth/me
-router.get('/me', async (req, res) => {
+// GET /api/auth/me — goes through requireAuth so a revoked (token_version
+// mismatch) token gets rejected here too, not just on other protected routes.
+router.get('/me', requireAuth, async (req, res) => {
   try {
-    const header = req.headers.authorization;
-    if (!header) return res.status(401).json({ error: 'No token' });
-    const payload = jwt.verify(header.slice(7), process.env.JWT_SECRET);
-    const user = await db('users').where({ id: payload.id })
+    const user = await db('users').where({ id: req.user.id })
       .select('id','name','email','phone','role','verified','created_at').first();
     res.json(user);
   } catch {

@@ -1,0 +1,63 @@
+services:
+  - type: web
+    name: nyumba
+    runtime: node
+    plan: free
+    # --include=dev is deliberate: NODE_ENV=production is set below and applies
+    # during the build step too, and some npm versions skip devDependencies
+    # (vite, needed for `npm run build` itself) when that's set.
+    buildCommand: npm install --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      # Set to this service's own Render URL once it's assigned
+      # (e.g. https://nyumba.onrender.com) -- required at boot, see server/index.js.
+      - key: ALLOWED_ORIGIN
+        sync: false
+      # Neon (or any external Postgres) connection string.
+      - key: DATABASE_URL
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: JWT_EXPIRES_IN
+        value: 7d
+      # Safaricom Daraja -- sandbox credentials for public beta testing.
+      - key: MPESA_ENV
+        value: sandbox
+      - key: MPESA_SHORTCODE
+        value: "174379"
+      - key: MPESA_CONSUMER_KEY
+        sync: false
+      - key: MPESA_CONSUMER_SECRET
+        sync: false
+      - key: MPESA_PASSKEY
+        sync: false
+      # https://<this-service>.onrender.com/api/mpesa/callback
+      - key: MPESA_CALLBACK_URL
+        sync: false
+      # Listing photo uploads.
+      - key: CLOUDINARY_CLOUD_NAME
+        sync: false
+      - key: CLOUDINARY_API_KEY
+        sync: false
+      - key: CLOUDINARY_API_SECRET
+        sync: false
+      # Optional -- password-reset emails log to the Render console instead
+      # of sending for real if these are left unset.
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_PORT
+        value: "587"
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASS
+        sync: false
+      # Optional -- Google Sign-In / Google Maps just stay disabled if unset.
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: VITE_GOOGLE_CLIENT_ID
+        sync: false
+      - key: VITE_GOOGLE_MAPS_KEY
+        sync: false

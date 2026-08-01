@@ -4,8 +4,10 @@ import cors from 'cors';
 import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
 import path from 'path';
+import fs from 'fs';
 import { fileURLToPath } from 'url';
 import { db, initDB, initExtendedDB } from './db.js';
+import { metaForPath, injectMeta, buildSitemapXml, buildRobotsTxt } from './seo.js';
 
 import authRoutes        from './routes/auth.js';
 import listingsRoutes    from './routes/listings.js';
@@ -51,6 +53,13 @@ process.on('uncaughtException', err => crashSafely('Uncaught exception', err));
 process.on('unhandledRejection', reason => crashSafely('Unhandled rejection', reason));
 
 // ── Security ────────────────────────────────────────────────
+// Fail closed, not open: an unset ALLOWED_ORIGIN must never silently widen to
+// "allow any origin" in production -- the cors package treats a falsy origin
+// the same as '*', so this has to be an explicit boot-time assertion.
+if (PROD && !process.env.ALLOWED_ORIGIN) {
+  throw new Error('ALLOWED_ORIGIN must be set in production (refusing to fall back to an open CORS policy).');
+}
+app.set('trust proxy', PROD ? 1 : false); // rate limiting keys on req.ip -- wrong without this behind any real reverse proxy/load balancer
 app.use(helmet({ contentSecurityPolicy: false }));
 app.use(cors({ origin: PROD ? process.env.ALLOWED_ORIGIN : '*' }));
 app.use(express.json());
@@ -86,11 +95,31 @@ app.get('/api/health', (_req, res) => res.json({
   env: process.env.NODE_ENV, timestamp: new Date().toISOString(),
 }));
 
+// ── SEO: sitemap + robots (available in every env -- cheap, no build
+// artifact dependency, and dev only ever matters for local curl checks
+// since crawlers never hit a dev server) ───────────────────────
+app.get('/sitemap.xml', (req, res) => {
+  const siteOrigin = `${req.protocol}://${req.get('host')}`;
+  res.type('application/xml').send(buildSitemapXml(siteOrigin));
+});
+app.get('/robots.txt', (req, res) => {
+  const siteOrigin = `${req.protocol}://${req.get('host')}`;
+  res.type('text/plain').send(buildRobotsTxt(siteOrigin));
+});
+
 // ── Serve frontend in production ─────────────────────────────
+// index.html is read once at boot and meta/OG/JSON-LD tags are injected
+// per-request based on the URL, mirroring updatePageMeta()'s client-side
+// logic (see server/seo.js) so a crawler and a browser never disagree.
 if (PROD) {
   const dist = path.join(__dirname, '..', 'dist');
-  app.use(express.static(dist));
-  app.get('*', (_req, res) => res.sendFile(path.join(dist, 'index.html')));
+  const indexHtmlTemplate = fs.readFileSync(path.join(dist, 'index.html'), 'utf8');
+  app.use(express.static(dist, { index: false }));
+  app.get('*', (req, res) => {
+    const siteOrigin = `${req.protocol}://${req.get('host')}`;
+    const meta = metaForPath(req.path);
+    res.type('html').send(injectMeta(indexHtmlTemplate, meta, siteOrigin));
+  });
 }
 
 // ── Start ────────────────────────────────────────────────────
@@ -103,4 +132,13 @@ async function start() {
     console.log(`   M-Pesa STK  →  POST http://localhost:${PORT}/api/mpesa/stk\n`);
   });
 }
-start();
+
+// Only auto-start (bind a port, run migrations) when this file is the actual
+// entry point -- lets tests `import { app } from './server/index.js'` and
+// drive it directly with supertest, without a real listening server.
+import { fileURLToPath as _f2p } from 'url';
+if (process.argv[1] && _f2p(import.meta.url) === process.argv[1]) {
+  start();
+}
+
+export { app };

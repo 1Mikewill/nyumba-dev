@@ -27,6 +27,12 @@ export async function initDB() {
   if (await has('users') && !await db.schema.hasColumn('users', 'provider')) {
     await db.schema.alterTable('users', t => { t.string('provider').defaultTo('local'); });
   }
+  // token_version enables real JWT revocation -- bumping it (e.g. on password
+  // reset) invalidates every token issued before that point immediately,
+  // rather than waiting out the full 7-day expiry.
+  if (await has('users') && !await db.schema.hasColumn('users', 'token_version')) {
+    await db.schema.alterTable('users', t => { t.integer('token_version').notNullable().defaultTo(0); });
+  }
 
   if (!await has('listings')) await db.schema.createTable('listings', t => {
     t.increments('id'); t.string('slug').unique(); t.string('title').notNullable();

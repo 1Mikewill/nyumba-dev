@@ -116,6 +116,18 @@ router.post('/callback', async (req, res) => {
     const resultCode = body.ResultCode;      // 0 = success
     const resultDesc = body.ResultDesc;
 
+    // Safaricom's basic Daraja integration has no request signing, so this
+    // endpoint can't cryptographically verify the caller is really Safaricom.
+    // The real, available mitigation: only ever act on a transaction that (a)
+    // exists and (b) is still 'pending' -- a forged callback for a random or
+    // already-resolved checkout_request_id is silently ignored rather than
+    // able to flip an unrelated/already-settled booking to paid.
+    const existing = await db('mpesa_transactions').where({ checkout_request_id: checkoutId }).first();
+    if (!existing || existing.status !== 'pending') {
+      console.warn(`⚠️ M-Pesa callback ignored: unknown or already-resolved checkout_request_id ${checkoutId}`);
+      return res.json({ ResultCode: 0, ResultDesc: 'Accepted' }); // still ack so Safaricom stops retrying
+    }
+
     if (resultCode === 0) {
       // Payment successful — extract receipt
       const items   = body.CallbackMetadata?.Item || [];
@@ -129,9 +141,8 @@ router.post('/callback', async (req, res) => {
         .update({ status: 'success', mpesa_receipt: receipt, raw_callback: JSON.stringify(body) });
 
       // Update linked booking to paid
-      const txn = await db('mpesa_transactions').where({ checkout_request_id: checkoutId }).first();
-      if (txn?.booking_id) {
-        await db('bookings').where({ id: txn.booking_id })
+      if (existing.booking_id) {
+        await db('bookings').where({ id: existing.booking_id })
           .update({ payment_status: 'paid', status: 'confirmed', mpesa_ref: receipt });
       }
 

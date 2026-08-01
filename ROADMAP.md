@@ -1,6 +1,6 @@
 # Nyumba — Production Readiness Roadmap
 
-Status as of 2026-07-30. This is a working document — update the status markers as phases progress, don't let it drift from reality.
+Status as of 2026-08-01. This is a working document — update the status markers as phases progress, don't let it drift from reality.
 
 ## Phase 0 — List a Property + photo upload *(pulled forward, done ahead of schedule)*
 
@@ -41,11 +41,37 @@ Status as of 2026-07-30. This is a working document — update the status marker
 
 ## Phase 4 — Platform hardening (secrets, tests, SEO/SSR)
 
-**Status: ◐ Partial**
+**Status: ✅ Done** *(scoped to list pages for SEO — see below)*
 
 - ✅ Secrets handling for Cloudinary specifically: env-based, `.env` gitignored and confirmed never committed, least-privilege API key. (This was pulled into Phase 0's scope, not done as a general hardening pass — other secrets in the app haven't had the same audit.)
-- ⬜ Automated tests: no test directory or framework exists in the repo at all. Not started — would need to pick a framework (e.g. vitest) before writing anything.
-- ⬜ True SSR/prerendering for crawler-visible content: not done, deliberately deferred (see Phase 1 note).
+
+### Stage A — Secrets/security hardening
+
+- ✅ CORS no longer fails open: boot-time assertion throws if `ALLOWED_ORIGIN` is unset in production, instead of silently degrading to `*` (`server/index.js`).
+- ✅ M-Pesa `/callback` forgery/replay resistance: a callback is only acted on if the referenced `mpesa_transactions` row exists **and** is still `status:'pending'`; anything else is ack'd (200, so Safaricom stops retrying) but ignored (`server/routes/mpesa.js`).
+- ✅ JWT revocation: `users.token_version` column, embedded in every signed token, checked against the current DB value in `requireAuth`. Deliberate tradeoff: turns the highest-traffic auth check from zero-DB-hit into one extra query per request — the standard cost of real stateless-JWT revocation. Password reset bumps `token_version`, killing any old sessions.
+- ✅ `trust proxy` configured in production (rate limiting keys on `req.ip`, which is wrong behind any real reverse proxy/load balancer without this).
+- ✅ `jwt.verify()` pinned to `{ algorithms: ['HS256'] }` (was unpinned — alg-confusion hardening).
+- ✅ `multer` pinned from `"*"` to `^2.1.1`.
+- ⬜ **Deferred, assessed not implemented**: CSP (`helmet({ contentSecurityPolicy: false })`). `index.html` has 226+ inline `onclick="fn(...)"` handlers backed by `window.fn` globals — a real CSP would need `script-src 'unsafe-inline'` regardless, defeating most of what CSP protects against. Not the "must fix" tier the other six items are.
+- ⬜ **`npm audit` — 2 of 9 findings deliberately not force-upgraded**: `nodemailer` (fix requires a breaking 8→9 jump) — verified by reading `server/mailer.js` that `sendMail()` only ever passes `{from,to,subject,text}`, never the vulnerable `raw` option, so this CVE has no real exploit path in this codebase. `esbuild`/`vite` (fix requires a breaking 5→8 Vite jump) — the CVE only affects the Vite *dev* server, not the production static build; a 3-major-version bump was judged too regression-risky to force unverified. The other 7 findings were resolved via `npm audit fix` with zero breaking changes.
+
+### Stage B — Automated testing (new, from scratch)
+
+- ✅ **Vitest** (backend/unit, chosen over Jest since the project is native ESM and already uses Vite) + **Playwright** (e2e) added as real devDependencies. `npm test` / `npm run test:e2e`.
+- ✅ Real sibling test database (`nyumba_test`, via `TEST_DATABASE_URL`) — no mocking of the DB layer, since routes call Knex directly with no repository/DI boundary to mock at. `server/index.js` now exports `app` and only auto-starts a listener when run as the actual entry point, so tests drive the real Express app via `supertest` with no port binding.
+- ✅ 56 tests across 7 files: `requireAuth`/`requireRole` (including the new `token_version` revocation path), M-Pesa money-safety (server always re-derives the charge from `bookings.total_amount`, never trusts a client-supplied amount) and callback forgery/replay resistance, listings ownership (PUT/DELETE/photos reject non-owners), the one `db.transaction()` in the codebase (agent-licence approval — `agent_licences.status`/`agents.verified` never diverge), CRUD+ownership for saved-properties/recently-viewed/requests/alerts, the server-side SEO meta/sitemap/robots logic, and the frontend's pure routing helpers.
+- ✅ Frontend routing helpers (`slugifyCounty`, `unslugifyCounty`, `pageToPath`, `pathToRoute`) extracted from `app.js` into a new `src/js/routing.js` (rather than just adding `export` in place) — `app.js` has heavy top-level DOM/`window` side effects on import (Google Sign-In init, event wiring, etc.) that make it unsafe to import directly into a test environment; the extraction keeps the pure logic testable in plain Node with zero DOM dependency.
+- ✅ One Playwright e2e smoke test (`tests/e2e/save-property.spec.js`) as a template for future coverage: sign up → save a real property → reload → confirm it's still saved (exercises the real API + real DB through the actual `onclick`-wired DOM, which is the realistic testing path for this architecture).
+- ✅ Sanity-checked the tests test something real: temporarily disabled the listings-ownership check in `server/routes/listings.js` and confirmed exactly the corresponding test failed (and only that one), then restored it.
+
+### Stage C — SEO for list pages (server-side meta injection, not full SSR)
+
+- ✅ Scope decision: **list pages only** (`/`, `/for-sale`, `/for-rent`, `/for-sale/:county`, `/for-rent/:county`, plus the static `stays`/`land`/`agents`/`market`/`services` pages) — these already have real URLs from Phase 1. Individual listing detail pages aren't a routable concept in the frontend at all today (`showRealListingQuickView` is a toast, not a page); building one is a real new feature deserving its own scoping conversation, not a rushed prerequisite here.
+- ✅ Full SSR/framework migration and full headless-browser prerendering were both assessed and ruled out as disproportionate: the app is a single 132KB `index.html` + one large `app.js` with no component boundaries (no incremental on-ramp to a framework), and prerendering's main beneficiary (non-JS-executing crawlers) is narrower than it looks once list pages have real meta tags — Google's own crawler already executes JS, and social-preview bots are exactly what meta-tag injection fixes directly.
+- ✅ `server/seo.js` (new): pure functions mirroring `updatePageMeta()`/`PAGE_META`/`pathToRoute` from the client, so server and browser never disagree about a given URL's title/description. Injects `<title>`, description, OG tags, Twitter card tags, canonical link, and `CollectionPage` JSON-LD into a cached copy of `dist/index.html`, per-request, in the production catch-all (`server/index.js`). Verified via `curl` against a real prod-mode build (not a browser) that the raw HTML — not a client-patched DOM — contains the correct tags for `/`, `/for-sale`, `/for-rent`, and a county-filtered URL.
+- ✅ `GET /sitemap.xml` and `GET /robots.txt` (new, available in every env). Sitemap covers the 6 static pages + unfiltered `/for-sale`/`/for-rent` + all 47 counties × both modes (102 URLs total, verified live) via a new `server/data/counties.js` (hand-kept in sync with `COUNTY_DIRECTORY` in `app.js` — stable, rarely-changing data, not worth cross-importing frontend source into the backend for).
+- ⬜ **Known, pre-existing, shared cosmetic limitation** (not introduced this pass, faithfully mirrored from the client): `unslugifyCounty` can't distinguish an apostrophe-turned-hyphen from a real hyphen, so `Murang'a` → slug `murang-a` → back to "Murang A" instead of "Murang'a". Both the client's own breadcrumb/title logic and this new server-side mirror share the exact same behavior. A real fix needs a name↔slug lookup table rather than best-effort string transforms — bigger than this pass's scope.
 
 ---
 
