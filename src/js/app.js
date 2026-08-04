@@ -285,10 +285,56 @@ function renderSvcs(){
 function renderProvs(){
   if(typeof PROVS==='undefined'||!PROVS.length)return;const el=document.getElementById('g-provs');if(!el)return;el.innerHTML=PROVS.map(p=>`<div class="prvc"><div class="prva" style="background:${p.bg};">${p.i}</div><div style="flex:1;"><div class="prvn">${p.n}</div><div class="prvs">${p.sp}</div><div class="prvt"><span><strong>${p.r}</strong> ⭐</span><span><strong>${p.jobs}</strong> jobs</span></div><button class="sbt" style="margin-top:9px;" onclick="T('Calling ${p.n}… ${p.phone}')">Contact Provider</button></div></div>`).join('');}
 
-function renderAgents(){
-  if(typeof AGENTS==='undefined'||!AGENTS.length)return;document.getElementById('g-agents').innerHTML=Object.entries(AGENTS).map(([k,ag])=>`<div class="agc"><div class="agcv ${ag.cov}"></div><div class="agb">${ag.avbg?`<div style="width:58px;height:58px;border-radius:50%;background:${ag.avbg};display:flex;align-items:center;justify-content:center;font-size:19px;font-weight:700;color:#fff;border:3px solid var(--sur);position:absolute;top:-29px;left:16px;">${ag.i}</div>`:`<div class="agav av ${ag.avc}">${ag.i}</div>`}<div class="agi"><div class="agn2">${ag.n}</div><div class="agt">${ag.tx} · ${ag.loc}</div><div class="agm"><div class="agmi"><strong>${ag.sales}</strong> Sales</div><div class="agmi"><strong>⭐ ${ag.r}</strong></div><div class="agmi"><strong>${ag.exp}</strong></div></div><div class="agtgs">${ag.tags.map(t=>`<span class="atg">${t}</span>`).join('')}</div><button class="btn bp" style="width:100%;justify-content:center;font-size:12px;padding:8px;" onclick="OAgent('${k}')">Contact Agent</button></div></div></div>`).join('');}
+function renderAgentCard(agent, compact){
+  const name = agent.name || agent.n || 'Agent';
+  const title = agent.title || agent.tx || agent.agency_name || 'Real Estate Agent';
+  const location = agent.location || agent.loc || 'Kenya';
+  const rating = agent.rating || agent.r || '4.8';
+  const sales = agent.sales || agent.listings_count || '—';
+  const experience = agent.years_experience || agent.exp || 'Verified';
+  const specialties = Array.isArray(agent.specialties)
+    ? agent.specialties
+    : (typeof agent.specialties === 'string' ? (() => { try { return JSON.parse(agent.specialties); } catch { return []; } })() : []);
+  const initials = (name.split(' ').map(s => s[0]).join('').slice(0, 2) || 'AG').toUpperCase();
+  const phone = agent.phone ? `📞 ${agent.phone}` : '';
+  const compactButtons = compact
+    ? `<div style="display:flex;gap:6px;padding:6px 14px 12px;margin-top:-4px;"><button class="btn bg" style="flex:1;justify-content:center;font-size:11px;padding:5px 0;" onclick="event.stopPropagation();openVirtualTour2('${name}')">🏠 Tour</button><button class="btn bg" style="flex:1;justify-content:center;font-size:11px;padding:5px 0;" onclick="event.stopPropagation();openShareModal('${name}')">📤 Share</button></div>`
+    : '';
+  return `<div class="agc"><div class="agcv" style="background:linear-gradient(135deg,#C8A84B,#0F0F0D);"></div><div class="agb"><div style="width:58px;height:58px;border-radius:50%;background:var(--dark);display:flex;align-items:center;justify-content:center;font-size:19px;font-weight:700;color:#fff;border:3px solid var(--sur);position:absolute;top:-29px;left:16px;">${initials}</div><div class="agi"><div class="agn2">${name}</div><div class="agt">${title} · ${location}</div><div class="agm"><div class="agmi"><strong>${sales}</strong> Sales</div><div class="agmi"><strong>⭐ ${rating}</strong></div><div class="agmi"><strong>${experience}</strong></div></div>${specialties.length ? `<div class="agtgs">${specialties.slice(0,4).map(t=>`<span class="atg">${t}</span>`).join('')}</div>` : ''}${phone ? `<div style="font-size:12px;color:var(--stone);margin-top:8px;">${phone}</div>` : ''}<button class="btn bp" style="width:100%;justify-content:center;font-size:12px;padding:8px;margin-top:10px;" onclick="OAgent(${JSON.stringify(agent).replace(/\"/g,'&quot;')})">Contact Agent</button>${compactButtons}</div></div></div>`;
+}
 
-function renderHomeAgents(){const el=document.getElementById('g-home-agents');if(!el)return;const keys=Object.keys(AGENTS).slice(0,3);el.innerHTML=keys.map(k=>{const ag=AGENTS[k];return`<div class="agc"><div class="agcv ${ag.cov}"></div><div class="agb">${ag.avbg?`<div style="width:58px;height:58px;border-radius:50%;background:${ag.avbg};display:flex;align-items:center;justify-content:center;font-size:19px;font-weight:700;color:#fff;border:3px solid var(--sur);position:absolute;top:-29px;left:16px;">${ag.i}</div>`:`<div class="agav av ${ag.avc}">${ag.i}</div>`}<div class="agi"><div class="agn2">${ag.n}</div><div class="agt">${ag.tx} · ${ag.loc}</div><div class="agm"><div class="agmi"><strong>${ag.sales}</strong> Sales</div><div class="agmi"><strong>⭐ ${ag.r}</strong></div><div class="agmi"><strong>${ag.exp}</strong></div></div><div class="agtgs">${ag.tags.map(t=>`<span class="atg">${t}</span>`).join('')}</div><button class="btn bp" style="width:100%;justify-content:center;font-size:12px;padding:8px;" onclick="OAgent('${k}')">Contact Agent</button><div style=\"display:flex;gap:6px;padding:6px 14px 12px;margin-top:-4px;\"><button class=\"btn bg\" style=\"flex:1;justify-content:center;font-size:11px;padding:5px 0;\" onclick=\"event.stopPropagation();openVirtualTour2(\'${k}\')\">🏠 Tour</button><button class=\"btn bg\" style=\"flex:1;justify-content:center;font-size:11px;padding:5px 0;\" onclick=\"event.stopPropagation();openShareModal(\'${k}\')\">📤 Share</button></div></div></div></div>`;}).join('');}
+async function renderAgents(){
+  const el = document.getElementById('g-agents');
+  if(!el) return;
+  try {
+    const res = await fetch('/api/agents?limit=24');
+    if(res.ok){
+      const agents = await res.json();
+      if(Array.isArray(agents) && agents.length){
+        el.innerHTML = agents.map(agent => renderAgentCard(agent, false)).join('');
+        return;
+      }
+    }
+  } catch(err){ console.error('Failed to load verified agents:', err); }
+  if(typeof AGENTS==='undefined'||!AGENTS.length)return;
+  el.innerHTML = Object.entries(AGENTS).map(([k,ag]) => `<div class="agc"><div class="agcv ${ag.cov}"></div><div class="agb">${ag.avbg?`<div style="width:58px;height:58px;border-radius:50%;background:${ag.avbg};display:flex;align-items:center;justify-content:center;font-size:19px;font-weight:700;color:#fff;border:3px solid var(--sur);position:absolute;top:-29px;left:16px;">${ag.i}</div>`:`<div class="agav av ${ag.avc}">${ag.i}</div>`}<div class="agi"><div class="agn2">${ag.n}</div><div class="agt">${ag.tx} · ${ag.loc}</div><div class="agm"><div class="agmi"><strong>${ag.sales}</strong> Sales</div><div class="agmi"><strong>⭐ ${ag.r}</strong></div><div class="agmi"><strong>${ag.exp}</strong></div></div><div class="agtgs">${ag.tags.map(t=>`<span class="atg">${t}</span>`).join('')}</div><button class="btn bp" style="width:100%;justify-content:center;font-size:12px;padding:8px;" onclick="OAgent('${k}')">Contact Agent</button></div></div></div>`).join('');
+}
+
+async function renderHomeAgents(){
+  const el=document.getElementById('g-home-agents');
+  if(!el) return;
+  try {
+    const res = await fetch('/api/agents?limit=3');
+    if(res.ok){
+      const agents = await res.json();
+      if(Array.isArray(agents) && agents.length){
+        el.innerHTML = agents.slice(0,3).map(agent => renderAgentCard(agent, true)).join('');
+        return;
+      }
+    }
+  } catch(err){ console.error('Failed to load home agents:', err); }
+  if(typeof AGENTS==='undefined'||!AGENTS.length)return;
+  const keys=Object.keys(AGENTS).slice(0,3);el.innerHTML=keys.map(k=>{const ag=AGENTS[k];return`<div class="agc"><div class="agcv ${ag.cov}"></div><div class="agb">${ag.avbg?`<div style="width:58px;height:58px;border-radius:50%;background:${ag.avbg};display:flex;align-items:center;justify-content:center;font-size:19px;font-weight:700;color:#fff;border:3px solid var(--sur);position:absolute;top:-29px;left:16px;">${ag.i}</div>`:`<div class="agav av ${ag.avc}">${ag.i}</div>`}<div class="agi"><div class="agn2">${ag.n}</div><div class="agt">${ag.tx} · ${ag.loc}</div><div class="agm"><div class="agmi"><strong>${ag.sales}</strong> Sales</div><div class="agmi"><strong>⭐ ${ag.r}</strong></div><div class="agmi"><strong>${ag.exp}</strong></div></div><div class="agtgs">${ag.tags.map(t=>`<span class="atg">${t}</span>`).join('')}</div><button class="btn bp" style="width:100%;justify-content:center;font-size:12px;padding:8px;" onclick="OAgent('${k}')">Contact Agent</button><div style="display:flex;gap:6px;padding:6px 14px 12px;margin-top:-4px;"><button class="btn bg" style="flex:1;justify-content:center;font-size:11px;padding:5px 0;" onclick="event.stopPropagation();openVirtualTour2('${k}')">🏠 Tour</button><button class="btn bg" style="flex:1;justify-content:center;font-size:11px;padding:5px 0;" onclick="event.stopPropagation();openShareModal('${k}')">📤 Share</button></div></div></div></div>`;}).join('');}
 
 async function renderWish(){
   var e=document.getElementById('g-wish'), em=document.getElementById('wl-emp');
@@ -865,10 +911,19 @@ function calcSvc(){
   document.getElementById('sv-tot').dataset.amt=tot;
 }
 
-function OAgent(k){
-  const ag=AGENTS[k];if(!ag)return;
-  document.getElementById('ag-t').textContent='Contact '+ag.n;
-  document.getElementById('ag-inf').innerHTML=`${avH(ag,48)}<div><div style="font-weight:600;font-size:15px;">${ag.n}</div><div style="font-size:12px;color:var(--stone);">${ag.tx}</div><div style="font-size:11px;color:var(--stone);margin-top:1px;">⭐ ${ag.r} · ${ag.sales} sales · ${ag.exp} exp. · ${ag.phone}</div></div>`;
+function OAgent(agent){
+  const ag = typeof agent === 'string' ? AGENTS[agent] : agent;
+  if(!ag) return;
+  const name = ag.name || ag.n || 'Agent';
+  const title = ag.title || ag.tx || ag.agency_name || 'Real Estate Agent';
+  const location = ag.location || ag.loc || '';
+  const rating = ag.rating || ag.r || '—';
+  const sales = ag.sales || ag.listings_count || '—';
+  const experience = ag.years_experience || ag.exp || 'Verified';
+  const phone = ag.phone || '';
+  const initials = (name.split(' ').map(s => s[0]).join('').slice(0, 2) || 'AG').toUpperCase();
+  document.getElementById('ag-t').textContent='Contact '+name;
+  document.getElementById('ag-inf').innerHTML=`<div style="width:48px;height:48px;border-radius:50%;background:var(--dark);display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:700;color:#fff;">${initials}</div><div><div style="font-weight:600;font-size:15px;">${name}</div><div style="font-size:12px;color:var(--stone);">${title}${location ? ' · '+location : ''}</div><div style="font-size:11px;color:var(--stone);margin-top:1px;">⭐ ${rating} · ${sales} sales · ${experience}${phone ? ' · '+phone : ''}</div></div>`;
   OM2('m-agent');
 }
 
@@ -1107,6 +1162,18 @@ function redirectToRoleDashboard(){
   else SP('user-dashboard');
 }
 
+async function persistAuthSession(data, successMessage){
+  if(!data?.token){ return false; }
+  localStorage.setItem('nyumba_token', data.token);
+  window.currentUser = data.user || null;
+  await loadSavedListingIdsCache();
+  refreshSavedHeartIcons();
+  updateProfileDisplay();
+  if(successMessage){ T(successMessage); }
+  redirectToRoleDashboard();
+  return true;
+}
+
 async function handleGoogleCredential(response){
   try {
     const res = await fetch('/api/auth/google', {
@@ -1115,13 +1182,7 @@ async function handleGoogleCredential(response){
     });
     const data = await res.json();
     if(!res.ok){ T(data.error || 'Google sign-in failed'); return; }
-    localStorage.setItem('nyumba_token', data.token);
-    window.currentUser = data.user;
-    await loadSavedListingIdsCache();
-    refreshSavedHeartIcons();
-    updateProfileDisplay();
-    T('Signed in with Google ✓');
-    redirectToRoleDashboard();
+    await persistAuthSession(data, 'Signed in with Google ✓');
   } catch(err){ console.error(err); T('Unable to sign in with Google — check your connection'); }
 }
 
@@ -1180,14 +1241,7 @@ async function handleSignIn(){
     var res=await fetch('/api/auth/login',{ method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ email, password }) });
     var data=await res.json();
     if(!res.ok){ T(data.error||'Sign in failed'); return; }
-    localStorage.setItem('nyumba_token', data.token);
-    window.currentUser=data.user;
-    await loadSavedListingIdsCache();
-    refreshSavedHeartIcons();
-    updateProfileDisplay();
-    T('Signed in successfully ✓');
-    // Redirect to dashboard based on role
-    redirectToRoleDashboard();
+    await persistAuthSession(data, 'Signed in successfully ✓');
   } catch(err){ console.error(err); T('Unable to sign in — check your connection'); }
 }
 
@@ -1258,14 +1312,7 @@ async function handleSignUp(){
     var res=await fetch('/api/auth/register',{ method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body) });
     var data=await res.json();
     if(!res.ok){ T(data.error||'Sign up failed'); return; }
-    localStorage.setItem('nyumba_token', data.token);
-    window.currentUser=data.user;
-    await loadSavedListingIdsCache();
-    refreshSavedHeartIcons();
-    updateProfileDisplay();
-    T('Account created ✓');
-    // Redirect to dashboard based on role
-    redirectToRoleDashboard();
+    await persistAuthSession(data, 'Account created ✓');
   } catch(err){ console.error(err); T('Unable to create account — check your connection'); }
 }
 

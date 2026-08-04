@@ -1,6 +1,23 @@
 export function renderAgentDashboardPage() {
   const root = document.getElementById('agent-dashboard');
-  if (!root || root.dataset.rendered === '1') return;
+  if (!root) return;
+
+  const user = window.currentUser;
+  if (!user || user.role !== 'agent') {
+    root.dataset.rendered = '';
+    root.innerHTML = `
+      <div style="max-width:480px;margin:100px auto;text-align:center;padding:32px;">
+        <div style="font-size:32px;margin-bottom:12px;">🔒</div>
+        <h2 style="margin-bottom:8px;">Agent access only</h2>
+        <p style="color:var(--stone);font-size:13.5px;margin-bottom:20px;">
+          The Agent CRM is restricted to verified agent accounts.
+        </p>
+        <button class="btn bg" onclick="closeAgentPortal()">Back to Nyumba</button>
+      </div>`;
+    return;
+  }
+
+  if (root.dataset.rendered === '1') return;
   root.dataset.rendered = '1';
   root.innerHTML = `
     <div id="agent-portal">

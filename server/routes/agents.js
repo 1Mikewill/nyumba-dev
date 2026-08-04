@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import jwt from 'jsonwebtoken';
 import { db } from '../db.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 
@@ -47,7 +48,17 @@ router.post('/', requireAuth, async (req, res) => {
       specialties: JSON.stringify(specialties || []),
     }).returning('id');
     await db('users').where({ id: req.user.id }).update({ role: 'agent' });
-    res.status(201).json({ id, message: 'Agent profile created — pending verification' });
+
+    const user = await db('users').where({ id: req.user.id })
+      .select('id', 'name', 'email', 'phone', 'role', 'token_version').first();
+    const token = jwt.sign(
+      { id: user.id, email: user.email, role: user.role, token_version: user.token_version || 0 },
+      process.env.JWT_SECRET,
+      { expiresIn: process.env.JWT_EXPIRES_IN || '7d' }
+    );
+    delete user.token_version;
+
+    res.status(201).json({ id, token, user, message: 'Agent profile created — pending verification' });
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 

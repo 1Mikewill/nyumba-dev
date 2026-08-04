@@ -149,7 +149,7 @@ router.post('/viewings', requireAuth, requireRole('agent', 'admin'), async (req,
 });
 
 // PATCH /api/crm/viewings/:id — update status (confirmed, completed, ghosted)
-router.patch('/viewings/:id', requireAuth, async (req, res) => {
+router.patch('/viewings/:id', requireAuth, requireRole('agent', 'admin'), async (req, res) => {
   try {
     const { status, feedback } = req.body;
     const viewing = await db('viewings').where({ id: req.params.id, agent_id: req.user.id }).first();
