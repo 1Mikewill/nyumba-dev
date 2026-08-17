@@ -5,6 +5,7 @@ import { renderProviderDashboardPage } from './pages/provider-dashboard.js';
 import { renderLandlordDashboardPage } from './pages/landlord-dashboard.js';
 import { renderAdminDashboardPage } from './pages/admin-dashboard.js';
 import { slugifyCounty, unslugifyCounty, pageToPath, pathToRoute } from './routing.js';
+import { escapeHtml, safeAssetUrl, safeInteger, escapeInlineHandlerValue } from './rendering.js';
 
 // Holds the raw token from a password-reset email link (?reset_token=...)
 // for the duration of the reset-password page visit only.
@@ -286,17 +287,19 @@ function renderProvs(){
   if(typeof PROVS==='undefined'||!PROVS.length)return;const el=document.getElementById('g-provs');if(!el)return;el.innerHTML=PROVS.map(p=>`<div class="prvc"><div class="prva" style="background:${p.bg};">${p.i}</div><div style="flex:1;"><div class="prvn">${p.n}</div><div class="prvs">${p.sp}</div><div class="prvt"><span><strong>${p.r}</strong> ⭐</span><span><strong>${p.jobs}</strong> jobs</span></div><button class="sbt" style="margin-top:9px;" onclick="T('Calling ${p.n}… ${p.phone}')">Contact Provider</button></div></div>`).join('');}
 
 function renderAgentCard(agent, compact){
-  const name = agent.name || agent.n || 'Agent';
-  const title = agent.title || agent.tx || agent.agency_name || 'Real Estate Agent';
-  const location = agent.location || agent.loc || 'Kenya';
-  const rating = agent.rating || agent.r || '4.8';
+  const rawName = agent.name || agent.n || 'Agent';
+  const name = escapeHtml(rawName);
+  const title = escapeHtml(agent.title || agent.tx || agent.agency_name || 'Real Estate Agent');
+  const location = escapeHtml(agent.location || agent.loc || 'Kenya');
+  const rating = escapeHtml(agent.rating || agent.r || '4.8');
   const sales = agent.sales || agent.listings_count || '—';
   const experience = agent.years_experience || agent.exp || 'Verified';
-  const specialties = Array.isArray(agent.specialties)
+  let specialties = Array.isArray(agent.specialties)
     ? agent.specialties
     : (typeof agent.specialties === 'string' ? (() => { try { return JSON.parse(agent.specialties); } catch { return []; } })() : []);
-  const initials = (name.split(' ').map(s => s[0]).join('').slice(0, 2) || 'AG').toUpperCase();
-  const phone = agent.phone ? `📞 ${agent.phone}` : '';
+  specialties = specialties.map(escapeHtml);
+  const initials = (rawName.split(' ').map(s => s[0]).join('').slice(0, 2) || 'AG').toUpperCase();
+  const phone = agent.phone ? `📞 ${escapeHtml(agent.phone)}` : '';
   const compactButtons = compact
     ? `<div style="display:flex;gap:6px;padding:6px 14px 12px;margin-top:-4px;"><button class="btn bg" style="flex:1;justify-content:center;font-size:11px;padding:5px 0;" onclick="event.stopPropagation();openVirtualTour2('${name}')">🏠 Tour</button><button class="btn bg" style="flex:1;justify-content:center;font-size:11px;padding:5px 0;" onclick="event.stopPropagation();openShareModal('${name}')">📤 Share</button></div>`
     : '';
@@ -379,6 +382,19 @@ let REAL_PROPERTIES_CACHE = {};
 let SAVED_LISTING_IDS = new Set();
 
 function realPropCard(row){
+  const id = safeInteger(row.id);
+  if (id === null) return '';
+  row = {
+    ...row,
+    id,
+    title: escapeHtml(row.title),
+    town: escapeHtml(row.town),
+    area: escapeHtml(row.area),
+    county: escapeHtml(row.county),
+    size: escapeHtml(row.size),
+    agent_name: escapeHtml(row.agent_name),
+    cover_photo: safeAssetUrl(row.cover_photo),
+  };
   var loc = (row.town||row.area||'') + (row.county ? ', '+row.county : '');
   var priceLabel = 'KES '+Number(row.price).toLocaleString()+(row.type==='rent'?'<span>/mo</span>':row.type==='stay'?'<span>/night</span>':'');
   var specs='';
@@ -914,15 +930,16 @@ function calcSvc(){
 function OAgent(agent){
   const ag = typeof agent === 'string' ? AGENTS[agent] : agent;
   if(!ag) return;
-  const name = ag.name || ag.n || 'Agent';
-  const title = ag.title || ag.tx || ag.agency_name || 'Real Estate Agent';
-  const location = ag.location || ag.loc || '';
+  const rawName = ag.name || ag.n || 'Agent';
+  const name = escapeHtml(rawName);
+  const title = escapeHtml(ag.title || ag.tx || ag.agency_name || 'Real Estate Agent');
+  const location = escapeHtml(ag.location || ag.loc || '');
   const rating = ag.rating || ag.r || '—';
   const sales = ag.sales || ag.listings_count || '—';
   const experience = ag.years_experience || ag.exp || 'Verified';
-  const phone = ag.phone || '';
-  const initials = (name.split(' ').map(s => s[0]).join('').slice(0, 2) || 'AG').toUpperCase();
-  document.getElementById('ag-t').textContent='Contact '+name;
+  const phone = escapeHtml(ag.phone || '');
+  const initials = (rawName.split(' ').map(s => s[0]).join('').slice(0, 2) || 'AG').toUpperCase();
+  document.getElementById('ag-t').textContent='Contact '+rawName;
   document.getElementById('ag-inf').innerHTML=`<div style="width:48px;height:48px;border-radius:50%;background:var(--dark);display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:700;color:#fff;">${initials}</div><div><div style="font-weight:600;font-size:15px;">${name}</div><div style="font-size:12px;color:var(--stone);">${title}${location ? ' · '+location : ''}</div><div style="font-size:11px;color:var(--stone);margin-top:1px;">⭐ ${rating} · ${sales} sales · ${experience}${phone ? ' · '+phone : ''}</div></div>`;
   OM2('m-agent');
 }
@@ -2849,6 +2866,9 @@ async function renderRecentlyViewed(){
   if(REAL_RECENTLY_VIEWED_CACHE.length===0 && mockIds.length===0){sec.style.display='none';return;}
   sec.style.display='block';
   var realChips = REAL_RECENTLY_VIEWED_CACHE.map(function(r){
+    var id = safeInteger(r.id);
+    if(id === null) return '';
+    r = { ...r, id: id, cover_photo: safeAssetUrl(r.cover_photo), title: escapeHtml(r.title) };
     return '<div class="rv-chip" onclick="showRealListingQuickView('+r.id+')">'
       +'<div class="rv-chip-img pi" style="min-height:unset;background:var(--sur2);display:flex;align-items:center;justify-content:center;overflow:hidden;">'
         +(r.cover_photo?'<img src="'+r.cover_photo+'" style="width:100%;height:100%;object-fit:cover;" alt="">':'🏠')

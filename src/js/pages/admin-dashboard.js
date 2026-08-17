@@ -1,3 +1,5 @@
+import { escapeHtml } from '../rendering.js';
+
 let ADMIN_LISTINGS = [];
 let ADMIN_STATUS_FILTER = 'pending';
 
@@ -31,7 +33,19 @@ function renderAdminListings() {
     el.innerHTML = `<div style="text-align:center;padding:40px;color:var(--stone);">No ${ADMIN_STATUS_FILTER} listings.</div>`;
     return;
   }
-  el.innerHTML = ADMIN_LISTINGS.map(l => `
+  el.innerHTML = ADMIN_LISTINGS.map(l => {
+    l = {
+      ...l,
+      title: escapeHtml(l.title),
+      type: escapeHtml(l.type),
+      area: escapeHtml(l.area),
+      town: escapeHtml(l.town),
+      county: escapeHtml(l.county),
+      agent_name: escapeHtml(l.agent_name),
+      agent_email: escapeHtml(l.agent_email),
+      agent_phone: escapeHtml(l.agent_phone),
+    };
+    return `
     <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:18px;margin-bottom:12px;display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;">
       <div style="flex:1;min-width:220px;">
         <div style="font-size:14px;font-weight:600;">${l.title}</div>
@@ -44,7 +58,8 @@ function renderAdminListings() {
         ${ADMIN_STATUS_FILTER !== 'rejected' ? `<button class="btn bg" style="font-size:12px;" onclick="adminSetListingStatus(${l.id},'rejected')">Reject</button>` : ''}
         ${ADMIN_STATUS_FILTER !== 'pending' ? `<button class="btn bg" style="font-size:12px;" onclick="adminSetListingStatus(${l.id},'pending')">Reset to Pending</button>` : ''}
       </div>
-    </div>`).join('');
+    </div>`;
+  }).join('');
 }
 
 async function adminSetListingStatus(id, status) {
@@ -99,6 +114,15 @@ function renderAdminLicences() {
   }
   const today = new Date();
   el.innerHTML = ADMIN_LICENCES.map(l => {
+    l = {
+      ...l,
+      agent_name: escapeHtml(l.agent_name),
+      agency_name: escapeHtml(l.agency_name),
+      agent_email: escapeHtml(l.agent_email),
+      agent_phone: escapeHtml(l.agent_phone),
+      earb_number: escapeHtml(l.earb_number),
+      rejection_reason: escapeHtml(l.rejection_reason),
+    };
     const expired = l.expiry_date && new Date(l.expiry_date) < today;
     const lookupUrl = 'https://www.google.com/search?q=' + encodeURIComponent(`EARB Estate Agents Registration Board ${l.earb_number || ''}`);
     return `

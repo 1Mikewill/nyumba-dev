@@ -1,3 +1,5 @@
+import { escapeHtml } from '../rendering.js';
+
 export function renderUserDashboardPage() {
   const root = document.getElementById('user-dashboard');
   if (!root) return;
@@ -9,7 +11,7 @@ export function renderUserDashboardPage() {
     <div class="sec">
       <div style="display:flex;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;gap:16px;margin-bottom:24px;">
         <div>
-          <div class="st" style="margin-bottom:4px;">${firstName} <span>${label}</span></div>
+          <div class="st" style="margin-bottom:4px;">${escapeHtml(firstName)} <span>${escapeHtml(label)}</span></div>
           <div class="ssub">Your buyer hub for saved properties, market alerts, and fast property matching.</div>
         </div>
         <div style="display:flex;gap:9px;flex-wrap:wrap;">
@@ -71,13 +73,13 @@ export function renderUserDashboardPage() {
 }
 
 function userDashboardListingCard(l) {
-  const priceLabel = l.price_unit === 'KES' ? `KES ${Number(l.price).toLocaleString()}` : `${l.price_unit || ''} ${Number(l.price).toLocaleString()}`;
+  const priceLabel = l.price_unit === 'KES' ? `KES ${Number(l.price).toLocaleString()}` : `${escapeHtml(l.price_unit || '')} ${Number(l.price).toLocaleString()}`;
   return `
     <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;overflow:hidden;cursor:pointer;" onclick="SP('properties')">
       <div style="height:120px;background:var(--sur2);display:flex;align-items:center;justify-content:center;color:var(--stone);font-size:24px;">🏠</div>
       <div style="padding:12px 14px;">
-        <div style="font-size:13px;font-weight:600;color:var(--dark);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${l.title}</div>
-        <div style="font-size:11.5px;color:var(--stone);margin:2px 0 6px;">📍 ${l.area || l.town}, ${l.county}</div>
+        <div style="font-size:13px;font-weight:600;color:var(--dark);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(l.title)}</div>
+        <div style="font-size:11.5px;color:var(--stone);margin:2px 0 6px;">📍 ${escapeHtml(l.area || l.town)}, ${escapeHtml(l.county)}</div>
         <div class="pp" style="font-size:13px;font-weight:700;color:var(--dark);">${priceLabel}</div>
       </div>
     </div>`;

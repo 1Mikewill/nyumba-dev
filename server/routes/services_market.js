@@ -144,21 +144,72 @@ router.patch('/bookings/:id/status', requireAuth, async (req, res) => {
     const valid = ['confirmed','in_progress','completed','cancelled'];
     if (!valid.includes(status)) return res.status(400).json({ error: 'Invalid status' });
 
-    const booking = await db('service_bookings').where({ id: req.params.id }).first();
-    if (!booking) return res.status(404).json({ error: 'Booking not found' });
-
-    const update = { status, updated_at: new Date() };
-    if (final_amount) update.final_amount = final_amount;
-    await db('service_bookings').where({ id: req.params.id }).update(update);
-
-    // Update provider's jobs count on completion
-    if (status === 'completed' && booking.provider_id) {
-      await db('service_providers')
-        .where({ id: booking.provider_id })
-        .increment('jobs_completed', 1);
+    if (final_amount !== undefined && (!Number.isFinite(Number(final_amount)) || Number(final_amount) < 0)) {
+      return res.status(400).json({ error: 'final_amount must be a non-negative number' });
     }
+
+    await db.transaction(async trx => {
+      // Lock the record for the entire authorization + transition decision so
+      // concurrent requests cannot both complete a job and double-count it.
+      const booking = await trx('service_bookings').where({ id: req.params.id }).forUpdate().first();
+      if (!booking) {
+        const err = new Error('Booking not found');
+        err.status = 404;
+        throw err;
+      }
+
+      const provider = booking.provider_id
+        ? await trx('service_providers').where({ id: booking.provider_id }).first()
+        : null;
+      const isAdmin = req.user.role === 'admin';
+      const isCustomer = booking.customer_id === req.user.id;
+      const isProvider = provider?.user_id === req.user.id;
+
+      if (!isAdmin && !isCustomer && !isProvider) {
+        const err = new Error('Not authorized to update this booking');
+        err.status = 403;
+        throw err;
+      }
+
+      const allowedTransitions = {
+        pending: ['confirmed', 'cancelled'],
+        confirmed: ['in_progress', 'cancelled'],
+        in_progress: ['completed', 'cancelled'],
+        completed: [],
+        cancelled: [],
+      };
+      if (!allowedTransitions[booking.status]?.includes(status)) {
+        const err = new Error(`Cannot change a ${booking.status} booking to ${status}`);
+        err.status = 409;
+        throw err;
+      }
+
+      // Customers may withdraw a not-yet-started request. Providers drive
+      // fulfilment and may also decline/cancel; admins retain operational access.
+      const customerAction = status === 'cancelled' && ['pending', 'confirmed'].includes(booking.status);
+      if (!isAdmin && !(isProvider || (isCustomer && customerAction))) {
+        const err = new Error('Not authorized for this status transition');
+        err.status = 403;
+        throw err;
+      }
+      if (final_amount !== undefined && !isAdmin && !isProvider) {
+        const err = new Error('Only the assigned provider or an admin can set final_amount');
+        err.status = 403;
+        throw err;
+      }
+
+      const update = { status, updated_at: new Date() };
+      if (final_amount !== undefined) update.final_amount = Number(final_amount);
+      await trx('service_bookings').where({ id: booking.id }).update(update);
+
+      // This can execute only on the one valid in_progress -> completed
+      // transition above, making the provider metric naturally idempotent.
+      if (status === 'completed' && booking.provider_id) {
+        await trx('service_providers').where({ id: booking.provider_id }).increment('jobs_completed', 1);
+      }
+    });
     res.json({ message: 'Status updated' });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { res.status(err.status || 500).json({ error: err.message }); }
 });
 
 // POST /api/services/market/bookings/:id/review — customer rates provider

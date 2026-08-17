@@ -1,6 +1,8 @@
 # Nyumba — Production Readiness Roadmap
 
-Status as of 2026-08-01. This is a working document — update the status markers as phases progress, don't let it drift from reality.
+Status as of 2026-08-16. This is a working document — update the status markers as phases progress, don't let it drift from reality.
+
+**A second, parallel work stream exists**: `IMPLEMENTATION_PLAN.md` tracks a separate security/architecture remediation effort (stored-XSS remediation, mutating-route authorization audit, versioned migrations, service/repository extraction) that isn't part of the phase numbering below. Check both documents — this one for product-feature history, that one for the hardening backlog.
 
 ## Phase 0 — List a Property + photo upload *(pulled forward, done ahead of schedule)*
 
@@ -72,6 +74,14 @@ Status as of 2026-08-01. This is a working document — update the status marker
 - ✅ `server/seo.js` (new): pure functions mirroring `updatePageMeta()`/`PAGE_META`/`pathToRoute` from the client, so server and browser never disagree about a given URL's title/description. Injects `<title>`, description, OG tags, Twitter card tags, canonical link, and `CollectionPage` JSON-LD into a cached copy of `dist/index.html`, per-request, in the production catch-all (`server/index.js`). Verified via `curl` against a real prod-mode build (not a browser) that the raw HTML — not a client-patched DOM — contains the correct tags for `/`, `/for-sale`, `/for-rent`, and a county-filtered URL.
 - ✅ `GET /sitemap.xml` and `GET /robots.txt` (new, available in every env). Sitemap covers the 6 static pages + unfiltered `/for-sale`/`/for-rent` + all 47 counties × both modes (102 URLs total, verified live) via a new `server/data/counties.js` (hand-kept in sync with `COUNTY_DIRECTORY` in `app.js` — stable, rarely-changing data, not worth cross-importing frontend source into the backend for).
 - ⬜ **Known, pre-existing, shared cosmetic limitation** (not introduced this pass, faithfully mirrored from the client): `unslugifyCounty` can't distinguish an apostrophe-turned-hyphen from a real hyphen, so `Murang'a` → slug `murang-a` → back to "Murang A" instead of "Murang'a". Both the client's own breadcrumb/title logic and this new server-side mirror share the exact same behavior. A real fix needs a name↔slug lookup table rather than best-effort string transforms — bigger than this pass's scope.
+
+### Stage D — Public beta deployment (added after Phase 4 shipped)
+
+- ✅ `render.yaml` (Blueprint) deploys the single Express service — same process serves the built frontend and the API, matching Stage C's assumption. `MPESA_ENV=sandbox` is deliberately hardcoded in the blueprint so a public beta URL can never move real money.
+- ✅ Live at `https://nyumba-zvio.onrender.com` on Neon (free Postgres, no forced expiry) + Render's free web service tier (cold-starts after ~15 min idle — acceptable for a beta, not for production).
+- ✅ Seeded with 8 real listings across counties/types via a throwaway agent account created through the public API (`POST /api/agents` → `POST /api/listings` × 8), then flipped from `pending` to `live` with one manual SQL statement in Neon's console — the app has no self-serve path to an admin account by design, so this one-time manual step is expected, not a bug.
+- ✅ Google Sign-In needed `https://nyumba-zvio.onrender.com` added to the OAuth client's Authorized JavaScript Origins in Google Cloud Console (it was only ever configured for `localhost:5173`). Fixed and confirmed working.
+- ⬜ SMTP not configured for the beta instance — password-reset emails log to Render's console instead of sending. Fine for a small trusted beta group, not for a wider invite.
 
 ---
 

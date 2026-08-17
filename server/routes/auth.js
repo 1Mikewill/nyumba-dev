@@ -13,15 +13,8 @@ const RESET_TOKEN_TTL_MS = 60 * 60 * 1000; // 1 hour
 
 const hashToken = token => crypto.createHash('sha256').update(token).digest('hex');
 
-// Pragmatic format check (local@domain.tld, no whitespace) -- not full RFC
-// 5322, which is famously impractical to validate correctly. Only applied
-// where a malformed value would cause lasting harm (creating an account with
-// an address that can never receive a reset link) or is cheap to reject
-// before touching the DB -- not on login, since that could lock out an
-// existing account whose email predates this check.
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-// POST /api/auth/register
 router.post('/register', async (req, res) => {
   try {
     const { name, email, phone, password, role = 'buyer', license_number, agency_name, skills, hourly_rate, location } = req.body;
@@ -44,7 +37,6 @@ router.post('/register', async (req, res) => {
     const hash = await bcrypt.hash(password, 12);
     const [{ id }] = await db('users').insert({ name, email, phone, password_hash: hash, role }).returning('id');
 
-    // If registering as an agent and provided agent details, create agents record
     if (role === 'agent') {
       try {
         await db('agents').insert({ user_id: id, license_number: license_number || null, agency_name: agency_name || null });
@@ -53,7 +45,6 @@ router.post('/register', async (req, res) => {
       }
     }
 
-    // If registering as a service provider, create a provider profile
     if (role === 'provider') {
       try {
         await db('service_providers').insert({
@@ -86,7 +77,6 @@ router.post('/register', async (req, res) => {
   }
 });
 
-// POST /api/auth/login
 router.post('/login', async (req, res) => {
   try {
     const { email, password } = req.body;
@@ -108,15 +98,12 @@ router.post('/login', async (req, res) => {
   }
 });
 
-// POST /api/auth/forgot-password
 router.post('/forgot-password', async (req, res) => {
   try {
     const { email } = req.body;
     if (!email) return res.status(400).json({ error: 'email is required' });
     if (!EMAIL_RE.test(email)) return res.status(400).json({ error: 'Please enter a valid email address' });
 
-    // Always return the same response whether or not the account exists --
-    // a different response here would let an attacker enumerate registered emails.
     const genericResponse = { message: 'If an account exists for that email, a reset link has been sent.' };
 
     const user = await db('users').where({ email }).first();
@@ -141,7 +128,6 @@ router.post('/forgot-password', async (req, res) => {
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
-// POST /api/auth/reset-password
 router.post('/reset-password', async (req, res) => {
   try {
     const { token, password } = req.body;
@@ -155,8 +141,6 @@ router.post('/reset-password', async (req, res) => {
     if (!row) return res.status(400).json({ error: 'This reset link is invalid or has expired' });
 
     const hash = await bcrypt.hash(password, 12);
-    // Bumping token_version invalidates every session token issued before this
-    // reset -- a compromised/leaked token can't survive a password change.
     await db('users').where({ id: row.user_id }).update({ password_hash: hash, token_version: db.raw('token_version + 1') });
     await db('password_resets').where({ id: row.id }).update({ used: true });
 
@@ -164,7 +148,6 @@ router.post('/reset-password', async (req, res) => {
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
-// POST /api/auth/google — Sign in with Google (ID-token flow)
 router.post('/google', async (req, res) => {
   try {
     if (!googleClient) {
@@ -183,8 +166,6 @@ router.post('/google', async (req, res) => {
 
     let user = await db('users').where({ email }).first();
     if (!user) {
-      // Random placeholder the user will never know -- keeps password_hash
-      // NOT NULL satisfied without ever enabling password login for this account.
       const placeholderHash = await bcrypt.hash(crypto.randomBytes(32).toString('hex'), 12);
       const [{ id }] = await db('users').insert({
         name: name || email.split('@')[0],
@@ -206,8 +187,6 @@ router.post('/google', async (req, res) => {
   }
 });
 
-// GET /api/auth/me — goes through requireAuth so a revoked (token_version
-// mismatch) token gets rejected here too, not just on other protected routes.
 router.get('/me', requireAuth, async (req, res) => {
   try {
     const user = await db('users').where({ id: req.user.id })
@@ -218,7 +197,6 @@ router.get('/me', requireAuth, async (req, res) => {
   }
 });
 
-// PUT /api/auth/me
 router.put('/me', requireAuth, async (req, res) => {
   try {
     const allowed = ['name', 'phone'];

@@ -1,3 +1,5 @@
+import { escapeHtml } from '../rendering.js';
+
 function pdAuthHeaders() {
   const token = localStorage.getItem('nyumba_token');
   const headers = { 'Content-Type': 'application/json' };
@@ -8,7 +10,7 @@ function pdAuthHeaders() {
 function pdStatusLabel(status) {
   const labels = { pending: 'Pending', confirmed: 'Confirmed', in_progress: 'In Progress', completed: 'Completed', cancelled: 'Cancelled' };
   const colors = { pending: '#C8A84B', confirmed: '#2A9D8F', in_progress: '#2563EB', completed: '#6B7280', cancelled: '#E63946' };
-  return `<span style="color:${colors[status] || '#666'};font-weight:700;">${labels[status] || status}</span>`;
+  return `<span style="color:${colors[status] || '#666'};font-weight:700;">${escapeHtml(labels[status] || status)}</span>`;
 }
 
 async function loadProviderDashboardData() {
@@ -48,7 +50,7 @@ async function loadProviderDashboardData() {
       const skillIcons = { plumbing: '🔧', electrical: '💡', cleaning: '🧹', carpentry: '🔨', painting: '🎨', landscaping: '🌿' };
       const skills = Array.isArray(provider.skills) ? provider.skills : [];
       skillsEl.innerHTML = skills.length
-        ? skills.map(s => `<div>${skillIcons[s] || '•'} ${s.charAt(0).toUpperCase() + s.slice(1)}</div>`).join('')
+        ? skills.map(s => `<div>${skillIcons[s] || '•'} ${escapeHtml(String(s).charAt(0).toUpperCase() + String(s).slice(1))}</div>`).join('')
         : '<div>No skills listed yet</div>';
     }
 
@@ -57,6 +59,12 @@ async function loadProviderDashboardData() {
         ? upcoming.slice(0, 10).map(b => {
             const dt = b.scheduled_at ? new Date(b.scheduled_at) : null;
             const when = dt ? dt.toLocaleDateString('en-KE', { weekday: 'short', month: 'short', day: 'numeric' }) + ' ' + dt.toLocaleTimeString('en-KE', { hour: '2-digit', minute: '2-digit' }) : 'Unscheduled';
+            b = {
+              ...b,
+              service_category: escapeHtml(b.service_category || ''),
+              description: b.description ? escapeHtml(b.description) : '',
+              location: escapeHtml(b.location || 'Location TBC'),
+            };
             return `
             <div style="display:flex;justify-content:space-between;gap:12px;padding:14px;border-radius:12px;background:var(--sur2);">
               <div><div style="font-size:13px;font-weight:600;">${b.service_category.charAt(0).toUpperCase() + b.service_category.slice(1)}${b.description ? ' - ' + b.description : ''}</div><div style="font-size:11px;color:var(--stone);">${b.location || 'Location TBC'} · ${when}</div></div>
