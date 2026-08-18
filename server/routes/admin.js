@@ -59,11 +59,14 @@ async function bookingsPerDayLast30() {
   return days;
 }
 
+// Returns the top 10 (chart stays legible) plus the real total county count,
+// so the UI can say "+N more" instead of silently capping the picture --
+// a bare top-10 with no indicator would look complete when it isn't.
 async function listingsByCountyTop10() {
   const rows = await db('listings').where({ status: 'live' })
     .select('county').count('* as count').groupBy('county')
-    .orderBy('count', 'desc').limit(10);
-  return rows.map(r => ({ county: r.county, count: Number(r.count) }));
+    .orderBy('count', 'desc');
+  return { data: rows.slice(0, 10).map(r => ({ county: r.county, count: Number(r.count) })), total: rows.length };
 }
 
 // GET /api/admin/overview — platform-health summary for the dashboard landing view.

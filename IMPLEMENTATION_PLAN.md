@@ -159,10 +159,21 @@ Followed the project's `dataviz` skill procedure in order (form before color; co
 - **Rendered and looked at it** (the skill's explicit final step, not just code review): Playwright screenshots at desktop/tablet/mobile, including hovering a real data point on each chart to confirm the crosshair and tooltip actually render, not just that the code compiles.
 - Backend: `bookingsPerDayLast30()` and `listingsByCountyTop10()` in `admin.js`, added to the existing `/overview` response, no new schema. Verified with 2 new tests in `tests/admin-overview.test.js` (zero-fill correctness across a real 30-day window, sort/cap/live-only filtering on the county breakdown).
 
+### Fixed: the county-by-county chart silently capped at 10 with no indicator, and public county search turned out to be broken underneath
+
+Raised by direct user testing of the new chart. Two related fixes:
+
+1. **Admin chart**: `listingsByCountyTop10()` now returns `{ data: [...top 10], total: N }` instead of a bare top-10 array — the chart still shows 10 bars (stays legible per `choosing-a-form.md`'s series-count guidance) but now says "+N more counties not shown" whenever the real total exceeds what's drawn, so a capped chart never silently reads as the complete picture. Extended `tests/admin-overview.test.js` with a 12-county case asserting the cap and the true total are both correct.
+2. **Public search — a real, pre-existing bug found while checking the first issue**: the "browse by county" directory (`COUNTY_DIRECTORY` in `app.js`, reachable from the home page) already listed all 47 counties and their towns as clickable, but `browseLocation()` was a stub — it showed a toast and switched to the Properties page without ever actually filtering. It *looked* like a working 47-county browser and did nothing. Fixed to resolve the clicked name (county or town) to its county and apply the same real filter path the working chip/dropdown filters use; a town click resolves to its parent county since the backend only filters by county. Verified live: clicking "Nairobi" now shows only real Nairobi listings (Kinoo/Kilimani/Westlands), not a toast over an unfiltered grid.
+3. Also fixed the separate advanced-filter Location `<select>` (`index.html`), which only ever had 6 hardcoded options (and one of those, "Thika," is a town, not a county) — now lists all 47 real counties, matching the directory.
+4. New permanent regression coverage: `tests/e2e/county-filter.spec.js` (county click, town-resolves-to-county click, dropdown option count) — this class of bug (a UI element that looks complete but does nothing) doesn't show up in a unit test, only in a real browser driving the real DOM, which is exactly why this one shipped unnoticed.
+
+This is the *third* instance this session of the same underlying bug shape — a UI or check referencing something that was never actually wired up (the dead `suspended` check, the permanently-unverifiable service providers, and now this). Worth treating as a standing category to audit for, not three unrelated one-offs.
+
 ### Full verification snapshot for this update
 
 ```text
-Vitest: 17 test files passed, 118 tests passed
-Playwright: 4 e2e tests passed (1 flaked on the pre-existing save-property smoke test, unrelated to this session's changes -- passed clean on immediate retry with zero code changes)
+Vitest: 17 test files passed, 119 tests passed
+Playwright: 7 e2e tests passed
 Vite production build: passed
 ```

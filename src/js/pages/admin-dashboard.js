@@ -113,7 +113,9 @@ function adminTrendCrosshair(x) {
   line.style.opacity = '1';
 }
 
-function renderListingsByCountyChart(rows) {
+function renderListingsByCountyChart(payload) {
+  const rows = payload.data || [];
+  const total = payload.total || 0;
   if (!rows.length) {
     return `<div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:18px;margin-bottom:14px;color:var(--stone);font-size:12.5px;">No live listings yet -- county breakdown will appear once some go live.</div>`;
   }
@@ -134,11 +136,13 @@ function renderListingsByCountyChart(rows) {
     </div>`;
   }).join('');
 
+  const moreCount = total - rows.length;
   return `
   <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:18px;margin-bottom:14px;">
     <div style="font-size:13px;font-weight:700;margin-bottom:2px;">Live listings by county</div>
-    <div style="font-size:11.5px;color:var(--stone);margin-bottom:12px;">Top ${rows.length} of however many counties have a live listing</div>
+    <div style="font-size:11.5px;color:var(--stone);margin-bottom:12px;">Top ${rows.length} of ${total} ${total === 1 ? 'county' : 'counties'} with a live listing</div>
     ${bars}
+    ${moreCount > 0 ? `<div style="font-size:11px;color:var(--stone);margin-top:4px;">+ ${moreCount} more ${moreCount === 1 ? 'county' : 'counties'} not shown</div>` : ''}
   </div>`;
 }
 
@@ -185,7 +189,7 @@ function renderAdminOverview(o) {
   </div>
   <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px;align-items:start;">
     ${renderBookingsTrendChart(o.bookingsTrend || [])}
-    ${renderListingsByCountyChart(o.listingsByCounty || [])}
+    ${renderListingsByCountyChart(o.listingsByCounty || { data: [], total: 0 })}
   </div>`;
 }
 

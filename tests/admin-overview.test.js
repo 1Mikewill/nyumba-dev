@@ -91,9 +91,24 @@ describe('GET /api/admin/overview', () => {
     ]);
 
     const res = await request(app).get('/api/admin/overview').set('Authorization', `Bearer ${token}`);
-    const byCounty = res.body.listingsByCounty;
+    const byCounty = res.body.listingsByCounty.data;
     expect(byCounty[0]).toEqual({ county: 'Nairobi', count: 2 });
     expect(byCounty.find(r => r.county === 'Mombasa')).toEqual({ county: 'Mombasa', count: 1 });
     expect(byCounty.find(r => r.county === 'Kisumu')).toBeUndefined(); // pending listings excluded
+    expect(res.body.listingsByCounty.total).toBe(2); // 2 distinct live counties (Nairobi, Mombasa) -- pending Kisumu doesn't count
+  });
+
+  it('caps listingsByCounty.data at 10 but reports the real total county count, so a bare cap never looks like the whole picture', async () => {
+    const { token } = await makeAuthedUser({ role: 'admin' });
+    const agent = await makeAuthedUser({ role: 'agent' });
+    const counties = ['Nairobi', 'Mombasa', 'Kisumu', 'Nakuru', 'Kiambu', 'Uasin Gishu', 'Kilifi', 'Machakos', 'Meru', 'Kakamega', 'Nyeri', 'Kericho'];
+    await db('listings').insert(counties.map((county, i) => ({
+      slug: `cap-${i}-${Date.now()}`, title: `Listing ${i}`, type: 'buy', county, town: 'Town',
+      price: 1000000, agent_id: agent.user.id, status: 'live',
+    })));
+
+    const res = await request(app).get('/api/admin/overview').set('Authorization', `Bearer ${token}`);
+    expect(res.body.listingsByCounty.data).toHaveLength(10); // capped for the chart
+    expect(res.body.listingsByCounty.total).toBe(12); // but the real count of distinct counties is not hidden
   });
 });

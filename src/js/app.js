@@ -4047,9 +4047,19 @@ const COUNTY_DIRECTORY = [
   { county:'West Pokot', towns:['Kapenguria'] },
 ];
 
+// Resolves a click from the county directory (a county heading or one of its
+// towns) to the county that actually filters listings -- the backend filters
+// by county, not town, so a town click browses its parent county's listings.
 function browseLocation(name){
+  var isCounty = COUNTY_DIRECTORY.some(function(c){ return c.county === name; });
+  var county = name;
+  if(!isCounty){
+    var parent = COUNTY_DIRECTORY.find(function(c){ return c.towns.indexOf(name) !== -1; });
+    county = parent ? parent.county : null;
+  }
+  PROPERTY_COUNTY_FILTER = county;
   SP('properties'); setTgl('buy');
-  T('Showing properties in '+name);
+  T(county ? 'Showing properties in '+(isCounty ? county : name+', '+county) : 'Showing all properties — couldn\'t match "'+name+'" to a county');
 }
 
 function toggleCountyDirectory(){

@@ -356,12 +356,12 @@ npm run test:e2e
 
 ## Testing and deployment
 
-The repository includes Vitest/Supertest coverage for authentication, authorization, listing ownership, alerts/saved/recent/request CRUD, M-Pesa flow safeguards, SEO helpers, routing, admin licence transactions, agent onboarding/CRM access, marketplace booking authorization, output-escaping helpers, admin user management (search/role-change/suspend, including live token-revocation behavior), platform overview aggregates, service-provider verification, read-only booking/M-Pesa oversight, the admin audit log, and dashboard behavior. Playwright covers a persisted saved-property browser smoke test plus dashboard route-gating (unauthenticated/wrong-role redirects, and confirming a legitimate admin hard-refreshing the URL directly still gets in).
+The repository includes Vitest/Supertest coverage for authentication, authorization, listing ownership, alerts/saved/recent/request CRUD, M-Pesa flow safeguards, SEO helpers, routing, admin licence transactions, agent onboarding/CRM access, marketplace booking authorization, output-escaping helpers, admin user management (search/role-change/suspend, including live token-revocation behavior), platform overview aggregates, service-provider verification, read-only booking/M-Pesa oversight, the admin audit log, and dashboard behavior. Playwright covers a persisted saved-property browser smoke test, dashboard route-gating (unauthenticated/wrong-role redirects, and confirming a legitimate admin hard-refreshing the URL directly still gets in), and county filtering (directory clicks and the advanced-filter dropdown actually filter, not just navigate).
 
 The current verification run completed successfully:
 
 ```text
-Vitest: 17 test files passed, 118 tests passed
+Vitest: 17 test files passed, 119 tests passed
 Vite production build: passed
 ```
 
@@ -382,4 +382,5 @@ A free-tier beta instance is live at `https://nyumba-zvio.onrender.com`, seeded 
 9. ~~Add booking/M-Pesa oversight.~~ Done, not yet committed — read-only by design (see `IMPLEMENTATION_PLAN.md` for why mutation was deliberately left out).
 10. ~~Add an audit trail recording which admin took which action.~~ Done, not yet committed.
 11. ~~Add analytics/charts to the Overview tab.~~ Done, not yet committed — a 30-day bookings trend and a live-listings-by-county breakdown, built to this project's `dataviz` skill (form-first, color validated against the app's real palette, not eyeballed). This closes out the full admin-dashboard upgrade list: overview, user management, service-provider verification, booking/M-Pesa oversight, audit log, and analytics.
-12. Consider the same "hidden, no way to unhide" audit across the rest of the codebase — this is the *second* instance of that exact bug shape found this session (the first was the dead `suspended` check before user management was built properly, the second was service-provider verification). Worth specifically checking for other `verified`/status-gated flows with no admin route behind them.
+12. ~~Fix county search: the "browse by county" directory listed all 47 counties as clickable but never actually filtered, and the advanced-filter dropdown only had 6 hardcoded options.~~ Done, not yet committed — see `IMPLEMENTATION_PLAN.md` for detail. This is the *third* instance this session of a UI element that looks complete but was never wired up.
+13. Audit the rest of the codebase for the same "hidden, no way to unhide" bug shape — three instances found this session so far (dead `suspended` check, permanently-unverifiable service providers, the dead county browser) is enough to treat as a standing category, not three unrelated one-offs.
