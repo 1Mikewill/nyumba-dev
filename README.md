@@ -25,7 +25,7 @@ The product supports five principal user roles:
 | Agent | Create and manage listings, maintain a CRM pipeline, schedule viewings, track commissions, and submit an EARB licence for review. |
 | Landlord | Manage owned listings, tenants, rent records, maintenance work, documents, and landlord reporting. |
 | Service provider | Maintain a marketplace profile and review assigned service jobs. |
-| Admin | Moderate listing publication and agent-licence verification. |
+| Admin | View a platform-wide metrics overview; moderate listing publication, agent-licence verification, and service-provider verification; oversee bookings and M-Pesa transactions across every user; search/manage user accounts, change roles, and suspend/reactivate access; review an audit log of every admin action taken. |
 
 Key domain capabilities include:
 
@@ -189,7 +189,7 @@ Every protected endpoint expects `Authorization: Bearer <jwt>`. Successful endpo
 | `/api/services/market` | Provider profiles, service jobs, reviews, categories, marketplace metrics | Provider/job/review payloads in; provider, booking, category, and aggregate data out. |
 | `/api/stays/ext` | Stay attributes, pricing suggestion, corporate users, destinations, tax/host reporting | Stay listing/corporate data and query filters in; extended stay records and report data out. |
 | `/api/landlord` | Landlord overview, tenants, rent generation/payment, documents | Landlord-authenticated management operations and upload data in; owner-scoped records/files out. |
-| `/api/admin` | Listing and EARB licence moderation | Admin-only status decisions in; moderation queues and state changes out. |
+| `/api/admin` | Platform overview metrics; listing, EARB licence, and service-provider moderation; read-only booking/M-Pesa oversight; user search/role-change/suspend; audit log | Admin-only status decisions or user-management actions in; moderation queues, user directory, aggregate counts, audit trail, and state changes out. |
 
 ### Supporting HTTP endpoints
 
@@ -204,6 +204,7 @@ PostgreSQL is the system of record. `initDB()` creates the core account, listing
 | Group | Principal tables |
 | --- | --- |
 | Identity and profile | `users`, `agents`, `password_resets` |
+| Platform administration | `admin_audit_log` |
 | Real estate | `listings`, `bookings`, `enquiries`, `saved_properties`, `recently_viewed`, `alerts`, `requests` |
 | Payments | `mpesa_transactions` |
 | Communication and operations | `messages`, `maintenance`, `tenants`, `rent_payments`, `documents` |
@@ -355,12 +356,12 @@ npm run test:e2e
 
 ## Testing and deployment
 
-The repository includes Vitest/Supertest coverage for authentication, authorization, listing ownership, alerts/saved/recent/request CRUD, M-Pesa flow safeguards, SEO helpers, routing, admin licence transactions, agent onboarding/CRM access, marketplace booking authorization, output-escaping helpers, and dashboard behavior. Playwright contains a persisted saved-property browser smoke test.
+The repository includes Vitest/Supertest coverage for authentication, authorization, listing ownership, alerts/saved/recent/request CRUD, M-Pesa flow safeguards, SEO helpers, routing, admin licence transactions, agent onboarding/CRM access, marketplace booking authorization, output-escaping helpers, admin user management (search/role-change/suspend, including live token-revocation behavior), platform overview aggregates, service-provider verification, read-only booking/M-Pesa oversight, the admin audit log, and dashboard behavior. Playwright covers a persisted saved-property browser smoke test plus dashboard route-gating (unauthenticated/wrong-role redirects, and confirming a legitimate admin hard-refreshing the URL directly still gets in).
 
 The current verification run completed successfully:
 
 ```text
-Vitest: 12 test files passed, 82 tests passed
+Vitest: 17 test files passed, 116 tests passed
 Vite production build: passed
 ```
 
@@ -370,8 +371,14 @@ A free-tier beta instance is live at `https://nyumba-zvio.onrender.com`, seeded 
 
 ## Suggested next milestones
 
-1. ~~Patch the marketplace job-status authorization/idempotency issue and add regression tests.~~ Done, but not yet committed.
+1. ~~Patch the marketplace job-status authorization/idempotency issue and add regression tests.~~ Done (`0da555c`).
 2. Finish the XSS remediation started in `src/js/rendering.js`: migrate `agent-dashboard.js`, `landlord-dashboard.js`, and the remaining `innerHTML` sites in `app.js`, then establish a CSP-compatible event/rendering pattern (`escapeInlineHandlerValue` is ready but unused).
-3. Extract listing, booking/payment, and authentication frontend features from `app.js` into modules with a shared API client.
-4. Introduce versioned database migrations, relational constraints, and indexes before further production data growth.
-5. Add request validation, authorization policy tests for every mutating endpoint, structured logging, and production error monitoring.
+3. ~~Add admin user management (search, role changes, suspend/reactivate).~~ Done, not yet committed.
+4. ~~Add an admin overview/metrics landing page.~~ Done, not yet committed.
+5. Extract listing, booking/payment, and authentication frontend features from `app.js` into modules with a shared API client.
+6. Introduce versioned database migrations, relational constraints, and indexes before further production data growth.
+7. Add request validation, authorization policy tests for every mutating endpoint, structured logging, and production error monitoring.
+8. ~~Add service-provider verification.~~ Done, not yet committed — this closed a real live bug: every provider signed up permanently invisible on the marketplace with no way to fix it, confirmed against 7 real accounts in the dev database.
+9. ~~Add booking/M-Pesa oversight.~~ Done, not yet committed — read-only by design (see `IMPLEMENTATION_PLAN.md` for why mutation was deliberately left out).
+10. ~~Add an audit trail recording which admin took which action.~~ Done, not yet committed — this closes out the full admin-dashboard upgrade (overview, user management, service-provider verification, booking/M-Pesa oversight, audit log).
+11. Consider the same "hidden, no way to unhide" audit across the rest of the codebase — this is the *second* instance of that exact bug shape found this session (the first was the dead `suspended` check before user management was built properly, the second was service-provider verification). Worth specifically checking for other `verified`/status-gated flows with no admin route behind them.

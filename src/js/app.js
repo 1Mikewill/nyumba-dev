@@ -34,7 +34,18 @@ let PROPERTY_COUNTY_FILTER = null;
 (function bootstrapRouteFromUrl(){
   const route = pathToRoute(window.location.pathname);
   if (route.id === 'home') return; // already the default state, nothing to do
-  const dispatch = () => {
+  const dispatch = async () => {
+    // SP()'s role-dashboard access check reads window.currentUser, which
+    // restoreSession() only populates after an async /api/auth/me round trip.
+    // Its own DOMContentLoaded listener is registered later in this file, so
+    // without this, a legitimately logged-in admin hard-refreshing
+    // /admin-dashboard would get bounced to sign-in purely from a timing
+    // race, not because they actually lack access. ROLE_DASHBOARD_PAGES is a
+    // `var` defined later in the file but already assigned by the time this
+    // async callback actually runs (same reasoning as the comment below).
+    if (typeof ROLE_DASHBOARD_PAGES !== 'undefined' && ROLE_DASHBOARD_PAGES[route.id]) {
+      await restoreSession(); // hoisted function declaration -- always safely callable here
+    }
     if (route.id === 'properties') {
       PROPERTY_COUNTY_FILTER = route.county;
       SP('properties');
@@ -1024,7 +1035,24 @@ function updatePageMeta(id, ctx){
   if(metaDesc) metaDesc.setAttribute('content', desc);
 }
 
+// Every role dashboard previously rendered unconditionally regardless of who
+// (or whether anyone) was signed in -- reachable directly via URL/back-button
+// since bootstrapRouteFromUrl/popstate both dispatch through SP() too. The
+// underlying data was always safe (every API route enforces its own
+// auth/role check server-side), but the page shell itself would render and
+// then show a confusing "unable to load" error instead of redirecting.
+var ROLE_DASHBOARD_PAGES = {
+  'user-dashboard': 'buyer', 'agent-dashboard': 'agent',
+  'landlord-dashboard': 'landlord', 'provider-dashboard': 'provider',
+  'admin-dashboard': 'admin',
+};
+
 function SP(id,btn){
+  var requiredRole = ROLE_DASHBOARD_PAGES[id];
+  if(requiredRole){
+    if(!window.currentUser){ T('Sign in to view this page'); return SP('signin'); }
+    if(window.currentUser.role !== requiredRole){ T("You don't have access to that page"); return SP('home'); }
+  }
   document.querySelectorAll('.page').forEach(function(p){p.classList.remove('act');});
   var el=document.getElementById(id);if(el)el.classList.add('act');
   document.querySelectorAll('.nl').forEach(function(l){l.classList.remove('on');});

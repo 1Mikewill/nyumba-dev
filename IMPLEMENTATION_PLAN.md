@@ -23,7 +23,8 @@ This plan addresses the findings in priority order: first preventing unauthorize
 | Safe rendering migration | **In progress** | New `src/js/rendering.js` (`escapeHtml`, `safeAssetUrl`, `safeInteger`, `escapeInlineHandlerValue`) is in place and unit-tested (`tests/rendering.test.js`). Wired into `src/js/app.js` (`realPropCard`, `renderAgentCard`, `OAgent`, recently-viewed chips — 16 call sites) and into `admin-dashboard.js` (14 sites), `provider-dashboard.js` (5 sites), `user-dashboard.js` (4 sites). **Not yet migrated**: `agent-dashboard.js` and `landlord-dashboard.js` (zero `escapeHtml` usage so far), and the remaining ~96 of `app.js`'s 112 `innerHTML` sites outside the four functions above. Next step is extending the same pattern to those remaining surfaces, prioritizing anything rendering agent/landlord/tenant-entered text. |
 | CSP-compatible event migration | Pending | `escapeInlineHandlerValue` exists in `rendering.js` for this purpose but isn't called anywhere yet — inline `onclick="fn(...)"` handlers are still the norm throughout `index.html` and the rendered templates above. Replace with delegated `addEventListener` handlers on the migrated surfaces first, then introduce a report-only CSP. |
 | Mutating-route authorization audit | Pending | Marketplace job-status (above) is the one route audited and fixed so far. Every other POST/PUT/PATCH/DELETE route still needs the same authentication/ownership/role/cross-tenant pass. |
-| Account suspension enforcement | Removed | A login/Google-sign-in check against `user.suspended` was added without the schema column or any admin route to set it, making it permanently dead code. Removed rather than left half-wired; revisit as a properly scoped feature (migration + admin route + UI) if account moderation is actually needed. |
+| Account suspension enforcement | Complete | The dead check from the previous iteration was removed and rebuilt properly as part of the admin User Management feature below: `users.suspended` migration, `requireAuth` rejects it on every request (immediate effect, not just at login), login/Google sign-in reject it with a clear message, and `PATCH /api/admin/users/:id/suspend` is the only way to set it. |
+| Admin user management | Complete | New `GET /api/admin/users` (search by name/email, filter by role/suspended, paginated), `PATCH /api/admin/users/:id/suspend`, `PATCH /api/admin/users/:id/role`. Role changes bump `token_version` so a stale token can't keep acting under the old role; an admin cannot suspend or demote themselves. New "Users" tab in `admin-dashboard.js`. Regression coverage in `tests/admin-user-management.test.js` (10 tests) plus an 11-check live verification against a real running server and database. |
 
 **Exit criteria:** No known cross-tenant mutation paths, customer/provider/admin policies are documented and tested, and the first user-data render surfaces are safe under a report-only CSP.
 
@@ -91,7 +92,7 @@ This plan addresses the findings in priority order: first preventing unauthorize
 
 `POST /api/agents` returns a fresh JWT embedding the newly-assigned `agent` role, so a buyer who onboards as an agent can immediately reach CRM routes without a separate re-login — previously the stale `buyer`-role token from their original session persisted until it expired or they signed out. Regression coverage in `tests/agent-role-flow.test.js` and `tests/agent-dashboard.test.js`.
 
-### Completed, not yet committed: marketplace job-status authorization
+### Completed and committed (`0da555c`): marketplace job-status authorization
 
 The `PATCH /api/services/market/bookings/:id/status` endpoint now:
 
@@ -103,13 +104,55 @@ The `PATCH /api/services/market/bookings/:id/status` endpoint now:
 
 Regression coverage lives in `tests/services-market-authorization.test.js`.
 
-### In progress, not yet committed: output escaping for the highest-exposure render surfaces
+### In progress, committed (`0da555c`): output escaping for the highest-exposure render surfaces
 
 New `src/js/rendering.js` provides `escapeHtml`, `safeAssetUrl` (rejects `javascript:`/`data:`/protocol-relative image URLs), `safeInteger` (validates numeric IDs before they're interpolated into an `onclick` string), and `escapeInlineHandlerValue` (prepared for, but not yet used in, the CSP migration below). Applied so far to `realPropCard`, `renderAgentCard`, `OAgent`, and the recently-viewed chip renderer in `app.js`, plus the admin/provider/user dashboard modules — 39 call sites total. `agent-dashboard.js` and `landlord-dashboard.js` are not yet touched. Unit coverage in `tests/rendering.test.js`.
+
+### Completed, not yet committed: admin user management
+
+New `GET /api/admin/users`, `PATCH /api/admin/users/:id/suspend`, `PATCH /api/admin/users/:id/role`, a `users.suspended` migration, and a "Users" tab in the admin dashboard (search, role/suspended filters, pagination). `requireAuth` now rejects suspended users on every request, not just at login. Role changes and suspensions both bump `token_version` where relevant so they take effect immediately rather than waiting for the existing token to expire. Verified with 10 automated tests (`tests/admin-user-management.test.js`) plus an 11-point live check against a real running server and database (register → promote → search → suspend → confirm same token is rejected mid-session → confirm login is blocked → reactivate → confirm login works again → change role → confirm stale token is rejected → confirm self-suspend/self-demote is blocked).
+
+### Completed, not yet committed: admin overview/metrics page
+
+New `GET /api/admin/overview` aggregates existing tables into one read-only summary — user counts by role and suspension state, listing/licence/booking/service-booking counts by status, paid booking revenue, and confirmed M-Pesa revenue. No new schema. Now the admin dashboard's default landing tab (previously landed straight into Listings moderation with no summary at all). Verified with 3 automated tests (`tests/admin-overview.test.js`, including an empty-database case) plus a live run against the real dev database whose `listings`/`users` totals were cross-checked against direct `count()` queries and matched exactly (33 listings, 130 users).
+
+### Completed, not yet committed: dashboard route gating (found while dogfooding the overview page)
+
+All five role dashboards (`user-dashboard`, `agent-dashboard`, `landlord-dashboard`, `provider-dashboard`, `admin-dashboard`) rendered their page shell completely unconditionally — reachable by anyone via direct URL/back-button regardless of whether they were signed in or held the right role, since every navigation path dispatches through the single `SP()` router function. The underlying data was never actually exposed (every API route enforces its own `requireAuth`/`requireRole` server-side), but an unauthenticated or wrong-role visitor would see the page shell and then a confusing "unable to load" error instead of being redirected away. Added a single guard inside `SP()` (`ROLE_DASHBOARD_PAGES` map) that redirects to sign-in (not logged in) or home (wrong role) before the page renders at all.
+
+Fixing this surfaced a second, more subtle bug: `bootstrapRouteFromUrl`'s dispatch and `restoreSession` are both `DOMContentLoaded` listeners, registered in an order where dispatch fires first — so on a fresh page load, `window.currentUser` wasn't populated yet when the new guard ran, meaning a *legitimately* logged-in admin hard-refreshing `/admin-dashboard` would have been incorrectly bounced to sign-in. Fixed by having dispatch `await restoreSession()` first, but only for the five gated routes, to avoid adding a network round-trip delay before every other deep-linked page.
+
+Verified with three Playwright e2e tests (`tests/e2e/dashboard-route-gating.spec.js`): an unauthenticated visitor is redirected to sign-in; a signed-in buyer is redirected home; and — the case that actually matters, proving the race-condition fix works rather than just moving the bug — a real admin hard-refreshing the URL directly (token in `localStorage`, no prior SPA navigation this session) still reaches the real dashboard content.
+
+### Completed, not yet committed: service-provider verification (a genuine live bug, not just a gap)
+
+Verified by inspecting `server/routes/services_market.js`: `POST /providers` always leaves a new provider with `verified: false` (the response literally says "pending verification"), and the public `GET /providers` browse endpoint only ever shows `verified: true` rows — but no route anywhere could ever set `verified: true`. Confirmed against the real dev database: **7 real providers have been permanently invisible on the marketplace** since they signed up, with no way to fix it. New `GET /api/admin/service-providers` (search/filter/paginate, mirroring the user-management queue) and `PATCH /api/admin/service-providers/:id/verify`, plus a "Service Providers" tab in the admin dashboard (defaults to the unverified queue, not the full directory). Verified with 6 automated tests (`tests/admin-service-providers.test.js`, including confirming a provider actually appears in/disappears from the public listing endpoint on verify/revoke) plus a live run against the real dev database that listed all 7 stuck providers, verified one, confirmed it became publicly visible, then reverted it back to unverified to avoid leaving real data changed by a verification script.
+
+### Completed, not yet committed: booking and M-Pesa oversight
+
+New `GET /api/admin/bookings` (search/status/payment_status filters, paginated, joined to buyer and listing) and `GET /api/admin/mpesa-transactions` (search/status filter, paginated, joined to the linked booking's reference). Both read-only, deliberately — an admin route that could directly flip `payment_status`/`status` would be a real fraud lever (marking a booking "paid" with no matching M-Pesa transaction); the safe primitives for actually resolving a payment already exist in `mpesa.js` (`/callback`, `/query`), so this is visibility only for now. Two new tabs in the admin dashboard. Verified with 7 automated tests (`tests/admin-oversight.test.js`, including confirming bookings from multiple different users all show up, not just the admin's own) plus a live run against the real dev database whose totals were cross-checked exactly against direct `count()` queries (10 bookings, 6 M-Pesa transactions) and whose status filter was confirmed against 4 real failed transactions.
+
+### Completed, not yet committed: admin audit log — closes out the admin-dashboard upgrade
+
+New `admin_audit_log` table plus a `logAdminAction()` helper called from every one of the five existing mutating admin routes (listing status, agent-licence status, service-provider verification, user suspend, user role change), recording which admin did what, to which record, with before/after values, and when. The agent-licence write goes through the transaction, so the log entry can never exist without the action it describes (or vice versa) even under a crash. New `GET /api/admin/audit-log` (read-only, no mutation route exists for it by design — an editable audit log isn't one) and an "Audit Log" tab. Verified with 8 automated tests (`tests/admin-audit-log.test.js`) plus a live run against the real dev server that took a real suspend action and confirmed the resulting log entry's `admin_id` matched via a direct DB read.
+
+One real bug caught by the tests before it shipped: Postgres's `json` column type round-trips through the `pg` driver (and then `res.json()`) as an already-parsed object, never a string — both my test's `JSON.parse(entry.details)` *and* the frontend's `JSON.parse(a.details)` were wrong and would have thrown in the browser. Fixed both.
+
+This closes out the full admin-dashboard upgrade list from the GitHub-topics research: overview, user management, service-provider verification, booking/M-Pesa oversight, and audit log are all built. Remaining known gaps, tracked as their own line items above/below rather than folded in here: finishing the XSS-escaping migration to the two untouched dashboards, and deciding whether the mutating-route authorization audit should extend beyond the marketplace fix already done.
+
+### Fixed before push: responsive audit of the new admin dashboard
+
+Requested explicitly before pushing. Verified with real Playwright screenshots (not just code review) at desktop (1440px), tablet (768px), and mobile (375px), across all 8 tabs, plus programmatic `scrollWidth` checks. Found and fixed two real issues:
+
+1. **The whole page scrolled horizontally on mobile.** The 8-tab navigation row had no `flex-wrap`/`overflow-x` handling — at 375px it needed 642px of unwrapped width, which dragged the entire page's `scrollWidth` to 658px. Fixed by making the tab row its own horizontally-scrollable strip (`overflow-x:auto` + `white-space:nowrap;flex-shrink:0` on each tab), the standard mobile pattern for a tab bar with this many items — confirmed after the fix that `document.documentElement.scrollWidth` equals `window.innerWidth` exactly at all three sizes (no page-level overflow), while the tab strip itself still scrolls independently.
+2. **Booking/M-Pesa oversight cards wrapped inconsistently on mobile.** The right-side amount column had no `min-width`, so whether it wrapped to its own line below the card details or stayed inline beside them depended on how long that specific row's amount/status text happened to be — e.g. "KES 5,000" wrapped correctly but "KES 0" didn't, purely by coincidence of string width. Nothing was ever actually hidden or cut off, but the layout was non-deterministic across cards at the same viewport. Fixed by giving the amount column a fixed `min-width:120px` so the wrap decision is consistent and based only on viewport width, not data.
+
+Also caught mid-diagnosis (test-script bug, not app bug, but worth noting since it could recur): reused a JWT issued *before* a DB role promotion in a verification script, whose embedded `role` claim was stale, causing every admin API call to 403 even though the DB row was correctly `admin`. Not an app issue — `requireRole` correctly enforces the token's own claims — but a reminder that verification scripts must always re-login after changing a user's role, matching what the earlier user-management tests already established deliberately.
 
 ### Full verification snapshot for this update
 
 ```text
-Vitest: 12 test files passed, 82 tests passed
+Vitest: 17 test files passed, 116 tests passed
+Playwright: 3 e2e tests passed
 Vite production build: passed
 ```

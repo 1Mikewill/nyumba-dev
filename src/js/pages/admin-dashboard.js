@@ -10,12 +10,77 @@ function adAuthHeaders() {
   return headers;
 }
 
+// A 401/403 (stale/expired token, session revoked mid-session, etc.) must
+// not be shown as "no results" -- that reads as "this queue is genuinely
+// empty" when the real problem is the request never even ran.
+function adminIsAuthError(status) { return status === 401 || status === 403; }
+function adminShowAuthRequired(elId) {
+  const el = document.getElementById(elId);
+  if (el) el.innerHTML = '<div style="text-align:center;padding:40px;color:var(--stone);">Sign in with an admin account to view this page.</div>';
+}
+
+// ── Overview ─────────────────────────────────────────────────────────────
+function fmtKES(n) { return 'KES ' + Number(n || 0).toLocaleString(); }
+
+function statCard(label, value, sub) {
+  return `
+  <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:18px;">
+    <div style="font-size:11.5px;color:var(--stone);text-transform:uppercase;letter-spacing:.04em;">${escapeHtml(label)}</div>
+    <div style="font-size:24px;font-weight:700;margin-top:6px;">${escapeHtml(String(value))}</div>
+    ${sub ? `<div style="font-size:11.5px;color:var(--stone);margin-top:4px;">${escapeHtml(sub)}</div>` : ''}
+  </div>`;
+}
+
+async function loadAdminOverview() {
+  const el = document.getElementById('ad-overview');
+  if (el) el.innerHTML = '<div style="text-align:center;padding:40px;color:var(--stone);">Loading…</div>';
+  try {
+    const res = await fetch('/api/admin/overview', { headers: adAuthHeaders() });
+    if (res.status === 401 || res.status === 403) {
+      if (el) el.innerHTML = '<div style="text-align:center;padding:40px;color:var(--stone);">Sign in with an admin account to view this page.</div>';
+      return;
+    }
+    if (!res.ok) throw new Error('Failed to load overview');
+    renderAdminOverview(await res.json());
+  } catch (err) {
+    console.error('Failed to load admin overview:', err);
+    if (el) el.innerHTML = '<div style="text-align:center;padding:40px;color:var(--stone);">Unable to load overview — check your connection.</div>';
+  }
+}
+
+function renderAdminOverview(o) {
+  const el = document.getElementById('ad-overview');
+  if (!el) return;
+  const byRole = Object.entries(o.users.byRole || {}).map(([r, n]) => `${r}: ${n}`).join(' · ');
+  const listingStatus = Object.entries(o.listings.byStatus || {}).map(([s, n]) => `${s}: ${n}`).join(' · ') || 'none yet';
+  const bookingStatus = Object.entries(o.bookings.byStatus || {}).map(([s, n]) => `${s}: ${n}`).join(' · ') || 'none yet';
+  const mpesaStatus = Object.entries(o.mpesa.byStatus || {}).map(([s, n]) => `${s}: ${n}`).join(' · ') || 'none yet';
+  const svcStatus = Object.entries(o.serviceBookings.byStatus || {}).map(([s, n]) => `${s}: ${n}`).join(' · ') || 'none yet';
+  const pendingListings = o.listings.byStatus?.pending || 0;
+  const pendingLicences = o.agentLicences.byStatus?.pending || 0;
+
+  el.innerHTML = `
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;margin-bottom:14px;">
+    ${statCard('Total Users', o.users.total, byRole || 'no users yet')}
+    ${statCard('Suspended Users', o.users.suspended)}
+    ${statCard('Listings', Object.values(o.listings.byStatus || {}).reduce((a, b) => a + b, 0), listingStatus)}
+    ${statCard('Pending Moderation', pendingListings + pendingLicences, `${pendingListings} listings · ${pendingLicences} licences`)}
+    ${statCard('Bookings', Object.values(o.bookings.byStatus || {}).reduce((a, b) => a + b, 0), bookingStatus)}
+    ${statCard('Paid Booking Revenue', fmtKES(o.bookings.paidRevenue))}
+    ${statCard('M-Pesa Transactions', Object.values(o.mpesa.byStatus || {}).reduce((a, b) => a + b, 0), mpesaStatus)}
+    ${statCard('M-Pesa Confirmed Revenue', fmtKES(o.mpesa.successAmount))}
+    ${statCard('Service Bookings', Object.values(o.serviceBookings.byStatus || {}).reduce((a, b) => a + b, 0), svcStatus)}
+    ${statCard('Service Providers', o.serviceProviders.total, `${o.serviceProviders.unverified} unverified`)}
+  </div>`;
+}
+
 async function loadAdminListings(status) {
   ADMIN_STATUS_FILTER = status || ADMIN_STATUS_FILTER;
   const listEl = document.getElementById('ad-listings');
   if (listEl) listEl.innerHTML = '<div style="text-align:center;padding:40px;color:var(--stone);">Loading…</div>';
   try {
     const res = await fetch(`/api/admin/listings?status=${ADMIN_STATUS_FILTER}`, { headers: adAuthHeaders() });
+    if (adminIsAuthError(res.status)) { adminShowAuthRequired('ad-listings'); return; }
     ADMIN_LISTINGS = res.ok ? await res.json() : [];
   } catch (err) {
     console.error('Failed to load admin listings:', err);
@@ -95,6 +160,7 @@ async function loadAdminLicences(status) {
   if (listEl) listEl.innerHTML = '<div style="text-align:center;padding:40px;color:var(--stone);">Loading…</div>';
   try {
     const res = await fetch(`/api/admin/agent-licences?status=${ADMIN_LICENCE_STATUS_FILTER}`, { headers: adAuthHeaders() });
+    if (adminIsAuthError(res.status)) { adminShowAuthRequired('ad-licences'); return; }
     ADMIN_LICENCES = res.ok ? await res.json() : [];
   } catch (err) {
     console.error('Failed to load agent licences:', err);
@@ -184,10 +250,469 @@ function adminSetSection(section, el) {
     t.style.borderBottomColor = 'transparent';
   });
   if (el) { el.style.color = 'var(--dark)'; el.style.borderBottomColor = 'var(--dark)'; }
+  const overviewEl = document.getElementById('ad-section-overview');
   const listingsEl = document.getElementById('ad-section-listings');
   const licencesEl = document.getElementById('ad-section-licences');
+  const providersEl = document.getElementById('ad-section-providers');
+  const bookingsEl = document.getElementById('ad-section-bookings');
+  const mpesaEl = document.getElementById('ad-section-mpesa');
+  const auditEl = document.getElementById('ad-section-audit');
+  const usersEl = document.getElementById('ad-section-users');
+  if (overviewEl) overviewEl.style.display = section === 'overview' ? '' : 'none';
   if (listingsEl) listingsEl.style.display = section === 'listings' ? '' : 'none';
   if (licencesEl) licencesEl.style.display = section === 'licences' ? '' : 'none';
+  if (providersEl) providersEl.style.display = section === 'providers' ? '' : 'none';
+  if (bookingsEl) bookingsEl.style.display = section === 'bookings' ? '' : 'none';
+  if (mpesaEl) mpesaEl.style.display = section === 'mpesa' ? '' : 'none';
+  if (auditEl) auditEl.style.display = section === 'audit' ? '' : 'none';
+  if (usersEl) usersEl.style.display = section === 'users' ? '' : 'none';
+  if (section === 'overview') loadAdminOverview(); // cheap aggregate query -- always refresh on entry
+  if (section === 'providers' && !providersEl.dataset.loaded) { providersEl.dataset.loaded = '1'; loadAdminProviders(); }
+  if (section === 'bookings' && !bookingsEl.dataset.loaded) { bookingsEl.dataset.loaded = '1'; loadAdminBookings(); }
+  if (section === 'mpesa' && !mpesaEl.dataset.loaded) { mpesaEl.dataset.loaded = '1'; loadAdminMpesa(); }
+  if (section === 'audit' && !auditEl.dataset.loaded) { auditEl.dataset.loaded = '1'; loadAdminAudit(); }
+  if (section === 'users' && !usersEl.dataset.loaded) { usersEl.dataset.loaded = '1'; loadAdminUsers(); }
+}
+
+// ── Service Providers ───────────────────────────────────────────────────
+let ADMIN_PROVIDERS = [];
+let ADMIN_PROVIDERS_TOTAL = 0;
+const ADMIN_PROVIDERS_LIMIT = 20;
+let ADMIN_PROVIDERS_OFFSET = 0;
+let ADMIN_PROVIDERS_VERIFIED_FILTER = 'false'; // default to the review queue, not the whole directory
+let adminProvidersSearchTimer = null;
+let ADMIN_PROVIDERS_SEARCH = '';
+
+async function loadAdminProviders() {
+  const listEl = document.getElementById('ad-providers');
+  if (listEl) listEl.innerHTML = '<div style="text-align:center;padding:40px;color:var(--stone);">Loading…</div>';
+  try {
+    const qs = new URLSearchParams({
+      limit: ADMIN_PROVIDERS_LIMIT, offset: ADMIN_PROVIDERS_OFFSET,
+      ...(ADMIN_PROVIDERS_SEARCH ? { search: ADMIN_PROVIDERS_SEARCH } : {}),
+      ...(ADMIN_PROVIDERS_VERIFIED_FILTER ? { verified: ADMIN_PROVIDERS_VERIFIED_FILTER } : {}),
+    });
+    const res = await fetch(`/api/admin/service-providers?${qs}`, { headers: adAuthHeaders() });
+    if (adminIsAuthError(res.status)) { adminShowAuthRequired('ad-providers'); return; }
+    const data = res.ok ? await res.json() : { data: [], total: 0 };
+    ADMIN_PROVIDERS = data.data || [];
+    ADMIN_PROVIDERS_TOTAL = data.total || 0;
+  } catch (err) {
+    console.error('Failed to load service providers:', err);
+    ADMIN_PROVIDERS = []; ADMIN_PROVIDERS_TOTAL = 0;
+  }
+  renderAdminProviders();
+}
+
+function renderAdminProviders() {
+  const el = document.getElementById('ad-providers');
+  const pageInfo = document.getElementById('ad-providers-page-info');
+  if (pageInfo) {
+    const from = ADMIN_PROVIDERS_TOTAL === 0 ? 0 : ADMIN_PROVIDERS_OFFSET + 1;
+    const to = Math.min(ADMIN_PROVIDERS_OFFSET + ADMIN_PROVIDERS_LIMIT, ADMIN_PROVIDERS_TOTAL);
+    pageInfo.textContent = `${from}–${to} of ${ADMIN_PROVIDERS_TOTAL}`;
+  }
+  const prevBtn = document.getElementById('ad-providers-prev');
+  const nextBtn = document.getElementById('ad-providers-next');
+  if (prevBtn) prevBtn.disabled = ADMIN_PROVIDERS_OFFSET === 0;
+  if (nextBtn) nextBtn.disabled = ADMIN_PROVIDERS_OFFSET + ADMIN_PROVIDERS_LIMIT >= ADMIN_PROVIDERS_TOTAL;
+  if (!el) return;
+  if (!ADMIN_PROVIDERS.length) {
+    el.innerHTML = `<div style="text-align:center;padding:40px;color:var(--stone);">No providers match this search/filter.</div>`;
+    return;
+  }
+  el.innerHTML = ADMIN_PROVIDERS.map(p => {
+    const skills = (() => { try { return (Array.isArray(p.skills) ? p.skills : JSON.parse(p.skills || '[]')).map(escapeHtml).join(', '); } catch { return ''; } })();
+    return `
+    <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:18px;margin-bottom:12px;display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;">
+      <div style="flex:1;min-width:220px;">
+        <div style="font-size:14px;font-weight:600;">${escapeHtml(p.name)} ${p.verified ? '<span style="background:#2A9D8F;color:#fff;border-radius:10px;padding:1px 8px;font-size:10.5px;margin-left:4px;">VERIFIED</span>' : ''}</div>
+        <div style="font-size:12px;color:var(--stone);margin-top:2px;">${escapeHtml(p.user_email)}${p.phone ? ' · ' + escapeHtml(p.phone) : ''}${p.location ? ' · ' + escapeHtml(p.location) : ''}</div>
+        <div style="font-size:11.5px;color:var(--stone);margin-top:6px;">${skills || 'No skills listed'}</div>
+        <div style="font-size:11px;color:var(--stone);margin-top:4px;">Applied ${new Date(p.created_at).toLocaleDateString('en-KE', { year: 'numeric', month: 'short', day: 'numeric' })} · ${Number(p.jobs_completed) || 0} jobs completed</div>
+      </div>
+      <div style="display:flex;gap:8px;align-items:center;">
+        <button class="btn ${p.verified ? 'bg' : 'bp'}" style="font-size:12px;" onclick="adminToggleProviderVerified(${p.id}, ${!p.verified})">${p.verified ? 'Revoke Verification' : 'Verify'}</button>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function adminProvidersSearch(value) {
+  clearTimeout(adminProvidersSearchTimer);
+  adminProvidersSearchTimer = setTimeout(() => {
+    ADMIN_PROVIDERS_SEARCH = value.trim();
+    ADMIN_PROVIDERS_OFFSET = 0;
+    loadAdminProviders();
+  }, 300);
+}
+
+function adminProvidersFilterVerified(value) {
+  ADMIN_PROVIDERS_VERIFIED_FILTER = value;
+  ADMIN_PROVIDERS_OFFSET = 0;
+  loadAdminProviders();
+}
+
+function adminProvidersPage(direction) {
+  ADMIN_PROVIDERS_OFFSET = Math.max(0, ADMIN_PROVIDERS_OFFSET + direction * ADMIN_PROVIDERS_LIMIT);
+  loadAdminProviders();
+}
+
+async function adminToggleProviderVerified(id, verified) {
+  try {
+    const res = await fetch(`/api/admin/service-providers/${id}/verify`, {
+      method: 'PATCH', headers: adAuthHeaders(), body: JSON.stringify({ verified }),
+    });
+    const data = await res.json();
+    if (!res.ok) { if (typeof window.T === 'function') window.T(data.error || 'Failed to update'); return; }
+    if (typeof window.T === 'function') window.T(data.message);
+    await loadAdminProviders();
+  } catch (err) {
+    console.error(err);
+    if (typeof window.T === 'function') window.T('Unable to update — check your connection');
+  }
+}
+
+// ── Bookings (read-only oversight) ─────────────────────────────────────
+let ADMIN_BOOKINGS = [];
+let ADMIN_BOOKINGS_TOTAL = 0;
+const ADMIN_BOOKINGS_LIMIT = 20;
+let ADMIN_BOOKINGS_OFFSET = 0;
+let ADMIN_BOOKINGS_STATUS = '';
+let ADMIN_BOOKINGS_PAYMENT_STATUS = '';
+let ADMIN_BOOKINGS_SEARCH = '';
+let adminBookingsSearchTimer = null;
+
+async function loadAdminBookings() {
+  const listEl = document.getElementById('ad-bookings');
+  if (listEl) listEl.innerHTML = '<div style="text-align:center;padding:40px;color:var(--stone);">Loading…</div>';
+  try {
+    const qs = new URLSearchParams({
+      limit: ADMIN_BOOKINGS_LIMIT, offset: ADMIN_BOOKINGS_OFFSET,
+      ...(ADMIN_BOOKINGS_SEARCH ? { search: ADMIN_BOOKINGS_SEARCH } : {}),
+      ...(ADMIN_BOOKINGS_STATUS ? { status: ADMIN_BOOKINGS_STATUS } : {}),
+      ...(ADMIN_BOOKINGS_PAYMENT_STATUS ? { payment_status: ADMIN_BOOKINGS_PAYMENT_STATUS } : {}),
+    });
+    const res = await fetch(`/api/admin/bookings?${qs}`, { headers: adAuthHeaders() });
+    if (adminIsAuthError(res.status)) { adminShowAuthRequired('ad-bookings'); return; }
+    const data = res.ok ? await res.json() : { data: [], total: 0 };
+    ADMIN_BOOKINGS = data.data || [];
+    ADMIN_BOOKINGS_TOTAL = data.total || 0;
+  } catch (err) {
+    console.error('Failed to load bookings:', err);
+    ADMIN_BOOKINGS = []; ADMIN_BOOKINGS_TOTAL = 0;
+  }
+  renderAdminBookings();
+}
+
+function renderAdminBookings() {
+  const el = document.getElementById('ad-bookings');
+  const pageInfo = document.getElementById('ad-bookings-page-info');
+  if (pageInfo) {
+    const from = ADMIN_BOOKINGS_TOTAL === 0 ? 0 : ADMIN_BOOKINGS_OFFSET + 1;
+    const to = Math.min(ADMIN_BOOKINGS_OFFSET + ADMIN_BOOKINGS_LIMIT, ADMIN_BOOKINGS_TOTAL);
+    pageInfo.textContent = `${from}–${to} of ${ADMIN_BOOKINGS_TOTAL}`;
+  }
+  const prevBtn = document.getElementById('ad-bookings-prev');
+  const nextBtn = document.getElementById('ad-bookings-next');
+  if (prevBtn) prevBtn.disabled = ADMIN_BOOKINGS_OFFSET === 0;
+  if (nextBtn) nextBtn.disabled = ADMIN_BOOKINGS_OFFSET + ADMIN_BOOKINGS_LIMIT >= ADMIN_BOOKINGS_TOTAL;
+  if (!el) return;
+  if (!ADMIN_BOOKINGS.length) {
+    el.innerHTML = `<div style="text-align:center;padding:40px;color:var(--stone);">No bookings match this search/filter.</div>`;
+    return;
+  }
+  const payColor = { paid: '#2A9D8F', unpaid: '#C8A84B' };
+  el.innerHTML = ADMIN_BOOKINGS.map(b => `
+    <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:18px;margin-bottom:12px;display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;">
+      <div style="flex:1;min-width:220px;">
+        <div style="font-size:14px;font-weight:600;">${escapeHtml(b.reference)} <span style="font-weight:400;color:var(--stone);">· ${escapeHtml(b.type)} · ${escapeHtml(b.status)}</span></div>
+        <div style="font-size:12px;color:var(--stone);margin-top:2px;">${escapeHtml(b.listing_title || 'Listing removed')}</div>
+        <div style="font-size:11.5px;color:var(--stone);margin-top:6px;">${escapeHtml(b.user_name || 'Unknown')} (${escapeHtml(b.user_email || '—')})</div>
+        <div style="font-size:11px;color:var(--stone);margin-top:4px;">${new Date(b.created_at).toLocaleDateString('en-KE', { year: 'numeric', month: 'short', day: 'numeric' })}${b.mpesa_ref ? ' · M-Pesa ref ' + escapeHtml(b.mpesa_ref) : ''}</div>
+      </div>
+      <div style="text-align:right;min-width:120px;flex-shrink:0;">
+        <div style="font-size:14px;font-weight:700;">${fmtKES(b.total_amount)}</div>
+        <div style="font-size:11.5px;font-weight:600;color:${payColor[b.payment_status] || 'var(--stone)'};margin-top:4px;">${escapeHtml(b.payment_status)}</div>
+      </div>
+    </div>`).join('');
+}
+
+function adminBookingsSearch(value) {
+  clearTimeout(adminBookingsSearchTimer);
+  adminBookingsSearchTimer = setTimeout(() => { ADMIN_BOOKINGS_SEARCH = value.trim(); ADMIN_BOOKINGS_OFFSET = 0; loadAdminBookings(); }, 300);
+}
+function adminBookingsFilterStatus(value) { ADMIN_BOOKINGS_STATUS = value; ADMIN_BOOKINGS_OFFSET = 0; loadAdminBookings(); }
+function adminBookingsFilterPayment(value) { ADMIN_BOOKINGS_PAYMENT_STATUS = value; ADMIN_BOOKINGS_OFFSET = 0; loadAdminBookings(); }
+function adminBookingsPage(direction) { ADMIN_BOOKINGS_OFFSET = Math.max(0, ADMIN_BOOKINGS_OFFSET + direction * ADMIN_BOOKINGS_LIMIT); loadAdminBookings(); }
+
+// ── M-Pesa transactions (read-only oversight) ───────────────────────────
+let ADMIN_MPESA = [];
+let ADMIN_MPESA_TOTAL = 0;
+const ADMIN_MPESA_LIMIT = 20;
+let ADMIN_MPESA_OFFSET = 0;
+let ADMIN_MPESA_STATUS = '';
+let ADMIN_MPESA_SEARCH = '';
+let adminMpesaSearchTimer = null;
+
+async function loadAdminMpesa() {
+  const listEl = document.getElementById('ad-mpesa');
+  if (listEl) listEl.innerHTML = '<div style="text-align:center;padding:40px;color:var(--stone);">Loading…</div>';
+  try {
+    const qs = new URLSearchParams({
+      limit: ADMIN_MPESA_LIMIT, offset: ADMIN_MPESA_OFFSET,
+      ...(ADMIN_MPESA_SEARCH ? { search: ADMIN_MPESA_SEARCH } : {}),
+      ...(ADMIN_MPESA_STATUS ? { status: ADMIN_MPESA_STATUS } : {}),
+    });
+    const res = await fetch(`/api/admin/mpesa-transactions?${qs}`, { headers: adAuthHeaders() });
+    if (adminIsAuthError(res.status)) { adminShowAuthRequired('ad-mpesa'); return; }
+    const data = res.ok ? await res.json() : { data: [], total: 0 };
+    ADMIN_MPESA = data.data || [];
+    ADMIN_MPESA_TOTAL = data.total || 0;
+  } catch (err) {
+    console.error('Failed to load M-Pesa transactions:', err);
+    ADMIN_MPESA = []; ADMIN_MPESA_TOTAL = 0;
+  }
+  renderAdminMpesa();
+}
+
+function renderAdminMpesa() {
+  const el = document.getElementById('ad-mpesa');
+  const pageInfo = document.getElementById('ad-mpesa-page-info');
+  if (pageInfo) {
+    const from = ADMIN_MPESA_TOTAL === 0 ? 0 : ADMIN_MPESA_OFFSET + 1;
+    const to = Math.min(ADMIN_MPESA_OFFSET + ADMIN_MPESA_LIMIT, ADMIN_MPESA_TOTAL);
+    pageInfo.textContent = `${from}–${to} of ${ADMIN_MPESA_TOTAL}`;
+  }
+  const prevBtn = document.getElementById('ad-mpesa-prev');
+  const nextBtn = document.getElementById('ad-mpesa-next');
+  if (prevBtn) prevBtn.disabled = ADMIN_MPESA_OFFSET === 0;
+  if (nextBtn) nextBtn.disabled = ADMIN_MPESA_OFFSET + ADMIN_MPESA_LIMIT >= ADMIN_MPESA_TOTAL;
+  if (!el) return;
+  if (!ADMIN_MPESA.length) {
+    el.innerHTML = `<div style="text-align:center;padding:40px;color:var(--stone);">No transactions match this search/filter.</div>`;
+    return;
+  }
+  const statusColor = { success: '#2A9D8F', pending: '#C8A84B', failed: '#E63946' };
+  el.innerHTML = ADMIN_MPESA.map(m => `
+    <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:18px;margin-bottom:12px;display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;">
+      <div style="flex:1;min-width:220px;">
+        <div style="font-size:14px;font-weight:600;">${escapeHtml(m.phone)} <span style="font-weight:700;color:${statusColor[m.status] || 'var(--stone)'};">· ${escapeHtml(m.status)}</span></div>
+        <div style="font-size:12px;color:var(--stone);margin-top:2px;">${escapeHtml(m.description || '')}${m.booking_reference ? ' · Booking ' + escapeHtml(m.booking_reference) : ''}</div>
+        <div style="font-size:11.5px;color:var(--stone);margin-top:6px;">${m.mpesa_receipt ? 'Receipt: ' + escapeHtml(m.mpesa_receipt) : 'No receipt yet'}</div>
+        <div style="font-size:11px;color:var(--stone);margin-top:4px;">${new Date(m.created_at).toLocaleString('en-KE', { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</div>
+      </div>
+      <div style="text-align:right;min-width:120px;flex-shrink:0;">
+        <div style="font-size:14px;font-weight:700;">${fmtKES(m.amount)}</div>
+      </div>
+    </div>`).join('');
+}
+
+function adminMpesaSearch(value) {
+  clearTimeout(adminMpesaSearchTimer);
+  adminMpesaSearchTimer = setTimeout(() => { ADMIN_MPESA_SEARCH = value.trim(); ADMIN_MPESA_OFFSET = 0; loadAdminMpesa(); }, 300);
+}
+function adminMpesaFilterStatus(value) { ADMIN_MPESA_STATUS = value; ADMIN_MPESA_OFFSET = 0; loadAdminMpesa(); }
+function adminMpesaPage(direction) { ADMIN_MPESA_OFFSET = Math.max(0, ADMIN_MPESA_OFFSET + direction * ADMIN_MPESA_LIMIT); loadAdminMpesa(); }
+
+// ── Audit Log (read-only) ────────────────────────────────────────────────
+let ADMIN_AUDIT = [];
+let ADMIN_AUDIT_TOTAL = 0;
+const ADMIN_AUDIT_LIMIT = 25;
+let ADMIN_AUDIT_OFFSET = 0;
+let ADMIN_AUDIT_ACTION_FILTER = '';
+
+const AUDIT_ACTION_LABELS = {
+  'listing.status': 'Listing status changed',
+  'agent_licence.status': 'Agent licence status changed',
+  'service_provider.verify': 'Provider verification changed',
+  'user.suspend': 'User suspension changed',
+  'user.role': 'User role changed',
+};
+
+async function loadAdminAudit() {
+  const listEl = document.getElementById('ad-audit');
+  if (listEl) listEl.innerHTML = '<div style="text-align:center;padding:40px;color:var(--stone);">Loading…</div>';
+  try {
+    const qs = new URLSearchParams({
+      limit: ADMIN_AUDIT_LIMIT, offset: ADMIN_AUDIT_OFFSET,
+      ...(ADMIN_AUDIT_ACTION_FILTER ? { action: ADMIN_AUDIT_ACTION_FILTER } : {}),
+    });
+    const res = await fetch(`/api/admin/audit-log?${qs}`, { headers: adAuthHeaders() });
+    if (adminIsAuthError(res.status)) { adminShowAuthRequired('ad-audit'); return; }
+    const data = res.ok ? await res.json() : { data: [], total: 0 };
+    ADMIN_AUDIT = data.data || [];
+    ADMIN_AUDIT_TOTAL = data.total || 0;
+  } catch (err) {
+    console.error('Failed to load audit log:', err);
+    ADMIN_AUDIT = []; ADMIN_AUDIT_TOTAL = 0;
+  }
+  renderAdminAudit();
+}
+
+function renderAdminAudit() {
+  const el = document.getElementById('ad-audit');
+  const pageInfo = document.getElementById('ad-audit-page-info');
+  if (pageInfo) {
+    const from = ADMIN_AUDIT_TOTAL === 0 ? 0 : ADMIN_AUDIT_OFFSET + 1;
+    const to = Math.min(ADMIN_AUDIT_OFFSET + ADMIN_AUDIT_LIMIT, ADMIN_AUDIT_TOTAL);
+    pageInfo.textContent = `${from}–${to} of ${ADMIN_AUDIT_TOTAL}`;
+  }
+  const prevBtn = document.getElementById('ad-audit-prev');
+  const nextBtn = document.getElementById('ad-audit-next');
+  if (prevBtn) prevBtn.disabled = ADMIN_AUDIT_OFFSET === 0;
+  if (nextBtn) nextBtn.disabled = ADMIN_AUDIT_OFFSET + ADMIN_AUDIT_LIMIT >= ADMIN_AUDIT_TOTAL;
+  if (!el) return;
+  if (!ADMIN_AUDIT.length) {
+    el.innerHTML = `<div style="text-align:center;padding:40px;color:var(--stone);">No admin actions recorded yet.</div>`;
+    return;
+  }
+  el.innerHTML = ADMIN_AUDIT.map(a => {
+    // a.details arrives already parsed -- Postgres's json column type round-trips
+    // through the pg driver and res.json() as a plain object, never a string.
+    let details = '';
+    if (a.details && typeof a.details === 'object') {
+      details = Object.entries(a.details).map(([k, v]) => `${k}: ${JSON.stringify(v)}`).join(', ');
+    }
+    return `
+    <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:16px 18px;margin-bottom:10px;">
+      <div style="font-size:13.5px;font-weight:600;">${escapeHtml(AUDIT_ACTION_LABELS[a.action] || a.action)}</div>
+      <div style="font-size:12px;color:var(--stone);margin-top:2px;">${escapeHtml(a.admin_name || 'Unknown admin')} (${escapeHtml(a.admin_email || '—')}) · ${escapeHtml(a.target_type)} #${a.target_id}</div>
+      ${details ? `<div style="font-size:11.5px;color:var(--stone);margin-top:4px;">${escapeHtml(details)}</div>` : ''}
+      <div style="font-size:11px;color:var(--stone);margin-top:4px;">${new Date(a.created_at).toLocaleString('en-KE', { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</div>
+    </div>`;
+  }).join('');
+}
+
+function adminAuditFilterAction(value) { ADMIN_AUDIT_ACTION_FILTER = value; ADMIN_AUDIT_OFFSET = 0; loadAdminAudit(); }
+function adminAuditPage(direction) { ADMIN_AUDIT_OFFSET = Math.max(0, ADMIN_AUDIT_OFFSET + direction * ADMIN_AUDIT_LIMIT); loadAdminAudit(); }
+
+// ── Users ────────────────────────────────────────────────────────────────
+const USER_ROLES = ['buyer', 'agent', 'landlord', 'provider', 'admin'];
+let ADMIN_USERS = [];
+let ADMIN_USERS_TOTAL = 0;
+const ADMIN_USERS_LIMIT = 20;
+let ADMIN_USERS_OFFSET = 0;
+let ADMIN_USERS_SEARCH = '';
+let ADMIN_USERS_ROLE = '';
+let ADMIN_USERS_SUSPENDED = '';
+let adminUsersSearchTimer = null;
+
+async function loadAdminUsers() {
+  const listEl = document.getElementById('ad-users');
+  if (listEl) listEl.innerHTML = '<div style="text-align:center;padding:40px;color:var(--stone);">Loading…</div>';
+  try {
+    const qs = new URLSearchParams({
+      limit: ADMIN_USERS_LIMIT, offset: ADMIN_USERS_OFFSET,
+      ...(ADMIN_USERS_SEARCH ? { search: ADMIN_USERS_SEARCH } : {}),
+      ...(ADMIN_USERS_ROLE ? { role: ADMIN_USERS_ROLE } : {}),
+      ...(ADMIN_USERS_SUSPENDED ? { suspended: ADMIN_USERS_SUSPENDED } : {}),
+    });
+    const res = await fetch(`/api/admin/users?${qs}`, { headers: adAuthHeaders() });
+    if (adminIsAuthError(res.status)) { adminShowAuthRequired('ad-users'); return; }
+    const data = res.ok ? await res.json() : { data: [], total: 0 };
+    ADMIN_USERS = data.data || [];
+    ADMIN_USERS_TOTAL = data.total || 0;
+  } catch (err) {
+    console.error('Failed to load users:', err);
+    ADMIN_USERS = []; ADMIN_USERS_TOTAL = 0;
+  }
+  renderAdminUsers();
+}
+
+function renderAdminUsers() {
+  const el = document.getElementById('ad-users');
+  const pageInfo = document.getElementById('ad-users-page-info');
+  if (pageInfo) {
+    const from = ADMIN_USERS_TOTAL === 0 ? 0 : ADMIN_USERS_OFFSET + 1;
+    const to = Math.min(ADMIN_USERS_OFFSET + ADMIN_USERS_LIMIT, ADMIN_USERS_TOTAL);
+    pageInfo.textContent = `${from}–${to} of ${ADMIN_USERS_TOTAL}`;
+  }
+  const prevBtn = document.getElementById('ad-users-prev');
+  const nextBtn = document.getElementById('ad-users-next');
+  if (prevBtn) prevBtn.disabled = ADMIN_USERS_OFFSET === 0;
+  if (nextBtn) nextBtn.disabled = ADMIN_USERS_OFFSET + ADMIN_USERS_LIMIT >= ADMIN_USERS_TOTAL;
+  if (!el) return;
+  if (!ADMIN_USERS.length) {
+    el.innerHTML = `<div style="text-align:center;padding:40px;color:var(--stone);">No users match this search/filter.</div>`;
+    return;
+  }
+  const roleOptions = USER_ROLES.map(r => `<option value="${r}">${r}</option>`).join('');
+  el.innerHTML = ADMIN_USERS.map(u => {
+    const name = escapeHtml(u.name);
+    const email = escapeHtml(u.email);
+    const phone = escapeHtml(u.phone || '');
+    return `
+    <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:18px;margin-bottom:12px;display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;align-items:center;">
+      <div style="flex:1;min-width:220px;">
+        <div style="font-size:14px;font-weight:600;">${name} ${u.suspended ? '<span style="background:#E63946;color:#fff;border-radius:10px;padding:1px 8px;font-size:10.5px;margin-left:4px;">SUSPENDED</span>' : ''}</div>
+        <div style="font-size:12px;color:var(--stone);margin-top:2px;">${email}${phone ? ' · ' + phone : ''}</div>
+        <div style="font-size:11px;color:var(--stone);margin-top:4px;">Joined ${new Date(u.created_at).toLocaleDateString('en-KE', { year: 'numeric', month: 'short', day: 'numeric' })} · ${escapeHtml(u.provider || 'local')}${u.verified ? ' · Verified' : ''}</div>
+      </div>
+      <div style="display:flex;gap:8px;align-items:center;">
+        <select class="fi" style="font-size:12px;padding:6px 8px;" onchange="adminChangeUserRole(${u.id}, this.value)">${roleOptions.replace(`value="${u.role}"`, `value="${u.role}" selected`)}</select>
+        <button class="btn ${u.suspended ? 'bp' : 'bg'}" style="font-size:12px;" onclick="adminToggleUserSuspend(${u.id}, ${!u.suspended})">${u.suspended ? 'Reactivate' : 'Suspend'}</button>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function adminUsersSearch(value) {
+  clearTimeout(adminUsersSearchTimer);
+  adminUsersSearchTimer = setTimeout(() => {
+    ADMIN_USERS_SEARCH = value.trim();
+    ADMIN_USERS_OFFSET = 0;
+    loadAdminUsers();
+  }, 300);
+}
+
+function adminUsersFilterRole(value) {
+  ADMIN_USERS_ROLE = value;
+  ADMIN_USERS_OFFSET = 0;
+  loadAdminUsers();
+}
+
+function adminUsersFilterSuspended(value) {
+  ADMIN_USERS_SUSPENDED = value;
+  ADMIN_USERS_OFFSET = 0;
+  loadAdminUsers();
+}
+
+function adminUsersPage(direction) {
+  ADMIN_USERS_OFFSET = Math.max(0, ADMIN_USERS_OFFSET + direction * ADMIN_USERS_LIMIT);
+  loadAdminUsers();
+}
+
+async function adminToggleUserSuspend(id, suspended) {
+  if (suspended && !window.confirm('Suspend this account? They will be immediately signed out everywhere and unable to sign back in.')) return;
+  try {
+    const res = await fetch(`/api/admin/users/${id}/suspend`, {
+      method: 'PATCH', headers: adAuthHeaders(), body: JSON.stringify({ suspended }),
+    });
+    const data = await res.json();
+    if (!res.ok) { if (typeof window.T === 'function') window.T(data.error || 'Failed to update'); return; }
+    if (typeof window.T === 'function') window.T(data.message);
+    await loadAdminUsers();
+  } catch (err) {
+    console.error(err);
+    if (typeof window.T === 'function') window.T('Unable to update — check your connection');
+  }
+}
+
+async function adminChangeUserRole(id, role) {
+  try {
+    const res = await fetch(`/api/admin/users/${id}/role`, {
+      method: 'PATCH', headers: adAuthHeaders(), body: JSON.stringify({ role }),
+    });
+    const data = await res.json();
+    if (!res.ok) { if (typeof window.T === 'function') window.T(data.error || 'Failed to update'); await loadAdminUsers(); return; }
+    if (typeof window.T === 'function') window.T(data.message);
+    await loadAdminUsers();
+  } catch (err) {
+    console.error(err);
+    if (typeof window.T === 'function') window.T('Unable to update — check your connection');
+    await loadAdminUsers();
+  }
 }
 
 // Referenced from onclick="" attributes in the template below, which run in
@@ -198,6 +723,25 @@ window.adminSetLicenceTab = adminSetLicenceTab;
 window.adminSetLicenceStatus = adminSetLicenceStatus;
 window.adminRejectLicence = adminRejectLicence;
 window.adminSetSection = adminSetSection;
+window.adminAuditFilterAction = adminAuditFilterAction;
+window.adminAuditPage = adminAuditPage;
+window.adminBookingsSearch = adminBookingsSearch;
+window.adminBookingsFilterStatus = adminBookingsFilterStatus;
+window.adminBookingsFilterPayment = adminBookingsFilterPayment;
+window.adminBookingsPage = adminBookingsPage;
+window.adminMpesaSearch = adminMpesaSearch;
+window.adminMpesaFilterStatus = adminMpesaFilterStatus;
+window.adminMpesaPage = adminMpesaPage;
+window.adminProvidersSearch = adminProvidersSearch;
+window.adminProvidersFilterVerified = adminProvidersFilterVerified;
+window.adminProvidersPage = adminProvidersPage;
+window.adminToggleProviderVerified = adminToggleProviderVerified;
+window.adminUsersSearch = adminUsersSearch;
+window.adminUsersFilterRole = adminUsersFilterRole;
+window.adminUsersFilterSuspended = adminUsersFilterSuspended;
+window.adminUsersPage = adminUsersPage;
+window.adminToggleUserSuspend = adminToggleUserSuspend;
+window.adminChangeUserRole = adminChangeUserRole;
 
 export function renderAdminDashboardPage() {
   const root = document.getElementById('admin-dashboard');
@@ -205,14 +749,28 @@ export function renderAdminDashboardPage() {
   root.dataset.rendered = '1';
   root.innerHTML = `
     <div class="sec">
-      <div style="display:flex;gap:24px;margin-bottom:24px;border-bottom:1px solid var(--bdr);">
-        <div class="ad-section-tab" style="cursor:pointer;padding:0 0 12px;font-size:15px;font-weight:700;color:var(--dark);border-bottom:2px solid var(--dark);" onclick="adminSetSection('listings', this)">Listings</div>
-        <div class="ad-section-tab" style="cursor:pointer;padding:0 0 12px;font-size:15px;font-weight:700;color:var(--stone);border-bottom:2px solid transparent;" onclick="adminSetSection('licences', this)">
+      <div style="display:flex;gap:24px;margin-bottom:24px;border-bottom:1px solid var(--bdr);overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;">
+        <div class="ad-section-tab" style="cursor:pointer;padding:0 0 12px;font-size:15px;font-weight:700;color:var(--dark);border-bottom:2px solid var(--dark);white-space:nowrap;flex-shrink:0;" onclick="adminSetSection('overview', this)">Overview</div>
+        <div class="ad-section-tab" style="cursor:pointer;padding:0 0 12px;font-size:15px;font-weight:700;color:var(--stone);border-bottom:2px solid transparent;white-space:nowrap;flex-shrink:0;" onclick="adminSetSection('listings', this)">Listings</div>
+        <div class="ad-section-tab" style="cursor:pointer;padding:0 0 12px;font-size:15px;font-weight:700;color:var(--stone);border-bottom:2px solid transparent;white-space:nowrap;flex-shrink:0;" onclick="adminSetSection('licences', this)">
           Agent Licences <span id="ad-licence-pending-count" style="background:#E63946;color:#fff;border-radius:10px;padding:1px 8px;font-size:11px;margin-left:4px;">0</span>
         </div>
+        <div class="ad-section-tab" style="cursor:pointer;padding:0 0 12px;font-size:15px;font-weight:700;color:var(--stone);border-bottom:2px solid transparent;white-space:nowrap;flex-shrink:0;" onclick="adminSetSection('providers', this)">Service Providers</div>
+        <div class="ad-section-tab" style="cursor:pointer;padding:0 0 12px;font-size:15px;font-weight:700;color:var(--stone);border-bottom:2px solid transparent;white-space:nowrap;flex-shrink:0;" onclick="adminSetSection('bookings', this)">Bookings</div>
+        <div class="ad-section-tab" style="cursor:pointer;padding:0 0 12px;font-size:15px;font-weight:700;color:var(--stone);border-bottom:2px solid transparent;white-space:nowrap;flex-shrink:0;" onclick="adminSetSection('mpesa', this)">Payments</div>
+        <div class="ad-section-tab" style="cursor:pointer;padding:0 0 12px;font-size:15px;font-weight:700;color:var(--stone);border-bottom:2px solid transparent;white-space:nowrap;flex-shrink:0;" onclick="adminSetSection('users', this)">Users</div>
+        <div class="ad-section-tab" style="cursor:pointer;padding:0 0 12px;font-size:15px;font-weight:700;color:var(--stone);border-bottom:2px solid transparent;white-space:nowrap;flex-shrink:0;" onclick="adminSetSection('audit', this)">Audit Log</div>
       </div>
 
-      <div id="ad-section-listings">
+      <div id="ad-section-overview">
+        <div style="margin-bottom:24px;">
+          <div class="st" style="margin-bottom:4px;">Platform <span>Overview</span></div>
+          <div class="ssub">A live snapshot of users, listings, bookings, and payments across the platform.</div>
+        </div>
+        <div id="ad-overview"></div>
+      </div>
+
+      <div id="ad-section-listings" style="display:none">
         <div style="margin-bottom:24px;">
           <div class="st" style="margin-bottom:4px;">Listing <span>Moderation</span></div>
           <div class="ssub">Review and approve properties submitted by agents and landlords before they go live.</div>
@@ -239,8 +797,132 @@ export function renderAdminDashboardPage() {
         </div>
         <div id="ad-licences"></div>
       </div>
+
+      <div id="ad-section-providers" style="display:none">
+        <div style="margin-bottom:24px;">
+          <div class="st" style="margin-bottom:4px;">Service Provider <span>Verification</span></div>
+          <div class="ssub">Providers stay hidden from the public marketplace until verified here — this is the only way to turn that on.</div>
+        </div>
+        <div style="display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap;">
+          <input class="fi" style="flex:1;min-width:200px;" type="text" placeholder="Search name, email, or location…" oninput="adminProvidersSearch(this.value)">
+          <select class="fi" style="width:auto;" onchange="adminProvidersFilterVerified(this.value)">
+            <option value="false" selected>Unverified only</option>
+            <option value="true">Verified only</option>
+            <option value="">All providers</option>
+          </select>
+        </div>
+        <div id="ad-providers"></div>
+        <div style="display:flex;justify-content:center;align-items:center;gap:16px;margin-top:16px;">
+          <button class="btn bg" id="ad-providers-prev" style="font-size:12px;" onclick="adminProvidersPage(-1)">← Prev</button>
+          <span id="ad-providers-page-info" style="font-size:12px;color:var(--stone);">0–0 of 0</span>
+          <button class="btn bg" id="ad-providers-next" style="font-size:12px;" onclick="adminProvidersPage(1)">Next →</button>
+        </div>
+      </div>
+
+      <div id="ad-section-bookings" style="display:none">
+        <div style="margin-bottom:24px;">
+          <div class="st" style="margin-bottom:4px;">Booking <span>Oversight</span></div>
+          <div class="ssub">Read-only view across every user's bookings — status changes/payment overrides aren't done here.</div>
+        </div>
+        <div style="display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap;">
+          <input class="fi" style="flex:1;min-width:200px;" type="text" placeholder="Search reference, buyer, or listing…" oninput="adminBookingsSearch(this.value)">
+          <select class="fi" style="width:auto;" onchange="adminBookingsFilterStatus(this.value)">
+            <option value="">All statuses</option>
+            <option value="pending">Pending</option>
+            <option value="confirmed">Confirmed</option>
+            <option value="cancelled">Cancelled</option>
+            <option value="completed">Completed</option>
+          </select>
+          <select class="fi" style="width:auto;" onchange="adminBookingsFilterPayment(this.value)">
+            <option value="">All payments</option>
+            <option value="paid">Paid</option>
+            <option value="unpaid">Unpaid</option>
+          </select>
+        </div>
+        <div id="ad-bookings"></div>
+        <div style="display:flex;justify-content:center;align-items:center;gap:16px;margin-top:16px;">
+          <button class="btn bg" id="ad-bookings-prev" style="font-size:12px;" onclick="adminBookingsPage(-1)">← Prev</button>
+          <span id="ad-bookings-page-info" style="font-size:12px;color:var(--stone);">0–0 of 0</span>
+          <button class="btn bg" id="ad-bookings-next" style="font-size:12px;" onclick="adminBookingsPage(1)">Next →</button>
+        </div>
+      </div>
+
+      <div id="ad-section-mpesa" style="display:none">
+        <div style="margin-bottom:24px;">
+          <div class="st" style="margin-bottom:4px;">M-Pesa <span>Payments</span></div>
+          <div class="ssub">Every STK push attempt and its resolution — useful for investigating a stuck or failed payment.</div>
+        </div>
+        <div style="display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap;">
+          <input class="fi" style="flex:1;min-width:200px;" type="text" placeholder="Search phone, receipt, or checkout ID…" oninput="adminMpesaSearch(this.value)">
+          <select class="fi" style="width:auto;" onchange="adminMpesaFilterStatus(this.value)">
+            <option value="">All statuses</option>
+            <option value="pending">Pending</option>
+            <option value="success">Success</option>
+            <option value="failed">Failed</option>
+          </select>
+        </div>
+        <div id="ad-mpesa"></div>
+        <div style="display:flex;justify-content:center;align-items:center;gap:16px;margin-top:16px;">
+          <button class="btn bg" id="ad-mpesa-prev" style="font-size:12px;" onclick="adminMpesaPage(-1)">← Prev</button>
+          <span id="ad-mpesa-page-info" style="font-size:12px;color:var(--stone);">0–0 of 0</span>
+          <button class="btn bg" id="ad-mpesa-next" style="font-size:12px;" onclick="adminMpesaPage(1)">Next →</button>
+        </div>
+      </div>
+
+      <div id="ad-section-users" style="display:none">
+        <div style="margin-bottom:24px;">
+          <div class="st" style="margin-bottom:4px;">User <span>Management</span></div>
+          <div class="ssub">Search and manage every account on the platform — change roles or suspend access.</div>
+        </div>
+        <div style="display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap;">
+          <input class="fi" style="flex:1;min-width:200px;" type="text" placeholder="Search name or email…" oninput="adminUsersSearch(this.value)">
+          <select class="fi" style="width:auto;" onchange="adminUsersFilterRole(this.value)">
+            <option value="">All roles</option>
+            <option value="buyer">Buyer</option>
+            <option value="agent">Agent</option>
+            <option value="landlord">Landlord</option>
+            <option value="provider">Provider</option>
+            <option value="admin">Admin</option>
+          </select>
+          <select class="fi" style="width:auto;" onchange="adminUsersFilterSuspended(this.value)">
+            <option value="">All accounts</option>
+            <option value="false">Active only</option>
+            <option value="true">Suspended only</option>
+          </select>
+        </div>
+        <div id="ad-users"></div>
+        <div style="display:flex;justify-content:center;align-items:center;gap:16px;margin-top:16px;">
+          <button class="btn bg" id="ad-users-prev" style="font-size:12px;" onclick="adminUsersPage(-1)">← Prev</button>
+          <span id="ad-users-page-info" style="font-size:12px;color:var(--stone);">0–0 of 0</span>
+          <button class="btn bg" id="ad-users-next" style="font-size:12px;" onclick="adminUsersPage(1)">Next →</button>
+        </div>
+      </div>
+
+      <div id="ad-section-audit" style="display:none">
+        <div style="margin-bottom:24px;">
+          <div class="st" style="margin-bottom:4px;">Audit <span>Log</span></div>
+          <div class="ssub">Every moderation action taken through this dashboard, and which admin took it.</div>
+        </div>
+        <div style="display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap;">
+          <select class="fi" style="width:auto;" onchange="adminAuditFilterAction(this.value)">
+            <option value="">All actions</option>
+            <option value="listing.status">Listing status changed</option>
+            <option value="agent_licence.status">Agent licence status changed</option>
+            <option value="service_provider.verify">Provider verification changed</option>
+            <option value="user.suspend">User suspension changed</option>
+            <option value="user.role">User role changed</option>
+          </select>
+        </div>
+        <div id="ad-audit"></div>
+        <div style="display:flex;justify-content:center;align-items:center;gap:16px;margin-top:16px;">
+          <button class="btn bg" id="ad-audit-prev" style="font-size:12px;" onclick="adminAuditPage(-1)">← Prev</button>
+          <span id="ad-audit-page-info" style="font-size:12px;color:var(--stone);">0–0 of 0</span>
+          <button class="btn bg" id="ad-audit-next" style="font-size:12px;" onclick="adminAuditPage(1)">Next →</button>
+        </div>
+      </div>
     </div>
   `;
+  loadAdminOverview();
   loadAdminListings('pending');
   loadAdminLicences('pending');
 }

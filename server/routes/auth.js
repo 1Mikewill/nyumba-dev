@@ -88,6 +88,10 @@ router.post('/login', async (req, res) => {
     const match = await bcrypt.compare(password, user.password_hash);
     if (!match) return res.status(401).json({ error: 'Invalid credentials' });
 
+    if (user.suspended) {
+      return res.status(403).json({ error: 'This account has been suspended. Contact support for assistance.' });
+    }
+
     const token = jwt.sign({ id: user.id, email: user.email, role: user.role, token_version: user.token_version || 0 },
       process.env.JWT_SECRET, { expiresIn: process.env.JWT_EXPIRES_IN || '7d' });
 
@@ -175,6 +179,10 @@ router.post('/google', async (req, res) => {
         provider: 'google',
       }).returning('id');
       user = await db('users').where({ id }).first();
+    }
+
+    if (user.suspended) {
+      return res.status(403).json({ error: 'This account has been suspended. Contact support for assistance.' });
     }
 
     const token = jwt.sign({ id: user.id, email: user.email, role: user.role, token_version: user.token_version || 0 },

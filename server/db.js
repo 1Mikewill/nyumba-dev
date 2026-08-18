@@ -33,6 +33,12 @@ export async function initDB() {
   if (await has('users') && !await db.schema.hasColumn('users', 'token_version')) {
     await db.schema.alterTable('users', t => { t.integer('token_version').notNullable().defaultTo(0); });
   }
+  // Admin-set suspension flag. Checked at login/Google sign-in (clear error
+  // message for a fresh login attempt) and in requireAuth (kills an already-
+  // active session immediately, the same way a token_version bump does).
+  if (await has('users') && !await db.schema.hasColumn('users', 'suspended')) {
+    await db.schema.alterTable('users', t => { t.boolean('suspended').notNullable().defaultTo(false); });
+  }
 
   if (!await has('listings')) await db.schema.createTable('listings', t => {
     t.increments('id'); t.string('slug').unique(); t.string('title').notNullable();
@@ -135,6 +141,15 @@ export async function initDB() {
     t.decimal('amount', 10, 2).notNullable(); t.string('description');
     t.integer('booking_id'); t.string('status').defaultTo('pending');
     t.string('mpesa_receipt'); t.json('raw_callback'); t.timestamps(true, true);
+  });
+
+  // Records who did what in the admin dashboard -- e.g. "which admin approved
+  // this listing" was previously unanswerable even though req.user.id was
+  // available at every call site, it just never got written down anywhere.
+  if (!await has('admin_audit_log')) await db.schema.createTable('admin_audit_log', t => {
+    t.increments('id'); t.integer('admin_id').notNullable();
+    t.string('action').notNullable(); t.string('target_type').notNullable();
+    t.integer('target_id'); t.json('details'); t.timestamps(true, true);
   });
 
   console.log('✅ Database ready:', process.env.DATABASE_URL?.split('@')[1]);
