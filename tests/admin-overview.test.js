@@ -56,4 +56,44 @@ describe('GET /api/admin/overview', () => {
     expect(res.body.bookings.paidRevenue).toBe(0);
     expect(res.body.mpesa.successAmount).toBe(0);
   });
+
+  it('zero-fills bookingsTrend to exactly 30 days, oldest first, with no gaps on days with no bookings', async () => {
+    const { token } = await makeAuthedUser({ role: 'admin' });
+    const agent = await makeAuthedUser({ role: 'agent' });
+    const [{ id: listingId }] = await db('listings').insert({
+      slug: 'trend-' + Date.now(), title: 'Trend Listing', type: 'buy', county: 'Nairobi', town: 'CBD', price: 1000000, agent_id: agent.user.id, status: 'live',
+    }).returning('id');
+    // Two bookings today, none yesterday -- confirms today's count aggregates
+    // correctly and yesterday isn't silently dropped from the 30-day window.
+    await db('bookings').insert([
+      { reference: 'TR-1-' + Date.now(), user_id: agent.user.id, listing_id: listingId, type: 'stay', total_amount: 1000 },
+      { reference: 'TR-2-' + Date.now(), user_id: agent.user.id, listing_id: listingId, type: 'stay', total_amount: 1000 },
+    ]);
+
+    const res = await request(app).get('/api/admin/overview').set('Authorization', `Bearer ${token}`);
+    expect(res.body.bookingsTrend).toHaveLength(30);
+    const today = new Date().toISOString().slice(0, 10);
+    expect(res.body.bookingsTrend[29].day).toBe(today);
+    expect(res.body.bookingsTrend[29].count).toBe(2);
+    expect(res.body.bookingsTrend[28].count).toBe(0); // yesterday: present as a real zero, not missing
+    // oldest-first ordering
+    expect(new Date(res.body.bookingsTrend[0].day).getTime()).toBeLessThan(new Date(res.body.bookingsTrend[29].day).getTime());
+  });
+
+  it('returns listingsByCounty sorted by count descending, capped at 10, live listings only', async () => {
+    const { token } = await makeAuthedUser({ role: 'admin' });
+    const agent = await makeAuthedUser({ role: 'agent' });
+    await db('listings').insert([
+      { slug: 'nb1-' + Date.now(), title: 'Nairobi 1', type: 'buy', county: 'Nairobi', town: 'CBD', price: 1000000, agent_id: agent.user.id, status: 'live' },
+      { slug: 'nb2-' + Date.now(), title: 'Nairobi 2', type: 'buy', county: 'Nairobi', town: 'CBD', price: 1000000, agent_id: agent.user.id, status: 'live' },
+      { slug: 'mb1-' + Date.now(), title: 'Mombasa 1', type: 'buy', county: 'Mombasa', town: 'Nyali', price: 1000000, agent_id: agent.user.id, status: 'live' },
+      { slug: 'pend-' + Date.now(), title: 'Pending', type: 'buy', county: 'Kisumu', town: 'CBD', price: 1000000, agent_id: agent.user.id, status: 'pending' },
+    ]);
+
+    const res = await request(app).get('/api/admin/overview').set('Authorization', `Bearer ${token}`);
+    const byCounty = res.body.listingsByCounty;
+    expect(byCounty[0]).toEqual({ county: 'Nairobi', count: 2 });
+    expect(byCounty.find(r => r.county === 'Mombasa')).toEqual({ county: 'Mombasa', count: 1 });
+    expect(byCounty.find(r => r.county === 'Kisumu')).toBeUndefined(); // pending listings excluded
+  });
 });

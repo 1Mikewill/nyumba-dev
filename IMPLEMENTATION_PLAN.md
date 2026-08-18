@@ -149,10 +149,20 @@ Requested explicitly before pushing. Verified with real Playwright screenshots (
 
 Also caught mid-diagnosis (test-script bug, not app bug, but worth noting since it could recur): reused a JWT issued *before* a DB role promotion in a verification script, whose embedded `role` claim was stale, causing every admin API call to 403 even though the DB row was correctly `admin`. Not an app issue — `requireRole` correctly enforces the token's own claims — but a reminder that verification scripts must always re-login after changing a user's role, matching what the earlier user-management tests already established deliberately.
 
+### Added: two charts on the Overview tab (the deliberately-last item from the admin-dashboard upgrade list)
+
+Followed the project's `dataviz` skill procedure in order (form before color; color last; validate, don't eyeball). Two single-series charts, each its own sequential hue rather than a shared categorical palette:
+
+- **Bookings, last 30 days** — SVG area+line, zero-filled per day server-side (`GET /api/admin/overview`'s new `bookingsTrend`) so a day with no bookings renders as a real zero bar, not a gap that reads as missing data. Hover shows a crosshair snapped to the nearest day plus a tooltip with the exact count, per `interaction.md`'s line-chart pattern.
+- **Live listings by county** — horizontal bars (top 10, `listingsByCounty`), chosen over vertical columns specifically because county names are long (`choosing-a-form.md`'s explicit horizontal-for-long-labels rule) — built as HTML/CSS rows rather than SVG, which handles arbitrary-length text far more reliably than SVG text layout. Direct value label at each bar's tip; hover lifts the bar and shows a tooltip.
+- **Color, checked not guessed**: neither chart needed the categorical validator (both are single-series, and `color-formula.md` is explicit that running the categorical check against a sequential ramp fails by design). Instead checked each candidate mark color's contrast against the app's real card surface with the skill's own `contrast()` export: the app's primary `--gold` (`#C8A84B`) only clears 2.29:1 against white and was rejected; its darker `--gm` step (`#A8882B`, 3.38:1) passed and became the trend line's color, keeping the chart tied to the app's own brand rather than the skill's generic default blue. The county chart reuses `#2563EB`, a blue already established elsewhere in this codebase as a status color (`provider-dashboard.js`), for a hue clearly distinct from the gold trend chart per the "two sequential contexts on one page get two hues" rule.
+- **Rendered and looked at it** (the skill's explicit final step, not just code review): Playwright screenshots at desktop/tablet/mobile, including hovering a real data point on each chart to confirm the crosshair and tooltip actually render, not just that the code compiles.
+- Backend: `bookingsPerDayLast30()` and `listingsByCountyTop10()` in `admin.js`, added to the existing `/overview` response, no new schema. Verified with 2 new tests in `tests/admin-overview.test.js` (zero-fill correctness across a real 30-day window, sort/cap/live-only filtering on the county breakdown).
+
 ### Full verification snapshot for this update
 
 ```text
-Vitest: 17 test files passed, 116 tests passed
-Playwright: 3 e2e tests passed
+Vitest: 17 test files passed, 118 tests passed
+Playwright: 4 e2e tests passed (1 flaked on the pre-existing save-property smoke test, unrelated to this session's changes -- passed clean on immediate retry with zero code changes)
 Vite production build: passed
 ```

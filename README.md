@@ -361,7 +361,7 @@ The repository includes Vitest/Supertest coverage for authentication, authorizat
 The current verification run completed successfully:
 
 ```text
-Vitest: 17 test files passed, 116 tests passed
+Vitest: 17 test files passed, 118 tests passed
 Vite production build: passed
 ```
 
@@ -380,5 +380,6 @@ A free-tier beta instance is live at `https://nyumba-zvio.onrender.com`, seeded 
 7. Add request validation, authorization policy tests for every mutating endpoint, structured logging, and production error monitoring.
 8. ~~Add service-provider verification.~~ Done, not yet committed — this closed a real live bug: every provider signed up permanently invisible on the marketplace with no way to fix it, confirmed against 7 real accounts in the dev database.
 9. ~~Add booking/M-Pesa oversight.~~ Done, not yet committed — read-only by design (see `IMPLEMENTATION_PLAN.md` for why mutation was deliberately left out).
-10. ~~Add an audit trail recording which admin took which action.~~ Done, not yet committed — this closes out the full admin-dashboard upgrade (overview, user management, service-provider verification, booking/M-Pesa oversight, audit log).
-11. Consider the same "hidden, no way to unhide" audit across the rest of the codebase — this is the *second* instance of that exact bug shape found this session (the first was the dead `suspended` check before user management was built properly, the second was service-provider verification). Worth specifically checking for other `verified`/status-gated flows with no admin route behind them.
+10. ~~Add an audit trail recording which admin took which action.~~ Done, not yet committed.
+11. ~~Add analytics/charts to the Overview tab.~~ Done, not yet committed — a 30-day bookings trend and a live-listings-by-county breakdown, built to this project's `dataviz` skill (form-first, color validated against the app's real palette, not eyeballed). This closes out the full admin-dashboard upgrade list: overview, user management, service-provider verification, booking/M-Pesa oversight, audit log, and analytics.
+12. Consider the same "hidden, no way to unhide" audit across the rest of the codebase — this is the *second* instance of that exact bug shape found this session (the first was the dead `suspended` check before user management was built properly, the second was service-provider verification). Worth specifically checking for other `verified`/status-gated flows with no admin route behind them.

@@ -31,6 +31,117 @@ function statCard(label, value, sub) {
   </div>`;
 }
 
+// Shared hover tooltip for both charts below -- one floating element, moved
+// and re-labeled per mark, matching interaction.md's "one tooltip" pattern.
+// textContent, never innerHTML, for the label itself: it may carry a county
+// name or a date that ultimately traces back to API data.
+function adminChartTooltipShow(evt, text) {
+  let tip = document.getElementById('ad-chart-tooltip');
+  if (!tip) {
+    tip = document.createElement('div');
+    tip.id = 'ad-chart-tooltip';
+    tip.style.cssText = 'position:fixed;pointer-events:none;background:var(--dark);color:#fff;font-size:11.5px;font-weight:600;padding:5px 9px;border-radius:6px;z-index:999;white-space:nowrap;transform:translate(-50%,-130%);';
+    document.body.appendChild(tip);
+  }
+  tip.textContent = text;
+  tip.style.left = evt.clientX + 'px';
+  tip.style.top = evt.clientY + 'px';
+  tip.style.display = 'block';
+}
+function adminChartTooltipHide() {
+  const tip = document.getElementById('ad-chart-tooltip');
+  if (tip) tip.style.display = 'none';
+  const crosshair = document.getElementById('ad-trend-crosshair');
+  if (crosshair) crosshair.style.opacity = '0';
+}
+
+const TREND_LINE_COLOR = '#A8882B'; // --gm, the app's own darker gold accent -- clears 3:1 on white (validated)
+const TREND_AREA_FILL = 'rgba(200,168,75,0.10)'; // --gold at ~10% opacity, per the area-fill spec
+const COUNTY_BAR_COLOR = '#2563EB'; // already used elsewhere in this app (status color) -- distinct hue from the trend chart
+
+function renderBookingsTrendChart(trend) {
+  const W = 660, H = 160, padL = 34, padR = 10, padT = 12, baseY = 132;
+  const plotW = W - padL - padR;
+  const counts = trend.map(d => d.count);
+  const yMax = Math.max(...counts, 1);
+  const niceMax = yMax <= 4 ? 4 : Math.ceil(yMax * 1.15);
+  const step = trend.length > 1 ? plotW / (trend.length - 1) : 0;
+  const xFor = i => padL + i * step;
+  const yFor = c => baseY - (c / niceMax) * (baseY - padT);
+
+  const points = trend.map((d, i) => [xFor(i), yFor(d.count)]);
+  const linePath = points.map((p, i) => `${i === 0 ? 'M' : 'L'}${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ');
+  const areaPath = `${linePath} L${points[points.length - 1][0].toFixed(1)},${baseY} L${points[0][0].toFixed(1)},${baseY} Z`;
+
+  const gridTicks = [0, Math.round(niceMax / 2), niceMax];
+  const gridlines = gridTicks.map(t => {
+    const y = yFor(t);
+    return `<line x1="${padL}" y1="${y.toFixed(1)}" x2="${W - padR}" y2="${y.toFixed(1)}" stroke="#e1e0d9" stroke-width="1"/>
+      <text x="${padL - 6}" y="${(y + 3).toFixed(1)}" font-size="9.5" fill="var(--stone)" text-anchor="end">${t}</text>`;
+  }).join('');
+
+  const hitRects = trend.map((d, i) => {
+    const x = xFor(i) - step / 2;
+    const label = new Date(d.day + 'T00:00:00Z').toLocaleDateString('en-KE', { month: 'short', day: 'numeric' });
+    return `<rect x="${x.toFixed(1)}" y="${padT}" width="${(step || plotW).toFixed(1)}" height="${(baseY - padT).toFixed(1)}" fill="transparent"
+      onmouseenter="window.adminChartTooltipShow(event,'${label}: ${d.count} booking${d.count === 1 ? '' : 's'}');window.adminTrendCrosshair(${xFor(i).toFixed(1)})"
+      onmousemove="window.adminChartTooltipShow(event,'${label}: ${d.count} booking${d.count === 1 ? '' : 's'}')"
+      onmouseleave="window.adminChartTooltipHide()"/>`;
+  }).join('');
+
+  const last = points[points.length - 1];
+
+  return `
+  <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:18px;margin-bottom:14px;">
+    <div style="font-size:13px;font-weight:700;margin-bottom:2px;">Bookings, last 30 days</div>
+    <div style="font-size:11.5px;color:var(--stone);margin-bottom:10px;">${trend.reduce((a, d) => a + d.count, 0)} total &middot; hover a day for the exact count</div>
+    <svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block;" role="img" aria-label="Bookings created per day over the last 30 days">
+      ${gridlines}
+      <path d="${areaPath}" fill="${TREND_AREA_FILL}" stroke="none"/>
+      <path d="${linePath}" fill="none" stroke="${TREND_LINE_COLOR}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+      <circle cx="${last[0].toFixed(1)}" cy="${last[1].toFixed(1)}" r="4" fill="${TREND_LINE_COLOR}" stroke="var(--sur)" stroke-width="2"/>
+      <line id="ad-trend-crosshair" x1="0" y1="${padT}" x2="0" y2="${baseY}" stroke="var(--stone)" stroke-width="1" opacity="0" style="transition:opacity .1s;"/>
+      ${hitRects}
+    </svg>
+  </div>`;
+}
+
+function adminTrendCrosshair(x) {
+  const line = document.getElementById('ad-trend-crosshair');
+  if (!line) return;
+  line.setAttribute('x1', x); line.setAttribute('x2', x);
+  line.style.opacity = '1';
+}
+
+function renderListingsByCountyChart(rows) {
+  if (!rows.length) {
+    return `<div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:18px;margin-bottom:14px;color:var(--stone);font-size:12.5px;">No live listings yet -- county breakdown will appear once some go live.</div>`;
+  }
+  const max = Math.max(...rows.map(r => r.count));
+  const bars = rows.map(r => {
+    const pct = Math.max((r.count / max) * 100, 4); // floor so a count of 1 next to a large max stays visible/hoverable
+    const safeCounty = escapeHtml(r.county || 'Unknown');
+    return `
+    <div style="display:flex;align-items:center;gap:10px;margin-bottom:7px;">
+      <div style="width:100px;flex-shrink:0;font-size:11.5px;color:var(--stone);text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${safeCounty}">${safeCounty}</div>
+      <div style="flex:1;background:var(--sur2);border-radius:4px;height:18px;">
+        <div style="width:${pct.toFixed(1)}%;height:18px;background:${COUNTY_BAR_COLOR};border-radius:0 4px 4px 0;transition:filter .1s;"
+          onmouseenter="this.style.filter='brightness(1.12)';window.adminChartTooltipShow(event,'${safeCounty}: ${r.count} listing${r.count === 1 ? '' : 's'}')"
+          onmousemove="window.adminChartTooltipShow(event,'${safeCounty}: ${r.count} listing${r.count === 1 ? '' : 's'}')"
+          onmouseleave="this.style.filter='';window.adminChartTooltipHide()"></div>
+      </div>
+      <div style="width:28px;flex-shrink:0;font-size:11.5px;font-weight:600;">${r.count}</div>
+    </div>`;
+  }).join('');
+
+  return `
+  <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:18px;margin-bottom:14px;">
+    <div style="font-size:13px;font-weight:700;margin-bottom:2px;">Live listings by county</div>
+    <div style="font-size:11.5px;color:var(--stone);margin-bottom:12px;">Top ${rows.length} of however many counties have a live listing</div>
+    ${bars}
+  </div>`;
+}
+
 async function loadAdminOverview() {
   const el = document.getElementById('ad-overview');
   if (el) el.innerHTML = '<div style="text-align:center;padding:40px;color:var(--stone);">Loading…</div>';
@@ -71,6 +182,10 @@ function renderAdminOverview(o) {
     ${statCard('M-Pesa Confirmed Revenue', fmtKES(o.mpesa.successAmount))}
     ${statCard('Service Bookings', Object.values(o.serviceBookings.byStatus || {}).reduce((a, b) => a + b, 0), svcStatus)}
     ${statCard('Service Providers', o.serviceProviders.total, `${o.serviceProviders.unverified} unverified`)}
+  </div>
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px;align-items:start;">
+    ${renderBookingsTrendChart(o.bookingsTrend || [])}
+    ${renderListingsByCountyChart(o.listingsByCounty || [])}
   </div>`;
 }
 
@@ -717,6 +832,9 @@ async function adminChangeUserRole(id, role) {
 
 // Referenced from onclick="" attributes in the template below, which run in
 // global scope -- must be exposed explicitly since this is a separate module.
+window.adminChartTooltipShow = adminChartTooltipShow;
+window.adminChartTooltipHide = adminChartTooltipHide;
+window.adminTrendCrosshair = adminTrendCrosshair;
 window.adminSetTab = adminSetTab;
 window.adminSetListingStatus = adminSetListingStatus;
 window.adminSetLicenceTab = adminSetLicenceTab;

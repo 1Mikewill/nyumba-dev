@@ -40,6 +40,32 @@ router.get('/audit-log', async (req, res) => {
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
+// Zero-fills the last N days so the trend chart never has a gap where a day
+// simply had no bookings -- a missing bar reads as "no data", not "zero".
+async function bookingsPerDayLast30() {
+  const rows = await db('bookings')
+    .where('created_at', '>=', db.raw("now() - interval '30 days'"))
+    .select(db.raw("to_char(date_trunc('day', created_at), 'YYYY-MM-DD') as day"))
+    .count('* as count')
+    .groupBy('day');
+  const byDay = rows.reduce((acc, r) => { acc[r.day] = Number(r.count); return acc; }, {});
+  const days = [];
+  for (let i = 29; i >= 0; i--) {
+    const d = new Date();
+    d.setUTCDate(d.getUTCDate() - i);
+    const key = d.toISOString().slice(0, 10);
+    days.push({ day: key, count: byDay[key] || 0 });
+  }
+  return days;
+}
+
+async function listingsByCountyTop10() {
+  const rows = await db('listings').where({ status: 'live' })
+    .select('county').count('* as count').groupBy('county')
+    .orderBy('count', 'desc').limit(10);
+  return rows.map(r => ({ county: r.county, count: Number(r.count) }));
+}
+
 // GET /api/admin/overview — platform-health summary for the dashboard landing view.
 // Read-only aggregates across existing tables; adds no new schema.
 router.get('/overview', async (req, res) => {
@@ -51,6 +77,7 @@ router.get('/overview', async (req, res) => {
       mpesaByStatus, mpesaSuccessAmount,
       serviceBookingsByStatus,
       providersTotal, providersUnverified,
+      bookingsTrend, listingsByCounty,
     ] = await Promise.all([
       countByColumn('users', 'role'),
       db('users').where({ suspended: true }).count('id as count').first(),
@@ -64,6 +91,8 @@ router.get('/overview', async (req, res) => {
       countByColumn('service_bookings'),
       db('service_providers').count('id as count').first(),
       db('service_providers').where({ verified: false }).count('id as count').first(),
+      bookingsPerDayLast30(),
+      listingsByCountyTop10(),
     ]);
 
     res.json({
@@ -74,6 +103,7 @@ router.get('/overview', async (req, res) => {
       mpesa: { byStatus: mpesaByStatus, successAmount: Number(mpesaSuccessAmount.total || 0) },
       serviceBookings: { byStatus: serviceBookingsByStatus },
       serviceProviders: { total: Number(providersTotal.count), unverified: Number(providersUnverified.count) },
+      bookingsTrend, listingsByCounty,
     });
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
