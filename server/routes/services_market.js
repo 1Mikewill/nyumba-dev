@@ -14,14 +14,16 @@ function svcRef() {
 router.get('/providers', async (req, res) => {
   try {
     const { skill, location, q, top_pro, limit = 30 } = req.query;
-    let query = db('service_providers')
-      .where({ verified: true, available: true })
-      .orderBy('rating', 'desc')
-      .limit(Number(limit));
-    if (location) query = query.where('location', location);
-    if (top_pro)  query = query.where({ top_pro: true });
-    if (q) query = query.whereLike('name', `%${q}%`);
-    if (skill) query = query.whereLike('skills', `%${skill}%`);
+    let query = db('service_providers as sp')
+      .leftJoin('users as u', 'sp.user_id', 'u.id')
+      .where({ 'sp.verified': true, 'sp.available': true })
+      .orderBy('sp.rating', 'desc')
+      .limit(Number(limit))
+      .select('sp.*', 'u.email'); // email is needed for the real contact links (WhatsApp/SMS/Email use sp.phone directly)
+    if (location) query = query.where('sp.location', location);
+    if (top_pro)  query = query.where({ 'sp.top_pro': true });
+    if (q) query = query.whereLike('sp.name', `%${q}%`);
+    if (skill) query = query.whereLike('sp.skills', `%${skill}%`);
     res.json(await query);
   } catch (err) { res.status(500).json({ error: err.message }); }
 });

@@ -230,6 +230,15 @@
   </div>
 </div></div>
 
+<!-- Contact a service provider -- real tel:/sms:/mailto:/wa.me links, no fake "send message" form since there's no backend behind one yet. -->
+<div class="mo" id="m-provider-contact"><div class="md">
+  <div class="mh"><div class="mt" id="pc-t">Contact Provider</div><button class="mx" onclick="CM('m-provider-contact')">✕</button></div>
+  <div class="mb">
+    <div style="display:flex;align-items:center;gap:12px;margin-bottom:20px;" id="pc-inf"></div>
+    <div style="display:flex;flex-direction:column;gap:9px;" id="pc-actions"></div>
+  </div>
+</div></div>
+
 <!-- M-Pesa -->
 <div class="mo" id="m-mpesa"><div class="md" style="max-width:400px;">
   <div class="mh"><div class="mt">M-Pesa Payment</div><button class="mx" onclick="CM('m-mpesa')">✕</button></div>
@@ -347,7 +356,7 @@
       </div>
       <div class="hsts">
         <div><div class="hsv">3,200+</div><div class="hsl">Properties Listed</div></div>
-        <div><div class="hsv">820+</div><div class="hsl">Verified Agents</div></div>
+        <div><div class="hsv">Verified</div><div class="hsl">Agents</div></div>
         <div><div class="hsv">47</div><div class="hsl">Counties Covered</div></div>
         <div><div class="hsv">M-Pesa</div><div class="hsl">Payments Accepted</div></div>
       </div>
@@ -364,6 +373,8 @@
       <div class="cc" onclick="SP('alerts')"><div class="ci">🔔</div><div class="cn">Property Alerts</div><div class="cct">Get notified first</div></div>
       <div class="cc" onclick="SP('market')"><div class="ci">📊</div><div class="cn">Market Trends</div><div class="cct">Q1 2026 index</div></div>
       <div class="cc" onclick="SP('list-property')"><div class="ci">➕</div><div class="cn">List a Property</div><div class="cct">From KES 3,500/mo</div></div>
+      <div class="cc" onclick="openBlogArticle('b6')"><div class="ci">📰</div><div class="cn">Real Estate Blog</div><div class="cct">Guides &amp; market news</div></div>
+      <div class="cc" onclick="openAIChat()"><div class="ci">🤖</div><div class="cn">AI Property Assistant</div><div class="cct">Ask a question, get matched</div></div>
     </div>
 
     <!-- TRUST STRIP -->
@@ -378,7 +389,7 @@
       </div>
       <div style="display:flex;align-items:center;gap:10px;flex:1;min-width:160px;">
         <div style="font-size:26px;">👤</div>
-        <div><div style="font-weight:600;font-size:13.5px;color:var(--dark);">820+ Verified Agents</div><div style="font-size:12px;color:var(--stone);">Licensed &amp; rated</div></div>
+        <div><div style="font-weight:600;font-size:13.5px;color:var(--dark);">Verified Agents</div><div style="font-size:12px;color:var(--stone);">Licensed &amp; rated</div></div>
       </div>
       <div style="display:flex;align-items:center;gap:10px;flex:1;min-width:160px;">
         <div style="font-size:26px;">🔔</div>
@@ -388,14 +399,6 @@
         <div style="font-size:26px;">🌍</div>
         <div><div style="font-weight:600;font-size:13.5px;color:var(--dark);">Diaspora Friendly</div><div style="font-size:12px;color:var(--stone);">USD/GBP pricing</div></div>
       </div>
-    </div>
-
-    <div class="shdr" style="margin-bottom:18px;margin-top:20px;"><div><div class="st">What We <span>Offer</span></div><div class="ssub">Everything for home buyers, renters, landlords and service customers.</div></div></div>
-    <div class="cg">
-      <div class="cc" onclick="SP('properties');setTgl('buy')"><div class="ci">🏠</div><div class="cn">Property Sales</div><div class="cct">Buy homes, plots &amp; investment assets</div></div>
-      <div class="cc" onclick="SP('properties');setTgl('rent')"><div class="ci">🔑</div><div class="cn">Rentals</div><div class="cct">Long-term rentals &amp; monthly lets</div></div>
-      <div class="cc" onclick="SP('stays')"><div class="ci">🌴</div><div class="cn">Vacation Stays</div><div class="cct">Beach houses, safari lodges, city escapes</div></div>
-      <div class="cc" onclick="SP('services')"><div class="ci">🔧</div><div class="cn">Home Services</div><div class="cct">Plumbing, electrical, cleaning &amp; more</div></div>
     </div>
 
     <div class="shdr" style="margin-top:38px; margin-bottom:16px;"><div><div class="st">Our <span>Home Services</span></div><div class="ssub">Trusted service providers for every property need.</div></div><button class="btn bg" onclick="SP('services')">Browse services →</button></div>
@@ -1019,7 +1022,7 @@
         </div>
         <div class="fr">
           <div><label class="fl">Bedrooms (min)</label><select class="fs" id="al-beds"><option>Any</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5+</option></select></div>
-          <div><label class="fl">Location</label><select class="fs" id="al-loc"><option>All Kenya</option><option>Nairobi</option><option>Mombasa</option><option>Kisumu</option><option>Nakuru</option></select></div>
+          <div><label class="fl">Location</label><select class="fs" id="al-loc"><option>All Kenya</option><option>Baringo</option><option>Bomet</option><option>Bungoma</option><option>Busia</option><option>Elgeyo-Marakwet</option><option>Embu</option><option>Garissa</option><option>Homa Bay</option><option>Isiolo</option><option>Kajiado</option><option>Kakamega</option><option>Kericho</option><option>Kiambu</option><option>Kilifi</option><option>Kirinyaga</option><option>Kisii</option><option>Kisumu</option><option>Kitui</option><option>Kwale</option><option>Laikipia</option><option>Lamu</option><option>Machakos</option><option>Makueni</option><option>Mandera</option><option>Marsabit</option><option>Meru</option><option>Migori</option><option>Mombasa</option><option>Murang'a</option><option>Nairobi</option><option>Nakuru</option><option>Nandi</option><option>Narok</option><option>Nyamira</option><option>Nyandarua</option><option>Nyeri</option><option>Samburu</option><option>Siaya</option><option>Taita-Taveta</option><option>Tana River</option><option>Tharaka-Nithi</option><option>Trans-Nzoia</option><option>Turkana</option><option>Uasin Gishu</option><option>Vihiga</option><option>Wajir</option><option>West Pokot</option></select></div>
         </div>
         <div class="fg"><label class="fl">Notify Me Via</label>
           <div style="display:flex;gap:14px;margin-top:4px;font-size:13px;">
@@ -1036,7 +1039,7 @@
       <div style="font-size:13px;font-weight:700;color:var(--stone);text-transform:uppercase;letter-spacing:.05em;margin-bottom:14px;">Your Active Alerts (<span id="al-count">0</span>)</div>
       <div id="al-list"></div>
       <div style="background:var(--sur2);border-radius:var(--r);padding:13px 15px;border:1px solid var(--bdr);font-size:12.5px;color:var(--stone);margin-top:14px;">
-        📩 Your alerts are checked every 15 minutes. You'll only be notified when new listings match - no spam.
+        📩 You'll get an email the moment a new listing goes live matching your alert - no spam, no waiting.
       </div>
     </div>
   </div>

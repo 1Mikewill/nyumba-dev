@@ -1,6 +1,8 @@
 import { Router } from 'express';
 import { db } from '../db.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
+import { sendMail } from '../mailer.js';
+import { slugifyCounty } from '../seo.js';
 
 const router = Router();
 
@@ -111,6 +113,50 @@ router.get('/overview', async (req, res) => {
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
+// Emails every active, non-paused alert whose criteria match a listing that
+// just went live. `alerts.property_type` is deliberately NOT part of the
+// match: POST /api/listings never actually captures that field (the column
+// exists but nothing sets it, so it's always null on real listings) --
+// matching on it would mean anyone who picked a specific type in their alert
+// gets zero notifications, ever, which is worse than not filtering on it.
+// Matches on the fields that are reliably populated: transaction type,
+// price range, minimum bedrooms, and county.
+async function notifyMatchingAlerts(listing, siteOrigin) {
+  const alerts = await db('alerts as a')
+    .join('users as u', 'a.user_id', 'u.id')
+    .where('a.active', true)
+    .where(function () { this.where('a.paused', false).orWhereNull('a.paused'); })
+    .where('a.transaction_type', listing.type)
+    .where(function () { this.whereNull('a.min_price').orWhere('a.min_price', '<=', listing.price); })
+    .where(function () { this.whereNull('a.max_price').orWhere('a.max_price', '>=', listing.price); })
+    .where(function () { this.whereNull('a.min_bedrooms').orWhere('a.min_bedrooms', '<=', listing.bedrooms || 0); })
+    .where(function () { this.whereNull('a.location').orWhereRaw('a.location ILIKE ?', [listing.county]); })
+    .select('a.id', 'a.name', 'a.notify_via', 'u.email', 'u.name as user_name');
+
+  if (!alerts.length) return;
+
+  const modePath = listing.type === 'rent' ? 'for-rent' : 'for-sale';
+  const countyPath = listing.county ? `/${slugifyCounty(listing.county)}` : '';
+  const listingsUrl = `${siteOrigin}/${modePath}${countyPath}`;
+
+  for (const alert of alerts) {
+    // notify_via is a real Postgres json column -- the pg driver already
+    // hands it back as a parsed array, not a string (learned the hard way
+    // on admin_audit_log.details earlier this session; not repeating it here).
+    const channels = Array.isArray(alert.notify_via) ? alert.notify_via : ['email'];
+    if (!channels.includes('email')) continue; // only email is actually wired up today -- sms/whatsapp/push are UI-only
+    try {
+      await sendMail({
+        to: alert.email,
+        subject: `New match for your alert "${alert.name}"`,
+        text: `Hi ${alert.user_name || ''},\n\nA new listing just went live that matches your alert "${alert.name}":\n\n${listing.title}\nKES ${Number(listing.price).toLocaleString()} · ${listing.town || listing.area || ''}, ${listing.county}\n\nSee it here: ${listingsUrl}\n\nManage or pause this alert anytime from your dashboard.`,
+      });
+    } catch (err) {
+      console.error(`Failed to send alert-match email for alert ${alert.id}:`, err.message || err);
+    }
+  }
+}
+
 const VALID_STATUSES = ['pending', 'live', 'rejected'];
 
 // GET /api/admin/listings?status=pending — moderation queue
@@ -135,8 +181,16 @@ router.patch('/listings/:id/status', async (req, res) => {
     }
     const listing = await db('listings').where({ id: req.params.id }).first();
     if (!listing) return res.status(404).json({ error: 'Listing not found' });
+    const wasLive = listing.status === 'live';
     await db('listings').where({ id: req.params.id }).update({ status, updated_at: new Date() });
     await logAdminAction(db, req.user.id, 'listing.status', 'listing', listing.id, { from: listing.status, to: status });
+    // Fire-and-forget: alert emails shouldn't make the admin's approve-click
+    // wait on N SMTP round trips. Only on a genuine pending/rejected -> live
+    // transition, so re-saving an already-live listing never re-notifies.
+    if (status === 'live' && !wasLive) {
+      const siteOrigin = `${req.protocol}://${req.get('host')}`;
+      notifyMatchingAlerts({ ...listing, status }, siteOrigin).catch(err => console.error('notifyMatchingAlerts failed:', err.message || err));
+    }
     res.json({ message: `Listing marked ${status}` });
   } catch (err) { res.status(500).json({ error: err.message }); }
 });

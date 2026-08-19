@@ -183,10 +183,10 @@ Every protected endpoint expects `Authorization: Bearer <jwt>`. Successful endpo
 | `/api/agents` | Browse verified agents, view details/listings, create agent profile | Public filters/detail requests or authenticated profile payloads in; agent objects out. |
 | `/api/bookings` | List own bookings, create booking, cancel booking | Authenticated booking details in; booking reference/status records out. |
 | `/api/mpesa` | Start STK, receive callback, read/query transaction status | Phone/payment/booking information or Daraja callback in; checkout IDs and payment state out. |
-| `/api/alerts`, `/api/saved-properties`, `/api/recently-viewed`, `/api/requests` | Buyer engagement and persistence | Alert/listing/request payloads in; user-specific records or public open requests out. |
+| `/api/alerts`, `/api/saved-properties`, `/api/recently-viewed`, `/api/requests` | Buyer engagement and persistence. Approving a listing (`/api/admin`) now emails every matching active alert. | Alert/listing/request payloads in; user-specific records or public open requests out. |
 | `/api/enquiries`, `/api/messages`, `/api/maintenance` | Property contact, communication, and maintenance workflows | Contact/message/maintenance payloads in; created or updated record acknowledgements out. |
 | `/api/crm` | Leads, pipeline, viewings, commissions, licence, performance, market information | Agent/admin-authenticated CRM fields in; owned CRM records, aggregates, and matches out. |
-| `/api/services/market` | Provider profiles, service jobs, reviews, categories, marketplace metrics | Provider/job/review payloads in; provider, booking, category, and aggregate data out. |
+| `/api/services/market` | Provider profiles (now including `email`, for real contact links), service jobs, reviews, categories, marketplace metrics | Provider/job/review payloads in; provider, booking, category, and aggregate data out. |
 | `/api/stays/ext` | Stay attributes, pricing suggestion, corporate users, destinations, tax/host reporting | Stay listing/corporate data and query filters in; extended stay records and report data out. |
 | `/api/landlord` | Landlord overview, tenants, rent generation/payment, documents | Landlord-authenticated management operations and upload data in; owner-scoped records/files out. |
 | `/api/admin` | Platform overview metrics; listing, EARB licence, and service-provider moderation; read-only booking/M-Pesa oversight; user search/role-change/suspend; audit log | Admin-only status decisions or user-management actions in; moderation queues, user directory, aggregate counts, audit trail, and state changes out. |
@@ -356,12 +356,12 @@ npm run test:e2e
 
 ## Testing and deployment
 
-The repository includes Vitest/Supertest coverage for authentication, authorization, listing ownership, alerts/saved/recent/request CRUD, M-Pesa flow safeguards, SEO helpers, routing, admin licence transactions, agent onboarding/CRM access, marketplace booking authorization, output-escaping helpers, admin user management (search/role-change/suspend, including live token-revocation behavior), platform overview aggregates, service-provider verification, read-only booking/M-Pesa oversight, the admin audit log, and dashboard behavior. Playwright covers a persisted saved-property browser smoke test, dashboard route-gating (unauthenticated/wrong-role redirects, and confirming a legitimate admin hard-refreshing the URL directly still gets in), and county filtering (directory clicks and the advanced-filter dropdown actually filter, not just navigate).
+The repository includes Vitest/Supertest coverage for authentication, authorization, listing ownership, alerts/saved/recent/request CRUD, M-Pesa flow safeguards, SEO helpers, routing, admin licence transactions, agent onboarding/CRM access, marketplace booking authorization, output-escaping helpers, admin user management (search/role-change/suspend, including live token-revocation behavior), platform overview aggregates, service-provider verification, read-only booking/M-Pesa oversight, the admin audit log, alert-match email notifications, and dashboard behavior. Playwright covers a persisted saved-property browser smoke test, dashboard route-gating (unauthenticated/wrong-role redirects, and confirming a legitimate admin hard-refreshing the URL directly still gets in), and county filtering (directory clicks and the advanced-filter dropdown actually filter, not just navigate).
 
 The current verification run completed successfully:
 
 ```text
-Vitest: 17 test files passed, 119 tests passed
+Vitest: 18 test files passed, 126 tests passed
 Vite production build: passed
 ```
 
@@ -383,4 +383,6 @@ A free-tier beta instance is live at `https://nyumba-zvio.onrender.com`, seeded 
 10. ~~Add an audit trail recording which admin took which action.~~ Done, not yet committed.
 11. ~~Add analytics/charts to the Overview tab.~~ Done, not yet committed — a 30-day bookings trend and a live-listings-by-county breakdown, built to this project's `dataviz` skill (form-first, color validated against the app's real palette, not eyeballed). This closes out the full admin-dashboard upgrade list: overview, user management, service-provider verification, booking/M-Pesa oversight, audit log, and analytics.
 12. ~~Fix county search: the "browse by county" directory listed all 47 counties as clickable but never actually filtered, and the advanced-filter dropdown only had 6 hardcoded options.~~ Done, not yet committed — see `IMPLEMENTATION_PLAN.md` for detail. This is the *third* instance this session of a UI element that looks complete but was never wired up.
-13. Audit the rest of the codebase for the same "hidden, no way to unhide" bug shape — three instances found this session so far (dead `suspended` check, permanently-unverifiable service providers, the dead county browser) is enough to treat as a standing category, not three unrelated one-offs.
+13. ~~Wire up Alerts to actually notify: the feature had full CRUD and a `notify_via` preference but nothing ever checked a new listing against saved alerts.~~ Done, not yet committed — surfaced by analyzing an external project's README for transferable ideas at the user's request; see `IMPLEMENTATION_PLAN.md`. The *fourth* instance this session of a UI/feature that looked complete but was never wired up.
+14. ~~Wire up real provider contact: the Providers directory was still rendering a hardcoded mock array, and "Contact Provider" was a fake toast with no real action.~~ Done, not yet committed — raised directly by the user; see `IMPLEMENTATION_PLAN.md`. The *fifth* instance this session of a UI/feature that looked complete but was never wired up. Now opens a real WhatsApp/Call/SMS/Email choice against real, admin-verified provider data.
+15. Audit the rest of the codebase for the same "hidden, no way to unhide" bug shape — five instances found this session so far (dead `suspended` check, permanently-unverifiable service providers, the dead county browser, the dead alerts pipeline, the fake provider-contact toast) is well past coincidence; treat it as a standing category.

@@ -955,6 +955,35 @@ function OAgent(agent){
   OM2('m-agent');
 }
 
+// Real contact channels for a service provider -- tel:/sms:/mailto:/wa.me
+// links that hand off to the phone's own apps, same wa.me phone-normalization
+// (strip non-digits, local 0-prefix -> 254) already proven on real listing
+// cards (realPropCard) and the public requests feed.
+function contactProvider(p){
+  const rawName = p.name || 'Provider';
+  const name = escapeHtml(rawName);
+  const skills = Array.isArray(p.skills) ? p.skills.join(', ') : escapeHtml(p.skills || '');
+  const location = escapeHtml(p.location || '');
+  const initials = (rawName.split(' ').map(s => s[0]).join('').slice(0, 2) || 'PR').toUpperCase();
+  document.getElementById('pc-t').textContent = 'Contact ' + rawName;
+  document.getElementById('pc-inf').innerHTML = `<div style="width:48px;height:48px;border-radius:50%;background:#2A9D8F;display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:700;color:#fff;">${initials}</div><div><div style="font-weight:600;font-size:15px;">${name}</div><div style="font-size:12px;color:var(--stone);">${skills}${location ? ' · '+location : ''}</div></div>`;
+
+  const digits = p.phone ? String(p.phone).replace(/\D/g,'').replace(/^0/,'254') : null;
+  const msg = encodeURIComponent(`Hi ${rawName}, I found your profile on Nyumba and I'd like to enquire about your services.`);
+  const actions = [];
+  if(digits){
+    actions.push(`<a class="wa-btn" style="justify-content:center;text-decoration:none;" href="https://wa.me/${digits}?text=${msg}" target="_blank" rel="noopener">💬 WhatsApp</a>`);
+    actions.push(`<a class="btn bg" style="justify-content:center;text-decoration:none;" href="tel:+${digits}">📞 Call · ${escapeHtml(p.phone)}</a>`);
+    actions.push(`<a class="btn bg" style="justify-content:center;text-decoration:none;" href="sms:+${digits}?body=${msg}">💌 Send SMS</a>`);
+  }
+  if(p.email){
+    actions.push(`<a class="btn bg" style="justify-content:center;text-decoration:none;" href="mailto:${encodeURIComponent(p.email)}?subject=${encodeURIComponent('Enquiry via Nyumba')}&body=${msg}">✉️ Email · ${escapeHtml(p.email)}</a>`);
+  }
+  document.getElementById('pc-actions').innerHTML = actions.length ? actions.join('') : '<div style="color:var(--stone);font-size:13px;text-align:center;padding:12px;">No contact details available for this provider yet.</div>';
+  OM2('m-provider-contact');
+}
+window.contactProvider = contactProvider;
+
 function openRev(n,d){
   document.getElementById('rv-n').textContent=n;
   document.getElementById('rv-d').textContent=d;
@@ -1187,10 +1216,24 @@ function updateNavAuthButton(){
   });
 }
 
+// Landlord Portal / Agent CRM data is fetched once per session and cached in
+// these module-level globals (LDP_LOADED/CRM_LOADED guard re-fetching). They
+// were never cleared on sign-out or re-login, so on a shared tab a new user
+// (or the public AI chat widget, which needs no auth to open) could read the
+// previous landlord/agent's real tenant names, rent status, and CRM leads
+// straight out of stale memory. Reset on both edges of a session.
+function resetSessionScopedCaches(){
+  LDP_TENANTS = []; LDP_DOCS = []; LDP_RENT = []; LDP_MAINTENANCE = []; LDP_PROPERTIES = [];
+  LDP_OVERVIEW = { total_properties: 0, occupied_units: 0, monthly_income: 0, outstanding: 0, income_trend: [] };
+  LDP_MESSAGES = []; LDP_LOADED = false;
+  CRM_LEADS = []; CRM_VIEWINGS = []; CRM_COMMISSIONS = []; CRM_LOADED = false;
+}
+
 function handleSignOut(){
   localStorage.removeItem('nyumba_token');
   window.currentUser = null;
   SAVED_LISTING_IDS = new Set();
+  resetSessionScopedCaches();
   refreshSavedHeartIcons();
   updateNavAuthButton();
   T('Signed out ✓');
@@ -1211,6 +1254,7 @@ async function persistAuthSession(data, successMessage){
   if(!data?.token){ return false; }
   localStorage.setItem('nyumba_token', data.token);
   window.currentUser = data.user || null;
+  resetSessionScopedCaches();
   await loadSavedListingIdsCache();
   refreshSavedHeartIcons();
   updateProfileDisplay();
@@ -1596,22 +1640,11 @@ function openViewingCalendar(propId){
 }
 
 // (OBuy calendar merged into base OBuy)
-// ═══ HOME PAGE QUICK ACCESS ROW ═══
-const homeSec=document.querySelector('#home .sec');
-if(homeSec){
-  const quickRow=document.createElement('div');
-  quickRow.style.cssText='display:flex;gap:9px;flex-wrap:wrap;margin-bottom:40px;margin-top:-10px;';
-  quickRow.innerHTML=`
-    <button class="btn bg" style="font-size:12.5px;" onclick="SP('map-search')">🗺️ Map Search</button>
-    <button class="btn bg" style="font-size:12.5px;" onclick="SP('alerts')">🔔 Set Property Alert</button>
-    <button class="btn bg" style="font-size:12.5px;" onclick="SP('market')">📊 Market Trends</button>
-    <button class="btn bg" style="font-size:12.5px;" onclick="openBlogArticle('b6')">📰 Real Estate Blog</button>
-    <button class="btn bg" style="font-size:12.5px;" onclick="openAIChat()">🤖 AI Property Assistant</button>
-    <button class="btn bg" style="font-size:12.5px;" onclick="SP('list-property')">+ List Your Property</button>
-  `;
-  const firstShdr=homeSec.querySelector('.shdr');
-  if(firstShdr) homeSec.insertBefore(quickRow,firstShdr);
-}
+// The old "HOME PAGE QUICK ACCESS ROW" here duplicated 4 of its 6 buttons
+// (Map Search, Property Alerts, Market Trends, List a Property) against the
+// "Browse by category" grid one scroll-tick below it. Its two genuinely
+// unique destinations (Real Estate Blog, AI Property Assistant) were folded
+// into that grid instead of keeping a second, mostly-redundant row.
 
 // ═══ FOOTER UPDATE ═══
 document.querySelectorAll('.fln').forEach(l=>{
@@ -5249,14 +5282,12 @@ function openCorporateSignup() { T('Corporate account registration — our team 
 // SERVICES MARKETPLACE — Providers, Bookings, Emergency
 // ═══════════════════════════════════════════════════════════════════════════
 
-const MOCK_PROVIDERS = [
-  { id:1, name:'John Kipchoge', skills:['plumbing'], location:'Kilimani', rating:4.8, jobs_completed:214, verified:true, top_pro:true, hourly_rate:1500, bio:'15 years experience in residential plumbing. Available 7 days.', available:true },
-  { id:2, name:'CleanPro Kenya', skills:['cleaning'], location:'Westlands', rating:4.9, jobs_completed:520, verified:true, top_pro:true, hourly_rate:800, bio:'Professional cleaning team — move-in/out, deep cleans, regular housekeeping.', available:true },
-  { id:3, name:'Nairobi Power Solutions', skills:['electrical'], location:'Nairobi', rating:4.7, jobs_completed:178, verified:true, top_pro:false, hourly_rate:1800, bio:'Certified electricians — wiring, fault detection, CCTV installations.', available:true },
-  { id:4, name:'GreenScape Nairobi', skills:['landscaping'], location:'Karen', rating:4.6, jobs_completed:147, verified:true, top_pro:false, hourly_rate:1200, bio:'Garden design, lawn care, tree pruning and outdoor maintenance.', available:true },
-  { id:5, name:'SecureHome Kenya', skills:['security'], location:'Nairobi', rating:4.7, jobs_completed:103, verified:true, top_pro:true, hourly_rate:2500, bio:'CCTV, alarm systems, boom gates and access control installation.', available:true },
-  { id:6, name:'Nairobi Woodcraft', skills:['carpentry'], location:'Parklands', rating:4.7, jobs_completed:89, verified:true, top_pro:false, hourly_rate:2000, bio:'Custom furniture, fitted wardrobes, kitchen cabinets. Quality joinery.', available:true },
-];
+// PROV_FILTERS tracks the current search/skill/top-pro state so the three
+// filter controls compose (e.g. "top pro" + a skill) instead of each one
+// clobbering the others, then re-queries the real backend -- this directory
+// used to filter a static MOCK_PROVIDERS array client-side; GET
+// /api/services/market/providers already supports all of these server-side.
+let PROV_FILTERS = { q: '', skill: '', top_pro: false };
 
 function setSvcTab(tab) {
   document.querySelectorAll('.svc-tab').forEach(t => {
@@ -5269,51 +5300,83 @@ function setSvcTab(tab) {
     const el = document.getElementById('svc-panel-' + p);
     if (el) el.style.display = p === tab ? '' : 'none';
   });
-  if (tab === 'providers') renderProviders(MOCK_PROVIDERS);
+  if (tab === 'providers') loadProviders();
+}
+
+async function loadProviders() {
+  const el = document.getElementById('g-provs');
+  if (!el) return;
+  el.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:40px;color:var(--stone);">Loading…</div>';
+  try {
+    const qs = new URLSearchParams();
+    if (PROV_FILTERS.q) qs.set('q', PROV_FILTERS.q);
+    if (PROV_FILTERS.skill) qs.set('skill', PROV_FILTERS.skill);
+    if (PROV_FILTERS.top_pro) qs.set('top_pro', 'true');
+    const res = await fetch('/api/services/market/providers?' + qs.toString());
+    const providers = res.ok ? await res.json() : [];
+    renderProviders(providers);
+  } catch (err) {
+    console.error('Failed to load providers:', err);
+    el.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:40px;color:var(--stone);">Unable to load providers — check your connection.</div>';
+  }
 }
 
 function renderProviders(providers) {
   const el = document.getElementById('g-provs');
   if (!el) return;
-  el.innerHTML = providers.map(p => `
+  if (!providers.length) {
+    el.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:40px;color:var(--stone);">No providers match yet.</div>';
+    return;
+  }
+  el.innerHTML = providers.map(raw => {
+    const p = {
+      ...raw,
+      name: escapeHtml(raw.name),
+      location: escapeHtml(raw.location || ''),
+      skills: (Array.isArray(raw.skills) ? raw.skills : []).map(escapeHtml),
+      bio: escapeHtml(raw.bio || ''),
+    };
+    return `
     <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:16px;">
       <div style="display:flex;align-items:center;gap:12px;margin-bottom:12px;">
         <div style="width:48px;height:48px;border-radius:50%;background:#2A9D8F;display:flex;align-items:center;justify-content:center;font-size:16px;font-weight:700;color:#fff;flex-shrink:0;">${p.name.split(' ').map(w=>w[0]).slice(0,2).join('')}</div>
         <div style="flex:1;">
           <div style="font-size:13.5px;font-weight:700;">${p.name}</div>
-          <div style="font-size:12px;color:var(--stone);">${p.skills.join(', ')} · ${p.location}</div>
-          <div style="font-size:12px;">⭐ ${p.rating} · ${p.jobs_completed} jobs</div>
+          <div style="font-size:12px;color:var(--stone);">${p.skills.join(', ')}${p.location ? ' · '+p.location : ''}</div>
+          <div style="font-size:12px;">⭐ ${Number(p.rating||0).toFixed(1)} · ${p.jobs_completed||0} jobs</div>
         </div>
         ${p.top_pro ? '<div style="font-size:10px;background:#C8A84B;color:#fff;padding:3px 8px;border-radius:8px;font-weight:700;align-self:flex-start;">TOP PRO</div>' : ''}
       </div>
-      <div style="font-size:12px;color:var(--stone);margin-bottom:12px;line-height:1.5;">${p.bio}</div>
+      ${p.bio ? `<div style="font-size:12px;color:var(--stone);margin-bottom:12px;line-height:1.5;">${p.bio}</div>` : ''}
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;font-size:12.5px;">
-        <span style="color:var(--stone);">From KES ${Number(p.hourly_rate).toLocaleString()}/hr</span>
+        <span style="color:var(--stone);">From KES ${Number(p.hourly_rate||0).toLocaleString()}/hr</span>
         <span style="color:${p.available?'#2A9D8F':'#E63946'};font-weight:600;">${p.available?'✓ Available':'Busy'}</span>
       </div>
       <div style="display:flex;gap:7px;">
-        <button class="btn bg" style="flex:1;justify-content:center;font-size:12px;" onclick="T('Connecting to ${p.name}…')">📱 Contact</button>
-        <button class="btn bp" style="flex:1;justify-content:center;font-size:12px;" onclick="bookProvider(${p.id})">Book Now</button>
+        <button class="btn bg" style="flex:1;justify-content:center;font-size:12px;" onclick='contactProvider(${JSON.stringify(raw).replace(/'/g,"&#39;")})'>📱 Contact</button>
+        <button class="btn bp" style="flex:1;justify-content:center;font-size:12px;" onclick='bookProvider(${JSON.stringify(raw).replace(/'/g,"&#39;")})'>Book Now</button>
       </div>
-    </div>`).join('');
+    </div>`;
+  }).join('');
 }
 
 function filterProviders(q) {
-  const filtered = MOCK_PROVIDERS.filter(p => p.name.toLowerCase().includes(q.toLowerCase()) || p.location.toLowerCase().includes(q.toLowerCase()));
-  renderProviders(filtered);
+  PROV_FILTERS.q = q;
+  loadProviders();
 }
 function filterProvidersBySkill(skill) {
-  renderProviders(skill ? MOCK_PROVIDERS.filter(p => p.skills.includes(skill)) : MOCK_PROVIDERS);
+  PROV_FILTERS.skill = skill;
+  loadProviders();
 }
 function filterTopPros(checked) {
-  renderProviders(checked ? MOCK_PROVIDERS.filter(p => p.top_pro) : MOCK_PROVIDERS);
+  PROV_FILTERS.top_pro = checked;
+  loadProviders();
 }
 function filterSvcs(el, cat) {
   document.querySelectorAll('#svc-panel-book .fb .fc').forEach(f => f.classList.remove('on'));
   el.classList.add('on');
 }
-function bookProvider(providerId) {
-  const p = MOCK_PROVIDERS.find(x => x.id === providerId);
+function bookProvider(p) {
   if (!p) return;
   T(`Opening booking for ${p.name} — select a date and time`);
 }
@@ -5525,9 +5588,7 @@ function getAIReplyFull(q) {
     var svcList = SVCS.map(function(s) { return '• ' + s.icon + ' ' + s.n + ' — ' + s.price + ' (⭐ ' + s.r + ')'; }).join('<br>');
     return '🛠️ <strong>Available Services (' + SVCS.length + ' categories):</strong><br>'
       + svcList + '<br><br>'
-      + '👷 <strong>Top Providers:</strong><br>'
-      + MOCK_PROVIDERS.filter(function(p){return p.top_pro;}).map(function(p){return '• '+p.name+' — ⭐'+p.rating+' · '+p.jobs_completed+' jobs';}).join('<br>')
-      + '<br><br>Book via the <strong>Services</strong> tab or let the system auto-assign from a maintenance request.';
+      + 'See verified, top-rated providers under the <strong>Providers</strong> tab in Services — book via the <strong>Services</strong> tab or let the system auto-assign from a maintenance request.';
   }
 
   // ── CRM / LEADS ────────────────────────────────────────────
@@ -5662,7 +5723,7 @@ function getAIReplyFull(q) {
     return '🏡 <strong>Nyumba Platform Overview:</strong><br>'
       + '• <strong>' + Object.keys(PROPS).length + ' properties</strong> — buy, rent, stay, land<br>'
       + '• <strong>' + Object.keys(AGENTS).length + ' verified agents</strong> across Kenya<br>'
-      + '• <strong>' + SVCS.length + ' service categories</strong> — ' + MOCK_PROVIDERS.length + ' active providers<br>'
+      + '• <strong>' + SVCS.length + ' service categories</strong><br>'
       + '• <strong>' + LDP_TENANTS.length + ' tenants</strong> in landlord portfolio<br>'
       + '• <strong>' + CRM_LEADS.length + ' CRM leads</strong> — ' + CRM_LEADS.filter(function(l){return l.stage==='closed';}).length + ' closed deals<br>'
       + '• <strong>KES ' + LDP_OVERVIEW.monthly_income.toLocaleString() + '</strong> monthly rental income<br><br>'
@@ -5730,8 +5791,7 @@ var PROVIDER_SKILL_TO_SVC = {
   'carpentry':   's7',
 };
 
-function bookProviderFixed(providerId) {
-  var p = MOCK_PROVIDERS.find(function(x) { return x.id === providerId; });
+function bookProviderFixed(p) {
   if (!p) return;
   var skill = (p.skills && p.skills[0]) || '';
   var svcId = PROVIDER_SKILL_TO_SVC[skill];
