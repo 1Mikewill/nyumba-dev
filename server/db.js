@@ -242,6 +242,25 @@ export async function initExtendedDB() {
     await db.schema.alterTable('agent_licences', t => { t.text('rejection_reason'); });
   }
 
+  // Listing ownership verification (title deed / lease agreement review) --
+  // mirrors agent_licences's shape/vocabulary. One active submission per
+  // listing (unique listing_id); a resubmission overwrites it, matching how
+  // agent_licences has one row per agent rather than a submission history.
+  if (!await has('listing_verifications')) await db.schema.createTable('listing_verifications', t => {
+    t.increments('id');
+    t.integer('listing_id').unique().notNullable();
+    t.integer('submitted_by').notNullable();
+    t.string('document_type').defaultTo('title_deed'); // title_deed, lease_agreement, other
+    t.string('filename').notNullable();
+    t.string('file_path').notNullable();
+    t.integer('file_size');
+    t.string('status').defaultTo('pending'); // pending, verified, rejected
+    t.text('rejection_reason');
+    t.integer('reviewed_by');
+    t.timestamp('reviewed_at');
+    t.timestamps(true, true);
+  });
+
   // Services marketplace: worker/provider profiles
   if (!await has('service_providers')) await db.schema.createTable('service_providers', t => {
     t.increments('id');

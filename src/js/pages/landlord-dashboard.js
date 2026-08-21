@@ -10,12 +10,12 @@ export function renderLandlordDashboardPage() {
       <!-- SIDEBAR -->
       <aside class="ldp-sidebar">
         <div class="ldp-logo">
-          <div class="ldp-logo-mark">N</div>
+          <img class="ldp-logo-mark" src="/omari-globe.png" alt="OMARI" style="object-fit:cover;">
           <div>
-            <div class="ldp-logo-text">Nyumba</div>
+            <div class="ldp-logo-text">OMARI</div>
             <div class="ldp-logo-sub">Landlord Portal</div>
           </div>
-          <button class="ldp-exit" onclick="closeLandlordPortal()" title="Back to Nyumba">✕</button>
+          <button class="ldp-exit" onclick="closeLandlordPortal()" title="Back to OMARI">✕</button>
         </div>
 
         <div class="ldp-nav">
@@ -311,7 +311,8 @@ export function renderLandlordDashboardPage() {
           <div class="ldp-view" id="ldp-properties">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;">
               <div><div style="font-family:'Playfair Display',serif;font-size:22px;font-weight:700;color:var(--dark);">My Properties</div><div style="font-size:12px;color:var(--stone);margin-top:2px;" id="ldp-props-sub">Loading…</div></div>
-              <button class="ldp-btn-gold" onclick="closeLandlordPortal();SP('list-property')">＋ Add to Nyumba</button>
+              <button class="ldp-btn-gold" onclick="closeLandlordPortal();SP('list-property')">＋ Add to OMARI</button>
+              <input type="file" id="ldp-verify-file-input" style="display:none;" accept=".pdf,.jpg,.jpeg,.png,.doc,.docx" onchange="ldpUploadVerificationFile(this.files[0]);this.value=''">
             </div>
             <div class="ldp-card" id="ldp-props-full"></div>
           </div>

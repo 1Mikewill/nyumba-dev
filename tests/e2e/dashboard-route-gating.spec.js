@@ -46,7 +46,7 @@ test.describe('dashboard route gating', () => {
     // in localStorage (not signed in via the UI this session) -- the exact
     // scenario the race condition affected.
     await page.goto('/');
-    await page.evaluate(token => localStorage.setItem('nyumba_token', token), reg.token);
+    await page.evaluate(token => localStorage.setItem('omari_token', token), reg.token);
     await page.goto('/admin-dashboard');
 
     await expect(page.locator('#admin-dashboard')).toHaveClass(/act/, { timeout: 10000 });

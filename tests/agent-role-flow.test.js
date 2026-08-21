@@ -16,7 +16,7 @@ describe('agent onboarding and CRM access', () => {
       .set('Authorization', `Bearer ${token}`)
       .send({
         license_number: 'EARB/TEST/1',
-        agency_name: 'Nyumba Test Agency',
+        agency_name: 'OMARI Test Agency',
         location: 'Nairobi',
         years_experience: 5,
         bio: 'Test agent',

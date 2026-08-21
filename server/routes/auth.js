@@ -124,7 +124,7 @@ router.post('/forgot-password', async (req, res) => {
     const resetUrl = `${process.env.ALLOWED_ORIGIN || 'http://localhost:5173'}/?reset_token=${rawToken}`;
     await sendMail({
       to: user.email,
-      subject: 'Reset your Nyumba password',
+      subject: 'Reset your OMARI password',
       text: `Hi ${user.name || ''},\n\nSomeone requested a password reset for this account. If this was you, set a new password here (link expires in 1 hour):\n${resetUrl}\n\nIf you didn't request this, you can safely ignore this email.`,
     });
 

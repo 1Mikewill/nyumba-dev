@@ -54,7 +54,7 @@ describe('agent CRM access gating', () => {
 
     renderAgentDashboardPage();
 
-    const match = root.innerHTML.match(/<button[^>]*onclick="([^"]+)"[^>]*>Back to Nyumba<\/button>/);
+    const match = root.innerHTML.match(/<button[^>]*onclick="([^"]+)"[^>]*>Back to OMARI<\/button>/);
     expect(match).not.toBeNull();
 
     const handler = new Function('closeAgentPortal', `return (function(){${match[1]}}).call(this);`);

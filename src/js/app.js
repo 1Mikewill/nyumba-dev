@@ -74,7 +74,7 @@ window.addEventListener('popstate', function(){
 // ══════════════════════════════════════════════════════════════
 async function restoreSession(){
   updateNavAuthButton(); // set the correct default immediately, before the async check below resolves
-  const token = localStorage.getItem('nyumba_token');
+  const token = localStorage.getItem('omari_token');
   if(!token) return;
   try {
     const res = await fetch('/api/auth/me', {
@@ -85,7 +85,7 @@ async function restoreSession(){
       window.currentUser = user;
       updateProfileDisplay();
     } else {
-      localStorage.removeItem('nyumba_token');
+      localStorage.removeItem('omari_token');
       window.currentUser = null;
       updateNavAuthButton();
     }
@@ -354,7 +354,7 @@ async function renderWish(){
   var e=document.getElementById('g-wish'), em=document.getElementById('wl-emp');
   if(!e) return;
   var realRows = [];
-  var token = localStorage.getItem('nyumba_token');
+  var token = localStorage.getItem('omari_token');
   if(token){
     try{
       var res = await fetch('/api/saved-properties', {headers:{Authorization:'Bearer '+token}});
@@ -427,7 +427,7 @@ function realPropCard(row){
     +'</div>'
     +'<div class="pb">'
       +'<span class="listing-src src-agent" style="margin-bottom:5px;">👤 Agent</span>'
-      +'<div class="pn">'+row.title+'</div>'
+      +'<div class="pn">'+row.title+(row.verification_tier === 'verified' ? ' <span style="background:#2A9D8F;color:#fff;border-radius:10px;padding:1px 8px;font-size:10.5px;">✓ VERIFIED</span>' : '')+'</div>'
       +'<div class="plc">📍 '+loc+'</div>'
       +'<div class="pp">'+priceLabel+'</div>'
       +'<div class="ps">'+specs+'</div>'
@@ -451,7 +451,7 @@ function showRealListingQuickView(id){
 }
 
 function trackRealListingView(id){
-  var token = localStorage.getItem('nyumba_token');
+  var token = localStorage.getItem('omari_token');
   if(!token) return;
   fetch('/api/recently-viewed', {
     method:'POST',
@@ -465,7 +465,7 @@ async function toggleSavedListing(id){
   var wasSaved = SAVED_LISTING_IDS.has(id);
   if(wasSaved) SAVED_LISTING_IDS.delete(id); else SAVED_LISTING_IDS.add(id);
   refreshSavedHeartIcons();
-  var token = localStorage.getItem('nyumba_token');
+  var token = localStorage.getItem('omari_token');
   try{
     var res = await fetch('/api/saved-properties'+(wasSaved?'/'+id:''), {
       method: wasSaved ? 'DELETE' : 'POST',
@@ -484,7 +484,7 @@ async function toggleSavedListing(id){
 window.toggleSavedListing = toggleSavedListing;
 
 async function loadSavedListingIdsCache(){
-  var token = localStorage.getItem('nyumba_token');
+  var token = localStorage.getItem('omari_token');
   if(!token){ SAVED_LISTING_IDS = new Set(); return; }
   try{
     var res = await fetch('/api/saved-properties/ids', { headers:{Authorization:'Bearer '+token} });
@@ -655,7 +655,7 @@ async function startBuyBooking(){
   if(btn){ btn.disabled=true; btn.textContent='Submitting…'; }
   try{
     var res=await fetch('/api/bookings',{
-      method:'POST', headers:{'Content-Type':'application/json', Authorization:'Bearer '+localStorage.getItem('nyumba_token')},
+      method:'POST', headers:{'Content-Type':'application/json', Authorization:'Bearer '+localStorage.getItem('omari_token')},
       body: JSON.stringify({ listing_id:b.listingId, type:'buy', check_in:date,
         notes:'Preferred time: '+time+' · Phone: '+phone+(notes?'\n'+notes:'') }),
     });
@@ -709,7 +709,7 @@ async function startRentBooking(){
   if(btn){ btn.disabled=true; btn.textContent='Creating booking…'; }
   try{
     var bres=await fetch('/api/bookings',{
-      method:'POST', headers:{'Content-Type':'application/json', Authorization:'Bearer '+localStorage.getItem('nyumba_token')},
+      method:'POST', headers:{'Content-Type':'application/json', Authorization:'Bearer '+localStorage.getItem('omari_token')},
       body: JSON.stringify({ listing_id:b.listingId, type:'rent', check_in:moveIn, total_amount:total }),
     });
     var bdata=await bres.json();
@@ -786,7 +786,7 @@ async function startStayBooking(){
   if(btn){ btn.disabled=true; btn.textContent='Creating booking…'; }
   try{
     var bres=await fetch('/api/bookings',{
-      method:'POST', headers:{'Content-Type':'application/json', Authorization:'Bearer '+localStorage.getItem('nyumba_token')},
+      method:'POST', headers:{'Content-Type':'application/json', Authorization:'Bearer '+localStorage.getItem('omari_token')},
       body: JSON.stringify({ listing_id:b.listingId, type:'stay', check_in:checkIn, check_out:checkOut, guests:guests, total_amount:total }),
     });
     var bdata=await bres.json();
@@ -818,7 +818,7 @@ async function startStkPayment(bookingId, phone, amount, description){
   OM2('m-stk');
   try{
     var res=await fetch('/api/mpesa/stk',{
-      method:'POST', headers:{'Content-Type':'application/json', Authorization:'Bearer '+localStorage.getItem('nyumba_token')},
+      method:'POST', headers:{'Content-Type':'application/json', Authorization:'Bearer '+localStorage.getItem('omari_token')},
       body: JSON.stringify({ phone:phone, amount:amount, description:description, booking_id:bookingId }),
     });
     var data=await res.json();
@@ -903,7 +903,7 @@ window.retryStkQuery=retryStkQuery;
 async function resumeStkPayment(bookingId){
   if(!window.currentUser){ T('Please sign in'); SP('signin'); return; }
   try{
-    var res=await fetch('/api/bookings',{headers:{Authorization:'Bearer '+localStorage.getItem('nyumba_token')}});
+    var res=await fetch('/api/bookings',{headers:{Authorization:'Bearer '+localStorage.getItem('omari_token')}});
     var rows=await res.json();
     var row=rows.find(function(r){return r.id===bookingId;});
     if(!row){ T('Booking not found'); return; }
@@ -969,7 +969,7 @@ function contactProvider(p){
   document.getElementById('pc-inf').innerHTML = `<div style="width:48px;height:48px;border-radius:50%;background:#2A9D8F;display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:700;color:#fff;">${initials}</div><div><div style="font-weight:600;font-size:15px;">${name}</div><div style="font-size:12px;color:var(--stone);">${skills}${location ? ' · '+location : ''}</div></div>`;
 
   const digits = p.phone ? String(p.phone).replace(/\D/g,'').replace(/^0/,'254') : null;
-  const msg = encodeURIComponent(`Hi ${rawName}, I found your profile on Nyumba and I'd like to enquire about your services.`);
+  const msg = encodeURIComponent(`Hi ${rawName}, I found your profile on OMARI and I'd like to enquire about your services.`);
   const actions = [];
   if(digits){
     actions.push(`<a class="wa-btn" style="justify-content:center;text-decoration:none;" href="https://wa.me/${digits}?text=${msg}" target="_blank" rel="noopener">💬 WhatsApp</a>`);
@@ -977,7 +977,7 @@ function contactProvider(p){
     actions.push(`<a class="btn bg" style="justify-content:center;text-decoration:none;" href="sms:+${digits}?body=${msg}">💌 Send SMS</a>`);
   }
   if(p.email){
-    actions.push(`<a class="btn bg" style="justify-content:center;text-decoration:none;" href="mailto:${encodeURIComponent(p.email)}?subject=${encodeURIComponent('Enquiry via Nyumba')}&body=${msg}">✉️ Email · ${escapeHtml(p.email)}</a>`);
+    actions.push(`<a class="btn bg" style="justify-content:center;text-decoration:none;" href="mailto:${encodeURIComponent(p.email)}?subject=${encodeURIComponent('Enquiry via OMARI')}&body=${msg}">✉️ Email · ${escapeHtml(p.email)}</a>`);
   }
   document.getElementById('pc-actions').innerHTML = actions.length ? actions.join('') : '<div style="color:var(--stone);font-size:13px;text-align:center;padding:12px;">No contact details available for this provider yet.</div>';
   OM2('m-provider-contact');
@@ -1035,11 +1035,11 @@ function calcMortg(){
 // (extracted so they can be unit-tested without importing this whole file).
 
 const PAGE_META = {
-  stays:    {title:'Vacation Stays - Nyumba',   desc:'Short-term vacation rentals across Kenya.'},
-  land:     {title:'Land & Plots - Nyumba',     desc:'Land and plots for sale across Kenya.'},
-  agents:   {title:'Find an Agent - Nyumba',    desc:'Verified real estate agents across Kenya.'},
-  market:   {title:'Market Trends - Nyumba',    desc:'Kenya property market trends and price data.'},
-  services: {title:'Home Services - Nyumba',    desc:'Trusted home service providers across Kenya.'},
+  stays:    {title:'Vacation Stays - OMARI',    desc:'Short-term vacation rentals across Kenya.'},
+  land:     {title:'Land & Plots - OMARI',      desc:'Land and plots for sale across Kenya.'},
+  agents:   {title:'Find an Agent - OMARI',     desc:'Verified real estate agents across Kenya.'},
+  market:   {title:'Market Trends - OMARI',     desc:'Kenya property market trends and price data.'},
+  services: {title:'Home Services - OMARI',     desc:'Trusted home service providers across Kenya.'},
 };
 
 function updatePageMeta(id, ctx){
@@ -1047,16 +1047,16 @@ function updatePageMeta(id, ctx){
   if(id==='properties'){
     var modeLabel = (ctx && ctx.mode==='rent') ? 'Rent' : 'Buy';
     var county = ctx && ctx.county;
-    title = (county ? modeLabel+' Properties in '+county : modeLabel+' Properties') + ' - Nyumba';
+    title = (county ? modeLabel+' Properties in '+county : modeLabel+' Properties') + ' - OMARI';
     desc = county ? ('Properties to '+(ctx.mode==='rent'?'rent':'buy')+' in '+county+', Kenya.') : 'Browse properties for sale and rent across Kenya.';
   } else if(id==='home'){
-    title = 'Nyumba - Kenya Real Estate';
+    title = 'OMARI - Kenya Real Estate';
     desc = "Kenya's premier real estate platform — buy, rent, stay, or invest across Kenya.";
   } else if(PAGE_META[id]){
     title = PAGE_META[id].title;
     desc = PAGE_META[id].desc;
   } else {
-    title = 'Nyumba - Kenya Real Estate';
+    title = 'OMARI - Kenya Real Estate';
     desc = "Kenya's premier real estate platform.";
   }
   document.title = title;
@@ -1164,11 +1164,11 @@ function SP(id,btn){
   }
   if(id==='map-search'){
     (function tryResize(n){
-      if(typeof google!=='undefined'&&google.maps&&nyumbaMap){
-        google.maps.event.trigger(nyumbaMap,'resize');
-        nyumbaMap.setCenter({lat:-1.2921,lng:36.8219});
-        nyumbaMap.setZoom(12);
-        if(!nyumbaMarkers.length) renderAllMapMarkers();
+      if(typeof google!=='undefined'&&google.maps&&omariMap){
+        google.maps.event.trigger(omariMap,'resize');
+        omariMap.setCenter({lat:-1.2921,lng:36.8219});
+        omariMap.setZoom(12);
+        if(!omariMarkers.length) renderAllMapMarkers();
         renderMapPanel(activeMapFilter);
       } else if(n>0){ setTimeout(function(){tryResize(n-1);},300); }
     }(10));
@@ -1230,7 +1230,7 @@ function resetSessionScopedCaches(){
 }
 
 function handleSignOut(){
-  localStorage.removeItem('nyumba_token');
+  localStorage.removeItem('omari_token');
   window.currentUser = null;
   SAVED_LISTING_IDS = new Set();
   resetSessionScopedCaches();
@@ -1252,7 +1252,7 @@ function redirectToRoleDashboard(){
 
 async function persistAuthSession(data, successMessage){
   if(!data?.token){ return false; }
-  localStorage.setItem('nyumba_token', data.token);
+  localStorage.setItem('omari_token', data.token);
   window.currentUser = data.user || null;
   resetSessionScopedCaches();
   await loadSavedListingIdsCache();
@@ -1420,7 +1420,7 @@ function openPriceHistory(propId){
         <div style="position:relative;height:220px;margin-bottom:16px;"><canvas id="ph-chart"></canvas></div>
         <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-bottom:16px;" id="ph-stats"></div>
         <div style="background:var(--sur2);border-radius:var(--r);padding:12px 14px;border:1px solid var(--bdr);font-size:12px;color:var(--stone);">
-          📊 Price data based on comparable sales in <span id="ph-area"></span>. Updated quarterly from Nyumba Market Index.
+          📊 Price data based on comparable sales in <span id="ph-area"></span>. Updated quarterly from OMARI Market Index.
         </div>
       </div>
     </div>`;
@@ -1482,7 +1482,7 @@ function openPriceHistory(propId){
 function waChat(propId){
   var p=PROPS[propId]; if(!p) return;
   var ag=AGENTS[p.ag]; if(!ag) return;
-  var msg=encodeURIComponent('Hello '+ag.n+', I am interested in "'+p.n+'" listed on Nyumba. Could you share more details?');
+  var msg=encodeURIComponent('Hello '+ag.n+', I am interested in "'+p.n+'" listed on OMARI. Could you share more details?');
   var phone=(ag.phone||'+254700123456').replace(/[^0-9]/g,'');
   if(phone.startsWith('0')) phone='254'+phone.slice(1);
   window.open('https://wa.me/'+phone+'?text='+msg,'_blank');
@@ -1514,7 +1514,7 @@ document.body.appendChild(aiBtn);
 // KES is the canonical currency everywhere in PROPS/rendered markup; other
 // currencies are display-only conversions derived from the original KES text,
 // never a second source of truth.
-let CURRENT_CURRENCY = localStorage.getItem('nyumba_currency') || 'KES';
+let CURRENT_CURRENCY = localStorage.getItem('omari_currency') || 'KES';
 const FX_RATES = { KES: 1, USD: 130, GBP: 165 }; // KES per unit (approx)
 
 function applyCurrencyToPrices(){
@@ -1541,7 +1541,7 @@ function toggleCurrencyMenu(){
 
 function setCurrency(cur){
   CURRENT_CURRENCY = cur;
-  localStorage.setItem('nyumba_currency', cur);
+  localStorage.setItem('omari_currency', cur);
   document.querySelectorAll('.cur-opt').forEach(function(o){ o.classList.toggle('on', o.dataset.cur === cur); });
   var label = document.getElementById('cur-label'); if(label) label.textContent = cur;
   document.getElementById('cur-menu')?.classList.remove('open');
@@ -1651,7 +1651,7 @@ document.querySelectorAll('.fln').forEach(l=>{
   const txt=l.textContent.trim();
   if(txt==='List a Property') l.onclick=()=>SP('list-property');
   if(txt==='Blog') l.onclick=()=>SP('blog');
-  if(txt==='About Nyumba') l.onclick=()=>T('About page coming soon!');
+  if(txt==='About OMARI') l.onclick=()=>T('About page coming soon!');
   if(txt==='Careers') l.onclick=()=>T('Careers page coming soon!');
 });
 
@@ -1704,20 +1704,20 @@ function updateAccSaved(){
 // ══════════════════════════════════════════════════
 // SOCIAL SHARE SYSTEM
 // ══════════════════════════════════════════════════
-var APP_URL='https://nyumba.co.ke';
+var APP_URL='https://omari.co.ke';
 var _sharePropId=null, _shareTab='short';
 
 var AD_COPY={
   short:function(p,ag){
-    return '🏠 *'+p.n+'*\n📍 '+p.l+'\n💰 '+p.p+(p.s||'')+'\n'+(p.beds?'🛏 '+p.beds+' Beds   ':'')+( p.baths?'🚿 '+p.baths+' Baths   ':'')+'📐 '+p.sz+'\n\n👤 '+ag.n+' · '+(ag.phone||'+254 700 123 456')+'\n🔗 '+APP_URL+'/listing\n\n_Nyumba — Kenya\'s Trusted Real Estate Platform_';
+    return '🏠 *'+p.n+'*\n📍 '+p.l+'\n💰 '+p.p+(p.s||'')+'\n'+(p.beds?'🛏 '+p.beds+' Beds   ':'')+( p.baths?'🚿 '+p.baths+' Baths   ':'')+'📐 '+p.sz+'\n\n👤 '+ag.n+' · '+(ag.phone||'+254 700 123 456')+'\n🔗 '+APP_URL+'/listing\n\n_OMARI — Kenya\'s Trusted Real Estate Platform_';
   },
   full:function(p,ag){
     var feats=(p.feat||[]).slice(0,5).map(function(f){return '• '+f;}).join('\n');
-    return '🏠 *PROPERTY FOR '+(p.t==='rent'?'RENT':p.t==='stay'?'VACATION STAY':'SALE')+' — '+p.l.toUpperCase()+'*\n\n*'+p.n+'*\n📍 '+p.l+'\n💰 *'+p.p+(p.s||'')+'*\n\n'+(p.beds?'🛏 '+p.beds+' Bedrooms\n':'')+(p.baths?'🚿 '+p.baths+' Bathrooms\n':'')+'📐 Size: '+p.sz+'\n\n✨ *Key Features:*\n'+feats+'\n\n✅ Verified Listing\n\n👤 *Agent:* '+ag.n+'\n📞 '+(ag.phone||'+254 700 123 456')+'\n\n🔗 Full details: '+APP_URL+'/listing\n📲 Book viewing: '+APP_URL+'\n\n_Nyumba · nyumba.co.ke · M-Pesa Accepted_';
+    return '🏠 *PROPERTY FOR '+(p.t==='rent'?'RENT':p.t==='stay'?'VACATION STAY':'SALE')+' — '+p.l.toUpperCase()+'*\n\n*'+p.n+'*\n📍 '+p.l+'\n💰 *'+p.p+(p.s||'')+'*\n\n'+(p.beds?'🛏 '+p.beds+' Bedrooms\n':'')+(p.baths?'🚿 '+p.baths+' Bathrooms\n':'')+'📐 Size: '+p.sz+'\n\n✨ *Key Features:*\n'+feats+'\n\n✅ Verified Listing\n\n👤 *Agent:* '+ag.n+'\n📞 '+(ag.phone||'+254 700 123 456')+'\n\n🔗 Full details: '+APP_URL+'/listing\n📲 Book viewing: '+APP_URL+'\n\n_OMARI · omari.co.ke · M-Pesa Accepted_';
   },
   diaspora:function(p,ag){
     var usd=p.raw?'(approx. USD '+Math.round(p.raw/130).toLocaleString()+')':'';
-    return '🇰🇪 *Investing in Kenya from Abroad?*\n\n*'+p.n+'*\n📍 '+p.l+'\n💰 '+p.p+(p.s||'')+' '+usd+'\n\n🏠 '+(p.beds?p.beds+' Bed · ':'')+( p.baths?p.baths+' Bath · ':'')+p.sz+'\n\n✅ Verified listing · Title deed confirmed\n📹 Virtual tour available — explore remotely\n📅 Live video call with agent available\n💳 USD/GBP/SWIFT payments accepted\n📜 Legal escrow & conveyancing support\n\n👤 *Agent:* '+ag.n+'\n📞 '+(ag.phone||'+254 700 123 456')+'\n\n🔗 '+APP_URL+'/listing\n\n_Nyumba — Trusted by the Kenyan Diaspora_';
+    return '🇰🇪 *Investing in Kenya from Abroad?*\n\n*'+p.n+'*\n📍 '+p.l+'\n💰 '+p.p+(p.s||'')+' '+usd+'\n\n🏠 '+(p.beds?p.beds+' Bed · ':'')+( p.baths?p.baths+' Bath · ':'')+p.sz+'\n\n✅ Verified listing · Title deed confirmed\n📹 Virtual tour available — explore remotely\n📅 Live video call with agent available\n💳 USD/GBP/SWIFT payments accepted\n📜 Legal escrow & conveyancing support\n\n👤 *Agent:* '+ag.n+'\n📞 '+(ag.phone||'+254 700 123 456')+'\n\n🔗 '+APP_URL+'/listing\n\n_OMARI — Trusted by the Kenyan Diaspora_';
   }
 };
 
@@ -1738,7 +1738,7 @@ function openShareModal(propId){
   av.textContent=ag.i; av.className='sab-av '+(ag.avbg?'':ag.avc);
   if(ag.avbg)av.style.background=ag.avbg; else av.style.background='';
   document.getElementById('sh-ag-name').textContent=ag.n+' · '+ag.tx;
-  document.getElementById('sh-ag-info').textContent='Nyumba Verified Agent · '+(ag.phone||'+254 700 123 456');
+  document.getElementById('sh-ag-info').textContent='OMARI Verified Agent · '+(ag.phone||'+254 700 123 456');
   // Reset tabs
   document.querySelectorAll('.stab').forEach(function(t){t.classList.remove('on');});
   var firstTab=document.querySelector('.stab');if(firstTab)firstTab.classList.add('on');
@@ -1795,14 +1795,14 @@ function shareToInstagram(){
 }
 function shareToX(){
   var p=PROPS[_sharePropId];if(!p)return;
-  var tweet='🏠 '+p.n+' — '+p.l+'\n💰 '+p.p+(p.s||'')+'\n'+(p.beds?'🛏 '+p.beds+' ':('' ))+(p.baths?'🚿 '+p.baths+' ':'')+p.sz+'\n\nListed on Nyumba '+APP_URL+' #KenyaRealEstate #NairobiHomes #KenyaProperty';
+  var tweet='🏠 '+p.n+' — '+p.l+'\n💰 '+p.p+(p.s||'')+'\n'+(p.beds?'🛏 '+p.beds+' ':('' ))+(p.baths?'🚿 '+p.baths+' ':'')+p.sz+'\n\nListed on OMARI '+APP_URL+' #KenyaRealEstate #NairobiHomes #KenyaProperty';
   window.open('https://twitter.com/intent/tweet?text='+encodeURIComponent(tweet),'_blank','width=600,height=400');
   T('Opening X (Twitter)…');
 }
 function shareToSMS(){
   var p=PROPS[_sharePropId];if(!p)return;
   var ag=AGENTS[p.ag];
-  var sms=p.n+' - '+p.l+' - '+p.p+(p.s||'')+'. Contact '+ag.n+': '+(ag.phone||'+254 700 123 456')+'. Nyumba: '+APP_URL;
+  var sms=p.n+' - '+p.l+' - '+p.p+(p.s||'')+'. Contact '+ag.n+': '+(ag.phone||'+254 700 123 456')+'. OMARI: '+APP_URL;
   window.location.href='sms:?body='+encodeURIComponent(sms);
   T('Opening SMS…');
 }
@@ -2132,7 +2132,7 @@ async function submitRequest(){
   try{
     var res = await fetch('/api/requests', {
       method:'POST',
-      headers:{'Content-Type':'application/json', Authorization:'Bearer '+localStorage.getItem('nyumba_token')},
+      headers:{'Content-Type':'application/json', Authorization:'Bearer '+localStorage.getItem('omari_token')},
       body: JSON.stringify({ req_type:reqType, property_type:propertyType, min_bedrooms:minBedrooms,
         budget_min:budgetMin, budget_max:budgetMax, location:location, features:features,
         contact_name:contactName, contact_phone:contactPhone, notes:notes }),
@@ -2232,7 +2232,7 @@ window.openCancelModal=openCancelModal;
 async function renderBookings(){
   var list=document.getElementById('bk-list'), emp=document.getElementById('bk-emp');
   if(!list) return;
-  var token=localStorage.getItem('nyumba_token');
+  var token=localStorage.getItem('omari_token');
   if(!token){
     list.innerHTML='';
     if(emp){ emp.style.display='block'; emp.querySelector('div:nth-child(2)').textContent='Sign in to view your bookings'; }
@@ -2265,7 +2265,7 @@ window.renderBookings=renderBookings;
 async function confirmCancelBooking(){
   var id=_cancelBookingId; if(!id) return;
   try{
-    var res=await fetch('/api/bookings/'+id+'/cancel',{method:'PATCH',headers:{Authorization:'Bearer '+localStorage.getItem('nyumba_token')}});
+    var res=await fetch('/api/bookings/'+id+'/cancel',{method:'PATCH',headers:{Authorization:'Bearer '+localStorage.getItem('omari_token')}});
     var data=await res.json();
     CM('m-cancel');
     if(!res.ok){ T(data.error||'Unable to cancel booking'); return; }
@@ -2320,19 +2320,19 @@ var MARKER_COLORS = {
   stay: '#5A3888'
 };
 
-var nyumbaMap = null;
-var nyumbaMarkers = [];
-var nyumbaInfoWindow = null;
+var omariMap = null;
+var omariMarkers = [];
+var omariInfoWindow = null;
 var radiusCircle = null;
 var activeMapFilter = 'all';
 var placesService = null;
 var autocomplete = null;
 
-function initNyumbaMap() {
+function initOmariMap() {
   // Center on Nairobi
   var nairobCenter = {lat: -1.2921, lng: 36.8219};
 
-  nyumbaMap = new google.maps.Map(document.getElementById('gmap'), {
+  omariMap = new google.maps.Map(document.getElementById('gmap'), {
     center: nairobCenter,
     zoom: 12,
     mapTypeId: 'roadmap',
@@ -2354,7 +2354,7 @@ function initNyumbaMap() {
     zoomControlOptions: {position: google.maps.ControlPosition.RIGHT_CENTER}
   });
 
-  nyumbaInfoWindow = new google.maps.InfoWindow({maxWidth: 260});
+  omariInfoWindow = new google.maps.InfoWindow({maxWidth: 260});
 
   // Set up Places Autocomplete on the search input
   var searchInput = document.getElementById('map-search-input');
@@ -2366,18 +2366,18 @@ function initNyumbaMap() {
     autocomplete.addListener('place_changed', function() {
       var place = autocomplete.getPlace();
       if (place.geometry) {
-        nyumbaMap.panTo(place.geometry.location);
-        nyumbaMap.setZoom(14);
+        omariMap.panTo(place.geometry.location);
+        omariMap.setZoom(14);
         updateRadiusCircle(place.geometry.location);
         filterAndRenderMarkers(activeMapFilter);
       }
     });
-    placesService = new google.maps.places.PlacesService(nyumbaMap);
+    placesService = new google.maps.places.PlacesService(omariMap);
   }
 
   // Click map to clear info window
-  nyumbaMap.addListener('click', function() {
-    nyumbaInfoWindow.close();
+  omariMap.addListener('click', function() {
+    omariInfoWindow.close();
     document.querySelectorAll('.map-panel-card').forEach(function(c) {
       c.classList.remove('active');
     });
@@ -2388,7 +2388,7 @@ function initNyumbaMap() {
   renderMapPanel('all');
 
   // Hide loading overlay once map tiles are ready
-  nyumbaMap.addListener('tilesloaded', function() {
+  omariMap.addListener('tilesloaded', function() {
     var overlay = document.getElementById('map-loading');
     if (overlay) overlay.style.display = 'none';
   });
@@ -2420,8 +2420,8 @@ function formatMarkerPrice(p) {
 
 function renderAllMapMarkers() {
   // Clear old markers
-  nyumbaMarkers.forEach(function(m) { m.setMap(null); });
-  nyumbaMarkers = [];
+  omariMarkers.forEach(function(m) { m.setMap(null); });
+  omariMarkers = [];
 
   Object.keys(PROPS).forEach(function(id) {
     var p = PROPS[id];
@@ -2434,7 +2434,7 @@ function renderAllMapMarkers() {
 
     var marker = new google.maps.Marker({
       position: {lat: coords.lat, lng: coords.lng},
-      map: nyumbaMap,
+      map: omariMap,
       icon: {url: iconUrl, scaledSize: new google.maps.Size(90, 44), anchor: new google.maps.Point(45, 44)},
       title: p.n,
       propId: id,
@@ -2451,7 +2451,7 @@ function renderAllMapMarkers() {
       showMapInfoWindow(marker, id);
     });
 
-    nyumbaMarkers.push(marker);
+    omariMarkers.push(marker);
   });
 }
 
@@ -2478,15 +2478,15 @@ function showMapInfoWindow(marker, id) {
     + '<div class="map-iw-loc">📍 ' + p.l + '</div>'
     + '<div class="map-iw-specs">' + specs + '</div>'
     + '<div class="map-iw-btns">'
-    + '<button class="map-iw-btn map-iw-primary" onclick="nyumbaInfoWindow.close();' + act + '">' + cta + '</button>'
-    + '<button class="map-iw-btn map-iw-secondary" onclick="nyumbaInfoWindow.close();openVirtualTour2(\'' + id + '\')">🏠 Tour</button>'
-    + '<button class="map-iw-btn map-iw-secondary" onclick="nyumbaInfoWindow.close();openShareModal(\'' + id + '\')">📤</button>'
+    + '<button class="map-iw-btn map-iw-primary" onclick="omariInfoWindow.close();' + act + '">' + cta + '</button>'
+    + '<button class="map-iw-btn map-iw-secondary" onclick="omariInfoWindow.close();openVirtualTour2(\'' + id + '\')">🏠 Tour</button>'
+    + '<button class="map-iw-btn map-iw-secondary" onclick="omariInfoWindow.close();openShareModal(\'' + id + '\')">📤</button>'
     + '</div>'
     + '<div style="margin-top:8px;font-size:11px;color:#8A8070;">Agent: ' + ag.n + ' · ' + (ag.phone||'+254 700 123 456') + '</div>'
     + '</div>';
 
-  nyumbaInfoWindow.setContent(content);
-  nyumbaInfoWindow.open(nyumbaMap, marker);
+  omariInfoWindow.setContent(content);
+  omariInfoWindow.open(omariMap, marker);
 
   // Highlight in side panel
   document.querySelectorAll('.map-panel-card').forEach(function(c) { c.classList.remove('active'); });
@@ -2494,13 +2494,13 @@ function showMapInfoWindow(marker, id) {
   if (card) { card.classList.add('active'); card.scrollIntoView({behavior:'smooth', block:'nearest'}); }
 
   // Pan map to marker
-  nyumbaMap.panTo(marker.getPosition());
+  omariMap.panTo(marker.getPosition());
 }
 
 function filterAndRenderMarkers(type) {
   activeMapFilter = type;
   var visible = 0;
-  nyumbaMarkers.forEach(function(m) {
+  omariMarkers.forEach(function(m) {
     var show = type === 'all' || m.propType === type;
     m.setVisible(show);
     if (show) visible++;
@@ -2549,24 +2549,24 @@ function renderMapPanel(type) {
 
 function panToProperty(id) {
   var coords = PROP_COORDS[id];
-  if (!coords || !nyumbaMap) return;
-  nyumbaMap.panTo({lat: coords.lat, lng: coords.lng});
-  nyumbaMap.setZoom(15);
-  var marker = nyumbaMarkers.find(function(m) { return m.propId === id; });
+  if (!coords || !omariMap) return;
+  omariMap.panTo({lat: coords.lat, lng: coords.lng});
+  omariMap.setZoom(15);
+  var marker = omariMarkers.find(function(m) { return m.propId === id; });
   if (marker) showMapInfoWindow(marker, id);
 }
 
 function mapSearchPlace() {
   var val = document.getElementById('map-search-input').value.trim();
-  if (!val || !nyumbaMap) return;
+  if (!val || !omariMap) return;
 
   // Use Geocoding to center on the typed location
   var geocoder = new google.maps.Geocoder();
   geocoder.geocode({address: val + ', Kenya', region: 'ke'}, function(results, status) {
     if (status === 'OK' && results[0]) {
       var loc = results[0].geometry.location;
-      nyumbaMap.panTo(loc);
-      nyumbaMap.setZoom(13);
+      omariMap.panTo(loc);
+      omariMap.setZoom(13);
       updateRadiusCircle(loc);
       filterAndRenderMarkers(activeMapFilter);
       T('Showing properties near ' + results[0].formatted_address);
@@ -2581,17 +2581,17 @@ function mapLocate() {
 
   // Try GPS first
   function useCoords(lat, lng, label) {
-    if (!nyumbaMap) { T('Map is still loading — try again in a moment'); return; }
+    if (!omariMap) { T('Map is still loading — try again in a moment'); return; }
     var loc = {lat: lat, lng: lng};
-    nyumbaMap.panTo(loc);
-    nyumbaMap.setZoom(14);
+    omariMap.panTo(loc);
+    omariMap.setZoom(14);
     updateRadiusCircle(loc);
 
     // Drop a "you are here" marker
     if (window._youMarker) window._youMarker.setMap(null);
     window._youMarker = new google.maps.Marker({
       position: loc,
-      map: nyumbaMap,
+      map: omariMap,
       icon: {
         path: google.maps.SymbolPath.CIRCLE,
         scale: 10,
@@ -2657,7 +2657,7 @@ function mapLocate() {
 }
 
 function updateRadius() {
-  var center = nyumbaMap ? nyumbaMap.getCenter() : null;
+  var center = omariMap ? omariMap.getCenter() : null;
   if (center) updateRadiusCircle(center);
 }
 
@@ -2665,7 +2665,7 @@ function updateRadiusCircle(center) {
   var radius = parseInt(document.getElementById('map-radius').value) || 2000;
   if (radiusCircle) radiusCircle.setMap(null);
   radiusCircle = new google.maps.Circle({
-    map: nyumbaMap,
+    map: omariMap,
     center: center,
     radius: radius,
     fillColor: '#C8A84B',
@@ -2680,9 +2680,9 @@ function updateRadiusCircle(center) {
 // (SP consolidated)
 
 // Also init map if it loads while map-search is already the active page
-// Google Maps' JS API invokes this as a global callback (?callback=initNyumbaMap)
+// Google Maps' JS API invokes this as a global callback (?callback=initOmariMap)
 // on window, not as a module-scoped identifier -- must be exposed explicitly.
-window.initNyumbaMap = initNyumbaMap;
+window.initOmariMap = initOmariMap;
 
 // Fallback: if Maps API fails to load, show a nice error
 window.gm_authFailure = function() {
@@ -2709,7 +2709,7 @@ window.addEventListener('error', function(e) {
 // ─── MAP DIAGNOSTICS ────────────────────────────────────────────────────────
 function mapDiag() {
   var lines = [];
-  lines.push('🗺️ NYUMBA MAP DIAGNOSTICS');
+  lines.push('🗺️ OMARI MAP DIAGNOSTICS');
   lines.push('─────────────────────────');
 
   // Google Maps loaded?
@@ -2717,10 +2717,10 @@ function mapDiag() {
   lines.push((mapsLoaded ? '✅' : '❌') + ' Google Maps API: ' + (mapsLoaded ? 'Loaded' : 'NOT LOADED'));
 
   // Map object?
-  lines.push((nyumbaMap ? '✅' : '❌') + ' Map instance: ' + (nyumbaMap ? 'Created' : 'NOT CREATED'));
+  lines.push((omariMap ? '✅' : '❌') + ' Map instance: ' + (omariMap ? 'Created' : 'NOT CREATED'));
 
   // Markers?
-  lines.push('📍 Markers placed: ' + nyumbaMarkers.length + ' / ' + Object.keys(PROP_COORDS).length);
+  lines.push('📍 Markers placed: ' + omariMarkers.length + ' / ' + Object.keys(PROP_COORDS).length);
 
   // HTTPS?
   var isHttps = location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1';
@@ -2784,7 +2784,7 @@ var BLOG_ARTICLES = {
   b3:{cat:'Investment',title:'KMRC mortgages: how to qualify for a subsidised home loan in 2026',date:'Mar 2026',read:'6 min read',body:'The Kenya Mortgage Refinancing Company works with primary lenders to offer mortgages at 9–10% vs the commercial rate of 13–15%.\n\nTo qualify:\n• Earn under KES 150,000/month (affordable housing tier)\n• Buy in an approved scheme\n• Borrow through a participating bank: KCB, Equity, NCBA, Co-op\n• Max loan: KES 8M (affordable) or KES 40M (market rate)\n\nDiaspora Kenyans can access KMRC through local banks with proper documentation.'},
   b4:{cat:'Neighbourhood Data',title:'Ruiru vs Kitengela vs Juja — best ROI in 2026?',date:'Feb 2026',read:'10 min read',body:'All three satellite towns are appreciating but for different reasons:\n\n🏘️ Ruiru — 7.8% YoY appreciation, 6.5% rental yield. Driven by Thika Road and Eastern Bypass. Best for capital growth.\n\n🏘️ Kitengela — 5.4% appreciation, 7.2% rental yield. SGR proximity and highway access. Best for rental income.\n\n🏘️ Juja — 4.9% appreciation, 6.8% rental yield. JKUAT student demand. Best entry price at KES 3.5M–6M.\n\nVerdict: Ruiru for capital appreciation, Kitengela for yield, Juja for affordability.'},
   b5:{cat:'Buying Guide',title:'Renting vs buying in Kenya: a 2026 financial breakdown',date:'Feb 2026',read:'7 min read',body:'With 73% of urban Kenyans renting and mortgage rates at 13–15%, the buy vs rent debate is very much alive.\n\nExample: KES 15M apartment in Kilimani, rent KES 70K/month. Buying at 20% down + 13% rate over 20 years = KES 152K/month mortgage — more than double the rent.\n\nHowever after year 8, your equity builds faster than the rental income you\'re saving.\n\n✅ Buy if: staying 7+ years AND have 25%+ down payment.\n❌ Rent if: under 7 year horizon OR under 20% saved. The calculation changes dramatically outside Nairobi where prices are lower.'},
-  b6:{cat:'Investment',title:'Diaspora guide: buying property in Kenya remotely',date:'Jan 2026',read:'12 min read',body:'Over 4 million Kenyans abroad send KES 650B+ annually in remittances — a growing portion into property.\n\nKey requirements:\n1. KRA PIN — get online via iTax\n2. KYC documents — passport, proof of address, bank statements\n3. Power of Attorney — allows a trusted person to sign for you\n4. Forex transfer — USD/GBP to KES via banks or M-Pesa GlobalPay\n5. Conveyancer — MUST use a locally registered advocate\n\n⚠️ Watch out for: title fraud (use Ardhi Sasa), off-plan delays (demand bank guarantees), inflated diaspora pricing.\n\nNyumba offers virtual tours, agent video calls, and verified listings specifically for diaspora buyers.'}
+  b6:{cat:'Investment',title:'Diaspora guide: buying property in Kenya remotely',date:'Jan 2026',read:'12 min read',body:'Over 4 million Kenyans abroad send KES 650B+ annually in remittances — a growing portion into property.\n\nKey requirements:\n1. KRA PIN — get online via iTax\n2. KYC documents — passport, proof of address, bank statements\n3. Power of Attorney — allows a trusted person to sign for you\n4. Forex transfer — USD/GBP to KES via banks or M-Pesa GlobalPay\n5. Conveyancer — MUST use a locally registered advocate\n\n⚠️ Watch out for: title fraud (use Ardhi Sasa), off-plan delays (demand bank guarantees), inflated diaspora pricing.\n\nOMARI offers virtual tours, agent video calls, and verified listings specifically for diaspora buyers.'}
 };
 
 function openBlogArticle(id) {
@@ -2804,7 +2804,7 @@ function openBlogArticle(id) {
     +'<div class="mh"><div>'
       +'<div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:var(--gm);margin-bottom:4px;">'+a.cat+'</div>'
       +'<div class="mt" style="font-size:17px;line-height:1.35;">'+a.title+'</div>'
-      +'<div style="font-size:12px;color:var(--stone);margin-top:5px;">Nyumba Research · '+a.date+' · '+a.read+'</div>'
+      +'<div style="font-size:12px;color:var(--stone);margin-top:5px;">OMARI Research · '+a.date+' · '+a.read+'</div>'
     +'</div><button class="mx" onclick="CM(\'m-blog\')">✕</button></div>'
     +'<div class="mb">'+bodyHtml
       +'<div style="border-top:1px solid var(--bdr);padding-top:16px;margin-top:8px;display:flex;gap:9px;">'
@@ -2906,7 +2906,7 @@ function trackView(id){
 
 let REAL_RECENTLY_VIEWED_CACHE = [];
 async function loadRealRecentlyViewed(){
-  var token = localStorage.getItem('nyumba_token');
+  var token = localStorage.getItem('omari_token');
   if(!token){ REAL_RECENTLY_VIEWED_CACHE = []; return; }
   try{
     var res = await fetch('/api/recently-viewed?limit=8', {headers:{Authorization:'Bearer '+token}});
@@ -2949,7 +2949,7 @@ async function renderRecentlyViewed(){
 
 function clearRecentlyViewed(){
   recentlyViewed=[];
-  var token = localStorage.getItem('nyumba_token');
+  var token = localStorage.getItem('omari_token');
   if(token){
     fetch('/api/recently-viewed', {method:'DELETE', headers:{Authorization:'Bearer '+token}}).catch(function(err){ console.error('Failed to clear recently viewed:', err); });
   }
@@ -3080,7 +3080,7 @@ async function submitListing(){
   try{
     var res = await fetch('/api/listings', {
       method:'POST',
-      headers:{'Content-Type':'application/json', Authorization:'Bearer '+localStorage.getItem('nyumba_token')},
+      headers:{'Content-Type':'application/json', Authorization:'Bearer '+localStorage.getItem('omari_token')},
       body: JSON.stringify(body),
     });
     var data = await res.json();
@@ -3093,7 +3093,7 @@ async function submitListing(){
       try{
         var photoRes = await fetch('/api/listings/'+data.id+'/photos', {
           method:'POST',
-          headers:{Authorization:'Bearer '+localStorage.getItem('nyumba_token')},
+          headers:{Authorization:'Bearer '+localStorage.getItem('omari_token')},
           body: photoForm,
         });
         if(!photoRes.ok) successMsg = 'Listing submitted, but the photos didn\'t upload.';
@@ -3172,14 +3172,14 @@ function openAbout(){
     existing.className='mo';
     existing.addEventListener('click',function(e){if(e.target===existing)CM('m-about');});
     existing.innerHTML='<div class="md" style="max-width:580px;">'
-      +'<div class="mh"><div class="mt">About Nyumba</div><button class="mx" onclick="CM(\'m-about\')">✕</button></div>'
+      +'<div class="mh"><div class="mt">About OMARI</div><button class="mx" onclick="CM(\'m-about\')">✕</button></div>'
       +'<div class="mb">'
         +'<div style="display:flex;align-items:center;gap:14px;margin-bottom:20px;">'
-          +'<div class="lm" style="width:52px;height:52px;font-size:20px;border-radius:12px;">N</div>'
-          +'<div><div style="font-family:\'Playfair Display\',serif;font-size:20px;font-weight:700;">Nyumba Technologies Ltd</div>'
+          +'<img src="/omari-globe.png" alt="OMARI" style="width:52px;height:52px;border-radius:12px;">'
+          +'<div><div style="font-family:\'Playfair Display\',serif;font-size:20px;font-weight:700;">OMARI Real Estate Ltd</div>'
           +'<div style="font-size:13px;color:var(--stone);">Nairobi, Kenya · Est. 2024 · Reg. PVT-2024-KE-08812</div></div>'
         +'</div>'
-        +'<p style="font-size:13.5px;color:var(--stone);line-height:1.8;margin-bottom:14px;">Nyumba is Kenya\'s most trusted real estate platform — connecting buyers, renters, investors, and agents with verified properties across all 47 counties. Built by Kenyans, for Kenya.</p>'
+        +'<p style="font-size:13.5px;color:var(--stone);line-height:1.8;margin-bottom:14px;">OMARI is Kenya\'s most trusted real estate platform — connecting buyers, renters, investors, and agents with verified properties across all 47 counties. Built by Kenyans, for Kenya.</p>'
         +'<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:18px;">'
           +'<div style="background:var(--sur2);border-radius:var(--r);padding:14px;text-align:center;border:1px solid var(--bdr);"><div style="font-family:\'Playfair Display\',serif;font-size:22px;font-weight:700;color:var(--dark);">3,200+</div><div style="font-size:11.5px;color:var(--stone);">Properties Listed</div></div>'
           +'<div style="background:var(--sur2);border-radius:var(--r);padding:14px;text-align:center;border:1px solid var(--bdr);"><div style="font-family:\'Playfair Display\',serif;font-size:22px;font-weight:700;color:var(--dark);">820+</div><div style="font-size:11.5px;color:var(--stone);">Verified Agents</div></div>'
@@ -3187,7 +3187,7 @@ function openAbout(){
         +'</div>'
         +'<div style="font-size:13px;color:var(--stone);line-height:1.8;">'
           +'<strong style="color:var(--dark);">Our Mission:</strong> To make property transactions in Kenya transparent, secure, and accessible — from the diaspora to the village.<br><br>'
-          +'<strong style="color:var(--dark);">Contact:</strong> hello@nyumba.co.ke · +254 700 123 456 · Westlands, Nairobi'
+          +'<strong style="color:var(--dark);">Contact:</strong> hello@omari.co.ke · +254 700 123 456 · Westlands, Nairobi'
         +'</div>'
         +'<div style="display:flex;gap:8px;margin-top:18px;">'
           +'<button class="btn bp" style="flex:1;justify-content:center;" onclick="SP(\'list-property\');CM(\'m-about\')">List a Property</button>'
@@ -3202,7 +3202,7 @@ function openAbout(){
 }
 
 function openCareers(){
-  T('Nyumba is hiring! Send your CV to careers@nyumba.co.ke — we\'re building the team in Nairobi 🚀');
+  T('OMARI is hiring! Send your CV to careers@omari.co.ke — we\'re building the team in Nairobi 🚀');
 }
 
 // ══════════════════════════════════════════════════════════════
@@ -3215,7 +3215,7 @@ setTimeout(initSearchOverlay, 300);
 // Patch footer About/Careers links
 document.querySelectorAll('.fln').forEach(function(l){
   var t=l.textContent.trim();
-  if(t==='About Nyumba'||t==='About')        l.onclick=openAbout;
+  if(t==='About OMARI'||t==='About')          l.onclick=openAbout;
   if(t==='Careers')                           l.onclick=openCareers;
   if(t==='Blog'||t==='Blog & Insights')       l.onclick=function(){SP('blog');};
   if(t==='+ List a Property'||t==='List a Property') l.onclick=function(){SP('list-property');};
@@ -3454,7 +3454,7 @@ function ldpTab(el) {
 
 // ── Toast ─────────────────────────────────────────────────────
 function ldpToast(msg) {
-  // Reuse Nyumba's T() toast
+  // Reuse OMARI's T() toast
   if (typeof T === 'function') { T(msg); return; }
   var el = document.createElement('div');
   el.style.cssText = 'position:fixed;bottom:24px;right:24px;background:#252420;border:1px solid rgba(212,175,55,.3);color:#E8E5DF;padding:12px 18px;border-radius:8px;font-size:13px;z-index:99999;font-family:"DM Sans",sans-serif;box-shadow:0 8px 32px rgba(0,0,0,.5);';
@@ -3758,7 +3758,7 @@ async function ldpUploadDocumentFile(file) {
   body.append('file', file);
   body.append('category', 'other');
   try {
-    const token = localStorage.getItem('nyumba_token');
+    const token = localStorage.getItem('omari_token');
     const res = await fetch('/api/landlord/documents', {
       method: 'POST',
       headers: token ? { Authorization: 'Bearer ' + token } : {},
@@ -3770,6 +3770,37 @@ async function ldpUploadDocumentFile(file) {
     const docsRes = await fetch('/api/landlord/documents', { headers: crmAuthHeaders() });
     if (docsRes.ok) LDP_DOCS = await docsRes.json();
     ldpRenderDocs();
+  } catch (err) { console.error(err); ldpToast('Unable to upload — check your connection'); }
+}
+
+// ── Listing ownership verification upload ─────────────────────
+// The shared hidden file input isn't tied to a listing by itself, so the
+// button that opens it records which listing this upload is for first.
+var LDP_VERIFY_TARGET_LISTING_ID = null;
+function ldpStartVerificationUpload(listingId) {
+  LDP_VERIFY_TARGET_LISTING_ID = listingId;
+  var input = document.getElementById('ldp-verify-file-input');
+  if (input) input.click();
+}
+
+async function ldpUploadVerificationFile(file) {
+  if (!file || !LDP_VERIFY_TARGET_LISTING_ID) return;
+  var listingId = LDP_VERIFY_TARGET_LISTING_ID;
+  const body = new FormData();
+  body.append('document', file);
+  body.append('document_type', 'title_deed');
+  try {
+    const token = localStorage.getItem('omari_token');
+    const res = await fetch('/api/listings/'+listingId+'/verification', {
+      method: 'POST',
+      headers: token ? { Authorization: 'Bearer ' + token } : {},
+      body,
+    });
+    const data = await res.json();
+    if (!res.ok) { ldpToast(data.error || 'Upload failed'); return; }
+    ldpToast('Verification document submitted ✓');
+    await ldpLoadAll(true);
+    ldpRenderProperties();
   } catch (err) { console.error(err); ldpToast('Unable to upload — check your connection'); }
 }
 
@@ -3797,12 +3828,20 @@ function ldpRenderProperties() {
   + LDP_PROPERTIES.map(function(p) {
       var occupied = LDP_TENANTS.some(function(t) { return t.listing_id === p.id && t.status === 'active'; });
       var st = p.status === 'live' ? 'Active' : p.status === 'pending' ? 'Pending Review' : p.status;
+      var tier = p.verification_tier;
+      var verifyCell = tier === 'verified'
+        ? '<span class="ldp-pill high"><span class="ldp-dot2"></span>Verified</span>'
+        : tier === 'pending'
+        ? '<span class="ldp-pill mid"><span class="ldp-dot2"></span>Pending Review</span>'
+        : tier === 'rejected'
+        ? '<span class="ldp-pill low"><span class="ldp-dot2"></span>Rejected</span> <span class="ldp-card-act" onclick="ldpStartVerificationUpload('+p.id+')">Resubmit</span>'
+        : '<span class="ldp-card-act" onclick="ldpStartVerificationUpload('+p.id+')">Submit for Verification</span>';
       return '<tr>'
         +'<td><div class="ldp-prop-name">'+p.title+'</div><div class="ldp-prop-loc">📍 '+(p.area || p.town)+', '+p.county+'</div></td>'
         +'<td><span class="ldp-pill '+(occupied ? 'high' : 'low')+'"><span class="ldp-dot2"></span>'+(occupied ? 'Occupied' : 'Vacant')+'</span></td>'
         +'<td>KES '+Number(p.price).toLocaleString()+'</td>'
         +'<td><span class="ldp-pill '+(p.status==='live'?'high':'mid')+'">'+st+'</span></td>'
-        +'<td></td>'
+        +'<td>'+verifyCell+'</td>'
       +'</tr>';
     }).join('')
   +'</tbody></table></div>';
@@ -3936,7 +3975,7 @@ window.getWishlistSize = function() { return wishlist.size; };
 window.getRecentlyViewedCount = function() { return recentlyViewed.length; };
 window.getSavedListingsCount = function() { return SAVED_LISTING_IDS.size + wishlist.size; };
 
-// ── Wire portal into Nyumba navigation ────────────────────────
+// ── Wire portal into OMARI navigation ────────────────────────
 (function(){
   // 1. Add "Dashboard" to the agent dashboard page
   var agentDash = document.getElementById('agent-dashboard');
@@ -4203,7 +4242,7 @@ async function renderAlerts(){
   var list = document.getElementById('al-list');
   var countEl = document.getElementById('al-count');
   if(!list) return;
-  var token = localStorage.getItem('nyumba_token');
+  var token = localStorage.getItem('omari_token');
   if(!token){
     list.innerHTML = '<div style="background:var(--sur2);border-radius:var(--r);padding:16px;border:1px solid var(--bdr);font-size:13px;color:var(--stone);">Sign in to view your alerts.</div>';
     if(countEl) countEl.textContent = '0';
@@ -4237,7 +4276,7 @@ window.renderAlerts = renderAlerts;
 
 async function pauseAlert(id){
   try{
-    var res = await fetch('/api/alerts/'+id+'/pause', {method:'PATCH', headers:{Authorization:'Bearer '+localStorage.getItem('nyumba_token')}});
+    var res = await fetch('/api/alerts/'+id+'/pause', {method:'PATCH', headers:{Authorization:'Bearer '+localStorage.getItem('omari_token')}});
     var data = await res.json();
     if(!res.ok){ T(data.error||'Unable to update alert'); return; }
     T(data.paused ? 'Alert paused' : 'Alert resumed ✓');
@@ -4248,7 +4287,7 @@ window.pauseAlert = pauseAlert;
 
 async function deleteAlert(id){
   try{
-    var res = await fetch('/api/alerts/'+id, {method:'DELETE', headers:{Authorization:'Bearer '+localStorage.getItem('nyumba_token')}});
+    var res = await fetch('/api/alerts/'+id, {method:'DELETE', headers:{Authorization:'Bearer '+localStorage.getItem('omari_token')}});
     if(!res.ok) throw new Error('delete failed');
     T('Alert deleted');
     renderAlerts();
@@ -4281,7 +4320,7 @@ async function saveAlert(){
   if(btn){ btn.disabled = true; btn.textContent = 'Saving…'; }
   try{
     var res = await fetch('/api/alerts', {
-      method:'POST', headers:{'Content-Type':'application/json', Authorization:'Bearer '+localStorage.getItem('nyumba_token')},
+      method:'POST', headers:{'Content-Type':'application/json', Authorization:'Bearer '+localStorage.getItem('omari_token')},
       body: JSON.stringify({ name:nm, transaction_type:transactionType, property_type:propertyType, min_price:minPrice, max_price:maxPrice, min_bedrooms:minBedrooms, location:location, notify_via:notifyVia }),
     });
     var data = await res.json();
@@ -4327,14 +4366,14 @@ function openAIChat(){
     existing.addEventListener('click',function(e){if(e.target===existing)CM('m-ai');});
     existing.innerHTML='<div class="md" style="max-width:500px;height:580px;display:flex;flex-direction:column;">'
       +'<div class="mh" style="flex-shrink:0;"><div>'
-          +'<div class="mt">Nyumba AI Assistant</div>'
+          +'<div class="mt">OMARI AI Assistant</div>'
           +'<div style="font-size:12px;color:var(--stone);margin-top:2px;">Properties · Tenants · Maintenance · Services · CRM · Market</div>'
         +'</div>'
         +'<button class="mx" onclick="CM(\'m-ai\')">✕</button>'
       +'</div>'
       +'<div id="ai-msgs" style="flex:1;overflow-y:auto;padding:16px 20px;display:flex;flex-direction:column;gap:11px;">'
         +'<div style="align-self:flex-start;background:var(--sur2);border-radius:10px;padding:11px 14px;font-size:13.5px;color:var(--dark);max-width:85%;line-height:1.6;">'
-          +'👋 Hi! I\'m your Nyumba AI assistant. Ask me about:<br>'
+          +'👋 Hi! I\'m your OMARI AI assistant. Ask me about:<br>'
           +'• Properties in any Nairobi neighbourhood<br>'
           +'• Current market prices &amp; trends<br>'
           +'• Mortgage calculations<br>'
@@ -4378,7 +4417,7 @@ function getAIReply(q){
     return '🌍 <strong>Investing from the diaspora:</strong><br>• Get a KRA PIN online via iTax<br>• Use Power of Attorney for a trusted local rep<br>• Transfer funds via M-Pesa GlobalPay or SWIFT<br>• All our verified listings include virtual tours<br>• Book a live video call with any agent<br><br>Check out our <strong>Market Trends → Diaspora</strong> section for more!';
   }
   if(ql.includes('hello')||ql.includes('hi ')||ql.includes('hii')||ql.includes('habari')){
-    return '👋 Jambo! I\'m the Nyumba AI assistant. I can help you with property prices, mortgage estimates, neighbourhood insights, and finding the right home. What are you looking for?';
+    return '👋 Jambo! I\'m the OMARI AI assistant. I can help you with property prices, mortgage estimates, neighbourhood insights, and finding the right home. What are you looking for?';
   }
   return '🤔 Great question! Here\'s what I can help with:<br>• <strong>Property prices</strong> — ask about any area<br>• <strong>Mortgages</strong> — rates, eligibility, calculations<br>• <strong>Neighbourhoods</strong> — Karen, Westlands, Kilimani, and more<br>• <strong>Land &amp; investment</strong> — satellite towns, yields<br>• <strong>Diaspora buying</strong> — remote purchase guide<br><br>Try asking: <em>"What are prices like in Karen?"</em>';
 }
@@ -4431,6 +4470,8 @@ window.ldpMarkRentPaid=ldpMarkRentPaid;
 window.ldpMarkMaintDone=ldpMarkMaintDone;
 window.ldpDownloadDocument=ldpDownloadDocument;
 window.ldpUploadDocumentFile=ldpUploadDocumentFile;
+window.ldpStartVerificationUpload=ldpStartVerificationUpload;
+window.ldpUploadVerificationFile=ldpUploadVerificationFile;
 window.ldpDeleteDocument=ldpDeleteDocument;
 window.ldpSubmitTenant=ldpSubmitTenant;
 window.ldpSubmitMaintenance=ldpSubmitMaintenance;
@@ -4554,7 +4595,7 @@ let CRM_COMMISSIONS = [];
 let CRM_LOADED = false;
 
 function crmAuthHeaders() {
-  const token = localStorage.getItem('nyumba_token');
+  const token = localStorage.getItem('omari_token');
   const headers = { 'Content-Type': 'application/json' };
   if (token) headers.Authorization = 'Bearer ' + token;
   return headers;
@@ -5707,7 +5748,7 @@ function getAIReplyFull(q) {
 
   // ── GREETING ────────────────────────────────────────────────
   if (ql.includes('hello') || ql.includes('hi ') || ql.includes('hii') || ql.includes('habari') || ql.includes('jambo') || ql === 'hi') {
-    return '👋 Jambo! I\'m the Nyumba AI assistant. I can help with:<br>'
+    return '👋 Jambo! I\'m the OMARI AI assistant. I can help with:<br>'
       + '• 🏠 Property prices & listings<br>'
       + '• 🏢 Landlord portal — tenants, rent, maintenance<br>'
       + '• 👷 Service providers & bookings<br>'
@@ -5720,7 +5761,7 @@ function getAIReplyFull(q) {
 
   // ── SUMMARY / OVERVIEW ──────────────────────────────────────
   if (ql.includes('summary') || ql.includes('overview') || ql.includes('dashboard') || ql.includes('status') || ql.includes('all')) {
-    return '🏡 <strong>Nyumba Platform Overview:</strong><br>'
+    return '🏡 <strong>OMARI Platform Overview:</strong><br>'
       + '• <strong>' + Object.keys(PROPS).length + ' properties</strong> — buy, rent, stay, land<br>'
       + '• <strong>' + Object.keys(AGENTS).length + ' verified agents</strong> across Kenya<br>'
       + '• <strong>' + SVCS.length + ' service categories</strong><br>'
@@ -5762,7 +5803,7 @@ function sendAIMsg() {
 
   var typing = document.createElement('div');
   typing.style.cssText = 'align-self:flex-start;background:var(--sur2);border-radius:10px;padding:10px 14px;font-size:13px;color:var(--stone);';
-  typing.textContent = 'Nyumba AI is thinking…';
+  typing.textContent = 'OMARI AI is thinking…';
   box.appendChild(typing);
   box.scrollTop = box.scrollHeight;
 
@@ -5875,4 +5916,4 @@ window.setSvcTab = setSvcTabFixed;
 // assignment (which used to add a delayed fake-data override) a no-op passthrough.
 window.openLandlordPortal = openLandlordPortal;
 
-console.log('[NyumbaKE] All fixes applied: buttons, AI agent, smart provider routing, My Bookings tab.');
+console.log('[OmariKE] All fixes applied: buttons, AI agent, smart provider routing, My Bookings tab.');

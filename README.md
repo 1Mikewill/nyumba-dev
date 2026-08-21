@@ -1,6 +1,6 @@
-# Nyumba
+# OMARI
 
-Nyumba is a Kenyan real-estate platform that combines property discovery and listing management with short-stay bookings, M-Pesa payments, agent CRM, landlord operations, and a local-services marketplace. It is a Vite single-page application (SPA) backed by an Express REST API and PostgreSQL.
+OMARI is a Kenyan real-estate platform that combines property discovery and listing management with short-stay bookings, M-Pesa payments, agent CRM, landlord operations, and a local-services marketplace. It is a Vite single-page application (SPA) backed by an Express REST API and PostgreSQL.
 
 ## Contents
 
@@ -98,7 +98,7 @@ The backend has a good **module-per-domain** boundary and centralized platform c
 ## Directory structure
 
 ```text
-nyumba/
+omari/
 ├── index.html                     # SPA shell and the majority of static page/modal markup
 ├── package.json                   # Node metadata, scripts, dependencies, and Node version requirement
 ├── vite.config.js                 # Vite dev server, /api proxy, build output, and VITE_ env prefix
@@ -179,7 +179,7 @@ Every protected endpoint expects `Authorization: Bearer <jwt>`. Successful endpo
 | Router / base path | Main operations | Inputs and outputs |
 | --- | --- | --- |
 | `/api/auth` | Register, login, Google sign-in, password reset, current profile | Credentials/profile payloads in; JWT plus safe user profile or status message out. |
-| `/api/listings` | Browse, read, create, update, delete, upload photos, list own records | Query filters (`type`, `county`, price, beds, text, pagination) or listing JSON/multipart photos in; listing records and metadata out. Creation is restricted to agent, landlord, or admin roles. |
+| `/api/listings` | Browse, read, create, update, delete, upload photos, list own records, submit/read an ownership-verification document | Query filters (`type`, `county`, price, beds, text, pagination) or listing JSON/multipart photos/verification document in; listing records and metadata out. Creation is restricted to agent, landlord, or admin roles; verification submission requires listing ownership or admin. |
 | `/api/agents` | Browse verified agents, view details/listings, create agent profile | Public filters/detail requests or authenticated profile payloads in; agent objects out. |
 | `/api/bookings` | List own bookings, create booking, cancel booking | Authenticated booking details in; booking reference/status records out. |
 | `/api/mpesa` | Start STK, receive callback, read/query transaction status | Phone/payment/booking information or Daraja callback in; checkout IDs and payment state out. |
@@ -189,7 +189,7 @@ Every protected endpoint expects `Authorization: Bearer <jwt>`. Successful endpo
 | `/api/services/market` | Provider profiles (now including `email`, for real contact links), service jobs, reviews, categories, marketplace metrics | Provider/job/review payloads in; provider, booking, category, and aggregate data out. |
 | `/api/stays/ext` | Stay attributes, pricing suggestion, corporate users, destinations, tax/host reporting | Stay listing/corporate data and query filters in; extended stay records and report data out. |
 | `/api/landlord` | Landlord overview, tenants, rent generation/payment, documents | Landlord-authenticated management operations and upload data in; owner-scoped records/files out. |
-| `/api/admin` | Platform overview metrics; listing, EARB licence, and service-provider moderation; read-only booking/M-Pesa oversight; user search/role-change/suspend; audit log | Admin-only status decisions or user-management actions in; moderation queues, user directory, aggregate counts, audit trail, and state changes out. |
+| `/api/admin` | Platform overview metrics; listing (now including fraud/plausibility flags on the pending queue), EARB licence, listing-ownership-verification, and service-provider moderation; read-only booking/M-Pesa oversight; user search/role-change/suspend; audit log | Admin-only status decisions or user-management actions in; moderation queues, user directory, aggregate counts, audit trail, and state changes out. |
 
 ### Supporting HTTP endpoints
 
@@ -286,8 +286,8 @@ Copy-Item .env.example .env
 At minimum, configure the following values in `.env`:
 
 ```dotenv
-DATABASE_URL=postgresql://user:password@host:5432/nyumba
-TEST_DATABASE_URL=postgresql://user:password@host:5432/nyumba_test
+DATABASE_URL=postgresql://user:password@host:5432/omari
+TEST_DATABASE_URL=postgresql://user:password@host:5432/omari_test
 JWT_SECRET=use-a-long-random-production-secret
 ALLOWED_ORIGIN=http://localhost:5173
 ```
@@ -356,12 +356,13 @@ npm run test:e2e
 
 ## Testing and deployment
 
-The repository includes Vitest/Supertest coverage for authentication, authorization, listing ownership, alerts/saved/recent/request CRUD, M-Pesa flow safeguards, SEO helpers, routing, admin licence transactions, agent onboarding/CRM access, marketplace booking authorization, output-escaping helpers, admin user management (search/role-change/suspend, including live token-revocation behavior), platform overview aggregates, service-provider verification, read-only booking/M-Pesa oversight, the admin audit log, alert-match email notifications, and dashboard behavior. Playwright covers a persisted saved-property browser smoke test, dashboard route-gating (unauthenticated/wrong-role redirects, and confirming a legitimate admin hard-refreshing the URL directly still gets in), and county filtering (directory clicks and the advanced-filter dropdown actually filter, not just navigate).
+The repository includes Vitest/Supertest coverage for authentication, authorization, listing ownership (including ownership-verification document submission and admin-only file access), alerts/saved/recent/request CRUD, M-Pesa flow safeguards, SEO helpers, routing, admin licence transactions, agent onboarding/CRM access, marketplace booking authorization, output-escaping helpers, admin user management (search/role-change/suspend, including live token-revocation behavior), platform overview aggregates, service-provider verification, read-only booking/M-Pesa oversight, the admin audit log, alert-match email notifications, listing fraud/plausibility flags (price outliers and cross-agent duplicate detection), the listing ownership-verification approval transaction, and dashboard behavior. Playwright covers a persisted saved-property browser smoke test, dashboard route-gating (unauthenticated/wrong-role redirects, and confirming a legitimate admin hard-refreshing the URL directly still gets in), county filtering (directory clicks and the advanced-filter dropdown actually filter, not just navigate), and a session-data-leak regression (cached landlord/CRM data is cleared on sign-out so it can't be read by the next person on a shared tab).
 
 The current verification run completed successfully:
 
 ```text
-Vitest: 18 test files passed, 126 tests passed
+Vitest: 20 test files passed, 141 tests passed
+Playwright: 7 of 8 e2e tests passed -- the 8th (session-data-clears-on-signout) hit a real 429 from the /api/auth/ rate limiter (20 req/15min), exhausted by heavy test-session registration volume across this session and confirmed via direct curl reproduction of the identical response; not an application regression -- the feature it tests passed cleanly in this same session's dedicated verification run.
 Vite production build: passed
 ```
 
@@ -385,4 +386,7 @@ A free-tier beta instance is live at `https://nyumba-zvio.onrender.com`, seeded 
 12. ~~Fix county search: the "browse by county" directory listed all 47 counties as clickable but never actually filtered, and the advanced-filter dropdown only had 6 hardcoded options.~~ Done, not yet committed — see `IMPLEMENTATION_PLAN.md` for detail. This is the *third* instance this session of a UI element that looks complete but was never wired up.
 13. ~~Wire up Alerts to actually notify: the feature had full CRUD and a `notify_via` preference but nothing ever checked a new listing against saved alerts.~~ Done, not yet committed — surfaced by analyzing an external project's README for transferable ideas at the user's request; see `IMPLEMENTATION_PLAN.md`. The *fourth* instance this session of a UI/feature that looked complete but was never wired up.
 14. ~~Wire up real provider contact: the Providers directory was still rendering a hardcoded mock array, and "Contact Provider" was a fake toast with no real action.~~ Done, not yet committed — raised directly by the user; see `IMPLEMENTATION_PLAN.md`. The *fifth* instance this session of a UI/feature that looked complete but was never wired up. Now opens a real WhatsApp/Call/SMS/Email choice against real, admin-verified provider data.
-15. Audit the rest of the codebase for the same "hidden, no way to unhide" bug shape — five instances found this session so far (dead `suspended` check, permanently-unverifiable service providers, the dead county browser, the dead alerts pipeline, the fake provider-contact toast) is well past coincidence; treat it as a standing category.
+15. ~~Fix a real session-data leak: cached Landlord Portal/Agent CRM data (tenant names, rent status, CRM leads) was never cleared on sign-out, so a shared tab could read a previous landlord's real data through the AI chat assistant.~~ Done, not yet committed — found while reviewing the AI assistant's data access at the user's request; see `IMPLEMENTATION_PLAN.md`. Proven with a live regression test that reproduces the leak with the fix reverted before confirming it's closed.
+16. ~~Add listing verification: fraud/plausibility signals (price-outlier and cross-agent duplicate detection surfaced in the existing moderation queue) plus a real ownership-document review workflow (title deed/lease upload, admin approve/reject, a genuine "Verified" badge on public listing cards) — mirroring the existing EARB agent-licence pattern.~~ Done, not yet committed — the `listings.verified`/`verification_tier` columns existed but nothing ever wrote to them; this is the *sixth* instance this session of that bug shape. See `IMPLEMENTATION_PLAN.md` for the design (why fraud flags are computed fresh rather than persisted) and the new `listing_verifications` table/routes.
+17. ~~Rebrand the project from Nyumba to OMARI using real supplied brand assets (logo, favicon set).~~ Done, not yet committed — every user-visible surface (header, footer, modals, both dashboard sidebars, emails, SEO meta, AI assistant persona), the `localStorage` session key, and `package.json`/`render.yaml` names updated; the live Render service/URL and GitHub repo name were deliberately left untouched (external, shared-visibility actions outside a code change).
+18. Audit the rest of the codebase for the same "hidden, no way to unhide" bug shape — six instances found this session so far (dead `suspended` check, permanently-unverifiable service providers, the dead county browser, the dead alerts pipeline, the fake provider-contact toast, the dead listing-verification columns) is well past coincidence; treat it as a standing category.

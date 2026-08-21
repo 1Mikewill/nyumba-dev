@@ -12,7 +12,7 @@ export function renderAgentDashboardPage() {
         <p style="color:var(--stone);font-size:13.5px;margin-bottom:20px;">
           The Agent CRM is restricted to verified agent accounts.
         </p>
-        <button class="btn bg" onclick="closeAgentPortal()">Back to Nyumba</button>
+        <button class="btn bg" onclick="closeAgentPortal()">Back to OMARI</button>
       </div>`;
     return;
   }
@@ -27,12 +27,12 @@ export function renderAgentDashboardPage() {
       <!-- SIDEBAR -->
       <aside class="ldp-sidebar">
         <div class="ldp-logo">
-          <div class="ldp-logo-mark">N</div>
+          <img class="ldp-logo-mark" src="/omari-globe.png" alt="OMARI" style="object-fit:cover;">
           <div>
-            <div class="ldp-logo-text">Nyumba</div>
-            <div class="ldp-logo-sub">OMARI Agent CRM</div>
+            <div class="ldp-logo-text">OMARI</div>
+            <div class="ldp-logo-sub">Agent CRM</div>
           </div>
-          <button class="ldp-exit" onclick="closeAgentPortal()" title="Back to Nyumba">✕</button>
+          <button class="ldp-exit" onclick="closeAgentPortal()" title="Back to OMARI">✕</button>
         </div>
 
         <div class="ldp-nav">

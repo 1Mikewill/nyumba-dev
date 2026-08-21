@@ -37,7 +37,7 @@ test('signing out clears cached landlord data so the AI assistant cannot leak it
   });
 
   await page.goto('/');
-  await page.evaluate(token => localStorage.setItem('nyumba_token', token), reg.token);
+  await page.evaluate(token => localStorage.setItem('omari_token', token), reg.token);
   await page.goto('/landlord-dashboard');
   await page.waitForTimeout(800);
 

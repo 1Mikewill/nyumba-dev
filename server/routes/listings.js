@@ -1,10 +1,15 @@
 import { Router } from 'express';
 import multer from 'multer';
+import path from 'path';
+import fs from 'fs';
+import { fileURLToPath } from 'url';
 import { v2 as cloudinary } from 'cloudinary';
 import { db } from '../db.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 
 const router = Router();
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.join(__dirname, '..', '..');
 
 cloudinary.config({
   cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
@@ -24,6 +29,35 @@ function uploadToCloudinary(buffer, folder) {
     stream.end(buffer);
   });
 }
+
+// Ownership-verification documents (title deed, lease) -- local disk, same
+// pattern as server/routes/landlord.js's document uploads. Deliberately not
+// Cloudinary: that's wired up above for public listing photos only, and a
+// legal document isn't something to hand a public-URL-serving asset host.
+const VERIFICATION_UPLOAD_DIR = path.join(ROOT, 'data', 'uploads', 'verifications');
+const VERIFICATION_ALLOWED_MIME = new Set([
+  'application/pdf', 'image/jpeg', 'image/png',
+  'application/msword',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+]);
+const uploadVerificationDoc = multer({
+  storage: multer.diskStorage({
+    destination: (req, _file, cb) => {
+      const dir = path.join(VERIFICATION_UPLOAD_DIR, String(req.params.id));
+      fs.mkdirSync(dir, { recursive: true });
+      cb(null, dir);
+    },
+    filename: (_req, file, cb) => {
+      const safeName = file.originalname.replace(/[^a-zA-Z0-9.\-_]/g, '_');
+      cb(null, `${Date.now()}-${Math.round(Math.random() * 1e9)}-${safeName}`);
+    },
+  }),
+  limits: { fileSize: 10 * 1024 * 1024 },
+  fileFilter: (_req, file, cb) => {
+    if (!VERIFICATION_ALLOWED_MIME.has(file.mimetype)) return cb(new Error('Unsupported file type'));
+    cb(null, true);
+  },
+});
 
 // GET /api/listings
 router.get('/', async (req, res) => {
@@ -119,7 +153,7 @@ router.post('/:id/photos', requireAuth, upload.array('photos', 20), async (req, 
     if (!req.files || !req.files.length) return res.status(400).json({ error: 'No photos provided' });
 
     const uploaded = await Promise.all(
-      req.files.map(f => uploadToCloudinary(f.buffer, `nyumba/listings/${listing.id}`))
+      req.files.map(f => uploadToCloudinary(f.buffer, `omari/listings/${listing.id}`))
     );
     const urls = uploaded.map(u => u.secure_url);
     const existingPhotos = Array.isArray(listing.photos) ? listing.photos : [];
@@ -130,6 +164,66 @@ router.post('/:id/photos', requireAuth, upload.array('photos', 20), async (req, 
       cover_photo: coverPhoto,
     });
     res.json({ message: 'Photos uploaded', photos, cover_photo: coverPhoto });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+// POST /api/listings/:id/verification — submit an ownership document (title
+// deed, lease agreement) for admin review. One active submission per listing;
+// resubmitting replaces it and resets status back to pending.
+router.post('/:id/verification', requireAuth, (req, res, next) => {
+  uploadVerificationDoc.single('document')(req, res, err => {
+    if (err) return res.status(400).json({ error: err.message });
+    next();
+  });
+}, async (req, res) => {
+  try {
+    const listing = await db('listings').where({ id: req.params.id }).first();
+    if (!listing) return res.status(404).json({ error: 'Listing not found' });
+    if (listing.agent_id !== req.user.id && req.user.role !== 'admin') {
+      return res.status(403).json({ error: 'Not your listing' });
+    }
+    if (!req.file) return res.status(400).json({ error: 'document is required' });
+
+    const existing = await db('listing_verifications').where({ listing_id: listing.id }).first();
+    if (existing) {
+      const oldPath = path.join(ROOT, existing.file_path);
+      fs.unlink(oldPath, () => {});
+    }
+
+    const relPath = path.relative(ROOT, req.file.path);
+    const record = {
+      listing_id: listing.id,
+      submitted_by: req.user.id,
+      document_type: req.body.document_type || 'title_deed',
+      filename: req.file.originalname,
+      file_path: relPath,
+      file_size: req.file.size,
+      status: 'pending',
+      rejection_reason: null,
+      reviewed_by: null,
+      reviewed_at: null,
+      updated_at: new Date(),
+    };
+    if (existing) {
+      await db('listing_verifications').where({ id: existing.id }).update(record);
+    } else {
+      await db('listing_verifications').insert(record);
+    }
+    res.status(201).json({ message: 'Verification document submitted' });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+// GET /api/listings/:id/verification — the owner's own submission status
+router.get('/:id/verification', requireAuth, async (req, res) => {
+  try {
+    const listing = await db('listings').where({ id: req.params.id }).first();
+    if (!listing) return res.status(404).json({ error: 'Listing not found' });
+    if (listing.agent_id !== req.user.id && req.user.role !== 'admin') {
+      return res.status(403).json({ error: 'Not your listing' });
+    }
+    const row = await db('listing_verifications').where({ listing_id: req.params.id })
+      .select('id', 'document_type', 'filename', 'status', 'rejection_reason', 'created_at', 'reviewed_at').first();
+    res.json(row || null);
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 

@@ -1,7 +1,7 @@
 import { escapeHtml } from '../rendering.js';
 
 function pdAuthHeaders() {
-  const token = localStorage.getItem('nyumba_token');
+  const token = localStorage.getItem('omari_token');
   const headers = { 'Content-Type': 'application/json' };
   if (token) headers.Authorization = 'Bearer ' + token;
   return headers;

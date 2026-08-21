@@ -1,10 +1,15 @@
 import { Router } from 'express';
+import path from 'path';
+import fs from 'fs';
+import { fileURLToPath } from 'url';
 import { db } from '../db.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { sendMail } from '../mailer.js';
 import { slugifyCounty } from '../seo.js';
 
 const router = Router();
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.join(__dirname, '..', '..');
 
 router.use(requireAuth, requireRole('admin'));
 
@@ -159,6 +164,76 @@ async function notifyMatchingAlerts(listing, siteOrigin) {
 
 const VALID_STATUSES = ['pending', 'live', 'rejected'];
 
+function median(nums) {
+  const sorted = [...nums].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+}
+
+// Flags a pending listing's price as implausible against OTHER real live
+// listings in the same county/type/currency -- never an external benchmark,
+// since no real market-data source exists in this app yet. Silent (null)
+// below a 5-comparable minimum: too small a sample for a median to mean
+// anything. Threshold is a multiplier of the median rather than a stddev --
+// comparable groups here are small (tens, not thousands), so a z-score is
+// unstable and assumes a normality this data doesn't have.
+function computePriceFlag(listing, liveListings) {
+  const comparables = liveListings.filter(l =>
+    l.id !== listing.id && l.county === listing.county && l.type === listing.type && l.price_unit === listing.price_unit
+  );
+  if (comparables.length < 5) return null;
+  const comparableMedian = median(comparables.map(l => Number(l.price)));
+  if (!comparableMedian) return null;
+  const ratio = Number(listing.price) / comparableMedian;
+  if (ratio <= 3 && ratio >= 1 / 3) return null;
+  return { comparableMedian, comparableCount: comparables.length, ratio: Number(ratio.toFixed(2)), direction: ratio > 3 ? 'high' : 'low' };
+}
+
+function normalizeWords(text) {
+  return new Set(String(text || '').toLowerCase().replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter(Boolean));
+}
+
+function jaccard(setA, setB) {
+  if (!setA.size || !setB.size) return 0;
+  let intersection = 0;
+  for (const x of setA) if (setB.has(x)) intersection++;
+  const union = setA.size + setB.size - intersection;
+  return union ? intersection / union : 0;
+}
+
+// Flags photo/description overlap with a DIFFERENT agent's listing -- the
+// copy-paste scam pattern. Same-agent reuse (shared building photos, a
+// relist) is normal and deliberately not flagged. Checked against listings
+// of any status, not just live, since a copy could be submitted while both
+// are still pending.
+function computeDuplicateFlags(listing, allListings) {
+  const others = allListings.filter(l => l.id !== listing.id && l.agent_id !== listing.agent_id);
+  const myPhotos = new Set([listing.cover_photo, ...(Array.isArray(listing.photos) ? listing.photos : [])].filter(Boolean));
+
+  let duplicatePhotos = null;
+  if (myPhotos.size) {
+    for (const other of others) {
+      const otherPhotos = [other.cover_photo, ...(Array.isArray(other.photos) ? other.photos : [])].filter(Boolean);
+      const shared = otherPhotos.filter(p => myPhotos.has(p));
+      if (shared.length) { duplicatePhotos = { listingId: other.id, listingTitle: other.title, sharedCount: shared.length }; break; }
+    }
+  }
+
+  let duplicateDescription = null;
+  const myDesc = String(listing.description || '');
+  if (myDesc.length >= 30) {
+    const myWords = normalizeWords(myDesc);
+    for (const other of others) {
+      const otherDesc = String(other.description || '');
+      if (otherDesc.length < 30) continue;
+      const similarity = jaccard(myWords, normalizeWords(otherDesc));
+      if (similarity >= 0.6) { duplicateDescription = { listingId: other.id, listingTitle: other.title, similarity: Number(similarity.toFixed(2)) }; break; }
+    }
+  }
+
+  return { duplicatePhotos, duplicateDescription };
+}
+
 // GET /api/admin/listings?status=pending — moderation queue
 router.get('/listings', async (req, res) => {
   try {
@@ -168,6 +243,23 @@ router.get('/listings', async (req, res) => {
       .where('l.status', status)
       .orderBy('l.created_at', 'asc')
       .select('l.*', 'u.name as agent_name', 'u.email as agent_email', 'u.phone as agent_phone');
+
+    // Fraud/plausibility signals -- computed fresh on every request, never
+    // persisted (see IMPLEMENTATION_PLAN.md: a stored flag would go stale as
+    // comparables change, and could wrongly collide with real document
+    // verification later). Only worth computing for the pending queue, which
+    // is the only place an admin acts on them.
+    if (status === 'pending' && rows.length) {
+      const [liveListings, allListings] = await Promise.all([
+        db('listings').where({ status: 'live' }).select('id', 'county', 'type', 'price', 'price_unit'),
+        db('listings').select('id', 'title', 'agent_id', 'cover_photo', 'photos', 'description').orderBy('id', 'asc'),
+      ]);
+      for (const row of rows) {
+        const { duplicatePhotos, duplicateDescription } = computeDuplicateFlags(row, allListings);
+        row.flags = { price: computePriceFlag(row, liveListings), duplicatePhotos, duplicateDescription };
+      }
+    }
+
     res.json(rows);
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
@@ -234,6 +326,70 @@ router.patch('/agent-licences/:id/status', async (req, res) => {
       await logAdminAction(trx, req.user.id, 'agent_licence.status', 'agent_licence', licence.id, { from: licence.status, to: status, rejection_reason: rejection_reason || null });
     });
     res.json({ message: `Licence marked ${status}` });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+const LISTING_VERIFICATION_STATUSES = ['pending', 'verified', 'rejected'];
+
+// GET /api/admin/listing-verifications?status=pending — ownership-proof review queue
+router.get('/listing-verifications', async (req, res) => {
+  try {
+    const status = LISTING_VERIFICATION_STATUSES.includes(req.query.status) ? req.query.status : 'pending';
+    const rows = await db('listing_verifications as lv')
+      .join('listings as l', 'lv.listing_id', 'l.id')
+      .join('users as u', 'l.agent_id', 'u.id')
+      .where('lv.status', status)
+      .orderBy('lv.created_at', 'asc')
+      .select('lv.*', 'l.title as listing_title', 'l.county', 'l.town', 'l.price',
+        'u.name as agent_name', 'u.email as agent_email', 'u.phone as agent_phone');
+    res.json(rows);
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+// PATCH /api/admin/listing-verifications/:id/status — approve or reject an
+// ownership-document submission. Extends the agent_licences/agents.verified
+// lockstep pattern to three columns: the verification row itself, plus
+// listings.verified and listings.verification_tier, all in one transaction.
+router.patch('/listing-verifications/:id/status', async (req, res) => {
+  try {
+    const { status, rejection_reason } = req.body;
+    if (!LISTING_VERIFICATION_STATUSES.includes(status)) {
+      return res.status(400).json({ error: `status must be one of: ${LISTING_VERIFICATION_STATUSES.join(', ')}` });
+    }
+    const verification = await db('listing_verifications').where({ id: req.params.id }).first();
+    if (!verification) return res.status(404).json({ error: 'Verification submission not found' });
+
+    await db.transaction(async trx => {
+      await trx('listing_verifications').where({ id: req.params.id }).update({
+        status,
+        rejection_reason: status === 'rejected' ? (rejection_reason || null) : null,
+        reviewed_by: req.user.id,
+        reviewed_at: new Date(),
+        updated_at: new Date(),
+      });
+      await trx('listings').where({ id: verification.listing_id }).update({
+        verified: status === 'verified',
+        verification_tier: status,
+      });
+      await logAdminAction(trx, req.user.id, 'listing_verification.status', 'listing_verification', verification.id, { from: verification.status, to: status, rejection_reason: rejection_reason || null });
+    });
+    res.json({ message: `Verification marked ${status}` });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+// GET /api/admin/listing-verifications/:id/file — admin document download.
+// Deliberately no submitted_by/landlord_id filter on the query: this is the
+// fix for a real bug found in server/routes/landlord.js's equivalent route,
+// where filtering by the caller's own id means an admin can never open a
+// document submitted by someone else. This route is already admin-only via
+// the router-level requireRole('admin') above, so no such filter is needed.
+router.get('/listing-verifications/:id/file', async (req, res) => {
+  try {
+    const doc = await db('listing_verifications').where({ id: req.params.id }).first();
+    if (!doc) return res.status(404).json({ error: 'Document not found' });
+    const absPath = path.join(ROOT, doc.file_path);
+    if (!fs.existsSync(absPath)) return res.status(404).json({ error: 'File missing on server' });
+    res.download(absPath, doc.filename);
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 

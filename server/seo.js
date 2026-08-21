@@ -19,15 +19,15 @@ export function unslugifyCounty(slug) {
 }
 
 const PAGE_META = {
-  stays:    { title: 'Vacation Stays - Nyumba',  desc: 'Short-term vacation rentals across Kenya.' },
-  land:     { title: 'Land & Plots - Nyumba',    desc: 'Land and plots for sale across Kenya.' },
-  agents:   { title: 'Find an Agent - Nyumba',   desc: 'Verified real estate agents across Kenya.' },
-  market:   { title: 'Market Trends - Nyumba',   desc: 'Kenya property market trends and price data.' },
-  services: { title: 'Home Services - Nyumba',   desc: 'Trusted home service providers across Kenya.' },
+  stays:    { title: 'Vacation Stays - OMARI',   desc: 'Short-term vacation rentals across Kenya.' },
+  land:     { title: 'Land & Plots - OMARI',     desc: 'Land and plots for sale across Kenya.' },
+  agents:   { title: 'Find an Agent - OMARI',    desc: 'Verified real estate agents across Kenya.' },
+  market:   { title: 'Market Trends - OMARI',    desc: 'Kenya property market trends and price data.' },
+  services: { title: 'Home Services - OMARI',    desc: 'Trusted home service providers across Kenya.' },
 };
 
 const DEFAULT_META = {
-  title: 'Nyumba - Kenya Real Estate',
+  title: 'OMARI - Kenya Real Estate',
   desc: "Kenya's premier real estate platform — buy, rent, stay, or invest across Kenya.",
 };
 
@@ -44,7 +44,7 @@ export function metaForPath(pathname) {
     const mode = m[1] === 'rent' ? 'rent' : 'buy';
     const county = m[2] ? unslugifyCounty(m[2]) : null;
     const modeLabel = mode === 'rent' ? 'Rent' : 'Buy';
-    const title = (county ? `${modeLabel} Properties in ${county}` : `${modeLabel} Properties`) + ' - Nyumba';
+    const title = (county ? `${modeLabel} Properties in ${county}` : `${modeLabel} Properties`) + ' - OMARI';
     const desc = county
       ? `Properties to ${mode} in ${county}, Kenya.`
       : 'Browse properties for sale and rent across Kenya.';
@@ -93,7 +93,7 @@ export function injectMeta(html, meta, siteOrigin) {
     `<meta property="og:description" content="${safeDesc}">`,
     `<meta property="og:url" content="${fullUrl}">`,
     `<meta property="og:type" content="website">`,
-    `<meta property="og:site_name" content="Nyumba">`,
+    `<meta property="og:site_name" content="OMARI">`,
     `<meta name="twitter:card" content="summary">`,
     `<meta name="twitter:title" content="${safeTitle}">`,
     `<meta name="twitter:description" content="${safeDesc}">`,

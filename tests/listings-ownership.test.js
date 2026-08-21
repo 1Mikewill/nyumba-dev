@@ -63,3 +63,59 @@ describe('listing ownership -- PUT/DELETE/photos', () => {
     expect(res.status).toBe(403);
   });
 });
+
+describe('listing ownership-verification -- submission and admin review access', () => {
+  it('lets the owning agent submit a verification document', async () => {
+    const { user, token } = await makeAuthedUser({ role: 'agent' });
+    const listingId = await makeListing(user.id);
+    const res = await request(app).post(`/api/listings/${listingId}/verification`)
+      .set('Authorization', `Bearer ${token}`)
+      .field('document_type', 'title_deed')
+      .attach('document', Buffer.from('%PDF-fake-content'), 'deed.pdf');
+    expect(res.status).toBe(201);
+    const row = await db('listing_verifications').where({ listing_id: listingId }).first();
+    expect(row.status).toBe('pending');
+    expect(row.submitted_by).toBe(user.id);
+  });
+
+  it('blocks a different user from submitting a verification document for someone else\'s listing', async () => {
+    const owner = await makeAuthedUser({ role: 'agent' });
+    const attacker = await makeAuthedUser({ role: 'agent' });
+    const listingId = await makeListing(owner.user.id);
+    const res = await request(app).post(`/api/listings/${listingId}/verification`)
+      .set('Authorization', `Bearer ${attacker.token}`)
+      .attach('document', Buffer.from('%PDF-fake-content'), 'deed.pdf');
+    expect(res.status).toBe(403);
+  });
+
+  it('blocks a different user from reading someone else\'s verification status', async () => {
+    const owner = await makeAuthedUser({ role: 'agent' });
+    const attacker = await makeAuthedUser({ role: 'agent' });
+    const listingId = await makeListing(owner.user.id);
+    await request(app).post(`/api/listings/${listingId}/verification`)
+      .set('Authorization', `Bearer ${owner.token}`)
+      .attach('document', Buffer.from('%PDF-fake-content'), 'deed.pdf');
+    const res = await request(app).get(`/api/listings/${listingId}/verification`)
+      .set('Authorization', `Bearer ${attacker.token}`);
+    expect(res.status).toBe(403);
+  });
+
+  // Regression check for a real bug found in server/routes/landlord.js's
+  // equivalent document-download route: filtering the file query by the
+  // caller's own id means an admin can never open a document submitted by
+  // someone else. The admin route here deliberately has no such filter.
+  it('lets an admin download a document submitted by a DIFFERENT user', async () => {
+    const { user, token } = await makeAuthedUser({ role: 'agent' });
+    const admin = await makeAuthedUser({ role: 'admin' });
+    const listingId = await makeListing(user.id);
+    const upload = await request(app).post(`/api/listings/${listingId}/verification`)
+      .set('Authorization', `Bearer ${token}`)
+      .attach('document', Buffer.from('%PDF-fake-content'), 'deed.pdf');
+    expect(upload.status).toBe(201);
+    const row = await db('listing_verifications').where({ listing_id: listingId }).first();
+
+    const res = await request(app).get(`/api/admin/listing-verifications/${row.id}/file`)
+      .set('Authorization', `Bearer ${admin.token}`);
+    expect(res.status).toBe(200);
+  });
+});

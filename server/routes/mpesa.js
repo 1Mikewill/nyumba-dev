@@ -72,8 +72,8 @@ router.post('/stk', async (req, res) => {
       PartyB:            SHORTCODE,
       PhoneNumber:       msisdn,
       CallBackURL:       CALLBACK_URL,
-      AccountReference:  'Nyumba',
-      TransactionDesc:   description || 'Nyumba Payment',
+      AccountReference:  'OMARI',
+      TransactionDesc:   description || 'OMARI Payment',
     };
 
     const { data } = await axios.post(
@@ -88,7 +88,7 @@ router.post('/stk', async (req, res) => {
       merchant_request_id: data.MerchantRequestID,
       phone:               msisdn,
       amount:              Math.ceil(payAmount),
-      description:         description || 'Nyumba Payment',
+      description:         description || 'OMARI Payment',
       booking_id:          booking_id || null,
       status:              'pending',
     });

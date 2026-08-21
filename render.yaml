@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: nyumba
+    name: omari
     runtime: node
     plan: free
     # --include=dev is deliberate: NODE_ENV=production is set below and applies
@@ -13,7 +13,7 @@ services:
       - key: NODE_ENV
         value: production
       # Set to this service's own Render URL once it's assigned
-      # (e.g. https://nyumba.onrender.com) -- required at boot, see server/index.js.
+      # (e.g. https://omari.onrender.com) -- required at boot, see server/index.js.
       - key: ALLOWED_ORIGIN
         sync: false
       # Neon (or any external Postgres) connection string.

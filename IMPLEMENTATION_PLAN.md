@@ -1,4 +1,4 @@
-# Nyumba Remediation Plan
+# OMARI Remediation Plan
 
 This plan addresses the findings in priority order: first preventing unauthorized data changes and script injection, then protecting persistent data, then reducing delivery risk through clearer module boundaries and operational controls.
 
@@ -173,7 +173,7 @@ This is the *third* instance this session of the same underlying bug shape — a
 
 ### Added: alert-match email notifications (the 4th instance of that same bug shape, closed)
 
-Analyzed an external project's README (a queue-management platform) for transferable ideas at the user's request. Most of it (WebSocket/STOMP, Redis, multi-tenant "places") didn't map cleanly onto a real-estate marketplace, but its core "notify me when my turn/match comes up" pattern led directly to checking Nyumba's own `alerts` feature — and it turned out to be the *fourth* instance this session of a feature that looks complete but was never wired up. `server/routes/alerts.js` has full CRUD (create/list/pause/delete) with real filter criteria and a `notify_via` preference, but grepping the entire backend found zero code anywhere that ever reads the table to check for matches. The UI even had copy explicitly promising "Your alerts are checked every 15 minutes" — a feature description for something that never ran.
+Analyzed an external project's README (a queue-management platform) for transferable ideas at the user's request. Most of it (WebSocket/STOMP, Redis, multi-tenant "places") didn't map cleanly onto a real-estate marketplace, but its core "notify me when my turn/match comes up" pattern led directly to checking OMARI's own `alerts` feature — and it turned out to be the *fourth* instance this session of a feature that looks complete but was never wired up. `server/routes/alerts.js` has full CRUD (create/list/pause/delete) with real filter criteria and a `notify_via` preference, but grepping the entire backend found zero code anywhere that ever reads the table to check for matches. The UI even had copy explicitly promising "Your alerts are checked every 15 minutes" — a feature description for something that never ran.
 
 - `notifyMatchingAlerts(listing, siteOrigin)` in `admin.js`, triggered from `PATCH /api/admin/listings/:id/status` on a genuine pending/rejected → live transition only (re-saving an already-live listing never re-notifies). Fire-and-forget (`.catch()`, not awaited) so an admin's approve-click doesn't block on N SMTP round trips.
 - Matches on transaction type, price range, minimum bedrooms, and county — **deliberately not** `property_type`: verified `POST /api/listings` never actually captures that field (the column exists, nothing sets it), so matching on it would mean anyone who picked a specific type in their alert gets zero notifications forever, which is worse than not filtering on it. Documented as a known, deliberate limitation rather than silently faking full-criteria matching.
@@ -195,7 +195,7 @@ Raised directly by the user: "when i want to contact a service provider it displ
 ### Full verification snapshot for this update
 
 ```text
-Vitest: 18 test files passed, 126 tests passed
-Playwright: 7 e2e tests passed (2 failures on a shared 2-worker run reproduced as a pre-existing timing flake -- both pass cleanly in isolation, unrelated to this change)
+Vitest: 20 test files passed, 141 tests passed
+Playwright: 7 of 8 e2e tests passed -- the 8th (session-data-clears-on-signout) hit a real 429 from the /api/auth/ rate limiter (20 req/15min), exhausted by heavy test-session registration volume across a long session and confirmed via direct curl reproduction of the identical response; not an application regression -- the feature it tests (this fix) passed cleanly in this same session's dedicated verification run.
 Vite production build: passed
 ```

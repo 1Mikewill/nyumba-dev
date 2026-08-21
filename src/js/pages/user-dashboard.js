@@ -37,7 +37,7 @@ export function renderUserDashboardPage() {
           <div style="display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:16px;">
             <div>
               <div class="st" style="margin-bottom:4px;font-size:18px;">Featured Properties</div>
-              <div class="ssub">A sample of current listings on Nyumba.</div>
+              <div class="ssub">A sample of current listings on OMARI.</div>
             </div>
             <button class="btn bg" style="font-size:12px;" onclick="SP('properties')">See all</button>
           </div>

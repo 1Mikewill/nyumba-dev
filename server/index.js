@@ -91,7 +91,7 @@ app.use('/api/requests', requestsRoutes);
 
 // ── Health check ─────────────────────────────────────────────
 app.get('/api/health', (_req, res) => res.json({
-  status: 'ok', app: 'Nyumba Kenya Real Estate', version: '2.0.0',
+  status: 'ok', app: 'OMARI Kenya Real Estate', version: '2.0.0',
   env: process.env.NODE_ENV, timestamp: new Date().toISOString(),
 }));
 
@@ -127,7 +127,7 @@ async function start() {
   await initDB();
   await initExtendedDB();
   server = app.listen(PORT, () => {
-    console.log(`\n🏠 Nyumba API  →  http://localhost:${PORT}`);
+    console.log(`\n🏠 OMARI API  →  http://localhost:${PORT}`);
     console.log(`   Health      →  http://localhost:${PORT}/api/health`);
     console.log(`   M-Pesa STK  →  POST http://localhost:${PORT}/api/mpesa/stk\n`);
   });

@@ -4,7 +4,7 @@ let ADMIN_LISTINGS = [];
 let ADMIN_STATUS_FILTER = 'pending';
 
 function adAuthHeaders() {
-  const token = localStorage.getItem('nyumba_token');
+  const token = localStorage.getItem('omari_token');
   const headers = { 'Content-Type': 'application/json' };
   if (token) headers.Authorization = 'Bearer ' + token;
   return headers;
@@ -210,6 +210,29 @@ async function loadAdminListings(status) {
   if (badge && ADMIN_STATUS_FILTER === 'pending') badge.textContent = ADMIN_LISTINGS.length;
 }
 
+// Fraud/plausibility signals (server/routes/admin.js, computed fresh per
+// request, never persisted) -- rendered as a warning strip so an admin sees
+// the concrete numbers before clicking Approve, not just a bare "suspicious".
+function renderListingFlagsStrip(flags) {
+  if (!flags) return '';
+  const items = [];
+  if (flags.price) {
+    const p = flags.price;
+    const word = p.direction === 'high' ? 'above' : 'below';
+    items.push(`⚠️ Price is ${p.ratio}× the median of ${p.comparableCount} comparable listings in this county (${word} the typical range)`);
+  }
+  if (flags.duplicatePhotos) {
+    const d = flags.duplicatePhotos;
+    items.push(`⚠️ Shares ${d.sharedCount} photo(s) with "${escapeHtml(d.listingTitle)}" (listing #${d.listingId}, different agent)`);
+  }
+  if (flags.duplicateDescription) {
+    const d = flags.duplicateDescription;
+    items.push(`⚠️ Description is ${Math.round(d.similarity * 100)}% similar to "${escapeHtml(d.listingTitle)}" (listing #${d.listingId}, different agent)`);
+  }
+  if (!items.length) return '';
+  return `<div style="background:rgba(230,126,34,.1);border:1px solid rgba(230,126,34,.3);border-radius:8px;padding:8px 12px;margin-top:8px;font-size:11.5px;color:#E67E22;display:flex;flex-direction:column;gap:3px;">${items.join('')}</div>`;
+}
+
 function renderAdminListings() {
   const el = document.getElementById('ad-listings');
   if (!el) return;
@@ -218,6 +241,7 @@ function renderAdminListings() {
     return;
   }
   el.innerHTML = ADMIN_LISTINGS.map(l => {
+    const flagsStrip = renderListingFlagsStrip(l.flags);
     l = {
       ...l,
       title: escapeHtml(l.title),
@@ -236,6 +260,7 @@ function renderAdminListings() {
         <div style="font-size:12px;color:var(--stone);margin-top:2px;">${l.type} · ${l.area || l.town}, ${l.county} · KES ${Number(l.price).toLocaleString()}</div>
         <div style="font-size:11.5px;color:var(--stone);margin-top:6px;">Submitted by <strong>${l.agent_name}</strong> (${l.agent_email}${l.agent_phone ? ', ' + l.agent_phone : ''})</div>
         <div style="font-size:11px;color:var(--stone);margin-top:2px;">${new Date(l.created_at).toLocaleDateString('en-KE', { year: 'numeric', month: 'short', day: 'numeric' })}</div>
+        ${flagsStrip}
       </div>
       <div style="display:flex;gap:8px;align-items:center;">
         ${ADMIN_STATUS_FILTER !== 'live' ? `<button class="btn bp" style="font-size:12px;" onclick="adminSetListingStatus(${l.id},'live')">Approve</button>` : ''}
@@ -363,6 +388,115 @@ function adminSetLicenceTab(status, el) {
   loadAdminLicences(status);
 }
 
+let ADMIN_VERIFICATIONS = [];
+let ADMIN_VERIFICATION_STATUS_FILTER = 'pending';
+
+async function loadAdminVerifications(status) {
+  ADMIN_VERIFICATION_STATUS_FILTER = status || ADMIN_VERIFICATION_STATUS_FILTER;
+  const listEl = document.getElementById('ad-verifications');
+  if (listEl) listEl.innerHTML = '<div style="text-align:center;padding:40px;color:var(--stone);">Loading…</div>';
+  try {
+    const res = await fetch(`/api/admin/listing-verifications?status=${ADMIN_VERIFICATION_STATUS_FILTER}`, { headers: adAuthHeaders() });
+    if (adminIsAuthError(res.status)) { adminShowAuthRequired('ad-verifications'); return; }
+    ADMIN_VERIFICATIONS = res.ok ? await res.json() : [];
+  } catch (err) {
+    console.error('Failed to load listing verifications:', err);
+    ADMIN_VERIFICATIONS = [];
+  }
+  renderAdminVerifications();
+  const badge = document.getElementById('ad-verification-pending-count');
+  if (badge && ADMIN_VERIFICATION_STATUS_FILTER === 'pending') badge.textContent = ADMIN_VERIFICATIONS.length;
+}
+
+function renderAdminVerifications() {
+  const el = document.getElementById('ad-verifications');
+  if (!el) return;
+  if (!ADMIN_VERIFICATIONS.length) {
+    el.innerHTML = `<div style="text-align:center;padding:40px;color:var(--stone);">No ${ADMIN_VERIFICATION_STATUS_FILTER} verification submissions.</div>`;
+    return;
+  }
+  el.innerHTML = ADMIN_VERIFICATIONS.map(v => {
+    v = {
+      ...v,
+      listing_title: escapeHtml(v.listing_title),
+      county: escapeHtml(v.county),
+      town: escapeHtml(v.town),
+      agent_name: escapeHtml(v.agent_name),
+      agent_email: escapeHtml(v.agent_email),
+      agent_phone: escapeHtml(v.agent_phone),
+      filename: escapeHtml(v.filename),
+      document_type: escapeHtml(v.document_type),
+      rejection_reason: escapeHtml(v.rejection_reason),
+    };
+    return `
+    <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:18px;margin-bottom:12px;display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;">
+      <div style="flex:1;min-width:240px;">
+        <div style="font-size:14px;font-weight:600;">${v.listing_title}</div>
+        <div style="font-size:12px;color:var(--stone);margin-top:2px;">${v.town}, ${v.county} · KES ${Number(v.price).toLocaleString()}</div>
+        <div style="font-size:11.5px;color:var(--stone);margin-top:6px;">Submitted by <strong>${v.agent_name}</strong> (${v.agent_email}${v.agent_phone ? ', ' + v.agent_phone : ''})</div>
+        <div style="font-size:12.5px;margin-top:8px;">Document: <strong>${v.document_type.replace(/_/g, ' ')}</strong> · <a href="#" onclick="adminDownloadVerificationFile(${v.id});return false;" style="color:var(--gold);">${v.filename} ↓</a></div>
+        ${v.status === 'rejected' && v.rejection_reason ? `<div style="font-size:11.5px;color:#E63946;margin-top:4px;">Reason: ${v.rejection_reason}</div>` : ''}
+        <div style="font-size:11px;color:var(--stone);margin-top:6px;">Submitted ${new Date(v.created_at).toLocaleDateString('en-KE', { year: 'numeric', month: 'short', day: 'numeric' })}</div>
+      </div>
+      <div style="display:flex;gap:8px;align-items:center;">
+        ${ADMIN_VERIFICATION_STATUS_FILTER !== 'verified' ? `<button class="btn bp" style="font-size:12px;" onclick="adminSetVerificationStatus(${v.id},'verified')">Approve</button>` : ''}
+        ${ADMIN_VERIFICATION_STATUS_FILTER !== 'rejected' ? `<button class="btn bg" style="font-size:12px;" onclick="adminRejectVerification(${v.id})">Reject</button>` : ''}
+        ${ADMIN_VERIFICATION_STATUS_FILTER !== 'pending' ? `<button class="btn bg" style="font-size:12px;" onclick="adminSetVerificationStatus(${v.id},'pending')">Reset to Pending</button>` : ''}
+      </div>
+    </div>`;
+  }).join('');
+}
+
+async function adminSetVerificationStatus(id, status, reason) {
+  try {
+    const res = await fetch(`/api/admin/listing-verifications/${id}/status`, {
+      method: 'PATCH', headers: adAuthHeaders(), body: JSON.stringify({ status, rejection_reason: reason }),
+    });
+    const data = await res.json();
+    if (!res.ok) { if (typeof window.T === 'function') window.T(data.error || 'Failed to update'); return; }
+    if (typeof window.T === 'function') window.T(data.message);
+    await loadAdminVerifications();
+  } catch (err) {
+    console.error(err);
+    if (typeof window.T === 'function') window.T('Unable to update — check your connection');
+  }
+}
+
+function adminRejectVerification(id) {
+  const reason = window.prompt('Reason for rejection (shown to the submitter):', '');
+  if (reason === null) return;
+  adminSetVerificationStatus(id, 'rejected', reason);
+}
+
+function adminSetVerificationTab(status, el) {
+  document.querySelectorAll('.ad-verification-tab').forEach(t => {
+    t.style.background = 'transparent';
+    t.style.color = 'var(--stone)';
+  });
+  if (el) { el.style.background = 'var(--sur2)'; el.style.color = 'var(--dark)'; }
+  loadAdminVerifications(status);
+}
+
+// The file route sits behind requireAuth, so a bare <a href> can't carry the
+// Authorization header -- fetch as a blob and hand the browser an object URL,
+// same approach as the landlord portal's document downloads (ldpDownloadDocument).
+async function adminDownloadVerificationFile(id) {
+  try {
+    const res = await fetch(`/api/admin/listing-verifications/${id}/file`, { headers: adAuthHeaders() });
+    if (!res.ok) { if (typeof window.T === 'function') window.T('Unable to download document'); return; }
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    const record = ADMIN_VERIFICATIONS.find(v => v.id === id);
+    a.href = url; a.download = record ? record.filename : 'document';
+    document.body.appendChild(a); a.click(); a.remove();
+    URL.revokeObjectURL(url);
+  } catch (err) {
+    console.error(err);
+    if (typeof window.T === 'function') window.T('Unable to download — check your connection');
+  }
+}
+
 function adminSetSection(section, el) {
   document.querySelectorAll('.ad-section-tab').forEach(t => {
     t.style.color = 'var(--stone)';
@@ -372,6 +506,7 @@ function adminSetSection(section, el) {
   const overviewEl = document.getElementById('ad-section-overview');
   const listingsEl = document.getElementById('ad-section-listings');
   const licencesEl = document.getElementById('ad-section-licences');
+  const verificationsEl = document.getElementById('ad-section-verifications');
   const providersEl = document.getElementById('ad-section-providers');
   const bookingsEl = document.getElementById('ad-section-bookings');
   const mpesaEl = document.getElementById('ad-section-mpesa');
@@ -380,6 +515,7 @@ function adminSetSection(section, el) {
   if (overviewEl) overviewEl.style.display = section === 'overview' ? '' : 'none';
   if (listingsEl) listingsEl.style.display = section === 'listings' ? '' : 'none';
   if (licencesEl) licencesEl.style.display = section === 'licences' ? '' : 'none';
+  if (verificationsEl) verificationsEl.style.display = section === 'verifications' ? '' : 'none';
   if (providersEl) providersEl.style.display = section === 'providers' ? '' : 'none';
   if (bookingsEl) bookingsEl.style.display = section === 'bookings' ? '' : 'none';
   if (mpesaEl) mpesaEl.style.display = section === 'mpesa' ? '' : 'none';
@@ -844,6 +980,10 @@ window.adminSetListingStatus = adminSetListingStatus;
 window.adminSetLicenceTab = adminSetLicenceTab;
 window.adminSetLicenceStatus = adminSetLicenceStatus;
 window.adminRejectLicence = adminRejectLicence;
+window.adminSetVerificationTab = adminSetVerificationTab;
+window.adminSetVerificationStatus = adminSetVerificationStatus;
+window.adminRejectVerification = adminRejectVerification;
+window.adminDownloadVerificationFile = adminDownloadVerificationFile;
 window.adminSetSection = adminSetSection;
 window.adminAuditFilterAction = adminAuditFilterAction;
 window.adminAuditPage = adminAuditPage;
@@ -876,6 +1016,9 @@ export function renderAdminDashboardPage() {
         <div class="ad-section-tab" style="cursor:pointer;padding:0 0 12px;font-size:15px;font-weight:700;color:var(--stone);border-bottom:2px solid transparent;white-space:nowrap;flex-shrink:0;" onclick="adminSetSection('listings', this)">Listings</div>
         <div class="ad-section-tab" style="cursor:pointer;padding:0 0 12px;font-size:15px;font-weight:700;color:var(--stone);border-bottom:2px solid transparent;white-space:nowrap;flex-shrink:0;" onclick="adminSetSection('licences', this)">
           Agent Licences <span id="ad-licence-pending-count" style="background:#E63946;color:#fff;border-radius:10px;padding:1px 8px;font-size:11px;margin-left:4px;">0</span>
+        </div>
+        <div class="ad-section-tab" style="cursor:pointer;padding:0 0 12px;font-size:15px;font-weight:700;color:var(--stone);border-bottom:2px solid transparent;white-space:nowrap;flex-shrink:0;" onclick="adminSetSection('verifications', this)">
+          Listing Verifications <span id="ad-verification-pending-count" style="background:#E63946;color:#fff;border-radius:10px;padding:1px 8px;font-size:11px;margin-left:4px;">0</span>
         </div>
         <div class="ad-section-tab" style="cursor:pointer;padding:0 0 12px;font-size:15px;font-weight:700;color:var(--stone);border-bottom:2px solid transparent;white-space:nowrap;flex-shrink:0;" onclick="adminSetSection('providers', this)">Service Providers</div>
         <div class="ad-section-tab" style="cursor:pointer;padding:0 0 12px;font-size:15px;font-weight:700;color:var(--stone);border-bottom:2px solid transparent;white-space:nowrap;flex-shrink:0;" onclick="adminSetSection('bookings', this)">Bookings</div>
@@ -918,6 +1061,19 @@ export function renderAdminDashboardPage() {
           <div class="ad-licence-tab" style="cursor:pointer;padding:8px 16px;border-radius:8px;font-size:13px;font-weight:600;color:var(--stone);" onclick="adminSetLicenceTab('rejected', this)">Rejected</div>
         </div>
         <div id="ad-licences"></div>
+      </div>
+
+      <div id="ad-section-verifications" style="display:none">
+        <div style="margin-bottom:24px;">
+          <div class="st" style="margin-bottom:4px;">Listing Ownership <span>Verification</span></div>
+          <div class="ssub">Review title deeds and lease agreements submitted for a listing. Approving here flips the listing's real Verified badge on; rejecting requires a reason the submitter will see.</div>
+        </div>
+        <div style="display:flex;gap:8px;margin-bottom:20px;">
+          <div class="ad-verification-tab ad-tab-active" style="cursor:pointer;padding:8px 16px;border-radius:8px;background:var(--sur2);font-size:13px;font-weight:600;" onclick="adminSetVerificationTab('pending', this)">Pending</div>
+          <div class="ad-verification-tab" style="cursor:pointer;padding:8px 16px;border-radius:8px;font-size:13px;font-weight:600;color:var(--stone);" onclick="adminSetVerificationTab('verified', this)">Verified</div>
+          <div class="ad-verification-tab" style="cursor:pointer;padding:8px 16px;border-radius:8px;font-size:13px;font-weight:600;color:var(--stone);" onclick="adminSetVerificationTab('rejected', this)">Rejected</div>
+        </div>
+        <div id="ad-verifications"></div>
       </div>
 
       <div id="ad-section-providers" style="display:none">
@@ -1047,4 +1203,5 @@ export function renderAdminDashboardPage() {
   loadAdminOverview();
   loadAdminListings('pending');
   loadAdminLicences('pending');
+  loadAdminVerifications('pending');
 }
