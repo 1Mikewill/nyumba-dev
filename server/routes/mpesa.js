@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import axios from 'axios';
 import { db } from '../db.js';
+import { normalizeKenyanPhone } from '../phone.js';
 
 const router = Router();
 
@@ -54,10 +55,7 @@ router.post('/stk', async (req, res) => {
       payAmount = Number(booking.total_amount);
     }
 
-    // Normalise phone: 07xx → 2547xx
-    let msisdn = phone.replace(/\D/g, '');
-    if (msisdn.startsWith('0')) msisdn = '254' + msisdn.slice(1);
-    if (msisdn.startsWith('+')) msisdn = msisdn.slice(1);
+    const msisdn = normalizeKenyanPhone(phone);
 
     const token       = await getToken();
     const { ts, pwd } = buildPassword();

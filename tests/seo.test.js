@@ -20,7 +20,7 @@ describe('metaForPath', () => {
   });
 
   it('returns the matching static PAGE_META entry for known page ids', () => {
-    expect(metaForPath('/stays').title).toBe('Vacation Stays - OMARI');
+    expect(metaForPath('/stays').title).toBe('BnB & Stays - OMARI');
     expect(metaForPath('/agents').title).toBe('Find an Agent - OMARI');
   });
 

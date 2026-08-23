@@ -81,3 +81,24 @@ describe('service marketplace booking status authorization', () => {
     expect(Number(booking.final_amount)).toBe(3200);
   });
 });
+
+describe('POST /api/services/market/providers -- phone format validation', () => {
+  it('rejects an invalid phone -- this is what the real Contact-a-provider WhatsApp/SMS links get built from', async () => {
+    const { token } = await makeAuthedUser({ role: 'provider' });
+    const res = await request(app).post('/api/services/market/providers')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ name: 'Bad Phone Provider', phone: 'not-a-phone', skills: ['plumbing'] });
+    expect(res.status).toBe(400);
+    expect(res.body.error).toMatch(/valid Kenyan phone/);
+    const row = await db('service_providers').where({ name: 'Bad Phone Provider' }).first();
+    expect(row).toBeUndefined();
+  });
+
+  it('accepts a well-formed phone', async () => {
+    const { token } = await makeAuthedUser({ role: 'provider' });
+    const res = await request(app).post('/api/services/market/providers')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ name: 'Good Phone Provider', phone: '0712345678', skills: ['plumbing'] });
+    expect(res.status).toBe(201);
+  });
+});

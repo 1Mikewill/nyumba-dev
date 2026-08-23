@@ -192,10 +192,26 @@ Raised directly by the user: "when i want to contact a service provider it displ
 - Caught in review, not by a user report: the Call/SMS/Email buttons rendered with default browser underline/link-color styling since `.btn`/`.bg` never set `text-decoration:none` (WhatsApp's green background had masked the same latent CSS gap).
 - Verified end-to-end with Playwright against a real seeded, admin-verified provider — confirmed the actual `href` values resolve correctly for all four channels, not just that the modal opens.
 
+### Fixed: no validation existed on phone numbers, and two WhatsApp buttons were silently broken because of it
+
+Raised directly by the user, who noticed the sign-up phone field would accept literally any string. Investigating showed this wasn't just a missing client-side hint — `POST /api/auth/register` only checked phone was *non-empty* for providers, never that it looked like a real phone number, for any role, anywhere. That matters because the stored value later feeds M-Pesa STK push (`server/routes/mpesa.js`) and every WhatsApp/SMS contact link in the app — a garbage phone doesn't fail loudly at signup, it fails confusingly, far downstream, at payment or contact time.
+
+- New `server/phone.js`: `normalizeKenyanPhone()` (turns `0712 345 678` / `+254712345678` / bare `712345678` into `254712345678`) and `isValidKenyanPhone()`. Single source of truth server-side, imported by `auth.js` (registration — optional for buyers, required+validated for providers/agents/landlords who give one), `services_market.js` (provider-profile creation, the phone the real Contact-provider WhatsApp/Call/SMS links are built from), and `mpesa.js` (replacing its own inline duplicate of the same normalize logic).
+- Registration now also enforces the same 8-character password minimum `reset-password` already had — it was the weaker gate on the thing that matters more.
+- While consolidating, found the *same* normalize logic independently copy-pasted at 6 call sites in `app.js`. Two of them (a landlord's tenant WhatsApp button in `ldpRenderTenants`, and the agent CRM lead-follow-up button `waLeadChat`) had drifted to skip the `0`→`254` swap entirely — real, currently-broken WhatsApp links for anyone with a local-format number, not a hypothetical risk. Consolidated all 6 into one client-side `normalizeKenyanPhone()` helper (necessarily a second implementation from the server one — different runtime, no shared-module path between this Express backend and Vite frontend today), fixing both drifted call sites as a direct consequence rather than a separate patch.
+- New `tests/phone.test.js` (21 pure unit tests on the helper) plus new registration/provider-registration validation tests in `tests/auth.test.js` and `tests/services-market-authorization.test.js`.
+
+### Fixed: a stuck Google Sign-In popup, and no way to see or hide a typed password
+
+Two more issues raised directly by the user while testing the live site.
+
+- **Stuck Google popup**: "Continue with Google" could open a blank `accounts.google.com` window and never resolve — confirmed via the browser console as `[GSI_LOGGER]: The given origin is not allowed for the given client ID`, a Google Cloud Console OAuth-client configuration issue, not something fixable from this codebase (the popup is a separate, cross-origin window this app never opens directly and has no handle on). The achievable fix is a visible escape hatch on our own page: `window.addEventListener('blur', ...)` arms an 8-second timer while the sign-in page is open; if focus hasn't returned by then, a persistent on-page hint (not a toast — the user's attention is on the other window, they wouldn't see a toast) points at the email/password fields instead.
+- **No password visibility toggle**: none of the four password fields (sign-in, sign-up, reset ×2) had one. New `togglePasswordVisibility()` + a `.pw-wrap`/`.pw-eye` CSS pattern, applied consistently to all four rather than just the one the user pointed at.
+
 ### Full verification snapshot for this update
 
 ```text
-Vitest: 20 test files passed, 141 tests passed
-Playwright: 7 of 8 e2e tests passed -- the 8th (session-data-clears-on-signout) hit a real 429 from the /api/auth/ rate limiter (20 req/15min), exhausted by heavy test-session registration volume across a long session and confirmed via direct curl reproduction of the identical response; not an application regression -- the feature it tests (this fix) passed cleanly in this same session's dedicated verification run.
+Vitest: 21 test files passed, 172 tests passed
+Playwright: 8 of 8 e2e tests passed
 Vite production build: passed
 ```

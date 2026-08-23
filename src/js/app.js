@@ -7,6 +7,20 @@ import { renderAdminDashboardPage } from './pages/admin-dashboard.js';
 import { slugifyCounty, unslugifyCounty, pageToPath, pathToRoute } from './routing.js';
 import { escapeHtml, safeAssetUrl, safeInteger, escapeInlineHandlerValue } from './rendering.js';
 
+// Kenyan phone normalization -- turns 0712 345 678 / +254712345678 / bare
+// 712345678 into the 2547XXXXXXXX shape wa.me/sms:/tel: links need. Mirrors
+// server/phone.js (same logic, separate file since this runs in the browser,
+// that in Node) -- previously copy-pasted inline at 6 call sites in this
+// file, two of which had drifted to skip the 0->254 swap and were producing
+// broken WhatsApp links for anyone who typed a local-format number.
+function normalizeKenyanPhone(phone){
+  if(!phone) return null;
+  var digits = String(phone).replace(/\D/g,'');
+  if(digits.indexOf('0') === 0) digits = '254' + digits.slice(1);
+  else if(digits.length === 9 && /^[17]/.test(digits)) digits = '254' + digits;
+  return digits;
+}
+
 // Holds the raw token from a password-reset email link (?reset_token=...)
 // for the duration of the reset-password page visit only.
 let RESET_TOKEN = null;
@@ -162,11 +176,11 @@ const PROPS={
   rent4:{n:'Studio — Kileleshwa',l:'Kileleshwa, Nairobi',p:'KES 28,000',s:'/mo',bdg:'For Rent',bc:'bbr',ic:'ia',beds:1,baths:1,sz:'42 m²',ag:'agt-jm',t:'rent',raw:28000,feat:['Furnished','Parking','Security','Near CBD','Balcony','Water Incl.','Electricity Incl.','Fibre Ready']},
   rent5:{n:'3-Bed Villa',l:'Kisumu',p:'KES 65,000',s:'/mo',bdg:'For Rent',bc:'bbr',ic:'ik',beds:3,baths:2,sz:'180 m²',ag:'agt-ro',t:'rent',raw:65000,feat:['Lake Views','Garden','Parking','Security','Water','Fibre Ready','BQ','Quiet Compound']},
   rent6:{n:'4-Bed Home — Karen',l:'Karen, Nairobi',p:'KES 220,000',s:'/mo',bdg:'For Rent',bc:'bbr',ic:'iv',beds:4,baths:3,sz:'350 m²',ag:'agt-ak',t:'rent',raw:220000,feat:['Garden','Swimming Pool','2 Parking','Generator','CCTV','Fibre Internet','Staff Quarters','Quiet Area']},
-  stay1:{n:'Luxury Beachfront Villa',l:'Diani Beach, Kwale',p:'KES 18,000',s:'/night',bdg:'Vacation',bc:'bby',ic:'id',beds:4,baths:3,sz:'8 guests',nightly:18000,cleanFee:2500,rating:'4.9 (47 reviews)',ag:'agt-fw',t:'stay',feat:['Private Beach','Pool','Chef on Request','Airport Pickup','Snorkelling Gear','Housekeeping','BBQ','Outdoor Shower']},
-  stay2:{n:'Safari Lodge — Kilimanjaro View',l:'Amboseli, Kajiado',p:'KES 14,000',s:'/night',bdg:'Vacation',bc:'bby',ic:'iab',beds:3,baths:2,sz:'6 guests',nightly:14000,cleanFee:2000,rating:'4.8 (32 reviews)',ag:'agt-cn',t:'stay',feat:['Wildlife Drives','Pool','Bush Breakfast','Nature Walks','Sundowners','Game Drives','Telescope','Stargazing']},
-  stay3:{n:'Mt. Kenya Forest Retreat',l:'Nanyuki, Laikipia',p:'KES 9,500',s:'/night',bdg:'Vacation',bc:'bby',ic:'inn',beds:2,baths:2,sz:'4 guests',nightly:9500,cleanFee:1500,rating:'4.7 (28 reviews)',ag:'agt-jm',t:'stay',feat:['Forest Walks','Fireplace','Mountain Views','Trekking','Bird Watching','Organic Garden','Sauna','Stargazing']},
-  stay4:{n:'Mombasa Old Town Riad',l:'Old Town, Mombasa',p:'KES 7,500',s:'/night',bdg:'Vacation',bc:'bby',ic:'ims',beds:2,baths:1,sz:'4 guests',nightly:7500,cleanFee:1000,rating:'4.6 (19 reviews)',ag:'agt-fw',t:'stay',feat:['Rooftop Terrace','A/C','Historic Views','Daily Breakfast','City Tours','Near Fort Jesus','Cultural Experience','Secure Parking']},
-  stay5:{n:'Naivasha Lake House',l:'Naivasha, Nakuru',p:'KES 11,000',s:'/night',bdg:'Vacation',bc:'bby',ic:'ims',beds:3,baths:2,sz:'6 guests',nightly:11000,cleanFee:1800,rating:'4.7 (22 reviews)',ag:'agt-dk',t:'stay',feat:['Lake Views','Kayaks & Canoes','Fishing Gear','Bonfire Area','BBQ','Generator','Solar Water Heater','Private Jetty']},
+  stay1:{n:'Luxury Beachfront Villa',l:'Diani Beach, Kwale',p:'KES 18,000',s:'/night',bdg:'BnB & Stays',bc:'bby',ic:'id',beds:4,baths:3,sz:'8 guests',nightly:18000,cleanFee:2500,rating:'4.9 (47 reviews)',ag:'agt-fw',t:'stay',feat:['Private Beach','Pool','Chef on Request','Airport Pickup','Snorkelling Gear','Housekeeping','BBQ','Outdoor Shower']},
+  stay2:{n:'Safari Lodge — Kilimanjaro View',l:'Amboseli, Kajiado',p:'KES 14,000',s:'/night',bdg:'BnB & Stays',bc:'bby',ic:'iab',beds:3,baths:2,sz:'6 guests',nightly:14000,cleanFee:2000,rating:'4.8 (32 reviews)',ag:'agt-cn',t:'stay',feat:['Wildlife Drives','Pool','Bush Breakfast','Nature Walks','Sundowners','Game Drives','Telescope','Stargazing']},
+  stay3:{n:'Mt. Kenya Forest Retreat',l:'Nanyuki, Laikipia',p:'KES 9,500',s:'/night',bdg:'BnB & Stays',bc:'bby',ic:'inn',beds:2,baths:2,sz:'4 guests',nightly:9500,cleanFee:1500,rating:'4.7 (28 reviews)',ag:'agt-jm',t:'stay',feat:['Forest Walks','Fireplace','Mountain Views','Trekking','Bird Watching','Organic Garden','Sauna','Stargazing']},
+  stay4:{n:'Mombasa Old Town Riad',l:'Old Town, Mombasa',p:'KES 7,500',s:'/night',bdg:'BnB & Stays',bc:'bby',ic:'ims',beds:2,baths:1,sz:'4 guests',nightly:7500,cleanFee:1000,rating:'4.6 (19 reviews)',ag:'agt-fw',t:'stay',feat:['Rooftop Terrace','A/C','Historic Views','Daily Breakfast','City Tours','Near Fort Jesus','Cultural Experience','Secure Parking']},
+  stay5:{n:'Naivasha Lake House',l:'Naivasha, Nakuru',p:'KES 11,000',s:'/night',bdg:'BnB & Stays',bc:'bby',ic:'ims',beds:3,baths:2,sz:'6 guests',nightly:11000,cleanFee:1800,rating:'4.7 (22 reviews)',ag:'agt-dk',t:'stay',feat:['Lake Views','Kayaks & Canoes','Fishing Gear','Bonfire Area','BBQ','Generator','Solar Water Heater','Private Jetty']},
   land1:{n:'Prime Residential Plot',l:'Ruaka, Kiambu',p:'KES 8,000,000',s:'',bdg:'Land',bc:'bbl',ic:'il',beds:null,baths:null,sz:'1/8 Acre',ag:'agt-jm',t:'land',raw:8000000,zoning:'Residential',feat:['Ready Title Deed','All-Weather Road','Electricity','Water Access','Serene Area','Near Schools','Build Ready','Fenced']},
   land2:{n:'2-Acre Agricultural Land',l:'Juja, Kiambu',p:'KES 4,500,000',s:'',bdg:'Land',bc:'bbl',ic:'ip',beds:null,baths:null,sz:'2 Acres',ag:'agt-cn',t:'land',raw:4500000,zoning:'Agricultural',feat:['Ready Title','Borehole','Fertile Soil','River Access','Farm Road','Near Highway','Electricity Nearby','Horticulture']},
   land3:{n:'Beachside Commercial Plot',l:'Malindi, Kilifi',p:'KES 22,000,000',s:'',bdg:'Land',bc:'bbl',ic:'id',beds:null,baths:null,sz:'0.5 Acres',ag:'agt-fw',t:'land',raw:22000000,zoning:'Commercial',feat:['Ocean Frontage','Ready Title','Commercial Zone','Tourism Zone','High ROI','Road Frontage','Electricity','High Demand']},
@@ -412,8 +426,8 @@ function realPropCard(row){
   if(row.bedrooms)  specs+='<span class="psp">🛏 '+row.bedrooms+'</span>';
   if(row.bathrooms) specs+='<span class="psp">🚿 '+row.bathrooms+'</span>';
   if(row.size)      specs+='<span class="psp">📐 '+row.size+'</span>';
-  var waDigits = row.agent_phone ? String(row.agent_phone).replace(/\D/g,'').replace(/^0/,'254') : null;
-  var badgeText = row.type==='rent' ? 'For Rent' : row.type==='land' ? 'Land' : row.type==='stay' ? 'Vacation' : 'For Sale';
+  var waDigits = normalizeKenyanPhone(row.agent_phone);
+  var badgeText = row.type==='rent' ? 'For Rent' : row.type==='land' ? 'Land' : row.type==='stay' ? 'BnB & Stays' : 'For Sale';
   var badgeClass = row.type==='rent' ? 'bbr' : row.type==='land' ? 'bbl' : row.type==='stay' ? 'bby' : 'bbs';
   var realActMap = {stay:{label:'Book', fn:'OS_stay'}, rent:{label:'Enquire', fn:'ORent'}, buy:{label:'Schedule Viewing', fn:'OBuy'}};
   var realAction = realActMap[row.type];
@@ -424,6 +438,10 @@ function realPropCard(row){
       +'<div class="plbl">'+(row.town||row.area||row.county||'')+'</div>'
       +'<div class="pbdg '+badgeClass+'">'+badgeText+'</div>'
       +'<div class="pfv" id="rfv-'+row.id+'" onclick="event.stopPropagation();toggleSavedListing('+row.id+')">'+(SAVED_LISTING_IDS.has(row.id)?'♥':'♡')+'</div>'
+      +'<div class="pgal">'
+        +'<div class="pgal-btn" onclick="event.stopPropagation();openRealPropertyGallery('+row.id+',0)" title="Photo Tour">🏠</div>'
+        +'<div class="pgal-btn" onclick="event.stopPropagation();openShareModal('+row.id+')" title="Share">📤</div>'
+      +'</div>'
     +'</div>'
     +'<div class="pb">'
       +'<span class="listing-src src-agent" style="margin-bottom:5px;">👤 Agent</span>'
@@ -443,12 +461,109 @@ function realPropCard(row){
   +'</div>';
 }
 
+var _rvId = null;
+
 function showRealListingQuickView(id){
   var row = REAL_PROPERTIES_CACHE[id];
   if(!row) return;
-  T(row.title+' — KES '+Number(row.price).toLocaleString()+(row.agent_phone?' · Call '+row.agent_phone:''));
+  _rvId = id;
   trackRealListingView(id);
+
+  document.getElementById('rv-title').textContent = row.title;
+
+  var photos = Array.isArray(row.photos) ? row.photos.filter(Boolean) : [];
+  var coverUrl = safeAssetUrl(row.cover_photo) || (photos[0] ? safeAssetUrl(photos[0]) : '');
+  var mainImg = document.getElementById('rv-main-img');
+  var noPhoto = document.getElementById('rv-no-photo');
+  var photoCount = document.getElementById('rv-photo-count');
+  if(coverUrl){ mainImg.src=coverUrl; mainImg.style.display='block'; noPhoto.style.display='none'; }
+  else { mainImg.style.display='none'; noPhoto.style.display='flex'; }
+  if(photos.length > 1){ photoCount.style.display='block'; photoCount.textContent='📷 '+photos.length; }
+  else photoCount.style.display='none';
+
+  var priceLabel = 'KES '+Number(row.price).toLocaleString()+(row.type==='rent'?'/mo':row.type==='stay'?'/night':'');
+  document.getElementById('rv-price').textContent = priceLabel;
+  document.getElementById('rv-loc').textContent = '📍 '+(row.town||row.area||'')+(row.county?', '+row.county:'');
+
+  var badgeText = row.type==='rent'?'For Rent':row.type==='land'?'Land':row.type==='stay'?'BnB & Stays':'For Sale';
+  var badgeClass = row.type==='rent'?'bbr':row.type==='land'?'bbl':row.type==='stay'?'bby':'bbs';
+  var badgeEl = document.getElementById('rv-badge');
+  badgeEl.textContent = badgeText;
+  badgeEl.className = 'pbdg '+badgeClass;
+
+  var specs=[];
+  if(row.bedrooms)  specs.push('<span>🛏 '+row.bedrooms+' Beds</span>');
+  if(row.bathrooms) specs.push('<span>🚿 '+row.bathrooms+' Baths</span>');
+  if(row.size)       specs.push('<span>📐 '+escapeHtml(row.size)+'</span>');
+  document.getElementById('rv-specs').innerHTML = specs.join('');
+
+  document.getElementById('rv-desc').textContent = row.description || 'No description provided for this listing yet.';
+
+  var agentEl = document.getElementById('rv-agent');
+  var waDigits = normalizeKenyanPhone(row.agent_phone);
+  if(row.agent_name){
+    agentEl.innerHTML = '<div style="width:36px;height:36px;border-radius:50%;background:var(--dark);color:var(--gold);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px;flex-shrink:0;">'+escapeHtml(row.agent_name).charAt(0).toUpperCase()+'</div>'
+      +'<div style="flex:1;min-width:0;"><div style="font-weight:600;font-size:13px;">'+escapeHtml(row.agent_name)+(row.verification_tier==='verified'?' <span style="color:#2A9D8F;">✓</span>':'')+'</div><div style="font-size:11.5px;color:var(--stone);">Listing Agent</div></div>'
+      +(waDigits ? '<a class="wa-btn" href="https://wa.me/'+waDigits+'" target="_blank" rel="noopener">WhatsApp</a>' : '');
+  } else {
+    agentEl.innerHTML = '';
+  }
+
+  var realActMap = {stay:{label:'📅 Book Now', fn:OS_stay}, rent:{label:'💬 Enquire', fn:ORent}, buy:{label:'📅 Schedule Viewing', fn:OBuy}};
+  var act = realActMap[row.type];
+  var actionBtn = document.getElementById('rv-action-btn');
+  if(act){
+    actionBtn.style.display='flex'; actionBtn.textContent=act.label;
+    actionBtn.onclick=function(){ CM('m-real-view'); act.fn(id); };
+  } else {
+    actionBtn.style.display='none';
+  }
+
+  OM2('m-real-view');
 }
+
+// ── Real property photo gallery ("Tour") — the listing's actual uploaded
+// photos in a lightbox, not the legacy mock tour's simulated rooms. ────────
+var _rgPhotos = [];
+var _rgIdx = 0;
+
+function openRealPropertyGallery(id, startIdx){
+  var row = REAL_PROPERTIES_CACHE[id];
+  if(!row) return;
+  var photos = (Array.isArray(row.photos) ? row.photos : []).map(safeAssetUrl).filter(Boolean);
+  var cover = safeAssetUrl(row.cover_photo);
+  if(cover && photos.indexOf(cover) === -1) photos.unshift(cover);
+  if(!photos.length){ T('No photos have been uploaded for this listing yet'); return; }
+  _rgPhotos = photos;
+  document.getElementById('rg-title').textContent = row.title;
+  renderRealGallery(startIdx || 0);
+  OM2('m-real-gallery');
+}
+
+function renderRealGallery(idx){
+  if(!_rgPhotos.length) return;
+  _rgIdx = ((idx % _rgPhotos.length) + _rgPhotos.length) % _rgPhotos.length;
+  document.getElementById('rg-main-img').src = _rgPhotos[_rgIdx];
+  document.getElementById('rg-counter').textContent = (_rgIdx+1)+' / '+_rgPhotos.length;
+  document.getElementById('rg-thumbs').innerHTML = _rgPhotos.map(function(url,i){
+    return '<img src="'+url+'" onclick="renderRealGallery('+i+')" alt="" style="width:64px;height:48px;object-fit:cover;border-radius:6px;cursor:pointer;flex-shrink:0;opacity:'+(i===_rgIdx?'1':'.5')+';border:2px solid '+(i===_rgIdx?'var(--gold)':'transparent')+';">';
+  }).join('');
+}
+
+function realGalleryNav(dir){ renderRealGallery(_rgIdx+dir); }
+
+// Inline onclick="" attributes execute in global scope and can't see a
+// module-scoped var like _rvId directly (app.js is an ES module) -- these
+// small wrappers close over it instead of exposing the variable itself.
+function rvOpenGallery(){ if(_rvId != null) openRealPropertyGallery(_rvId, 0); }
+function rvOpenShare(){ if(_rvId != null) openShareModal(_rvId); }
+
+document.addEventListener('keydown', function(e){
+  var modal = document.getElementById('m-real-gallery');
+  if(!modal || !modal.classList.contains('op')) return;
+  if(e.key==='ArrowLeft') realGalleryNav(-1);
+  else if(e.key==='ArrowRight') realGalleryNav(1);
+});
 
 function trackRealListingView(id){
   var token = localStorage.getItem('omari_token');
@@ -968,7 +1083,7 @@ function contactProvider(p){
   document.getElementById('pc-t').textContent = 'Contact ' + rawName;
   document.getElementById('pc-inf').innerHTML = `<div style="width:48px;height:48px;border-radius:50%;background:#2A9D8F;display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:700;color:#fff;">${initials}</div><div><div style="font-weight:600;font-size:15px;">${name}</div><div style="font-size:12px;color:var(--stone);">${skills}${location ? ' · '+location : ''}</div></div>`;
 
-  const digits = p.phone ? String(p.phone).replace(/\D/g,'').replace(/^0/,'254') : null;
+  const digits = normalizeKenyanPhone(p.phone);
   const msg = encodeURIComponent(`Hi ${rawName}, I found your profile on OMARI and I'd like to enquire about your services.`);
   const actions = [];
   if(digits){
@@ -994,7 +1109,7 @@ function openRev(n,d){
 function goMpesa(type){
   _mpType=type;
   let phone='',amt='',desc='';
-  if(type==='stay'){phone=document.getElementById('st-ph').value.trim();if(!phone){T('Please enter your M-Pesa phone number');return;}amt=document.getElementById('st-tot').textContent;const p=PROPS[_stayId];desc=p?p.n:'Vacation Stay';CM('m-stay');}
+  if(type==='stay'){phone=document.getElementById('st-ph').value.trim();if(!phone){T('Please enter your M-Pesa phone number');return;}amt=document.getElementById('st-tot').textContent;const p=PROPS[_stayId];desc=p?p.n:'BnB & Stay';CM('m-stay');}
   else if(type==='rent'){phone=document.getElementById('re-ph').value.trim();if(!phone){T('Please enter your M-Pesa phone number');return;}amt=document.getElementById('re-tot').textContent;const p=PROPS[_rentId];desc=p?p.n+' Deposit':'Rental Deposit';CM('m-rent');}
   else{phone=document.getElementById('sv-ph').value.trim();if(!phone){T('Please enter your M-Pesa phone number');return;}amt=document.getElementById('sv-tot').textContent;desc=_curSvc?_curSvc.n:'Service';CM('m-svc');}
   document.getElementById('mp-am').textContent=amt;
@@ -1035,7 +1150,7 @@ function calcMortg(){
 // (extracted so they can be unit-tested without importing this whole file).
 
 const PAGE_META = {
-  stays:    {title:'Vacation Stays - OMARI',    desc:'Short-term vacation rentals across Kenya.'},
+  stays:    {title:'BnB & Stays - OMARI',    desc:'Short-term BnB and stay rentals across Kenya.'},
   land:     {title:'Land & Plots - OMARI',      desc:'Land and plots for sale across Kenya.'},
   agents:   {title:'Find an Agent - OMARI',     desc:'Verified real estate agents across Kenya.'},
   market:   {title:'Market Trends - OMARI',     desc:'Kenya property market trends and price data.'},
@@ -1284,13 +1399,51 @@ function initGoogleSignIn(retriesLeft){
     setTimeout(() => initGoogleSignIn(retriesLeft - 1), 100);
     return;
   }
-  window.google.accounts.id.initialize({ client_id: clientId, callback: handleGoogleCredential });
-  const container = document.getElementById('google-signin-btn');
-  if (container) {
-    window.google.accounts.id.renderButton(container, { theme: 'outline', size: 'large', width: 320, text: 'continue_with' });
+  // Google's own gsi/client script can throw internally (observed in production
+  // as an uncaught "gis is not defined" from inside their bundle, not ours --
+  // reproducible even with the button request itself blocked, so it's a
+  // third-party SDK/FedCM interaction, not something this app controls). Never
+  // let a third-party script failure surface as an uncaught page error.
+  try {
+    window.google.accounts.id.initialize({ client_id: clientId, callback: handleGoogleCredential });
+    const container = document.getElementById('google-signin-btn');
+    if (container) {
+      window.google.accounts.id.renderButton(container, { theme: 'outline', size: 'large', width: 320, text: 'continue_with' });
+    }
+  } catch (err) {
+    console.error('Google Sign-In failed to initialize:', err);
   }
 }
 initGoogleSignIn();
+
+// Safety net for a stuck Google Sign-In popup (observed in production: the
+// popup opens to a blank accounts.google.com screen and never resolves,
+// e.g. an unauthorized-origin misconfiguration on Google's side). This app
+// has no handle on that popup -- it's a separate, cross-origin window Google
+// opens itself, not something opened via a window.open() call we control, so
+// it can't be inspected or closed directly. The achievable fix is a visible
+// escape hatch on our own page: clicking the Google button blurs this
+// window; if focus doesn't come back within a few seconds and the user still
+// isn't signed in, assume the popup is stuck and surface the email/password
+// fallback. A toast wouldn't be seen here since the user's attention is on
+// the other window, so this uses a persistent on-page hint instead.
+let _googlePopupStuckTimer = null;
+function armGooglePopupStuckWatch(){
+  clearTimeout(_googlePopupStuckTimer);
+  _googlePopupStuckTimer = setTimeout(() => {
+    if (!window.currentUser) {
+      const hint = document.getElementById('google-signin-stuck-hint');
+      if (hint) hint.style.display = 'block';
+    }
+  }, 8000);
+}
+window.addEventListener('blur', () => {
+  const signinPage = document.getElementById('signin');
+  if (signinPage && signinPage.classList.contains('act')) armGooglePopupStuckWatch();
+});
+window.addEventListener('focus', () => {
+  clearTimeout(_googlePopupStuckTimer);
+});
 
 function updateProfileDisplay(){
   updateNavAuthButton();
@@ -1322,9 +1475,20 @@ function updateProfileDisplay(){
   updateDashboardLabels();
 }
 
+function togglePasswordVisibility(inputId, btn){
+  var input = document.getElementById(inputId);
+  if(!input) return;
+  var showing = input.type === 'text';
+  input.type = showing ? 'password' : 'text';
+  btn.textContent = showing ? '👁' : '🙈';
+  btn.setAttribute('aria-label', showing ? 'Show password' : 'Hide password');
+}
+
 async function handleSignIn(){
   var email=document.getElementById('si-email')?.value.trim();
   var password=document.getElementById('si-password')?.value;
+  var stuckHint=document.getElementById('google-signin-stuck-hint');
+  if(stuckHint) stuckHint.style.display='none';
   if(!email||!password){ T('Enter both email and password'); return; }
   try {
     var res=await fetch('/api/auth/login',{ method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ email, password }) });
@@ -1705,7 +1869,7 @@ function updateAccSaved(){
 // SOCIAL SHARE SYSTEM
 // ══════════════════════════════════════════════════
 var APP_URL='https://omari.co.ke';
-var _sharePropId=null, _shareTab='short';
+var _sharePropId=null, _shareTab='short', _shareIsReal=false;
 
 var AD_COPY={
   short:function(p,ag){
@@ -1713,7 +1877,7 @@ var AD_COPY={
   },
   full:function(p,ag){
     var feats=(p.feat||[]).slice(0,5).map(function(f){return '• '+f;}).join('\n');
-    return '🏠 *PROPERTY FOR '+(p.t==='rent'?'RENT':p.t==='stay'?'VACATION STAY':'SALE')+' — '+p.l.toUpperCase()+'*\n\n*'+p.n+'*\n📍 '+p.l+'\n💰 *'+p.p+(p.s||'')+'*\n\n'+(p.beds?'🛏 '+p.beds+' Bedrooms\n':'')+(p.baths?'🚿 '+p.baths+' Bathrooms\n':'')+'📐 Size: '+p.sz+'\n\n✨ *Key Features:*\n'+feats+'\n\n✅ Verified Listing\n\n👤 *Agent:* '+ag.n+'\n📞 '+(ag.phone||'+254 700 123 456')+'\n\n🔗 Full details: '+APP_URL+'/listing\n📲 Book viewing: '+APP_URL+'\n\n_OMARI · omari.co.ke · M-Pesa Accepted_';
+    return '🏠 *PROPERTY FOR '+(p.t==='rent'?'RENT':p.t==='stay'?'BNB & STAY':'SALE')+' — '+p.l.toUpperCase()+'*\n\n*'+p.n+'*\n📍 '+p.l+'\n💰 *'+p.p+(p.s||'')+'*\n\n'+(p.beds?'🛏 '+p.beds+' Bedrooms\n':'')+(p.baths?'🚿 '+p.baths+' Bathrooms\n':'')+'📐 Size: '+p.sz+'\n\n✨ *Key Features:*\n'+feats+'\n\n✅ Verified Listing\n\n👤 *Agent:* '+ag.n+'\n📞 '+(ag.phone||'+254 700 123 456')+'\n\n🔗 Full details: '+APP_URL+'/listing\n📲 Book viewing: '+APP_URL+'\n\n_OMARI · omari.co.ke · M-Pesa Accepted_';
   },
   diaspora:function(p,ag){
     var usd=p.raw?'(approx. USD '+Math.round(p.raw/130).toLocaleString()+')':'';
@@ -1721,7 +1885,54 @@ var AD_COPY={
   }
 };
 
+// Real-listing equivalent of AD_COPY -- same three tabs, real fields. Unlike
+// the mock version, "Verified" claims are only made when verification_tier
+// actually says so, not unconditionally.
+var REAL_AD_COPY={
+  short:function(row){
+    var priceLabel='KES '+Number(row.price).toLocaleString()+(row.type==='rent'?'/mo':row.type==='stay'?'/night':'');
+    var specs=(row.bedrooms?'🛏 '+row.bedrooms+' Beds   ':'')+(row.bathrooms?'🚿 '+row.bathrooms+' Baths   ':'')+(row.size?'📐 '+row.size:'');
+    return '🏠 *'+row.title+'*\n📍 '+(row.town||row.area||'')+', '+row.county+'\n💰 '+priceLabel+'\n'+specs+'\n\n👤 '+(row.agent_name||'OMARI Agent')+' · '+(row.agent_phone||'')+'\n🔗 '+APP_URL+'\n\n_OMARI — Kenya\'s Trusted Real Estate Platform_';
+  },
+  full:function(row){
+    var priceLabel='KES '+Number(row.price).toLocaleString()+(row.type==='rent'?'/mo':row.type==='stay'?'/night':'');
+    var typeLabel=row.type==='rent'?'RENT':row.type==='stay'?'BNB & STAY':'SALE';
+    var feats=Array.isArray(row.features)?row.features:[];
+    var body=feats.length ? feats.slice(0,6).map(function(f){return '✓ '+f;}).join('\n') : (row.description||'');
+    return '🏠 *PROPERTY FOR '+typeLabel+' — '+((row.town||row.area||'')+', '+row.county).toUpperCase()+'*\n\n*'+row.title+'*\n📍 '+(row.town||row.area||'')+', '+row.county+'\n💰 *'+priceLabel+'*\n\n'+(row.bedrooms?'🛏 '+row.bedrooms+' Bedrooms\n':'')+(row.bathrooms?'🚿 '+row.bathrooms+' Bathrooms\n':'')+(row.size?'📐 Size: '+row.size+'\n':'')+'\n✨ *Details:*\n'+body+'\n\n'+(row.verification_tier==='verified'?'✅ Verified Listing\n\n':'')+'👤 *Agent:* '+(row.agent_name||'OMARI Agent')+'\n📞 '+(row.agent_phone||'')+'\n\n🔗 '+APP_URL+'\n\n_OMARI · omari.co.ke · M-Pesa Accepted_';
+  },
+  diaspora:function(row){
+    var priceLabel='KES '+Number(row.price).toLocaleString()+(row.type==='rent'?'/mo':row.type==='stay'?'/night':'');
+    return '🇰🇪 *Investing in Kenya from Abroad?*\n\n*'+row.title+'*\n📍 '+(row.town||row.area||'')+', '+row.county+'\n💰 '+priceLabel+'\n\n🏠 '+(row.bedrooms?row.bedrooms+' Bed · ':'')+(row.bathrooms?row.bathrooms+' Bath · ':'')+(row.size||'')+'\n\n'+(row.verification_tier==='verified'?'✅ Verified listing · Ownership document confirmed\n':'')+'📅 Live video call with agent available\n💳 USD/GBP/SWIFT payments accepted\n\n👤 *Agent:* '+(row.agent_name||'OMARI Agent')+'\n📞 '+(row.agent_phone||'')+'\n\n🔗 '+APP_URL+'\n\n_OMARI — Trusted by the Kenyan Diaspora_';
+  }
+};
+
 function openShareModal(propId){
+  var real=REAL_PROPERTIES_CACHE[propId];
+  if(real){
+    _shareIsReal=true; _sharePropId=propId; _shareTab='short';
+    var img=document.getElementById('sh-img');
+    img.className='scp-img';
+    img.style.backgroundImage=real.cover_photo?'url(\''+safeAssetUrl(real.cover_photo)+'\')':'';
+    img.style.backgroundSize='cover'; img.style.backgroundPosition='center';
+    document.getElementById('sh-badge').textContent=real.type==='rent'?'For Rent':real.type==='land'?'Land':real.type==='stay'?'BnB & Stays':'For Sale';
+    document.getElementById('sh-price').textContent='KES '+Number(real.price).toLocaleString()+(real.type==='rent'?'/mo':real.type==='stay'?'/night':'');
+    document.getElementById('sh-name').textContent=real.title;
+    document.getElementById('sh-loc').textContent='📍 '+(real.town||real.area||'')+(real.county?', '+real.county:'');
+    var rspecs=[real.bedrooms&&('🛏 '+real.bedrooms),real.bathrooms&&('🚿 '+real.bathrooms),real.size&&('📐 '+real.size)].filter(Boolean);
+    document.getElementById('sh-specs').textContent=rspecs.join('  ');
+    var rav=document.getElementById('sh-ag-av');
+    rav.textContent=real.agent_name?real.agent_name.charAt(0).toUpperCase():'A';
+    rav.className='sab-av'; rav.style.background='';
+    document.getElementById('sh-ag-name').textContent=real.agent_name||'OMARI Agent';
+    document.getElementById('sh-ag-info').textContent=(real.verification_tier==='verified'?'✓ OMARI Verified · ':'')+(real.agent_phone||'');
+    document.querySelectorAll('.stab').forEach(function(t){t.classList.remove('on');});
+    var rfirstTab=document.querySelector('.stab');if(rfirstTab)rfirstTab.classList.add('on');
+    updateShareCopy();
+    OM2('m-share');
+    return;
+  }
+  _shareIsReal=false;
   var p=PROPS[propId];if(!p)return;
   var ag=AGENTS[p.ag];if(!ag)return;
   _sharePropId=propId; _shareTab='short';
@@ -1754,6 +1965,13 @@ function setShareTab(el,tab){
 }
 
 function updateShareCopy(){
+  if(_shareIsReal){
+    var real=REAL_PROPERTIES_CACHE[_sharePropId];if(!real)return;
+    var rfn=REAL_AD_COPY[_shareTab]||REAL_AD_COPY.short;
+    var rel=document.getElementById('sh-copy');
+    if(rel)rel.value=rfn(real);
+    return;
+  }
   var p=PROPS[_sharePropId];if(!p)return;
   var ag=AGENTS[p.ag];
   var fn=AD_COPY[_shareTab]||AD_COPY.short;
@@ -1794,15 +2012,29 @@ function shareToInstagram(){
   CM('m-share');
 }
 function shareToX(){
-  var p=PROPS[_sharePropId];if(!p)return;
-  var tweet='🏠 '+p.n+' — '+p.l+'\n💰 '+p.p+(p.s||'')+'\n'+(p.beds?'🛏 '+p.beds+' ':('' ))+(p.baths?'🚿 '+p.baths+' ':'')+p.sz+'\n\nListed on OMARI '+APP_URL+' #KenyaRealEstate #NairobiHomes #KenyaProperty';
+  var tweet;
+  if(_shareIsReal){
+    var real=REAL_PROPERTIES_CACHE[_sharePropId];if(!real)return;
+    tweet='🏠 '+real.title+' — '+(real.town||real.area||'')+', '+real.county+'\n💰 KES '+Number(real.price).toLocaleString()+(real.type==='rent'?'/mo':real.type==='stay'?'/night':'')+'\n'+(real.bedrooms?'🛏 '+real.bedrooms+' ':'')+(real.bathrooms?'🚿 '+real.bathrooms+' ':'')+(real.size||'')+'\n\nListed on OMARI '+APP_URL+' #KenyaRealEstate #NairobiHomes #KenyaProperty';
+  } else {
+    var p=PROPS[_sharePropId];if(!p)return;
+    tweet='🏠 '+p.n+' — '+p.l+'\n💰 '+p.p+(p.s||'')+'\n'+(p.beds?'🛏 '+p.beds+' ':('' ))+(p.baths?'🚿 '+p.baths+' ':'')+p.sz+'\n\nListed on OMARI '+APP_URL+' #KenyaRealEstate #NairobiHomes #KenyaProperty';
+  }
   window.open('https://twitter.com/intent/tweet?text='+encodeURIComponent(tweet),'_blank','width=600,height=400');
   T('Opening X (Twitter)…');
 }
 function shareToSMS(){
+  var sms;
+  if(_shareIsReal){
+    var real=REAL_PROPERTIES_CACHE[_sharePropId];if(!real)return;
+    sms=real.title+' - '+(real.town||real.area||'')+', '+real.county+' - KES '+Number(real.price).toLocaleString()+(real.type==='rent'?'/mo':real.type==='stay'?'/night':'')+'. Contact '+(real.agent_name||'OMARI')+': '+(real.agent_phone||'')+'. OMARI: '+APP_URL;
+    window.location.href='sms:?body='+encodeURIComponent(sms);
+    T('Opening SMS…');
+    return;
+  }
   var p=PROPS[_sharePropId];if(!p)return;
   var ag=AGENTS[p.ag];
-  var sms=p.n+' - '+p.l+' - '+p.p+(p.s||'')+'. Contact '+ag.n+': '+(ag.phone||'+254 700 123 456')+'. OMARI: '+APP_URL;
+  sms=p.n+' - '+p.l+' - '+p.p+(p.s||'')+'. Contact '+ag.n+': '+(ag.phone||'+254 700 123 456')+'. OMARI: '+APP_URL;
   window.location.href='sms:?body='+encodeURIComponent(sms);
   T('Opening SMS…');
 }
@@ -2163,7 +2395,7 @@ async function renderRequests(){
     return;
   }
   el.innerHTML=rows.map(function(r){
-    var waDigits = r.contact_phone ? String(r.contact_phone).replace(/\D/g,'').replace(/^0/,'254') : null;
+    var waDigits = normalizeKenyanPhone(r.contact_phone);
     var waBtn = waDigits
       ? '<a class="wa-btn" style="font-size:11.5px;padding:5px 11px;" href="https://wa.me/'+waDigits+'" target="_blank" rel="noopener">WhatsApp</a>'
       : '';
@@ -3043,7 +3275,7 @@ function removePhoto(idx){
 // 4-way split (a real commercial listing could be either for sale or for
 // rent) -- defaulting to 'buy' is a simplification, not a hidden distinction
 // the form actually collects.
-var LISTING_TYPE_MAP = {'For Sale':'buy','For Rent':'rent','Vacation Stay':'stay','Land / Plot':'land','Commercial':'buy'};
+var LISTING_TYPE_MAP = {'For Sale':'buy','For Rent':'rent','BnB & Stay':'stay','Land / Plot':'land','Commercial':'buy'};
 
 async function submitListing(){
   if(!window.currentUser){ T('Please sign in to list a property'); SP('signin'); return; }
@@ -3510,6 +3742,7 @@ function ldpRenderTenants() {
   el.innerHTML = LDP_TENANTS.map(function(t) {
     var rent = ldpTenantRentStatus(t.id);
     var rs = rent ? rent.status : null;
+    var waDigits = normalizeKenyanPhone(t.phone);
     return '<div class="ldp-tenant-card">'
       +'<div class="ldp-tenant-av" style="background:#C8A84B">'+ldpTenantInitials(t.name)+'</div>'
       +'<div style="flex:1;min-width:0;">'
@@ -3519,7 +3752,7 @@ function ldpRenderTenants() {
         +'<div class="ldp-tenant-row" style="margin-top:2px;">Lease: <span>'+(t.lease_start || '—')+' – '+(t.lease_end || 'ongoing')+'</span></div>'
         +'<div style="display:flex;gap:6px;margin-top:7px;flex-wrap:wrap;">'
           +(rs ? '<span style="font-size:10.5px;font-weight:600;padding:2px 9px;border-radius:20px;background:'+statusColor[rs]+'1F;color:'+statusColor[rs]+'">'+statusLabel[rs]+'</span>' : '<span style="font-size:10.5px;color:#8B8880;">No charge this period</span>')
-          +'<button class="ldp-wa-btn" onclick="event.stopPropagation();window.open(\'https://wa.me/'+t.phone.replace(/\D/g,'')+'\',\'_blank\')">WhatsApp</button>'
+          +(waDigits ? '<button class="ldp-wa-btn" onclick="event.stopPropagation();window.open(\'https://wa.me/'+waDigits+'\',\'_blank\')">WhatsApp</button>' : '')
         +'</div>'
       +'</div>'
     +'</div>';
@@ -4214,8 +4447,8 @@ function clearAdv(){
   loadRealProperties(mode, null);
 }
 
-var ALERT_TX_MAP = {'Buy':'buy','Rent':'rent','Vacation Stay':'stay','Land':'land'};
-var ALERT_TX_LABELS = {'buy':'Buy','rent':'Rent','stay':'Vacation Stay','land':'Land'};
+var ALERT_TX_MAP = {'Buy':'buy','Rent':'rent','BnB & Stay':'stay','Land':'land'};
+var ALERT_TX_LABELS = {'buy':'Buy','rent':'Rent','stay':'BnB & Stay','land':'Land'};
 var ALERT_NOTIFY_LABELS = {email:'Email', sms:'SMS', whatsapp:'WhatsApp', push:'Push'};
 
 function alertDescription(row){
@@ -4429,6 +4662,7 @@ function openLandlordPortalFromHome(){
 
 // Expose all button handlers to global scope for inline onclick attributes
 window.handleSignIn=handleSignIn;
+window.togglePasswordVisibility=togglePasswordVisibility;
 window.handleSignUp=handleSignUp;
 window.handleForgotPassword=handleForgotPassword;
 window.handleResetPassword=handleResetPassword;
@@ -4456,6 +4690,11 @@ window.selectSlot=selectSlot;
 window.openAIChat=openAIChat;
 window.openShareModal=openShareModal;
 window.openVirtualTour2=openVirtualTour2;
+window.openRealPropertyGallery=openRealPropertyGallery;
+window.renderRealGallery=renderRealGallery;
+window.realGalleryNav=realGalleryNav;
+window.rvOpenGallery=rvOpenGallery;
+window.rvOpenShare=rvOpenShare;
 window.openLandlordPortal=openLandlordPortal;
 window.openThread=openThread;
 window.sendMsg=sendMsg;
@@ -4721,7 +4960,8 @@ async function moveLeadForward(leadId) {
 function waLeadChat(leadId) {
   const lead = CRM_LEADS.find(l => l.id === leadId);
   if (!lead) return;
-  const phone = lead.phone.replace(/\D/g,'');
+  const phone = normalizeKenyanPhone(lead.phone);
+  if (!phone) { T('No valid phone number on file for this lead'); return; }
   const msg = encodeURIComponent(`Hi ${lead.name.split(' ')[0]}, following up on your property inquiry from OMARI. Do you have time for a quick call?`);
   window.open(`https://wa.me/${phone}?text=${msg}`, '_blank');
 }
@@ -5664,7 +5904,7 @@ function getAIReplyFull(q) {
     var stayList = Object.keys(PROPS).filter(function(k){return PROPS[k].t==='stay';}).map(function(k){
       var p=PROPS[k]; return '• '+p.n+' — '+p.p+p.s+' ('+p.l+')';
     }).join('<br>');
-    return '🏖️ <strong>Vacation Stays (' + Object.keys(PROPS).filter(function(k){return PROPS[k].t==='stay';}).length + ' properties):</strong><br>'
+    return '🏖️ <strong>BnB & Stays (' + Object.keys(PROPS).filter(function(k){return PROPS[k].t==='stay';}).length + ' properties):</strong><br>'
       + stayList + '<br><br>'
       + '📅 <strong>Peak booking months:</strong> Dec, Jan, Jul, Aug<br>'
       + '💳 M-Pesa payment accepted for all bookings<br>'
@@ -5754,7 +5994,7 @@ function getAIReplyFull(q) {
       + '• 👷 Service providers & bookings<br>'
       + '• 👥 CRM leads & viewings<br>'
       + '• 📊 Market analytics & trends<br>'
-      + '• 🏖️ Vacation stays<br>'
+      + '• 🏖️ BnB & Stays<br>'
       + '• 🌍 Diaspora investment guide<br><br>'
       + 'What are you looking for?';
   }

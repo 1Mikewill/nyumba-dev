@@ -6,6 +6,7 @@ import { OAuth2Client } from 'google-auth-library';
 import { db } from '../db.js';
 import { requireAuth } from '../middleware/auth.js';
 import { sendMail } from '../mailer.js';
+import { isValidKenyanPhone } from '../phone.js';
 
 const router = Router();
 const googleClient = process.env.GOOGLE_CLIENT_ID ? new OAuth2Client(process.env.GOOGLE_CLIENT_ID) : null;
@@ -25,11 +26,22 @@ router.post('/register', async (req, res) => {
     if (!EMAIL_RE.test(email)) {
       return res.status(400).json({ error: 'Please enter a valid email address' });
     }
+    // Same 8-character floor the reset-password flow already enforces --
+    // registration was the weaker gate on the thing that matters more.
+    if (password.length < 8) {
+      return res.status(400).json({ error: 'Password must be at least 8 characters' });
+    }
     if (!allowedRoles.includes(role)) {
       return res.status(400).json({ error: 'Invalid role' });
     }
     if (role === 'provider' && !phone) {
       return res.status(400).json({ error: 'Phone number is required for service providers' });
+    }
+    // Optional for everyone else, but if a phone IS given it has to actually
+    // be one -- previously any string passed, silently breaking the M-Pesa/
+    // WhatsApp/SMS features that read it back out later.
+    if (phone && !isValidKenyanPhone(phone)) {
+      return res.status(400).json({ error: 'Please enter a valid Kenyan phone number' });
     }
     const existing = await db('users').where({ email }).first();
     if (existing) return res.status(409).json({ error: 'Email already registered' });

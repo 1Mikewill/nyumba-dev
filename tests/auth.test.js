@@ -34,6 +34,56 @@ describe('POST /api/auth/register -- email format validation', () => {
   });
 });
 
+describe('POST /api/auth/register -- password length', () => {
+  it('rejects a password under 8 characters, matching the reset-password floor', async () => {
+    const res = await request(app).post('/api/auth/register')
+      .send({ name: 'Test User', email: 'shortpw@example.com', password: 'Sh0rt!' });
+    expect(res.status).toBe(400);
+    expect(res.body.error).toMatch(/8 characters/);
+    const row = await db('users').where({ email: 'shortpw@example.com' }).first();
+    expect(row).toBeUndefined();
+  });
+
+  it('accepts an 8-character password', async () => {
+    const res = await request(app).post('/api/auth/register')
+      .send({ name: 'Test User', email: 'okpw@example.com', password: 'Passw0rd' });
+    expect(res.status).toBe(201);
+  });
+});
+
+describe('POST /api/auth/register -- phone format validation', () => {
+  it('registers fine with no phone at all (optional for non-provider roles)', async () => {
+    const res = await request(app).post('/api/auth/register')
+      .send({ name: 'Test User', email: 'nophone@example.com', password: 'Passw0rd123!' });
+    expect(res.status).toBe(201);
+  });
+
+  it.each(['asdf', '123', '0812345678'])('rejects an invalid phone (%s) even for a buyer who could have skipped it', async (phone) => {
+    const res = await request(app).post('/api/auth/register')
+      .send({ name: 'Test User', email: 'badphone@example.com', phone, password: 'Passw0rd123!' });
+    expect(res.status).toBe(400);
+    expect(res.body.error).toMatch(/valid Kenyan phone/);
+    const row = await db('users').where({ email: 'badphone@example.com' }).first();
+    expect(row).toBeUndefined();
+  });
+
+  it('accepts a well-formed local-format phone and stores it', async () => {
+    const res = await request(app).post('/api/auth/register')
+      .send({ name: 'Test User', email: 'goodphone@example.com', phone: '0712345678', password: 'Passw0rd123!' });
+    expect(res.status).toBe(201);
+    expect(res.body.user.phone).toBe('0712345678');
+  });
+
+  it('rejects a provider registration with an invalid phone, not just a missing one', async () => {
+    const res = await request(app).post('/api/auth/register').send({
+      name: 'Test Provider', email: 'badprovider@example.com', phone: 'not-a-phone',
+      password: 'Passw0rd123!', role: 'provider', skills: ['plumbing'],
+    });
+    expect(res.status).toBe(400);
+    expect(res.body.error).toMatch(/valid Kenyan phone/);
+  });
+});
+
 describe('POST /api/auth/forgot-password -- email format validation', () => {
   it('rejects a malformed email with 400 before doing a lookup', async () => {
     const res = await request(app).post('/api/auth/forgot-password').send({ email: 'not-an-email' });

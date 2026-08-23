@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { db } from '../db.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
+import { isValidKenyanPhone } from '../phone.js';
 
 const router = Router();
 
@@ -58,6 +59,11 @@ router.post('/providers', requireAuth, async (req, res) => {
     const { name, phone, skills, location, hourly_rate, bio } = req.body;
     if (!name || !phone || !skills) {
       return res.status(400).json({ error: 'name, phone, and skills required' });
+    }
+    // This phone is what the real Contact-a-provider WhatsApp/Call/SMS links
+    // get built from -- required, so it also has to actually be a phone.
+    if (!isValidKenyanPhone(phone)) {
+      return res.status(400).json({ error: 'Please enter a valid Kenyan phone number' });
     }
     const existing = await db('service_providers').where({ user_id: req.user.id }).first();
     if (existing) return res.status(409).json({ error: 'Already registered as provider' });

@@ -338,7 +338,7 @@
       <p class="hsub">From Nairobi's vibrant estates to Mombasa's coastal villas - buy, rent, stay or invest across Kenya with confidence.</p>
       <div class="hbtns">
         <button class="btn bgo" onclick="SP('properties');setTgl('buy')">Browse Properties →</button>
-        <button class="btn hg" onclick="SP('stays')">Vacation Stays</button>
+        <button class="btn hg" onclick="SP('stays')">BnB & Stays</button>
         <button class="btn hg" onclick="SP('agents')">Find an Agent</button>
         <button class="btn bgo" onclick="openDashboardForUser()">My Dashboard</button>
       </div>
@@ -372,7 +372,7 @@
     <div class="cg">
       <div class="cc" onclick="SP('properties');setTgl('buy')"><div class="ci">🏠</div><div class="cn">Buy Property</div><div class="cct">1,240 listings</div></div>
       <div class="cc" onclick="SP('properties');setTgl('rent')"><div class="ci">🔑</div><div class="cn">Rent Property</div><div class="cct">980 listings</div></div>
-      <div class="cc" onclick="SP('stays')"><div class="ci">🌴</div><div class="cn">Vacation Stays</div><div class="cct">340 listings</div></div>
+      <div class="cc" onclick="SP('stays')"><div class="ci">🌴</div><div class="cn">BnB &amp; Stays</div><div class="cct">340 listings</div></div>
       <div class="cc" onclick="SP('land')"><div class="ci">📐</div><div class="cn">Land &amp; Plots</div><div class="cct">640 listings</div></div>
       <div class="cc" onclick="SP('map-search')"><div class="ci">🗺️</div><div class="cn">Map Search</div><div class="cct">Search by location</div></div>
       <div class="cc" onclick="SP('alerts')"><div class="ci">🔔</div><div class="cn">Property Alerts</div><div class="cct">Get notified first</div></div>
@@ -421,7 +421,7 @@
     </div>
     <div class="shdr"><div><div class="st">Featured <span>listings</span></div><div class="ssub">Handpicked properties this week</div></div><button class="btn bg" onclick="SP('properties')">View all →</button></div>
     <div class="pg" id="g-home"></div>
-    <div class="shdr" style="margin-top:48px;"><div><div class="st">Vacation <span>Stays</span></div><div class="ssub">Short-term rentals - book by the night</div></div><button class="btn bg" onclick="SP('stays')">View all →</button></div>
+    <div class="shdr" style="margin-top:48px;"><div><div class="st">BnB &amp; <span>Stays</span></div><div class="ssub">Short-term rentals - book by the night</div></div><button class="btn bg" onclick="SP('stays')">View all →</button></div>
     <div class="pg" id="g-home-stays"></div>
     <div class="shdr" style="margin-top:48px;"><div><div class="st">Top <span>Agents</span></div><div class="ssub">Verified professionals across Kenya</div></div><button class="btn bg" onclick="SP('agents')">All agents →</button></div>
     <div class="agd" id="g-home-agents"></div>
@@ -1019,7 +1019,7 @@
         <div class="fg"><label class="fl">Alert Name</label><input class="fi" placeholder="e.g. 3-bed apartments in Westlands" id="al-name"></div>
         <div class="fr">
           <div><label class="fl">Property Type</label><select class="fs" id="al-type"><option>Any Type</option><option>Apartment</option><option>Villa</option><option>Land</option><option>Townhouse</option></select></div>
-          <div><label class="fl">Transaction</label><select class="fs" id="al-tx"><option>Buy</option><option>Rent</option><option>Vacation Stay</option><option>Land</option></select></div>
+          <div><label class="fl">Transaction</label><select class="fs" id="al-tx"><option>Buy</option><option>Rent</option><option>BnB &amp; Stay</option><option>Land</option></select></div>
         </div>
         <div class="fr">
           <div><label class="fl">Min Price (KES)</label><input class="fi" type="number" placeholder="0" id="al-minp"></div>
@@ -1110,7 +1110,7 @@
     <div>
       <div style="font-size:13px;font-weight:700;color:var(--stone);text-transform:uppercase;letter-spacing:.05em;margin-bottom:14px;">Property Details</div>
       <div class="fr">
-        <div class="fg"><label class="fl">Listing Type</label><select class="fs" id="lp-listing-type"><option>For Sale</option><option>For Rent</option><option>Vacation Stay</option><option>Land / Plot</option><option>Commercial</option></select></div>
+        <div class="fg"><label class="fl">Listing Type</label><select class="fs" id="lp-listing-type"><option>For Sale</option><option>For Rent</option><option>BnB &amp; Stay</option><option>Land / Plot</option><option>Commercial</option></select></div>
         <div class="fg"><label class="fl">Property Type</label><select class="fs" id="lp-property-type"><option>Apartment</option><option>Villa / House</option><option>Townhouse</option><option>Maisonette</option><option>Land / Plot</option><option>Commercial</option></select></div>
       </div>
       <div class="fg"><label class="fl">Property Title / Name</label><input class="fi" id="lp-title" placeholder="e.g. Modern 3-Bed Apartment - Westlands"></div>
@@ -1316,6 +1316,9 @@
       <div style="font-size:13px;color:var(--stone);">Sign in to your account</div>
     </div>
     <div id="google-signin-btn" style="display:flex;justify-content:center;margin-bottom:10px;"></div>
+    <div id="google-signin-stuck-hint" style="display:none;background:rgba(200,168,75,.12);border:1px solid var(--gold);border-radius:8px;padding:10px 12px;font-size:12px;color:var(--dark);margin-bottom:10px;line-height:1.5;">
+      Google Sign-In taking a while? Close that window and use email/password below instead.
+    </div>
     <div class="odv"><span>or</span></div>
     <div class="fg"><label class="fl">Email</label><input class="fi" id="si-email" type="email" placeholder="you@example.com"></div>
     <div class="fg">
@@ -1323,7 +1326,10 @@
         <label class="fl">Password</label>
         <a href="#" style="font-size:11.5px;color:var(--stone);" onclick="SP('forgot-password')">Forgot password?</a>
       </div>
-      <input class="fi" id="si-password" type="password" placeholder="••••••••">
+      <div class="pw-wrap">
+        <input class="fi" id="si-password" type="password" placeholder="••••••••">
+        <button type="button" class="pw-eye" onclick="togglePasswordVisibility('si-password',this)" aria-label="Show password">👁</button>
+      </div>
     </div>
     <button class="btn bp" style="width:100%;justify-content:center;margin-bottom:10px;" onclick="handleSignIn()">Sign In</button>
     <p style="text-align:center;font-size:12.5px;color:var(--stone);">New here? <a href="#" style="color:var(--gm);font-weight:600;" onclick="SP('signup')">Create free account</a></p>
@@ -1356,8 +1362,8 @@
       <div class="logo" style="justify-content:center;margin-bottom:5px;"><img src="/omari-logo-full.png" alt="OMARI Real Estate" style="height:32px;width:auto;"></div>
       <div style="font-size:13px;color:var(--stone);">Choose a new password</div>
     </div>
-    <div class="fg"><label class="fl">New Password</label><input class="fi" id="rp-password" type="password" placeholder="••••••••"></div>
-    <div class="fg"><label class="fl">Confirm Password</label><input class="fi" id="rp-password2" type="password" placeholder="••••••••"></div>
+    <div class="fg"><label class="fl">New Password</label><div class="pw-wrap"><input class="fi" id="rp-password" type="password" placeholder="••••••••"><button type="button" class="pw-eye" onclick="togglePasswordVisibility('rp-password',this)" aria-label="Show password">👁</button></div></div>
+    <div class="fg"><label class="fl">Confirm Password</label><div class="pw-wrap"><input class="fi" id="rp-password2" type="password" placeholder="••••••••"><button type="button" class="pw-eye" onclick="togglePasswordVisibility('rp-password2',this)" aria-label="Show password">👁</button></div></div>
     <button class="btn bp" style="width:100%;justify-content:center;margin-bottom:10px;" onclick="handleResetPassword()">Reset Password</button>
     <p style="text-align:center;font-size:12.5px;color:var(--stone);"><a href="#" style="color:var(--gm);font-weight:600;" onclick="SP('signin')">← Back to sign in</a></p>
   </div></div>
@@ -1378,7 +1384,7 @@
     <div class="fg provider-only" style="display:none;"><label class="fl">Service Skills</label><input class="fi" id="su-skills" type="text" placeholder="Plumbing, Electrical, Cleaning"></div>
     <div class="fg provider-only" style="display:none;"><label class="fl">Hourly Rate</label><input class="fi" id="su-hourly-rate" type="number" placeholder="KES per hour"></div>
     <div class="fg provider-only" style="display:none;"><label class="fl">Service Location</label><input class="fi" id="su-location" type="text" placeholder="Nairobi, Mombasa, Kisumu"></div>
-    <div class="fg"><label class="fl">Password</label><input class="fi" id="su-password" type="password" placeholder="••••••••"></div>
+    <div class="fg"><label class="fl">Password</label><div class="pw-wrap"><input class="fi" id="su-password" type="password" placeholder="••••••••"><button type="button" class="pw-eye" onclick="togglePasswordVisibility('su-password',this)" aria-label="Show password">👁</button></div></div>
     <button class="btn bp" style="width:100%;justify-content:center;margin-bottom:10px;" onclick="handleSignUp()">Create Account</button>
     <p style="text-align:center;font-size:12.5px;color:var(--stone);">Already have an account? <a href="#" style="color:var(--gm);font-weight:600;" onclick="SP('signin')">Sign in</a></p>
   </div></div>
@@ -1407,7 +1413,7 @@
       <div class="fct">Properties</div>
       <div class="fln" onclick="SP('properties');setTgl('buy')">Buy Property</div>
       <div class="fln" onclick="SP('properties');setTgl('rent')">Rent Property</div>
-      <div class="fln" onclick="SP('stays')">Vacation Stays</div>
+      <div class="fln" onclick="SP('stays')">BnB &amp; Stays</div>
       <div class="fln" onclick="SP('land')">Land &amp; Plots</div>
       <div class="fln" onclick="SP('map-search')">🗺️ Map Search</div>
       <div class="fln" onclick="SP('alerts')">🔔 Property Alerts</div>
@@ -1644,6 +1650,54 @@
   <div class="vt-diaspora-bar">
     🌍 <span><strong>Viewing from the diaspora?</strong> This virtual tour lets you explore the full property remotely. Book a live video call with the agent for a real-time walkthrough.</span>
     <button class="btn bg" style="font-size:12px;padding:7px 12px;flex-shrink:0;" id="vt2-videocall-btn">📹 Video Call</button>
+  </div>
+</div></div>
+
+<!-- ═══ REAL LISTING QUICK VIEW -- replaces the old toast for real, DB-backed
+     listings. Photos/description/agent come from REAL_PROPERTIES_CACHE, not
+     the legacy mock PROPS object. ═══ -->
+<div class="mo" id="m-real-view"><div class="md" style="max-width:640px;">
+  <div class="mh"><div class="mt" id="rv-title">Property</div><button class="mx" onclick="CM('m-real-view')">✕</button></div>
+  <div class="mb">
+    <div style="position:relative;border-radius:var(--r);overflow:hidden;background:var(--sur2);height:260px;cursor:pointer;" onclick="rvOpenGallery()">
+      <img id="rv-main-img" src="" style="width:100%;height:100%;object-fit:cover;display:none;" alt="">
+      <div id="rv-no-photo" style="display:flex;align-items:center;justify-content:center;height:100%;font-size:48px;">🏠</div>
+      <div id="rv-photo-count" style="display:none;position:absolute;bottom:10px;right:10px;background:rgba(15,15,13,.7);color:#fff;font-size:11px;padding:4px 10px;border-radius:20px;"></div>
+    </div>
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-top:14px;gap:10px;">
+      <div>
+        <div id="rv-price" style="font-family:'Playfair Display',serif;font-size:22px;font-weight:700;"></div>
+        <div id="rv-loc" style="font-size:12.5px;color:var(--stone);margin-top:2px;"></div>
+      </div>
+      <div id="rv-badge" class="pbdg" style="position:static;white-space:nowrap;"></div>
+    </div>
+    <div id="rv-specs" style="display:flex;gap:14px;margin:12px 0;font-size:13px;color:var(--dark);"></div>
+    <div id="rv-desc" style="font-size:13px;color:var(--stone);line-height:1.7;margin-bottom:14px;"></div>
+    <div id="rv-agent" style="display:flex;align-items:center;gap:10px;background:var(--sur2);border-radius:var(--r);padding:12px;margin-bottom:14px;"></div>
+    <div style="display:flex;gap:8px;">
+      <button class="btn bg" style="flex:1;justify-content:center;" onclick="rvOpenGallery()">🏠 Tour Photos</button>
+      <button class="btn bg" style="flex:1;justify-content:center;" onclick="rvOpenShare()">📤 Share</button>
+    </div>
+    <button class="btn bp" id="rv-action-btn" style="width:100%;justify-content:center;margin-top:8px;"></button>
+  </div>
+</div></div>
+
+<!-- ═══ REAL PROPERTY PHOTO GALLERY -- an honest "Tour": the listing's actual
+     uploaded photos in a lightbox, not a simulated 360°/gradient room like
+     the legacy mock tour above. ═══ -->
+<div class="mo" id="m-real-gallery"><div class="md" style="max-width:800px;background:#0F0F0D;">
+  <div class="mh" style="border-bottom-color:rgba(255,255,255,.1);">
+    <div class="mt" style="color:#FAFAF8;" id="rg-title">Photos</div>
+    <button class="mx" onclick="CM('m-real-gallery')" style="color:#FAFAF8;">✕</button>
+  </div>
+  <div class="mb">
+    <div style="position:relative;height:420px;background:#000;border-radius:var(--r);overflow:hidden;display:flex;align-items:center;justify-content:center;">
+      <img id="rg-main-img" src="" style="max-width:100%;max-height:100%;object-fit:contain;" alt="">
+      <button onclick="realGalleryNav(-1)" aria-label="Previous photo" style="position:absolute;left:10px;top:50%;transform:translateY(-50%);background:rgba(255,255,255,.15);border:none;color:#fff;width:36px;height:36px;border-radius:50%;font-size:18px;cursor:pointer;">‹</button>
+      <button onclick="realGalleryNav(1)" aria-label="Next photo" style="position:absolute;right:10px;top:50%;transform:translateY(-50%);background:rgba(255,255,255,.15);border:none;color:#fff;width:36px;height:36px;border-radius:50%;font-size:18px;cursor:pointer;">›</button>
+      <div id="rg-counter" style="position:absolute;bottom:10px;right:14px;background:rgba(0,0,0,.5);color:#fff;font-size:11px;padding:3px 10px;border-radius:20px;"></div>
+    </div>
+    <div id="rg-thumbs" style="display:flex;gap:6px;margin-top:10px;overflow-x:auto;padding-bottom:4px;"></div>
   </div>
 </div></div>
 

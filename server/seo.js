@@ -19,7 +19,7 @@ export function unslugifyCounty(slug) {
 }
 
 const PAGE_META = {
-  stays:    { title: 'Vacation Stays - OMARI',   desc: 'Short-term vacation rentals across Kenya.' },
+  stays:    { title: 'BnB & Stays - OMARI',      desc: 'Short-term BnB and stay rentals across Kenya.' },
   land:     { title: 'Land & Plots - OMARI',     desc: 'Land and plots for sale across Kenya.' },
   agents:   { title: 'Find an Agent - OMARI',    desc: 'Verified real estate agents across Kenya.' },
   market:   { title: 'Market Trends - OMARI',    desc: 'Kenya property market trends and price data.' },
