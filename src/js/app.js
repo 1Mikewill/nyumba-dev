@@ -1247,6 +1247,7 @@ function SP(id,btn){
   }
   if(id==='landlord-dashboard') {
     if(typeof renderLandlordDashboardPage==='function') renderLandlordDashboardPage();
+    if(typeof openLandlordPortal==='function') openLandlordPortal(true);
     // #landlord-portal is a fixed full-screen overlay (see main.css) hidden
     // unless .open is present -- the .page/.act toggle alone doesn't show it.
     var portal = document.getElementById('landlord-portal');
@@ -3502,8 +3503,11 @@ async function ldpLoadAll(force) {
 }
 
 // ── Open / Close ─────────────────────────────────────────────
-async function openLandlordPortal() {
-  await ldpLoadAll();
+// force=true bypasses ldpLoadAll()'s LDP_LOADED cache -- every real visit to
+// the dashboard should reflect current data (e.g. a property just listed),
+// not whatever was cached the first time this landlord's session loaded it.
+async function openLandlordPortal(force) {
+  await ldpLoadAll(force);
   ldpRenderOccChart();
   ldpRenderTenants();
   ldpRenderRentFull();
