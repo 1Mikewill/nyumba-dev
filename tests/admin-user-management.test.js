@@ -37,6 +37,18 @@ describe('GET /api/admin/users', () => {
     const res = await request(app).get('/api/admin/users').set('Authorization', `Bearer ${token}`);
     expect(res.body.data.every(u => !('password_hash' in u))).toBe(true);
   });
+
+  it('reports subscription_status for a landlord with an active subscription, and null for everyone else', async () => {
+    const { token } = await makeAuthedUser({ role: 'admin' });
+    const { user: landlord } = await makeAuthedUser({ role: 'landlord' });
+    await db('landlord_subscriptions').insert({ landlord_id: landlord.id, amount: 500, status: 'active' });
+    await makeAuthedUser({ role: 'buyer' });
+
+    const res = await request(app).get('/api/admin/users').set('Authorization', `Bearer ${token}`);
+    const row = res.body.data.find(u => u.id === landlord.id);
+    expect(row.subscription_status).toBe('active');
+    expect(res.body.data.filter(u => u.role !== 'landlord').every(u => u.subscription_status === null)).toBe(true);
+  });
 });
 
 describe('PATCH /api/admin/users/:id/suspend', () => {

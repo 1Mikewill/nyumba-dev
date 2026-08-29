@@ -175,6 +175,11 @@ export function renderAgentDashboardPage() {
           </div>
 
           <div id="crm-panel-commission" style="display:none;">
+            <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:18px;margin-bottom:16px;display:flex;align-items:center;gap:28px;flex-wrap:wrap;">
+              <div><div style="font-size:11px;color:var(--stone);text-transform:uppercase;letter-spacing:.06em;">Available Balance</div><div style="font-size:22px;font-weight:700;color:#2A9D8F;" id="comm-balance-available">—</div></div>
+              <div><div style="font-size:11px;color:var(--stone);text-transform:uppercase;letter-spacing:.06em;">Pending (held)</div><div style="font-size:22px;font-weight:700;color:var(--dark);" id="comm-balance-pending">—</div></div>
+              <button class="btn bp" style="margin-left:auto;font-size:12.5px;" onclick="commWithdraw()">↗ Withdraw</button>
+            </div>
             <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:24px;">
               <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:12px;padding:16px;text-align:center;">
                 <div style="font-size:11px;color:var(--stone);text-transform:uppercase;letter-spacing:.05em;margin-bottom:6px;">Earned This Month</div>

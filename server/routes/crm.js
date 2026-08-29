@@ -184,10 +184,13 @@ router.get('/commissions', requireAuth, requireRole('agent', 'admin'), async (re
     };
     const now = new Date();
     rows.forEach(r => {
-      const created = new Date(r.created_at);
-      if (r.status === 'paid') {
+      // 'verified' is the real terminal paid-equivalent state now -- an admin
+      // checked the deal and posted a real ledger credit (see
+      // PATCH /api/admin/commissions/:id/status), not the agent self-reporting.
+      if (r.status === 'verified') {
+        const verifiedOn = new Date(r.paid_date || r.updated_at);
         stats.paid_ytd += Number(r.commission_amount);
-        if (created.getMonth() === now.getMonth() && created.getFullYear() === now.getFullYear()) {
+        if (verifiedOn.getMonth() === now.getMonth() && verifiedOn.getFullYear() === now.getFullYear()) {
           stats.earned_this_month += Number(r.commission_amount);
         }
       }
@@ -213,16 +216,6 @@ router.post('/commissions', requireAuth, requireRole('agent', 'admin'), async (r
       expected_date, notes, status: 'pending',
     }).returning('id');
     res.status(201).json({ id, commission_amount, message: 'Commission recorded' });
-  } catch (err) { res.status(500).json({ error: err.message }); }
-});
-
-// PATCH /api/crm/commissions/:id/paid — mark commission as paid
-router.patch('/commissions/:id/paid', requireAuth, requireRole('agent', 'admin'), async (req, res) => {
-  try {
-    const { mpesa_ref } = req.body;
-    await db('commissions').where({ id: req.params.id, agent_id: req.user.id })
-      .update({ status: 'paid', paid_date: new Date(), mpesa_ref, updated_at: new Date() });
-    res.json({ message: 'Commission marked as paid' });
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
@@ -271,7 +264,7 @@ router.get('/performance', requireAuth, requireRole('agent', 'admin'), async (re
       db('leads').where({ agent_id: agentId, archived: false }).where('created_at', '>=', monthStart).count('id as n').first(),
       db('viewings').where({ agent_id: agentId }).count('id as n').first(),
       db('leads').where({ agent_id: agentId, stage: 'closed' }).count('id as n').first(),
-      db('commissions').where({ agent_id: agentId, status: 'paid' }).sum('commission_amount as total').first(),
+      db('commissions').where({ agent_id: agentId, status: 'verified' }).sum('commission_amount as total').first(),
     ]);
 
     const leadsBySource = await db('leads')

@@ -1,6 +1,10 @@
 import { escapeHtml } from '../rendering.js';
 
 let ADMIN_LISTINGS = [];
+let ADMIN_LISTINGS_TOTAL = 0;
+let ADMIN_LISTINGS_SUMMARY = {};
+const ADMIN_LISTINGS_LIMIT = 20;
+let ADMIN_LISTINGS_OFFSET = 0;
 let ADMIN_STATUS_FILTER = 'pending';
 
 function adAuthHeaders() {
@@ -59,55 +63,8 @@ const TREND_LINE_COLOR = '#A8882B'; // --gm, the app's own darker gold accent --
 const TREND_AREA_FILL = 'rgba(200,168,75,0.10)'; // --gold at ~10% opacity, per the area-fill spec
 const COUNTY_BAR_COLOR = '#2563EB'; // already used elsewhere in this app (status color) -- distinct hue from the trend chart
 
-function renderBookingsTrendChart(trend) {
-  const W = 660, H = 160, padL = 34, padR = 10, padT = 12, baseY = 132;
-  const plotW = W - padL - padR;
-  const counts = trend.map(d => d.count);
-  const yMax = Math.max(...counts, 1);
-  const niceMax = yMax <= 4 ? 4 : Math.ceil(yMax * 1.15);
-  const step = trend.length > 1 ? plotW / (trend.length - 1) : 0;
-  const xFor = i => padL + i * step;
-  const yFor = c => baseY - (c / niceMax) * (baseY - padT);
-
-  const points = trend.map((d, i) => [xFor(i), yFor(d.count)]);
-  const linePath = points.map((p, i) => `${i === 0 ? 'M' : 'L'}${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ');
-  const areaPath = `${linePath} L${points[points.length - 1][0].toFixed(1)},${baseY} L${points[0][0].toFixed(1)},${baseY} Z`;
-
-  const gridTicks = [0, Math.round(niceMax / 2), niceMax];
-  const gridlines = gridTicks.map(t => {
-    const y = yFor(t);
-    return `<line x1="${padL}" y1="${y.toFixed(1)}" x2="${W - padR}" y2="${y.toFixed(1)}" stroke="#e1e0d9" stroke-width="1"/>
-      <text x="${padL - 6}" y="${(y + 3).toFixed(1)}" font-size="9.5" fill="var(--stone)" text-anchor="end">${t}</text>`;
-  }).join('');
-
-  const hitRects = trend.map((d, i) => {
-    const x = xFor(i) - step / 2;
-    const label = new Date(d.day + 'T00:00:00Z').toLocaleDateString('en-KE', { month: 'short', day: 'numeric' });
-    return `<rect x="${x.toFixed(1)}" y="${padT}" width="${(step || plotW).toFixed(1)}" height="${(baseY - padT).toFixed(1)}" fill="transparent"
-      onmouseenter="window.adminChartTooltipShow(event,'${label}: ${d.count} booking${d.count === 1 ? '' : 's'}');window.adminTrendCrosshair(${xFor(i).toFixed(1)})"
-      onmousemove="window.adminChartTooltipShow(event,'${label}: ${d.count} booking${d.count === 1 ? '' : 's'}')"
-      onmouseleave="window.adminChartTooltipHide()"/>`;
-  }).join('');
-
-  const last = points[points.length - 1];
-
-  return `
-  <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:18px;margin-bottom:14px;">
-    <div style="font-size:13px;font-weight:700;margin-bottom:2px;">Bookings, last 30 days</div>
-    <div style="font-size:11.5px;color:var(--stone);margin-bottom:10px;">${trend.reduce((a, d) => a + d.count, 0)} total &middot; hover a day for the exact count</div>
-    <svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block;" role="img" aria-label="Bookings created per day over the last 30 days">
-      ${gridlines}
-      <path d="${areaPath}" fill="${TREND_AREA_FILL}" stroke="none"/>
-      <path d="${linePath}" fill="none" stroke="${TREND_LINE_COLOR}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
-      <circle cx="${last[0].toFixed(1)}" cy="${last[1].toFixed(1)}" r="4" fill="${TREND_LINE_COLOR}" stroke="var(--sur)" stroke-width="2"/>
-      <line id="ad-trend-crosshair" x1="0" y1="${padT}" x2="0" y2="${baseY}" stroke="var(--stone)" stroke-width="1" opacity="0" style="transition:opacity .1s;"/>
-      ${hitRects}
-    </svg>
-  </div>`;
-}
-
-function adminTrendCrosshair(x) {
-  const line = document.getElementById('ad-trend-crosshair');
+function adminTrendCrosshair(id, x) {
+  const line = document.getElementById(id);
   if (!line) return;
   line.setAttribute('x1', x); line.setAttribute('x2', x);
   line.style.opacity = '1';
@@ -143,6 +100,158 @@ function renderListingsByCountyChart(payload) {
     <div style="font-size:11.5px;color:var(--stone);margin-bottom:12px;">Top ${rows.length} of ${total} ${total === 1 ? 'county' : 'counties'} with a live listing</div>
     ${bars}
     ${moreCount > 0 ? `<div style="font-size:11px;color:var(--stone);margin-top:4px;">+ ${moreCount} more ${moreCount === 1 ? 'county' : 'counties'} not shown</div>` : ''}
+  </div>`;
+}
+
+// ── Shared list-view components (table, summary strip, charts) ─────────────
+// Every admin list tab (Bookings, Payments, Users, Payouts, Commissions,
+// Listings, Agent Licences, Listing Verifications, Service Providers, Audit
+// Log, Ledger) follows the same shape now: a summary strip, an optional
+// trend/breakdown chart pair, then a real numbered <table> instead of a
+// stack of cards -- built once here rather than 11 near-duplicate times.
+let adminChartInstanceCounter = 0;
+
+// A reusable line chart for any admin list's summary.trend array (used by
+// Overview's own bookings trend, and every list tab's summary block below).
+// idSuffix must be unique per chart
+// instance -- every list tab's container stays in the DOM (just hidden) once
+// rendered, so a literal shared id would collide across tabs.
+function renderTrendChart(trend, { title, unitLabel = 'item', color = TREND_LINE_COLOR, fill = TREND_AREA_FILL } = {}) {
+  if (!trend || !trend.length) return '';
+  const idSuffix = 'c' + (adminChartInstanceCounter++);
+  const W = 660, H = 160, padL = 34, padR = 10, padT = 12, baseY = 132;
+  const plotW = W - padL - padR;
+  const counts = trend.map(d => d.count);
+  const yMax = Math.max(...counts, 1);
+  const niceMax = yMax <= 4 ? 4 : Math.ceil(yMax * 1.15);
+  const step = trend.length > 1 ? plotW / (trend.length - 1) : 0;
+  const xFor = i => padL + i * step;
+  const yFor = c => baseY - (c / niceMax) * (baseY - padT);
+
+  const points = trend.map((d, i) => [xFor(i), yFor(d.count)]);
+  const linePath = points.map((p, i) => `${i === 0 ? 'M' : 'L'}${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ');
+  const areaPath = `${linePath} L${points[points.length - 1][0].toFixed(1)},${baseY} L${points[0][0].toFixed(1)},${baseY} Z`;
+
+  const gridTicks = [0, Math.round(niceMax / 2), niceMax];
+  const gridlines = gridTicks.map(t => {
+    const y = yFor(t);
+    return `<line x1="${padL}" y1="${y.toFixed(1)}" x2="${W - padR}" y2="${y.toFixed(1)}" stroke="#e1e0d9" stroke-width="1"/>
+      <text x="${padL - 6}" y="${(y + 3).toFixed(1)}" font-size="9.5" fill="var(--stone)" text-anchor="end">${t}</text>`;
+  }).join('');
+
+  const crosshairId = 'ad-trend-crosshair-' + idSuffix;
+  const hitRects = trend.map((d, i) => {
+    const x = xFor(i) - step / 2;
+    const label = new Date(d.day + 'T00:00:00Z').toLocaleDateString('en-KE', { month: 'short', day: 'numeric' });
+    const tip = `${label}: ${d.count} ${unitLabel}${d.count === 1 ? '' : 's'}`;
+    return `<rect x="${x.toFixed(1)}" y="${padT}" width="${(step || plotW).toFixed(1)}" height="${(baseY - padT).toFixed(1)}" fill="transparent"
+      onmouseenter="window.adminChartTooltipShow(event,'${tip}');window.adminTrendCrosshair('${crosshairId}',${xFor(i).toFixed(1)})"
+      onmousemove="window.adminChartTooltipShow(event,'${tip}')"
+      onmouseleave="window.adminChartTooltipHide()"/>`;
+  }).join('');
+
+  const last = points[points.length - 1];
+  const total = trend.reduce((a, d) => a + d.count, 0);
+
+  return `
+  <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:18px;">
+    <div style="font-size:13px;font-weight:700;margin-bottom:2px;">${escapeHtml(title)}</div>
+    <div style="font-size:11.5px;color:var(--stone);margin-bottom:10px;">${total} total, last 30 days &middot; hover a day for the exact count</div>
+    <svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block;" role="img" aria-label="${escapeHtml(title)}">
+      ${gridlines}
+      <path d="${areaPath}" fill="${fill}" stroke="none"/>
+      <path d="${linePath}" fill="none" stroke="${color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+      <circle cx="${last[0].toFixed(1)}" cy="${last[1].toFixed(1)}" r="4" fill="${color}" stroke="var(--sur)" stroke-width="2"/>
+      <line id="${crosshairId}" x1="0" y1="${padT}" x2="0" y2="${baseY}" stroke="var(--stone)" stroke-width="1" opacity="0" style="transition:opacity .1s;"/>
+      ${hitRects}
+    </svg>
+  </div>`;
+}
+
+// A default label/color palette so callers rarely need to supply their own --
+// falls back to a stable, deterministic color for any status not listed.
+const ADMIN_STATUS_PALETTE = {
+  pending: '#C8A84B', pending_approval: '#C8A84B', confirmed: '#2563EB', processing: '#2563EB',
+  live: '#2A9D8F', verified: '#2A9D8F', paid: '#2A9D8F', success: '#2A9D8F', completed: '#2A9D8F', active: '#2A9D8F', posted: '#2A9D8F', true: '#2A9D8F',
+  rejected: '#E63946', cancelled: '#E63946', failed: '#E63946', unpaid: '#9C6B1F', overdue: '#E63946', suspended: '#E63946', reversed: '#8B8880', false: '#8B8880', lapsed: '#8B8880', none: '#8B8880',
+};
+function adminColorFor(key) { return ADMIN_STATUS_PALETTE[key] || '#7C7264'; }
+function adminLabelFor(key) { return key === 'true' ? 'Yes' : key === 'false' ? 'No' : key === 'none' ? 'None' : String(key).replace(/_/g, ' '); }
+
+// Generalizes renderListingsByCountyChart's horizontal-bar pattern into a
+// reusable status/category breakdown for any admin list's summary object
+// (summary.status, summary.role, summary.action, etc.).
+function renderBreakdownChart(breakdown, { title, unitLabel = 'item' } = {}) {
+  const entries = Object.entries(breakdown || {}).sort((a, b) => b[1] - a[1]);
+  if (!entries.length) {
+    return `<div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:18px;color:var(--stone);font-size:12.5px;">${escapeHtml(title)}: no data yet.</div>`;
+  }
+  const max = Math.max(...entries.map(([, n]) => n));
+  const bars = entries.map(([key, n]) => {
+    const pct = Math.max((n / max) * 100, 4);
+    const label = escapeHtml(adminLabelFor(key));
+    const color = adminColorFor(key);
+    const tip = `${label}: ${n} ${unitLabel}${n === 1 ? '' : 's'}`;
+    return `
+    <div style="display:flex;align-items:center;gap:10px;margin-bottom:7px;">
+      <div style="width:100px;flex-shrink:0;font-size:11.5px;color:var(--stone);text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-transform:capitalize;" title="${label}">${label}</div>
+      <div style="flex:1;background:var(--sur2);border-radius:4px;height:18px;">
+        <div style="width:${pct.toFixed(1)}%;height:18px;background:${color};border-radius:0 4px 4px 0;transition:filter .1s;"
+          onmouseenter="this.style.filter='brightness(1.12)';window.adminChartTooltipShow(event,'${tip}')"
+          onmousemove="window.adminChartTooltipShow(event,'${tip}')"
+          onmouseleave="this.style.filter='';window.adminChartTooltipHide()"></div>
+      </div>
+      <div style="width:32px;flex-shrink:0;font-size:11.5px;font-weight:600;">${n}</div>
+    </div>`;
+  }).join('');
+  return `
+  <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:18px;">
+    <div style="font-size:13px;font-weight:700;margin-bottom:12px;">${escapeHtml(title)}</div>
+    ${bars}
+  </div>`;
+}
+
+// Renders the standard summary+analytics block every list tab shares: a stat
+// strip (count cards, from `cards`) followed by an optional trend chart and
+// one or more breakdown charts, side by side. Any of the three sections is
+// silently omitted if the caller has nothing to show for it (e.g. a queue
+// with no meaningful revenue figure).
+function renderAdminListSummary({ cards = [], trend = null, trendOpts = {}, breakdowns = [] } = {}) {
+  const cardsHtml = cards.length
+    ? `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:14px;margin-bottom:14px;">${cards.map(c => statCard(c.label, c.value, c.sub)).join('')}</div>`
+    : '';
+  const chartPanels = [];
+  if (trend && trend.some(d => d.count > 0)) chartPanels.push(renderTrendChart(trend, trendOpts));
+  breakdowns.forEach(b => chartPanels.push(renderBreakdownChart(b.data, { title: b.title, unitLabel: b.unitLabel })));
+  const chartsHtml = chartPanels.length
+    ? `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px;align-items:start;margin-bottom:16px;">${chartPanels.join('')}</div>`
+    : '';
+  return cardsHtml + chartsHtml;
+}
+
+// A real numbered <table> (using the existing Landlord Portal table style,
+// .ldp-table, for visual consistency rather than inventing a second table
+// look) instead of a stack of cards -- `offset` lets the "#" column number
+// correctly across pages, not restart at 1 on every page. `rows` is an array
+// of already-built arrays of cell HTML strings, one per column in `headers`.
+function renderAdminTable({ headers, rows, offset = 0, emptyMessage = 'No records match this search/filter.' }) {
+  if (!rows.length) {
+    return `<div style="text-align:center;padding:40px;color:var(--stone);">${escapeHtml(emptyMessage)}</div>`;
+  }
+  const headHtml = `<th style="width:44px;">#</th>` + headers.map(h => `<th>${escapeHtml(h)}</th>`).join('');
+  const bodyHtml = rows.map((cells, i) => `<tr><td style="color:var(--stone);">${offset + i + 1}</td>${cells.map(c => `<td>${c}</td>`).join('')}</tr>`).join('');
+  return `<div style="overflow-x:auto;"><table class="ldp-table"><thead><tr>${headHtml}</tr></thead><tbody>${bodyHtml}</tbody></table></div>`;
+}
+
+// Shared "Prev/Next of Total" pager, used under every table -- identical
+// markup already hand-duplicated per tab; centralized here instead.
+function renderAdminPager({ idPrefix, offset, limit, total }) {
+  const from = total === 0 ? 0 : offset + 1;
+  const to = Math.min(offset + limit, total);
+  return `<div style="display:flex;justify-content:center;align-items:center;gap:16px;margin-top:16px;">
+    <button class="btn bg" id="${idPrefix}-prev" style="font-size:12px;" onclick="${idPrefix}Page(-1)" ${offset === 0 ? 'disabled' : ''}>← Prev</button>
+    <span style="font-size:12px;color:var(--stone);">${from}–${to} of ${total}</span>
+    <button class="btn bg" id="${idPrefix}-next" style="font-size:12px;" onclick="${idPrefix}Page(1)" ${offset + limit >= total ? 'disabled' : ''}>Next →</button>
   </div>`;
 }
 
@@ -188,27 +297,32 @@ function renderAdminOverview(o) {
     ${statCard('Service Providers', o.serviceProviders.total, `${o.serviceProviders.unverified} unverified`)}
   </div>
   <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px;align-items:start;">
-    ${renderBookingsTrendChart(o.bookingsTrend || [])}
+    ${renderTrendChart(o.bookingsTrend || [], { title: 'Bookings, last 30 days', unitLabel: 'booking' })}
     ${renderListingsByCountyChart(o.listingsByCounty || { data: [], total: 0 })}
   </div>`;
 }
 
 async function loadAdminListings(status) {
-  ADMIN_STATUS_FILTER = status || ADMIN_STATUS_FILTER;
+  if (status) { ADMIN_STATUS_FILTER = status; ADMIN_LISTINGS_OFFSET = 0; }
   const listEl = document.getElementById('ad-listings');
   if (listEl) listEl.innerHTML = '<div style="text-align:center;padding:40px;color:var(--stone);">Loading…</div>';
   try {
-    const res = await fetch(`/api/admin/listings?status=${ADMIN_STATUS_FILTER}`, { headers: adAuthHeaders() });
+    const qs = new URLSearchParams({ status: ADMIN_STATUS_FILTER, limit: ADMIN_LISTINGS_LIMIT, offset: ADMIN_LISTINGS_OFFSET });
+    const res = await fetch(`/api/admin/listings?${qs}`, { headers: adAuthHeaders() });
     if (adminIsAuthError(res.status)) { adminShowAuthRequired('ad-listings'); return; }
-    ADMIN_LISTINGS = res.ok ? await res.json() : [];
+    const data = res.ok ? await res.json() : { data: [], total: 0, summary: {} };
+    ADMIN_LISTINGS = data.data || [];
+    ADMIN_LISTINGS_TOTAL = data.total || 0;
+    ADMIN_LISTINGS_SUMMARY = data.summary || {};
   } catch (err) {
     console.error('Failed to load admin listings:', err);
-    ADMIN_LISTINGS = [];
+    ADMIN_LISTINGS = []; ADMIN_LISTINGS_TOTAL = 0; ADMIN_LISTINGS_SUMMARY = {};
   }
   renderAdminListings();
   const badge = document.getElementById('ad-pending-count');
-  if (badge && ADMIN_STATUS_FILTER === 'pending') badge.textContent = ADMIN_LISTINGS.length;
+  if (badge && ADMIN_STATUS_FILTER === 'pending') badge.textContent = ADMIN_LISTINGS_TOTAL;
 }
+function adminListingsPage(direction) { ADMIN_LISTINGS_OFFSET = Math.max(0, ADMIN_LISTINGS_OFFSET + direction * ADMIN_LISTINGS_LIMIT); loadAdminListings(); }
 
 // Fraud/plausibility signals (server/routes/admin.js, computed fresh per
 // request, never persisted) -- rendered as a warning strip so an admin sees
@@ -235,40 +349,43 @@ function renderListingFlagsStrip(flags) {
 
 function renderAdminListings() {
   const el = document.getElementById('ad-listings');
-  if (!el) return;
-  if (!ADMIN_LISTINGS.length) {
-    el.innerHTML = `<div style="text-align:center;padding:40px;color:var(--stone);">No ${ADMIN_STATUS_FILTER} listings.</div>`;
-    return;
+  const pageInfo = document.getElementById('ad-listings-page-info');
+  if (pageInfo) {
+    const from = ADMIN_LISTINGS_TOTAL === 0 ? 0 : ADMIN_LISTINGS_OFFSET + 1;
+    const to = Math.min(ADMIN_LISTINGS_OFFSET + ADMIN_LISTINGS_LIMIT, ADMIN_LISTINGS_TOTAL);
+    pageInfo.textContent = `${from}–${to} of ${ADMIN_LISTINGS_TOTAL}`;
   }
-  el.innerHTML = ADMIN_LISTINGS.map(l => {
-    const flagsStrip = renderListingFlagsStrip(l.flags);
-    l = {
-      ...l,
-      title: escapeHtml(l.title),
-      type: escapeHtml(l.type),
-      area: escapeHtml(l.area),
-      town: escapeHtml(l.town),
-      county: escapeHtml(l.county),
-      agent_name: escapeHtml(l.agent_name),
-      agent_email: escapeHtml(l.agent_email),
-      agent_phone: escapeHtml(l.agent_phone),
-    };
-    return `
-    <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:18px;margin-bottom:12px;display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;">
-      <div style="flex:1;min-width:220px;">
-        <div style="font-size:14px;font-weight:600;">${l.title}</div>
-        <div style="font-size:12px;color:var(--stone);margin-top:2px;">${l.type} · ${l.area || l.town}, ${l.county} · KES ${Number(l.price).toLocaleString()}</div>
-        <div style="font-size:11.5px;color:var(--stone);margin-top:6px;">Submitted by <strong>${l.agent_name}</strong> (${l.agent_email}${l.agent_phone ? ', ' + l.agent_phone : ''})</div>
-        <div style="font-size:11px;color:var(--stone);margin-top:2px;">${new Date(l.created_at).toLocaleDateString('en-KE', { year: 'numeric', month: 'short', day: 'numeric' })}</div>
-        ${flagsStrip}
-      </div>
-      <div style="display:flex;gap:8px;align-items:center;">
+  const prevBtn = document.getElementById('ad-listings-prev');
+  const nextBtn = document.getElementById('ad-listings-next');
+  if (prevBtn) prevBtn.disabled = ADMIN_LISTINGS_OFFSET === 0;
+  if (nextBtn) nextBtn.disabled = ADMIN_LISTINGS_OFFSET + ADMIN_LISTINGS_LIMIT >= ADMIN_LISTINGS_TOTAL;
+  if (!el) return;
+
+  const s = ADMIN_LISTINGS_SUMMARY;
+  const summaryHtml = renderAdminListSummary({
+    cards: [{ label: `Matching listings (${ADMIN_STATUS_FILTER})`, value: ADMIN_LISTINGS_TOTAL }],
+    trend: s.trend, trendOpts: { title: 'Listings submitted, last 30 days', unitLabel: 'listing' },
+    breakdowns: [{ data: s.status, title: 'By status (all listings)', unitLabel: 'listing' }],
+  });
+
+  const tableHtml = renderAdminTable({
+    headers: ['Listing', 'Agent', 'Price', 'Submitted', 'Flags', 'Actions'],
+    offset: ADMIN_LISTINGS_OFFSET,
+    emptyMessage: `No ${ADMIN_STATUS_FILTER} listings.`,
+    rows: ADMIN_LISTINGS.map(l => [
+      `<strong>${escapeHtml(l.title)}</strong><div style="font-size:11px;color:var(--stone);">${escapeHtml(l.type)} · ${escapeHtml(l.area || l.town)}, ${escapeHtml(l.county)}</div>`,
+      `${escapeHtml(l.agent_name)}<div style="font-size:11px;color:var(--stone);">${escapeHtml(l.agent_email)}${l.agent_phone ? ', ' + escapeHtml(l.agent_phone) : ''}</div>`,
+      `KES ${Number(l.price).toLocaleString()}`,
+      new Date(l.created_at).toLocaleDateString('en-KE', { year: 'numeric', month: 'short', day: 'numeric' }),
+      renderListingFlagsStrip(l.flags) || '—',
+      `<div style="display:flex;gap:6px;flex-wrap:wrap;">
         ${ADMIN_STATUS_FILTER !== 'live' ? `<button class="btn bp" style="font-size:12px;" onclick="adminSetListingStatus(${l.id},'live')">Approve</button>` : ''}
         ${ADMIN_STATUS_FILTER !== 'rejected' ? `<button class="btn bg" style="font-size:12px;" onclick="adminSetListingStatus(${l.id},'rejected')">Reject</button>` : ''}
-        ${ADMIN_STATUS_FILTER !== 'pending' ? `<button class="btn bg" style="font-size:12px;" onclick="adminSetListingStatus(${l.id},'pending')">Reset to Pending</button>` : ''}
-      </div>
-    </div>`;
-  }).join('');
+        ${ADMIN_STATUS_FILTER !== 'pending' ? `<button class="btn bg" style="font-size:12px;" onclick="adminSetListingStatus(${l.id},'pending')">Reset</button>` : ''}
+      </div>`,
+    ]),
+  });
+  el.innerHTML = summaryHtml + tableHtml;
 }
 
 async function adminSetListingStatus(id, status) {
@@ -296,66 +413,78 @@ function adminSetTab(status, el) {
 }
 
 let ADMIN_LICENCES = [];
+let ADMIN_LICENCES_TOTAL = 0;
+let ADMIN_LICENCES_SUMMARY = {};
+const ADMIN_LICENCES_LIMIT = 20;
+let ADMIN_LICENCES_OFFSET = 0;
 let ADMIN_LICENCE_STATUS_FILTER = 'pending';
 
 async function loadAdminLicences(status) {
-  ADMIN_LICENCE_STATUS_FILTER = status || ADMIN_LICENCE_STATUS_FILTER;
+  if (status) { ADMIN_LICENCE_STATUS_FILTER = status; ADMIN_LICENCES_OFFSET = 0; }
   const listEl = document.getElementById('ad-licences');
   if (listEl) listEl.innerHTML = '<div style="text-align:center;padding:40px;color:var(--stone);">Loading…</div>';
   try {
-    const res = await fetch(`/api/admin/agent-licences?status=${ADMIN_LICENCE_STATUS_FILTER}`, { headers: adAuthHeaders() });
+    const qs = new URLSearchParams({ status: ADMIN_LICENCE_STATUS_FILTER, limit: ADMIN_LICENCES_LIMIT, offset: ADMIN_LICENCES_OFFSET });
+    const res = await fetch(`/api/admin/agent-licences?${qs}`, { headers: adAuthHeaders() });
     if (adminIsAuthError(res.status)) { adminShowAuthRequired('ad-licences'); return; }
-    ADMIN_LICENCES = res.ok ? await res.json() : [];
+    const data = res.ok ? await res.json() : { data: [], total: 0, summary: {} };
+    ADMIN_LICENCES = data.data || [];
+    ADMIN_LICENCES_TOTAL = data.total || 0;
+    ADMIN_LICENCES_SUMMARY = data.summary || {};
   } catch (err) {
     console.error('Failed to load agent licences:', err);
-    ADMIN_LICENCES = [];
+    ADMIN_LICENCES = []; ADMIN_LICENCES_TOTAL = 0; ADMIN_LICENCES_SUMMARY = {};
   }
   renderAdminLicences();
   const badge = document.getElementById('ad-licence-pending-count');
-  if (badge && ADMIN_LICENCE_STATUS_FILTER === 'pending') badge.textContent = ADMIN_LICENCES.length;
+  if (badge && ADMIN_LICENCE_STATUS_FILTER === 'pending') badge.textContent = ADMIN_LICENCES_TOTAL;
 }
+function adminLicencesPage(direction) { ADMIN_LICENCES_OFFSET = Math.max(0, ADMIN_LICENCES_OFFSET + direction * ADMIN_LICENCES_LIMIT); loadAdminLicences(); }
 
 function renderAdminLicences() {
   const el = document.getElementById('ad-licences');
-  if (!el) return;
-  if (!ADMIN_LICENCES.length) {
-    el.innerHTML = `<div style="text-align:center;padding:40px;color:var(--stone);">No ${ADMIN_LICENCE_STATUS_FILTER} licence submissions.</div>`;
-    return;
+  const pageInfo = document.getElementById('ad-licences-page-info');
+  if (pageInfo) {
+    const from = ADMIN_LICENCES_TOTAL === 0 ? 0 : ADMIN_LICENCES_OFFSET + 1;
+    const to = Math.min(ADMIN_LICENCES_OFFSET + ADMIN_LICENCES_LIMIT, ADMIN_LICENCES_TOTAL);
+    pageInfo.textContent = `${from}–${to} of ${ADMIN_LICENCES_TOTAL}`;
   }
+  const prevBtn = document.getElementById('ad-licences-prev');
+  const nextBtn = document.getElementById('ad-licences-next');
+  if (prevBtn) prevBtn.disabled = ADMIN_LICENCES_OFFSET === 0;
+  if (nextBtn) nextBtn.disabled = ADMIN_LICENCES_OFFSET + ADMIN_LICENCES_LIMIT >= ADMIN_LICENCES_TOTAL;
+  if (!el) return;
+
+  const s = ADMIN_LICENCES_SUMMARY;
+  const summaryHtml = renderAdminListSummary({
+    cards: [{ label: `Matching licences (${ADMIN_LICENCE_STATUS_FILTER})`, value: ADMIN_LICENCES_TOTAL }],
+    trend: s.trend, trendOpts: { title: 'Licences submitted, last 30 days', unitLabel: 'licence' },
+    breakdowns: [{ data: s.status, title: 'By status (all licences)', unitLabel: 'licence' }],
+  });
+
   const today = new Date();
-  el.innerHTML = ADMIN_LICENCES.map(l => {
-    l = {
-      ...l,
-      agent_name: escapeHtml(l.agent_name),
-      agency_name: escapeHtml(l.agency_name),
-      agent_email: escapeHtml(l.agent_email),
-      agent_phone: escapeHtml(l.agent_phone),
-      earb_number: escapeHtml(l.earb_number),
-      rejection_reason: escapeHtml(l.rejection_reason),
-    };
-    const expired = l.expiry_date && new Date(l.expiry_date) < today;
-    const lookupUrl = 'https://www.google.com/search?q=' + encodeURIComponent(`EARB Estate Agents Registration Board ${l.earb_number || ''}`);
-    return `
-    <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:18px;margin-bottom:12px;display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;">
-      <div style="flex:1;min-width:240px;">
-        <div style="font-size:14px;font-weight:600;">${l.agent_name}${l.agency_name ? ' · ' + l.agency_name : ''}</div>
-        <div style="font-size:12px;color:var(--stone);margin-top:2px;">${l.agent_email}${l.agent_phone ? ', ' + l.agent_phone : ''}</div>
-        <div style="font-size:12.5px;margin-top:8px;">EARB No: <strong>${l.earb_number || '—'}</strong></div>
-        <div style="font-size:11.5px;color:${expired ? '#E63946' : 'var(--stone)'};margin-top:2px;">
-          Issued ${l.issue_date ? new Date(l.issue_date).toLocaleDateString('en-KE', { year: 'numeric', month: 'short', day: 'numeric' }) : '—'}
-          · Expires ${l.expiry_date ? new Date(l.expiry_date).toLocaleDateString('en-KE', { year: 'numeric', month: 'short', day: 'numeric' }) : '—'}
-          ${expired ? ' · EXPIRED' : ''}
-        </div>
-        ${l.status === 'rejected' && l.rejection_reason ? `<div style="font-size:11.5px;color:#E63946;margin-top:4px;">Reason: ${l.rejection_reason}</div>` : ''}
-        <div style="font-size:11px;color:var(--stone);margin-top:6px;">Submitted ${new Date(l.created_at).toLocaleDateString('en-KE', { year: 'numeric', month: 'short', day: 'numeric' })} · <a href="${lookupUrl}" target="_blank" rel="noopener" style="color:var(--gold);">Look up on EARB ↗</a></div>
-      </div>
-      <div style="display:flex;gap:8px;align-items:center;">
-        ${ADMIN_LICENCE_STATUS_FILTER !== 'verified' ? `<button class="btn bp" style="font-size:12px;" onclick="adminSetLicenceStatus(${l.id},'verified')">Approve</button>` : ''}
-        ${ADMIN_LICENCE_STATUS_FILTER !== 'rejected' ? `<button class="btn bg" style="font-size:12px;" onclick="adminRejectLicence(${l.id})">Reject</button>` : ''}
-        ${ADMIN_LICENCE_STATUS_FILTER !== 'pending' ? `<button class="btn bg" style="font-size:12px;" onclick="adminSetLicenceStatus(${l.id},'pending')">Reset to Pending</button>` : ''}
-      </div>
-    </div>`;
-  }).join('');
+  const tableHtml = renderAdminTable({
+    headers: ['Agent', 'EARB No', 'Issued / Expires', 'Reason', 'Submitted', 'Actions'],
+    offset: ADMIN_LICENCES_OFFSET,
+    emptyMessage: `No ${ADMIN_LICENCE_STATUS_FILTER} licence submissions.`,
+    rows: ADMIN_LICENCES.map(l => {
+      const expired = l.expiry_date && new Date(l.expiry_date) < today;
+      const lookupUrl = 'https://www.google.com/search?q=' + encodeURIComponent(`EARB Estate Agents Registration Board ${l.earb_number || ''}`);
+      return [
+        `${escapeHtml(l.agent_name)}${l.agency_name ? ' · ' + escapeHtml(l.agency_name) : ''}<div style="font-size:11px;color:var(--stone);">${escapeHtml(l.agent_email)}${l.agent_phone ? ', ' + escapeHtml(l.agent_phone) : ''}</div>`,
+        `<a href="${lookupUrl}" target="_blank" rel="noopener" style="color:var(--gold);">${l.earb_number ? escapeHtml(l.earb_number) : '—'} ↗</a>`,
+        `<span style="color:${expired ? '#E63946' : 'inherit'};">${l.issue_date ? new Date(l.issue_date).toLocaleDateString('en-KE', { year: 'numeric', month: 'short', day: 'numeric' }) : '—'} – ${l.expiry_date ? new Date(l.expiry_date).toLocaleDateString('en-KE', { year: 'numeric', month: 'short', day: 'numeric' }) : '—'}${expired ? ' (EXPIRED)' : ''}</span>`,
+        l.status === 'rejected' && l.rejection_reason ? `<span style="color:#E63946;">${escapeHtml(l.rejection_reason)}</span>` : '—',
+        new Date(l.created_at).toLocaleDateString('en-KE', { year: 'numeric', month: 'short', day: 'numeric' }),
+        `<div style="display:flex;gap:6px;flex-wrap:wrap;">
+          ${ADMIN_LICENCE_STATUS_FILTER !== 'verified' ? `<button class="btn bp" style="font-size:12px;" onclick="adminSetLicenceStatus(${l.id},'verified')">Approve</button>` : ''}
+          ${ADMIN_LICENCE_STATUS_FILTER !== 'rejected' ? `<button class="btn bg" style="font-size:12px;" onclick="adminRejectLicence(${l.id})">Reject</button>` : ''}
+          ${ADMIN_LICENCE_STATUS_FILTER !== 'pending' ? `<button class="btn bg" style="font-size:12px;" onclick="adminSetLicenceStatus(${l.id},'pending')">Reset</button>` : ''}
+        </div>`,
+      ];
+    }),
+  });
+  el.innerHTML = summaryHtml + tableHtml;
 }
 
 async function adminSetLicenceStatus(id, status, reason) {
@@ -389,62 +518,73 @@ function adminSetLicenceTab(status, el) {
 }
 
 let ADMIN_VERIFICATIONS = [];
+let ADMIN_VERIFICATIONS_TOTAL = 0;
+let ADMIN_VERIFICATIONS_SUMMARY = {};
+const ADMIN_VERIFICATIONS_LIMIT = 20;
+let ADMIN_VERIFICATIONS_OFFSET = 0;
 let ADMIN_VERIFICATION_STATUS_FILTER = 'pending';
 
 async function loadAdminVerifications(status) {
-  ADMIN_VERIFICATION_STATUS_FILTER = status || ADMIN_VERIFICATION_STATUS_FILTER;
+  if (status) { ADMIN_VERIFICATION_STATUS_FILTER = status; ADMIN_VERIFICATIONS_OFFSET = 0; }
   const listEl = document.getElementById('ad-verifications');
   if (listEl) listEl.innerHTML = '<div style="text-align:center;padding:40px;color:var(--stone);">Loading…</div>';
   try {
-    const res = await fetch(`/api/admin/listing-verifications?status=${ADMIN_VERIFICATION_STATUS_FILTER}`, { headers: adAuthHeaders() });
+    const qs = new URLSearchParams({ status: ADMIN_VERIFICATION_STATUS_FILTER, limit: ADMIN_VERIFICATIONS_LIMIT, offset: ADMIN_VERIFICATIONS_OFFSET });
+    const res = await fetch(`/api/admin/listing-verifications?${qs}`, { headers: adAuthHeaders() });
     if (adminIsAuthError(res.status)) { adminShowAuthRequired('ad-verifications'); return; }
-    ADMIN_VERIFICATIONS = res.ok ? await res.json() : [];
+    const data = res.ok ? await res.json() : { data: [], total: 0, summary: {} };
+    ADMIN_VERIFICATIONS = data.data || [];
+    ADMIN_VERIFICATIONS_TOTAL = data.total || 0;
+    ADMIN_VERIFICATIONS_SUMMARY = data.summary || {};
   } catch (err) {
     console.error('Failed to load listing verifications:', err);
-    ADMIN_VERIFICATIONS = [];
+    ADMIN_VERIFICATIONS = []; ADMIN_VERIFICATIONS_TOTAL = 0; ADMIN_VERIFICATIONS_SUMMARY = {};
   }
   renderAdminVerifications();
   const badge = document.getElementById('ad-verification-pending-count');
-  if (badge && ADMIN_VERIFICATION_STATUS_FILTER === 'pending') badge.textContent = ADMIN_VERIFICATIONS.length;
+  if (badge && ADMIN_VERIFICATION_STATUS_FILTER === 'pending') badge.textContent = ADMIN_VERIFICATIONS_TOTAL;
 }
+function adminVerificationsPage(direction) { ADMIN_VERIFICATIONS_OFFSET = Math.max(0, ADMIN_VERIFICATIONS_OFFSET + direction * ADMIN_VERIFICATIONS_LIMIT); loadAdminVerifications(); }
 
 function renderAdminVerifications() {
   const el = document.getElementById('ad-verifications');
-  if (!el) return;
-  if (!ADMIN_VERIFICATIONS.length) {
-    el.innerHTML = `<div style="text-align:center;padding:40px;color:var(--stone);">No ${ADMIN_VERIFICATION_STATUS_FILTER} verification submissions.</div>`;
-    return;
+  const pageInfo = document.getElementById('ad-verifications-page-info');
+  if (pageInfo) {
+    const from = ADMIN_VERIFICATIONS_TOTAL === 0 ? 0 : ADMIN_VERIFICATIONS_OFFSET + 1;
+    const to = Math.min(ADMIN_VERIFICATIONS_OFFSET + ADMIN_VERIFICATIONS_LIMIT, ADMIN_VERIFICATIONS_TOTAL);
+    pageInfo.textContent = `${from}–${to} of ${ADMIN_VERIFICATIONS_TOTAL}`;
   }
-  el.innerHTML = ADMIN_VERIFICATIONS.map(v => {
-    v = {
-      ...v,
-      listing_title: escapeHtml(v.listing_title),
-      county: escapeHtml(v.county),
-      town: escapeHtml(v.town),
-      agent_name: escapeHtml(v.agent_name),
-      agent_email: escapeHtml(v.agent_email),
-      agent_phone: escapeHtml(v.agent_phone),
-      filename: escapeHtml(v.filename),
-      document_type: escapeHtml(v.document_type),
-      rejection_reason: escapeHtml(v.rejection_reason),
-    };
-    return `
-    <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:18px;margin-bottom:12px;display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;">
-      <div style="flex:1;min-width:240px;">
-        <div style="font-size:14px;font-weight:600;">${v.listing_title}</div>
-        <div style="font-size:12px;color:var(--stone);margin-top:2px;">${v.town}, ${v.county} · KES ${Number(v.price).toLocaleString()}</div>
-        <div style="font-size:11.5px;color:var(--stone);margin-top:6px;">Submitted by <strong>${v.agent_name}</strong> (${v.agent_email}${v.agent_phone ? ', ' + v.agent_phone : ''})</div>
-        <div style="font-size:12.5px;margin-top:8px;">Document: <strong>${v.document_type.replace(/_/g, ' ')}</strong> · <a href="#" onclick="adminDownloadVerificationFile(${v.id});return false;" style="color:var(--gold);">${v.filename} ↓</a></div>
-        ${v.status === 'rejected' && v.rejection_reason ? `<div style="font-size:11.5px;color:#E63946;margin-top:4px;">Reason: ${v.rejection_reason}</div>` : ''}
-        <div style="font-size:11px;color:var(--stone);margin-top:6px;">Submitted ${new Date(v.created_at).toLocaleDateString('en-KE', { year: 'numeric', month: 'short', day: 'numeric' })}</div>
-      </div>
-      <div style="display:flex;gap:8px;align-items:center;">
+  const prevBtn = document.getElementById('ad-verifications-prev');
+  const nextBtn = document.getElementById('ad-verifications-next');
+  if (prevBtn) prevBtn.disabled = ADMIN_VERIFICATIONS_OFFSET === 0;
+  if (nextBtn) nextBtn.disabled = ADMIN_VERIFICATIONS_OFFSET + ADMIN_VERIFICATIONS_LIMIT >= ADMIN_VERIFICATIONS_TOTAL;
+  if (!el) return;
+
+  const s = ADMIN_VERIFICATIONS_SUMMARY;
+  const summaryHtml = renderAdminListSummary({
+    cards: [{ label: `Matching verifications (${ADMIN_VERIFICATION_STATUS_FILTER})`, value: ADMIN_VERIFICATIONS_TOTAL }],
+    trend: s.trend, trendOpts: { title: 'Verifications submitted, last 30 days', unitLabel: 'submission' },
+    breakdowns: [{ data: s.status, title: 'By status (all submissions)', unitLabel: 'submission' }],
+  });
+
+  const tableHtml = renderAdminTable({
+    headers: ['Listing', 'Agent', 'Document', 'Reason', 'Submitted', 'Actions'],
+    offset: ADMIN_VERIFICATIONS_OFFSET,
+    emptyMessage: `No ${ADMIN_VERIFICATION_STATUS_FILTER} verification submissions.`,
+    rows: ADMIN_VERIFICATIONS.map(v => [
+      `<strong>${escapeHtml(v.listing_title)}</strong><div style="font-size:11px;color:var(--stone);">${escapeHtml(v.town)}, ${escapeHtml(v.county)} · KES ${Number(v.price).toLocaleString()}</div>`,
+      `${escapeHtml(v.agent_name)}<div style="font-size:11px;color:var(--stone);">${escapeHtml(v.agent_email)}${v.agent_phone ? ', ' + escapeHtml(v.agent_phone) : ''}</div>`,
+      `${escapeHtml(String(v.document_type).replace(/_/g, ' '))}<div style="font-size:11px;"><a href="#" onclick="adminDownloadVerificationFile(${v.id});return false;" style="color:var(--gold);">${escapeHtml(v.filename)} ↓</a></div>`,
+      v.status === 'rejected' && v.rejection_reason ? `<span style="color:#E63946;">${escapeHtml(v.rejection_reason)}</span>` : '—',
+      new Date(v.created_at).toLocaleDateString('en-KE', { year: 'numeric', month: 'short', day: 'numeric' }),
+      `<div style="display:flex;gap:6px;flex-wrap:wrap;">
         ${ADMIN_VERIFICATION_STATUS_FILTER !== 'verified' ? `<button class="btn bp" style="font-size:12px;" onclick="adminSetVerificationStatus(${v.id},'verified')">Approve</button>` : ''}
         ${ADMIN_VERIFICATION_STATUS_FILTER !== 'rejected' ? `<button class="btn bg" style="font-size:12px;" onclick="adminRejectVerification(${v.id})">Reject</button>` : ''}
-        ${ADMIN_VERIFICATION_STATUS_FILTER !== 'pending' ? `<button class="btn bg" style="font-size:12px;" onclick="adminSetVerificationStatus(${v.id},'pending')">Reset to Pending</button>` : ''}
-      </div>
-    </div>`;
-  }).join('');
+        ${ADMIN_VERIFICATION_STATUS_FILTER !== 'pending' ? `<button class="btn bg" style="font-size:12px;" onclick="adminSetVerificationStatus(${v.id},'pending')">Reset</button>` : ''}
+      </div>`,
+    ]),
+  });
+  el.innerHTML = summaryHtml + tableHtml;
 }
 
 async function adminSetVerificationStatus(id, status, reason) {
@@ -475,6 +615,282 @@ function adminSetVerificationTab(status, el) {
   });
   if (el) { el.style.background = 'var(--sur2)'; el.style.color = 'var(--dark)'; }
   loadAdminVerifications(status);
+}
+
+// ── Commissions (verification queue) ────────────────────────────────────
+let ADMIN_COMMISSIONS = [];
+let ADMIN_COMMISSIONS_TOTAL = 0;
+let ADMIN_COMMISSIONS_SUMMARY = {};
+const ADMIN_COMMISSIONS_LIMIT = 20;
+let ADMIN_COMMISSIONS_OFFSET = 0;
+let ADMIN_COMMISSION_STATUS_FILTER = 'pending';
+
+async function loadAdminCommissions(status) {
+  if (status) { ADMIN_COMMISSION_STATUS_FILTER = status; ADMIN_COMMISSIONS_OFFSET = 0; }
+  const listEl = document.getElementById('ad-commissions');
+  if (listEl) listEl.innerHTML = '<div style="text-align:center;padding:40px;color:var(--stone);">Loading…</div>';
+  try {
+    const qs = new URLSearchParams({ status: ADMIN_COMMISSION_STATUS_FILTER, limit: ADMIN_COMMISSIONS_LIMIT, offset: ADMIN_COMMISSIONS_OFFSET });
+    const res = await fetch(`/api/admin/commissions?${qs}`, { headers: adAuthHeaders() });
+    if (adminIsAuthError(res.status)) { adminShowAuthRequired('ad-commissions'); return; }
+    const data = res.ok ? await res.json() : { data: [], total: 0, summary: {} };
+    ADMIN_COMMISSIONS = data.data || [];
+    ADMIN_COMMISSIONS_TOTAL = data.total || 0;
+    ADMIN_COMMISSIONS_SUMMARY = data.summary || {};
+  } catch (err) {
+    console.error('Failed to load commissions:', err);
+    ADMIN_COMMISSIONS = []; ADMIN_COMMISSIONS_TOTAL = 0; ADMIN_COMMISSIONS_SUMMARY = {};
+  }
+  renderAdminCommissions();
+  const badge = document.getElementById('ad-commission-pending-count');
+  if (badge && ADMIN_COMMISSION_STATUS_FILTER === 'pending') badge.textContent = ADMIN_COMMISSIONS_TOTAL;
+}
+function adminCommissionsPage(direction) { ADMIN_COMMISSIONS_OFFSET = Math.max(0, ADMIN_COMMISSIONS_OFFSET + direction * ADMIN_COMMISSIONS_LIMIT); loadAdminCommissions(); }
+
+function renderAdminCommissions() {
+  const el = document.getElementById('ad-commissions');
+  const pageInfo = document.getElementById('ad-commissions-page-info');
+  if (pageInfo) {
+    const from = ADMIN_COMMISSIONS_TOTAL === 0 ? 0 : ADMIN_COMMISSIONS_OFFSET + 1;
+    const to = Math.min(ADMIN_COMMISSIONS_OFFSET + ADMIN_COMMISSIONS_LIMIT, ADMIN_COMMISSIONS_TOTAL);
+    pageInfo.textContent = `${from}–${to} of ${ADMIN_COMMISSIONS_TOTAL}`;
+  }
+  const prevBtn = document.getElementById('ad-commissions-prev');
+  const nextBtn = document.getElementById('ad-commissions-next');
+  if (prevBtn) prevBtn.disabled = ADMIN_COMMISSIONS_OFFSET === 0;
+  if (nextBtn) nextBtn.disabled = ADMIN_COMMISSIONS_OFFSET + ADMIN_COMMISSIONS_LIMIT >= ADMIN_COMMISSIONS_TOTAL;
+  if (!el) return;
+
+  const s = ADMIN_COMMISSIONS_SUMMARY;
+  const summaryHtml = renderAdminListSummary({
+    cards: [
+      { label: `Matching commissions (${ADMIN_COMMISSION_STATUS_FILTER})`, value: ADMIN_COMMISSIONS_TOTAL },
+      { label: 'Verified & credited (all time)', value: fmtKES(s.revenue) },
+    ],
+    trend: s.trend, trendOpts: { title: 'Commissions recorded, last 30 days', unitLabel: 'commission' },
+    breakdowns: [{ data: s.status, title: 'By status (all commissions)', unitLabel: 'commission' }],
+  });
+
+  const tableHtml = renderAdminTable({
+    headers: ['Deal', 'Agent', 'Property / Rate / Commission', 'Reason', 'Recorded', 'Actions'],
+    offset: ADMIN_COMMISSIONS_OFFSET,
+    emptyMessage: `No ${ADMIN_COMMISSION_STATUS_FILTER} commission submissions.`,
+    rows: ADMIN_COMMISSIONS.map(c => [
+      `${escapeHtml(String(c.deal_type).charAt(0).toUpperCase() + String(c.deal_type).slice(1))} deal`,
+      `${escapeHtml(c.agent_name)}<div style="font-size:11px;color:var(--stone);">${escapeHtml(c.agent_email)}${c.agent_phone ? ', ' + escapeHtml(c.agent_phone) : ''}</div>`,
+      `KES ${Number(c.property_price).toLocaleString()} · ${(Number(c.commission_rate) * 100).toFixed(1)}% · <strong>${fmtKES(c.commission_amount)}</strong>`,
+      c.status === 'rejected' && c.rejection_reason ? `<span style="color:#E63946;">${escapeHtml(c.rejection_reason)}</span>` : '—',
+      new Date(c.created_at).toLocaleDateString('en-KE', { year: 'numeric', month: 'short', day: 'numeric' }),
+      `<div style="display:flex;gap:6px;flex-wrap:wrap;">
+        ${ADMIN_COMMISSION_STATUS_FILTER === 'pending' ? `<button class="btn bp" style="font-size:12px;" onclick="adminSetCommissionStatus(${c.id},'verified')">Verify &amp; Credit</button>` : ''}
+        ${ADMIN_COMMISSION_STATUS_FILTER === 'pending' ? `<button class="btn bg" style="font-size:12px;" onclick="adminRejectCommission(${c.id})">Reject</button>` : ''}
+        ${ADMIN_COMMISSION_STATUS_FILTER === 'rejected' ? `<button class="btn bg" style="font-size:12px;" onclick="adminSetCommissionStatus(${c.id},'pending')">Reopen</button>` : ''}
+      </div>`,
+    ]),
+  });
+  el.innerHTML = summaryHtml + tableHtml;
+}
+
+async function adminSetCommissionStatus(id, status, reason) {
+  try {
+    const res = await fetch(`/api/admin/commissions/${id}/status`, {
+      method: 'PATCH', headers: adAuthHeaders(), body: JSON.stringify({ status, rejection_reason: reason }),
+    });
+    const data = await res.json();
+    if (!res.ok) { if (typeof window.T === 'function') window.T(data.error || 'Failed to update'); return; }
+    if (typeof window.T === 'function') window.T(data.message);
+    await loadAdminCommissions();
+  } catch (err) {
+    console.error(err);
+    if (typeof window.T === 'function') window.T('Unable to update — check your connection');
+  }
+}
+
+function adminRejectCommission(id) {
+  const reason = window.prompt('Reason for rejection (shown to the agent):', '');
+  if (reason === null) return;
+  adminSetCommissionStatus(id, 'rejected', reason);
+}
+
+function adminSetCommissionTab(status, el) {
+  document.querySelectorAll('.ad-commission-tab').forEach(t => {
+    t.style.background = 'transparent';
+    t.style.color = 'var(--stone)';
+  });
+  if (el) { el.style.background = 'var(--sur2)'; el.style.color = 'var(--dark)'; }
+  loadAdminCommissions(status);
+}
+
+// ── Payouts (approval queue) ────────────────────────────────────────────
+let ADMIN_PAYOUTS = [];
+let ADMIN_PAYOUTS_TOTAL = 0;
+let ADMIN_PAYOUTS_SUMMARY = {};
+const ADMIN_PAYOUTS_LIMIT = 20;
+let ADMIN_PAYOUTS_OFFSET = 0;
+let ADMIN_PAYOUT_STATUS_FILTER = 'pending_approval';
+
+async function loadAdminPayouts(status) {
+  if (status) { ADMIN_PAYOUT_STATUS_FILTER = status; ADMIN_PAYOUTS_OFFSET = 0; }
+  const listEl = document.getElementById('ad-payouts');
+  if (listEl) listEl.innerHTML = '<div style="text-align:center;padding:40px;color:var(--stone);">Loading…</div>';
+  try {
+    const qs = new URLSearchParams({ status: ADMIN_PAYOUT_STATUS_FILTER, limit: ADMIN_PAYOUTS_LIMIT, offset: ADMIN_PAYOUTS_OFFSET });
+    const res = await fetch(`/api/admin/payouts?${qs}`, { headers: adAuthHeaders() });
+    if (adminIsAuthError(res.status)) { adminShowAuthRequired('ad-payouts'); return; }
+    const data = res.ok ? await res.json() : { data: [], total: 0, summary: {} };
+    ADMIN_PAYOUTS = data.data || [];
+    ADMIN_PAYOUTS_TOTAL = data.total || 0;
+    ADMIN_PAYOUTS_SUMMARY = data.summary || {};
+  } catch (err) {
+    console.error('Failed to load payouts:', err);
+    ADMIN_PAYOUTS = []; ADMIN_PAYOUTS_TOTAL = 0; ADMIN_PAYOUTS_SUMMARY = {};
+  }
+  renderAdminPayouts();
+  const badge = document.getElementById('ad-payout-pending-count');
+  if (badge && ADMIN_PAYOUT_STATUS_FILTER === 'pending_approval') badge.textContent = ADMIN_PAYOUTS_TOTAL;
+}
+function adminPayoutsPage(direction) { ADMIN_PAYOUTS_OFFSET = Math.max(0, ADMIN_PAYOUTS_OFFSET + direction * ADMIN_PAYOUTS_LIMIT); loadAdminPayouts(); }
+
+function renderAdminPayouts() {
+  const el = document.getElementById('ad-payouts');
+  const pageInfo = document.getElementById('ad-payouts-page-info');
+  if (pageInfo) {
+    const from = ADMIN_PAYOUTS_TOTAL === 0 ? 0 : ADMIN_PAYOUTS_OFFSET + 1;
+    const to = Math.min(ADMIN_PAYOUTS_OFFSET + ADMIN_PAYOUTS_LIMIT, ADMIN_PAYOUTS_TOTAL);
+    pageInfo.textContent = `${from}–${to} of ${ADMIN_PAYOUTS_TOTAL}`;
+  }
+  const prevBtn = document.getElementById('ad-payouts-prev');
+  const nextBtn = document.getElementById('ad-payouts-next');
+  if (prevBtn) prevBtn.disabled = ADMIN_PAYOUTS_OFFSET === 0;
+  if (nextBtn) nextBtn.disabled = ADMIN_PAYOUTS_OFFSET + ADMIN_PAYOUTS_LIMIT >= ADMIN_PAYOUTS_TOTAL;
+  if (!el) return;
+
+  const s = ADMIN_PAYOUTS_SUMMARY;
+  const summaryHtml = renderAdminListSummary({
+    cards: [
+      { label: `Matching payouts (${ADMIN_PAYOUT_STATUS_FILTER.replace(/_/g, ' ')})`, value: ADMIN_PAYOUTS_TOTAL },
+      { label: 'Completed payouts (all time)', value: fmtKES(s.revenue) },
+    ],
+    trend: s.trend, trendOpts: { title: 'Payouts requested, last 30 days', unitLabel: 'payout' },
+    breakdowns: [{ data: s.status, title: 'By status (all payouts)', unitLabel: 'payout' }],
+  });
+
+  const statusColor = { pending_approval: '#C8A84B', processing: '#2563EB', completed: '#2A9D8F', failed: '#E63946', rejected: '#E63946' };
+  const tableHtml = renderAdminTable({
+    headers: ['Requester', 'Destination / Ref', 'Amount', 'Status', 'Requested', 'Actions'],
+    offset: ADMIN_PAYOUTS_OFFSET,
+    emptyMessage: `No payouts in status "${ADMIN_PAYOUT_STATUS_FILTER}".`,
+    rows: ADMIN_PAYOUTS.map(p => [
+      `${escapeHtml(p.requester_name)}<div style="font-size:11px;color:var(--stone);">${escapeHtml(p.requester_email)}</div>`,
+      `${escapeHtml(p.destination_phone)}<div style="font-size:11px;color:var(--stone);">Ref ${escapeHtml(p.reference)}</div>`,
+      `<strong>${fmtKES(p.amount)}</strong>`,
+      `<span style="font-weight:600;color:${statusColor[p.status] || 'var(--stone)'};text-transform:capitalize;">${escapeHtml(p.status.replace(/_/g, ' '))}</span>${p.failure_reason ? `<div style="font-size:11px;color:#E63946;">${escapeHtml(p.failure_reason)}</div>` : ''}`,
+      new Date(p.created_at).toLocaleDateString('en-KE', { year: 'numeric', month: 'short', day: 'numeric' }),
+      p.status === 'pending_approval'
+        ? `<div style="display:flex;gap:6px;flex-wrap:wrap;"><button class="btn bp" style="font-size:12px;" onclick="adminApprovePayout(${p.id})">Approve</button><button class="btn bg" style="font-size:12px;" onclick="adminRejectPayout(${p.id})">Reject</button></div>`
+        : '—',
+    ]),
+  });
+  el.innerHTML = summaryHtml + tableHtml;
+}
+
+async function adminApprovePayout(id) {
+  try {
+    const res = await fetch(`/api/admin/payouts/${id}/approve`, { method: 'PATCH', headers: adAuthHeaders() });
+    const data = await res.json();
+    if (!res.ok) { if (typeof window.T === 'function') window.T(data.error || 'Failed to approve'); return; }
+    if (typeof window.T === 'function') window.T(data.message);
+    await loadAdminPayouts();
+  } catch (err) {
+    console.error(err);
+    if (typeof window.T === 'function') window.T('Unable to approve — check your connection');
+  }
+}
+
+async function adminRejectPayout(id) {
+  const reason = window.prompt('Reason for rejection (funds are released back to the requester):', '');
+  if (reason === null) return;
+  try {
+    const res = await fetch(`/api/admin/payouts/${id}/reject`, {
+      method: 'PATCH', headers: adAuthHeaders(), body: JSON.stringify({ reason }),
+    });
+    const data = await res.json();
+    if (!res.ok) { if (typeof window.T === 'function') window.T(data.error || 'Failed to reject'); return; }
+    if (typeof window.T === 'function') window.T(data.message);
+    await loadAdminPayouts();
+  } catch (err) {
+    console.error(err);
+    if (typeof window.T === 'function') window.T('Unable to reject — check your connection');
+  }
+}
+
+function adminSetPayoutTab(status, el) {
+  document.querySelectorAll('.ad-payout-tab').forEach(t => {
+    t.style.background = 'transparent';
+    t.style.color = 'var(--stone)';
+  });
+  if (el) { el.style.background = 'var(--sur2)'; el.style.color = 'var(--dark)'; }
+  loadAdminPayouts(status);
+}
+
+// ── Ledger (read-only reconciliation) ───────────────────────────────────
+async function loadAdminLedgerAccounts() {
+  const el = document.getElementById('ad-ledger-accounts');
+  if (el) el.innerHTML = '<div style="text-align:center;padding:40px;color:var(--stone);">Loading…</div>';
+  try {
+    const res = await fetch('/api/admin/ledger/accounts?limit=100', { headers: adAuthHeaders() });
+    if (adminIsAuthError(res.status)) { adminShowAuthRequired('ad-ledger-accounts'); return; }
+    const data = res.ok ? await res.json() : { data: [], total: 0, summary: {} };
+    renderAdminLedgerAccounts(data.data || [], data.summary || {}, data.total || 0);
+  } catch (err) {
+    console.error('Failed to load ledger accounts:', err);
+    if (el) el.innerHTML = '<div style="text-align:center;padding:40px;color:var(--stone);">Unable to load ledger accounts.</div>';
+  }
+}
+
+function renderAdminLedgerAccounts(accounts, summary, total) {
+  const el = document.getElementById('ad-ledger-accounts');
+  if (!el) return;
+  const s = summary || {};
+  const summaryHtml = renderAdminListSummary({
+    cards: [
+      { label: 'Ledger accounts', value: total },
+      { label: 'Total available', value: fmtKES(s.totalAvailable) },
+      { label: 'Total pending', value: fmtKES(s.totalPending) },
+    ],
+    breakdowns: [{ data: s.owner_type, title: 'By account type', unitLabel: 'account' }],
+  });
+  const tableHtml = renderAdminTable({
+    headers: ['Owner', 'Type', 'Available', 'Pending'],
+    emptyMessage: 'No ledger accounts yet.',
+    rows: accounts.map(a => [
+      a.owner_name ? escapeHtml(a.owner_name) + (a.owner_email ? ' (' + escapeHtml(a.owner_email) + ')' : '') : (a.owner_type === 'platform' ? 'Platform' : a.owner_type === 'mpesa_suspense' ? 'M-Pesa Suspense' : '—'),
+      escapeHtml(a.owner_type),
+      `KES ${Number(a.available_balance).toLocaleString()}`,
+      `KES ${Number(a.pending_balance).toLocaleString()}`,
+    ]),
+  });
+  el.innerHTML = summaryHtml + tableHtml;
+}
+
+async function adminRunLedgerReconcile() {
+  const el = document.getElementById('ad-ledger-reconcile');
+  if (el) el.innerHTML = '<div style="text-align:center;padding:20px;color:var(--stone);">Checking…</div>';
+  try {
+    const res = await fetch('/api/admin/ledger/reconcile', { headers: adAuthHeaders() });
+    const data = await res.json();
+    if (!res.ok) { if (el) el.innerHTML = `<div style="color:#E63946;">${escapeHtml(data.error || 'Reconciliation failed')}</div>`; return; }
+    if (!el) return;
+    if (data.drifted_count === 0) {
+      el.innerHTML = `<div style="color:#2A9D8F;font-weight:600;">✓ All ${data.checked} accounts reconcile cleanly — no drift found.</div>`;
+    } else {
+      el.innerHTML = `<div style="color:#E63946;font-weight:600;margin-bottom:8px;">⚠ ${data.drifted_count} of ${data.checked} accounts have drifted:</div>`
+        + data.drifted.map(d => `<div style="font-size:12px;color:var(--stone);margin-bottom:4px;">Account #${d.account_id} (${escapeHtml(d.owner_type)}) — computed available KES ${d.computed.available.toLocaleString()} vs actual KES ${d.actual.available.toLocaleString()}, computed pending KES ${d.computed.pending.toLocaleString()} vs actual KES ${d.actual.pending.toLocaleString()}</div>`).join('');
+    }
+  } catch (err) {
+    console.error(err);
+    if (el) el.innerHTML = '<div style="color:#E63946;">Unable to reach the server — check your connection.</div>';
+  }
 }
 
 // The file route sits behind requireAuth, so a bare <a href> can't carry the
@@ -510,6 +926,9 @@ function adminSetSection(section, el) {
   const providersEl = document.getElementById('ad-section-providers');
   const bookingsEl = document.getElementById('ad-section-bookings');
   const mpesaEl = document.getElementById('ad-section-mpesa');
+  const commissionsEl = document.getElementById('ad-section-commissions');
+  const payoutsEl = document.getElementById('ad-section-payouts');
+  const ledgerEl = document.getElementById('ad-section-ledger');
   const auditEl = document.getElementById('ad-section-audit');
   const usersEl = document.getElementById('ad-section-users');
   if (overviewEl) overviewEl.style.display = section === 'overview' ? '' : 'none';
@@ -519,12 +938,18 @@ function adminSetSection(section, el) {
   if (providersEl) providersEl.style.display = section === 'providers' ? '' : 'none';
   if (bookingsEl) bookingsEl.style.display = section === 'bookings' ? '' : 'none';
   if (mpesaEl) mpesaEl.style.display = section === 'mpesa' ? '' : 'none';
+  if (commissionsEl) commissionsEl.style.display = section === 'commissions' ? '' : 'none';
+  if (payoutsEl) payoutsEl.style.display = section === 'payouts' ? '' : 'none';
+  if (ledgerEl) ledgerEl.style.display = section === 'ledger' ? '' : 'none';
   if (auditEl) auditEl.style.display = section === 'audit' ? '' : 'none';
   if (usersEl) usersEl.style.display = section === 'users' ? '' : 'none';
   if (section === 'overview') loadAdminOverview(); // cheap aggregate query -- always refresh on entry
   if (section === 'providers' && !providersEl.dataset.loaded) { providersEl.dataset.loaded = '1'; loadAdminProviders(); }
   if (section === 'bookings' && !bookingsEl.dataset.loaded) { bookingsEl.dataset.loaded = '1'; loadAdminBookings(); }
   if (section === 'mpesa' && !mpesaEl.dataset.loaded) { mpesaEl.dataset.loaded = '1'; loadAdminMpesa(); }
+  if (section === 'commissions') loadAdminCommissions(); // has its own pending-count badge, refresh every visit
+  if (section === 'payouts') loadAdminPayouts(); // same -- badge needs to stay current
+  if (section === 'ledger' && !ledgerEl.dataset.loaded) { ledgerEl.dataset.loaded = '1'; loadAdminLedgerAccounts(); }
   if (section === 'audit' && !auditEl.dataset.loaded) { auditEl.dataset.loaded = '1'; loadAdminAudit(); }
   if (section === 'users' && !usersEl.dataset.loaded) { usersEl.dataset.loaded = '1'; loadAdminUsers(); }
 }
@@ -537,6 +962,7 @@ let ADMIN_PROVIDERS_OFFSET = 0;
 let ADMIN_PROVIDERS_VERIFIED_FILTER = 'false'; // default to the review queue, not the whole directory
 let adminProvidersSearchTimer = null;
 let ADMIN_PROVIDERS_SEARCH = '';
+let ADMIN_PROVIDERS_SUMMARY = {};
 
 async function loadAdminProviders() {
   const listEl = document.getElementById('ad-providers');
@@ -549,12 +975,13 @@ async function loadAdminProviders() {
     });
     const res = await fetch(`/api/admin/service-providers?${qs}`, { headers: adAuthHeaders() });
     if (adminIsAuthError(res.status)) { adminShowAuthRequired('ad-providers'); return; }
-    const data = res.ok ? await res.json() : { data: [], total: 0 };
+    const data = res.ok ? await res.json() : { data: [], total: 0, summary: {} };
     ADMIN_PROVIDERS = data.data || [];
     ADMIN_PROVIDERS_TOTAL = data.total || 0;
+    ADMIN_PROVIDERS_SUMMARY = data.summary || {};
   } catch (err) {
     console.error('Failed to load service providers:', err);
-    ADMIN_PROVIDERS = []; ADMIN_PROVIDERS_TOTAL = 0;
+    ADMIN_PROVIDERS = []; ADMIN_PROVIDERS_TOTAL = 0; ADMIN_PROVIDERS_SUMMARY = {};
   }
   renderAdminProviders();
 }
@@ -572,25 +999,31 @@ function renderAdminProviders() {
   if (prevBtn) prevBtn.disabled = ADMIN_PROVIDERS_OFFSET === 0;
   if (nextBtn) nextBtn.disabled = ADMIN_PROVIDERS_OFFSET + ADMIN_PROVIDERS_LIMIT >= ADMIN_PROVIDERS_TOTAL;
   if (!el) return;
-  if (!ADMIN_PROVIDERS.length) {
-    el.innerHTML = `<div style="text-align:center;padding:40px;color:var(--stone);">No providers match this search/filter.</div>`;
-    return;
-  }
-  el.innerHTML = ADMIN_PROVIDERS.map(p => {
-    const skills = (() => { try { return (Array.isArray(p.skills) ? p.skills : JSON.parse(p.skills || '[]')).map(escapeHtml).join(', '); } catch { return ''; } })();
-    return `
-    <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:18px;margin-bottom:12px;display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;">
-      <div style="flex:1;min-width:220px;">
-        <div style="font-size:14px;font-weight:600;">${escapeHtml(p.name)} ${p.verified ? '<span style="background:#2A9D8F;color:#fff;border-radius:10px;padding:1px 8px;font-size:10.5px;margin-left:4px;">VERIFIED</span>' : ''}</div>
-        <div style="font-size:12px;color:var(--stone);margin-top:2px;">${escapeHtml(p.user_email)}${p.phone ? ' · ' + escapeHtml(p.phone) : ''}${p.location ? ' · ' + escapeHtml(p.location) : ''}</div>
-        <div style="font-size:11.5px;color:var(--stone);margin-top:6px;">${skills || 'No skills listed'}</div>
-        <div style="font-size:11px;color:var(--stone);margin-top:4px;">Applied ${new Date(p.created_at).toLocaleDateString('en-KE', { year: 'numeric', month: 'short', day: 'numeric' })} · ${Number(p.jobs_completed) || 0} jobs completed</div>
-      </div>
-      <div style="display:flex;gap:8px;align-items:center;">
-        <button class="btn ${p.verified ? 'bg' : 'bp'}" style="font-size:12px;" onclick="adminToggleProviderVerified(${p.id}, ${!p.verified})">${p.verified ? 'Revoke Verification' : 'Verify'}</button>
-      </div>
-    </div>`;
-  }).join('');
+
+  const s = ADMIN_PROVIDERS_SUMMARY;
+  const summaryHtml = renderAdminListSummary({
+    cards: [{ label: 'Matching providers', value: ADMIN_PROVIDERS_TOTAL }],
+    trend: s.trend, trendOpts: { title: 'Providers applied, last 30 days', unitLabel: 'provider' },
+    breakdowns: [{ data: s.verified, title: 'By verification', unitLabel: 'provider' }],
+  });
+
+  const tableHtml = renderAdminTable({
+    headers: ['Provider', 'Contact', 'Skills', 'Jobs done', 'Applied', 'Actions'],
+    offset: ADMIN_PROVIDERS_OFFSET,
+    emptyMessage: 'No providers match this search/filter.',
+    rows: ADMIN_PROVIDERS.map(p => {
+      const skills = (() => { try { return (Array.isArray(p.skills) ? p.skills : JSON.parse(p.skills || '[]')).map(escapeHtml).join(', '); } catch { return ''; } })();
+      return [
+        `${escapeHtml(p.name)}${p.verified ? ' <span style="background:#2A9D8F;color:#fff;border-radius:10px;padding:1px 8px;font-size:10.5px;">VERIFIED</span>' : ''}`,
+        `${escapeHtml(p.user_email)}${p.phone ? '<div style="font-size:11px;color:var(--stone);">' + escapeHtml(p.phone) + '</div>' : ''}${p.location ? '<div style="font-size:11px;color:var(--stone);">' + escapeHtml(p.location) + '</div>' : ''}`,
+        skills || '—',
+        Number(p.jobs_completed) || 0,
+        new Date(p.created_at).toLocaleDateString('en-KE', { year: 'numeric', month: 'short', day: 'numeric' }),
+        `<button class="btn ${p.verified ? 'bg' : 'bp'}" style="font-size:12px;" onclick="adminToggleProviderVerified(${p.id}, ${!p.verified})">${p.verified ? 'Revoke' : 'Verify'}</button>`,
+      ];
+    }),
+  });
+  el.innerHTML = summaryHtml + tableHtml;
 }
 
 function adminProvidersSearch(value) {
@@ -631,6 +1064,7 @@ async function adminToggleProviderVerified(id, verified) {
 // ── Bookings (read-only oversight) ─────────────────────────────────────
 let ADMIN_BOOKINGS = [];
 let ADMIN_BOOKINGS_TOTAL = 0;
+let ADMIN_BOOKINGS_SUMMARY = {};
 const ADMIN_BOOKINGS_LIMIT = 20;
 let ADMIN_BOOKINGS_OFFSET = 0;
 let ADMIN_BOOKINGS_STATUS = '';
@@ -650,12 +1084,13 @@ async function loadAdminBookings() {
     });
     const res = await fetch(`/api/admin/bookings?${qs}`, { headers: adAuthHeaders() });
     if (adminIsAuthError(res.status)) { adminShowAuthRequired('ad-bookings'); return; }
-    const data = res.ok ? await res.json() : { data: [], total: 0 };
+    const data = res.ok ? await res.json() : { data: [], total: 0, summary: {} };
     ADMIN_BOOKINGS = data.data || [];
     ADMIN_BOOKINGS_TOTAL = data.total || 0;
+    ADMIN_BOOKINGS_SUMMARY = data.summary || {};
   } catch (err) {
     console.error('Failed to load bookings:', err);
-    ADMIN_BOOKINGS = []; ADMIN_BOOKINGS_TOTAL = 0;
+    ADMIN_BOOKINGS = []; ADMIN_BOOKINGS_TOTAL = 0; ADMIN_BOOKINGS_SUMMARY = {};
   }
   renderAdminBookings();
 }
@@ -673,24 +1108,37 @@ function renderAdminBookings() {
   if (prevBtn) prevBtn.disabled = ADMIN_BOOKINGS_OFFSET === 0;
   if (nextBtn) nextBtn.disabled = ADMIN_BOOKINGS_OFFSET + ADMIN_BOOKINGS_LIMIT >= ADMIN_BOOKINGS_TOTAL;
   if (!el) return;
-  if (!ADMIN_BOOKINGS.length) {
-    el.innerHTML = `<div style="text-align:center;padding:40px;color:var(--stone);">No bookings match this search/filter.</div>`;
-    return;
-  }
+
+  const s = ADMIN_BOOKINGS_SUMMARY;
+  const summaryHtml = renderAdminListSummary({
+    cards: [
+      { label: 'Matching bookings', value: ADMIN_BOOKINGS_TOTAL },
+      { label: 'Paid revenue (matching)', value: fmtKES(s.revenue) },
+    ],
+    trend: s.trend, trendOpts: { title: 'Bookings created, last 30 days', unitLabel: 'booking' },
+    breakdowns: [
+      { data: s.status, title: 'By status', unitLabel: 'booking' },
+      { data: s.payment_status, title: 'By payment status', unitLabel: 'booking' },
+    ],
+  });
+
   const payColor = { paid: '#2A9D8F', unpaid: '#C8A84B' };
-  el.innerHTML = ADMIN_BOOKINGS.map(b => `
-    <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:18px;margin-bottom:12px;display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;">
-      <div style="flex:1;min-width:220px;">
-        <div style="font-size:14px;font-weight:600;">${escapeHtml(b.reference)} <span style="font-weight:400;color:var(--stone);">· ${escapeHtml(b.type)} · ${escapeHtml(b.status)}</span></div>
-        <div style="font-size:12px;color:var(--stone);margin-top:2px;">${escapeHtml(b.listing_title || 'Listing removed')}</div>
-        <div style="font-size:11.5px;color:var(--stone);margin-top:6px;">${escapeHtml(b.user_name || 'Unknown')} (${escapeHtml(b.user_email || '—')})</div>
-        <div style="font-size:11px;color:var(--stone);margin-top:4px;">${new Date(b.created_at).toLocaleDateString('en-KE', { year: 'numeric', month: 'short', day: 'numeric' })}${b.mpesa_ref ? ' · M-Pesa ref ' + escapeHtml(b.mpesa_ref) : ''}</div>
-      </div>
-      <div style="text-align:right;min-width:120px;flex-shrink:0;">
-        <div style="font-size:14px;font-weight:700;">${fmtKES(b.total_amount)}</div>
-        <div style="font-size:11.5px;font-weight:600;color:${payColor[b.payment_status] || 'var(--stone)'};margin-top:4px;">${escapeHtml(b.payment_status)}</div>
-      </div>
-    </div>`).join('');
+  const tableHtml = renderAdminTable({
+    headers: ['Reference', 'Type / Status', 'Listing', 'Buyer', 'Date', 'Amount', 'Payment'],
+    offset: ADMIN_BOOKINGS_OFFSET,
+    emptyMessage: 'No bookings match this search/filter.',
+    rows: ADMIN_BOOKINGS.map(b => [
+      `<strong>${escapeHtml(b.reference)}</strong>${b.mpesa_ref ? '<div style="font-size:11px;color:var(--stone);">M-Pesa ' + escapeHtml(b.mpesa_ref) + '</div>' : ''}`,
+      `${escapeHtml(b.type)}<div style="font-size:11px;color:var(--stone);text-transform:capitalize;">${escapeHtml(b.status)}</div>`,
+      escapeHtml(b.listing_title || 'Listing removed'),
+      `${escapeHtml(b.user_name || 'Unknown')}<div style="font-size:11px;color:var(--stone);">${escapeHtml(b.user_email || '—')}</div>`,
+      new Date(b.created_at).toLocaleDateString('en-KE', { year: 'numeric', month: 'short', day: 'numeric' }),
+      `<strong>${fmtKES(b.total_amount)}</strong>`,
+      `<span style="font-weight:600;color:${payColor[b.payment_status] || 'var(--stone)'};text-transform:capitalize;">${escapeHtml(b.payment_status)}</span>`,
+    ]),
+  });
+
+  el.innerHTML = summaryHtml + tableHtml;
 }
 
 function adminBookingsSearch(value) {
@@ -709,6 +1157,7 @@ let ADMIN_MPESA_OFFSET = 0;
 let ADMIN_MPESA_STATUS = '';
 let ADMIN_MPESA_SEARCH = '';
 let adminMpesaSearchTimer = null;
+let ADMIN_MPESA_SUMMARY = {};
 
 async function loadAdminMpesa() {
   const listEl = document.getElementById('ad-mpesa');
@@ -721,12 +1170,13 @@ async function loadAdminMpesa() {
     });
     const res = await fetch(`/api/admin/mpesa-transactions?${qs}`, { headers: adAuthHeaders() });
     if (adminIsAuthError(res.status)) { adminShowAuthRequired('ad-mpesa'); return; }
-    const data = res.ok ? await res.json() : { data: [], total: 0 };
+    const data = res.ok ? await res.json() : { data: [], total: 0, summary: {} };
     ADMIN_MPESA = data.data || [];
     ADMIN_MPESA_TOTAL = data.total || 0;
+    ADMIN_MPESA_SUMMARY = data.summary || {};
   } catch (err) {
     console.error('Failed to load M-Pesa transactions:', err);
-    ADMIN_MPESA = []; ADMIN_MPESA_TOTAL = 0;
+    ADMIN_MPESA = []; ADMIN_MPESA_TOTAL = 0; ADMIN_MPESA_SUMMARY = {};
   }
   renderAdminMpesa();
 }
@@ -744,23 +1194,32 @@ function renderAdminMpesa() {
   if (prevBtn) prevBtn.disabled = ADMIN_MPESA_OFFSET === 0;
   if (nextBtn) nextBtn.disabled = ADMIN_MPESA_OFFSET + ADMIN_MPESA_LIMIT >= ADMIN_MPESA_TOTAL;
   if (!el) return;
-  if (!ADMIN_MPESA.length) {
-    el.innerHTML = `<div style="text-align:center;padding:40px;color:var(--stone);">No transactions match this search/filter.</div>`;
-    return;
-  }
+
+  const s = ADMIN_MPESA_SUMMARY;
+  const summaryHtml = renderAdminListSummary({
+    cards: [
+      { label: 'Matching transactions', value: ADMIN_MPESA_TOTAL },
+      { label: 'Successful revenue (matching)', value: fmtKES(s.revenue) },
+    ],
+    trend: s.trend, trendOpts: { title: 'M-Pesa attempts, last 30 days', unitLabel: 'transaction' },
+    breakdowns: [{ data: s.status, title: 'By status', unitLabel: 'transaction' }],
+  });
+
   const statusColor = { success: '#2A9D8F', pending: '#C8A84B', failed: '#E63946' };
-  el.innerHTML = ADMIN_MPESA.map(m => `
-    <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:18px;margin-bottom:12px;display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;">
-      <div style="flex:1;min-width:220px;">
-        <div style="font-size:14px;font-weight:600;">${escapeHtml(m.phone)} <span style="font-weight:700;color:${statusColor[m.status] || 'var(--stone)'};">· ${escapeHtml(m.status)}</span></div>
-        <div style="font-size:12px;color:var(--stone);margin-top:2px;">${escapeHtml(m.description || '')}${m.booking_reference ? ' · Booking ' + escapeHtml(m.booking_reference) : ''}</div>
-        <div style="font-size:11.5px;color:var(--stone);margin-top:6px;">${m.mpesa_receipt ? 'Receipt: ' + escapeHtml(m.mpesa_receipt) : 'No receipt yet'}</div>
-        <div style="font-size:11px;color:var(--stone);margin-top:4px;">${new Date(m.created_at).toLocaleString('en-KE', { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</div>
-      </div>
-      <div style="text-align:right;min-width:120px;flex-shrink:0;">
-        <div style="font-size:14px;font-weight:700;">${fmtKES(m.amount)}</div>
-      </div>
-    </div>`).join('');
+  const tableHtml = renderAdminTable({
+    headers: ['Phone', 'Status', 'Description', 'Receipt', 'Amount', 'Date'],
+    offset: ADMIN_MPESA_OFFSET,
+    emptyMessage: 'No transactions match this search/filter.',
+    rows: ADMIN_MPESA.map(m => [
+      escapeHtml(m.phone),
+      `<span style="font-weight:600;color:${statusColor[m.status] || 'var(--stone)'};text-transform:capitalize;">${escapeHtml(m.status)}</span>`,
+      `${escapeHtml(m.description || '—')}${m.booking_reference ? '<div style="font-size:11px;color:var(--stone);">Booking ' + escapeHtml(m.booking_reference) + '</div>' : ''}`,
+      m.mpesa_receipt ? escapeHtml(m.mpesa_receipt) : '—',
+      `<strong>${fmtKES(m.amount)}</strong>`,
+      new Date(m.created_at).toLocaleString('en-KE', { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }),
+    ]),
+  });
+  el.innerHTML = summaryHtml + tableHtml;
 }
 
 function adminMpesaSearch(value) {
@@ -776,6 +1235,7 @@ let ADMIN_AUDIT_TOTAL = 0;
 const ADMIN_AUDIT_LIMIT = 25;
 let ADMIN_AUDIT_OFFSET = 0;
 let ADMIN_AUDIT_ACTION_FILTER = '';
+let ADMIN_AUDIT_SUMMARY = {};
 
 const AUDIT_ACTION_LABELS = {
   'listing.status': 'Listing status changed',
@@ -795,12 +1255,13 @@ async function loadAdminAudit() {
     });
     const res = await fetch(`/api/admin/audit-log?${qs}`, { headers: adAuthHeaders() });
     if (adminIsAuthError(res.status)) { adminShowAuthRequired('ad-audit'); return; }
-    const data = res.ok ? await res.json() : { data: [], total: 0 };
+    const data = res.ok ? await res.json() : { data: [], total: 0, summary: {} };
     ADMIN_AUDIT = data.data || [];
     ADMIN_AUDIT_TOTAL = data.total || 0;
+    ADMIN_AUDIT_SUMMARY = data.summary || {};
   } catch (err) {
     console.error('Failed to load audit log:', err);
-    ADMIN_AUDIT = []; ADMIN_AUDIT_TOTAL = 0;
+    ADMIN_AUDIT = []; ADMIN_AUDIT_TOTAL = 0; ADMIN_AUDIT_SUMMARY = {};
   }
   renderAdminAudit();
 }
@@ -818,25 +1279,35 @@ function renderAdminAudit() {
   if (prevBtn) prevBtn.disabled = ADMIN_AUDIT_OFFSET === 0;
   if (nextBtn) nextBtn.disabled = ADMIN_AUDIT_OFFSET + ADMIN_AUDIT_LIMIT >= ADMIN_AUDIT_TOTAL;
   if (!el) return;
-  if (!ADMIN_AUDIT.length) {
-    el.innerHTML = `<div style="text-align:center;padding:40px;color:var(--stone);">No admin actions recorded yet.</div>`;
-    return;
-  }
-  el.innerHTML = ADMIN_AUDIT.map(a => {
-    // a.details arrives already parsed -- Postgres's json column type round-trips
-    // through the pg driver and res.json() as a plain object, never a string.
-    let details = '';
-    if (a.details && typeof a.details === 'object') {
-      details = Object.entries(a.details).map(([k, v]) => `${k}: ${JSON.stringify(v)}`).join(', ');
-    }
-    return `
-    <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:16px 18px;margin-bottom:10px;">
-      <div style="font-size:13.5px;font-weight:600;">${escapeHtml(AUDIT_ACTION_LABELS[a.action] || a.action)}</div>
-      <div style="font-size:12px;color:var(--stone);margin-top:2px;">${escapeHtml(a.admin_name || 'Unknown admin')} (${escapeHtml(a.admin_email || '—')}) · ${escapeHtml(a.target_type)} #${a.target_id}</div>
-      ${details ? `<div style="font-size:11.5px;color:var(--stone);margin-top:4px;">${escapeHtml(details)}</div>` : ''}
-      <div style="font-size:11px;color:var(--stone);margin-top:4px;">${new Date(a.created_at).toLocaleString('en-KE', { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</div>
-    </div>`;
-  }).join('');
+
+  const s = ADMIN_AUDIT_SUMMARY;
+  const summaryHtml = renderAdminListSummary({
+    cards: [{ label: 'Matching actions', value: ADMIN_AUDIT_TOTAL }],
+    trend: s.trend, trendOpts: { title: 'Admin actions, last 30 days', unitLabel: 'action' },
+    breakdowns: [{ data: s.action, title: 'By action type', unitLabel: 'action' }],
+  });
+
+  const tableHtml = renderAdminTable({
+    headers: ['Action', 'Admin', 'Target', 'Details', 'Date'],
+    offset: ADMIN_AUDIT_OFFSET,
+    emptyMessage: 'No admin actions recorded yet.',
+    rows: ADMIN_AUDIT.map(a => {
+      // a.details arrives already parsed -- Postgres's json column type round-trips
+      // through the pg driver and res.json() as a plain object, never a string.
+      let details = '';
+      if (a.details && typeof a.details === 'object') {
+        details = Object.entries(a.details).map(([k, v]) => `${k}: ${JSON.stringify(v)}`).join(', ');
+      }
+      return [
+        escapeHtml(AUDIT_ACTION_LABELS[a.action] || a.action),
+        `${escapeHtml(a.admin_name || 'Unknown admin')}<div style="font-size:11px;color:var(--stone);">${escapeHtml(a.admin_email || '—')}</div>`,
+        `${escapeHtml(a.target_type)} #${a.target_id}`,
+        details ? escapeHtml(details) : '—',
+        new Date(a.created_at).toLocaleString('en-KE', { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }),
+      ];
+    }),
+  });
+  el.innerHTML = summaryHtml + tableHtml;
 }
 
 function adminAuditFilterAction(value) { ADMIN_AUDIT_ACTION_FILTER = value; ADMIN_AUDIT_OFFSET = 0; loadAdminAudit(); }
@@ -852,6 +1323,7 @@ let ADMIN_USERS_SEARCH = '';
 let ADMIN_USERS_ROLE = '';
 let ADMIN_USERS_SUSPENDED = '';
 let adminUsersSearchTimer = null;
+let ADMIN_USERS_SUMMARY = {};
 
 async function loadAdminUsers() {
   const listEl = document.getElementById('ad-users');
@@ -865,12 +1337,13 @@ async function loadAdminUsers() {
     });
     const res = await fetch(`/api/admin/users?${qs}`, { headers: adAuthHeaders() });
     if (adminIsAuthError(res.status)) { adminShowAuthRequired('ad-users'); return; }
-    const data = res.ok ? await res.json() : { data: [], total: 0 };
+    const data = res.ok ? await res.json() : { data: [], total: 0, summary: {} };
     ADMIN_USERS = data.data || [];
     ADMIN_USERS_TOTAL = data.total || 0;
+    ADMIN_USERS_SUMMARY = data.summary || {};
   } catch (err) {
     console.error('Failed to load users:', err);
-    ADMIN_USERS = []; ADMIN_USERS_TOTAL = 0;
+    ADMIN_USERS = []; ADMIN_USERS_TOTAL = 0; ADMIN_USERS_SUMMARY = {};
   }
   renderAdminUsers();
 }
@@ -888,28 +1361,34 @@ function renderAdminUsers() {
   if (prevBtn) prevBtn.disabled = ADMIN_USERS_OFFSET === 0;
   if (nextBtn) nextBtn.disabled = ADMIN_USERS_OFFSET + ADMIN_USERS_LIMIT >= ADMIN_USERS_TOTAL;
   if (!el) return;
-  if (!ADMIN_USERS.length) {
-    el.innerHTML = `<div style="text-align:center;padding:40px;color:var(--stone);">No users match this search/filter.</div>`;
-    return;
-  }
+
+  const s = ADMIN_USERS_SUMMARY;
+  const summaryHtml = renderAdminListSummary({
+    cards: [{ label: 'Matching users', value: ADMIN_USERS_TOTAL }],
+    trend: s.trend, trendOpts: { title: 'Users joined, last 30 days', unitLabel: 'user' },
+    breakdowns: [
+      { data: s.role, title: 'By role', unitLabel: 'user' },
+      { data: s.suspended, title: 'By status', unitLabel: 'user' },
+    ],
+  });
+
   const roleOptions = USER_ROLES.map(r => `<option value="${r}">${r}</option>`).join('');
-  el.innerHTML = ADMIN_USERS.map(u => {
-    const name = escapeHtml(u.name);
-    const email = escapeHtml(u.email);
-    const phone = escapeHtml(u.phone || '');
-    return `
-    <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:18px;margin-bottom:12px;display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;align-items:center;">
-      <div style="flex:1;min-width:220px;">
-        <div style="font-size:14px;font-weight:600;">${name} ${u.suspended ? '<span style="background:#E63946;color:#fff;border-radius:10px;padding:1px 8px;font-size:10.5px;margin-left:4px;">SUSPENDED</span>' : ''}</div>
-        <div style="font-size:12px;color:var(--stone);margin-top:2px;">${email}${phone ? ' · ' + phone : ''}</div>
-        <div style="font-size:11px;color:var(--stone);margin-top:4px;">Joined ${new Date(u.created_at).toLocaleDateString('en-KE', { year: 'numeric', month: 'short', day: 'numeric' })} · ${escapeHtml(u.provider || 'local')}${u.verified ? ' · Verified' : ''}</div>
-      </div>
-      <div style="display:flex;gap:8px;align-items:center;">
-        <select class="fi" style="font-size:12px;padding:6px 8px;" onchange="adminChangeUserRole(${u.id}, this.value)">${roleOptions.replace(`value="${u.role}"`, `value="${u.role}" selected`)}</select>
-        <button class="btn ${u.suspended ? 'bp' : 'bg'}" style="font-size:12px;" onclick="adminToggleUserSuspend(${u.id}, ${!u.suspended})">${u.suspended ? 'Reactivate' : 'Suspend'}</button>
-      </div>
-    </div>`;
-  }).join('');
+  const tableHtml = renderAdminTable({
+    headers: ['User', 'Contact', 'Joined', 'Role', 'Actions'],
+    offset: ADMIN_USERS_OFFSET,
+    emptyMessage: 'No users match this search/filter.',
+    rows: ADMIN_USERS.map(u => {
+      const subActive = u.subscription_status === 'active';
+      return [
+        `${escapeHtml(u.name)}${u.suspended ? ' <span style="background:#E63946;color:#fff;border-radius:10px;padding:1px 8px;font-size:10.5px;">SUSPENDED</span>' : ''}${u.role === 'landlord' && subActive ? ' <span style="background:#2A9D8F;color:#fff;border-radius:10px;padding:1px 8px;font-size:10.5px;">RENT PREMIUM</span>' : ''}`,
+        `${escapeHtml(u.email)}${u.phone ? '<div style="font-size:11px;color:var(--stone);">' + escapeHtml(u.phone) + '</div>' : ''}`,
+        `${new Date(u.created_at).toLocaleDateString('en-KE', { year: 'numeric', month: 'short', day: 'numeric' })}<div style="font-size:11px;color:var(--stone);">${escapeHtml(u.provider || 'local')}${u.verified ? ' · Verified' : ''}</div>`,
+        `<select class="fi" style="font-size:12px;padding:6px 8px;" onchange="adminChangeUserRole(${u.id}, this.value)">${roleOptions.replace(`value="${u.role}"`, `value="${u.role}" selected`)}</select>`,
+        `<div style="display:flex;gap:6px;flex-wrap:wrap;">${u.role === 'landlord' ? `<button class="btn ${subActive ? 'bg' : 'bp'}" style="font-size:12px;" onclick="adminToggleLandlordSubscription(${u.id}, ${!subActive})">${subActive ? 'Deactivate' : 'Activate'} Premium</button>` : ''}<button class="btn ${u.suspended ? 'bp' : 'bg'}" style="font-size:12px;" onclick="adminToggleUserSuspend(${u.id}, ${!u.suspended})">${u.suspended ? 'Reactivate' : 'Suspend'}</button></div>`,
+      ];
+    }),
+  });
+  el.innerHTML = summaryHtml + tableHtml;
 }
 
 function adminUsersSearch(value) {
@@ -954,6 +1433,21 @@ async function adminToggleUserSuspend(id, suspended) {
   }
 }
 
+async function adminToggleLandlordSubscription(id, active) {
+  try {
+    const res = await fetch(`/api/admin/landlords/${id}/subscription`, {
+      method: 'PATCH', headers: adAuthHeaders(), body: JSON.stringify({ active }),
+    });
+    const data = await res.json();
+    if (!res.ok) { if (typeof window.T === 'function') window.T(data.error || 'Failed to update'); return; }
+    if (typeof window.T === 'function') window.T(data.message);
+    await loadAdminUsers();
+  } catch (err) {
+    console.error(err);
+    if (typeof window.T === 'function') window.T('Unable to update — check your connection');
+  }
+}
+
 async function adminChangeUserRole(id, role) {
   try {
     const res = await fetch(`/api/admin/users/${id}/role`, {
@@ -976,11 +1470,14 @@ window.adminChartTooltipShow = adminChartTooltipShow;
 window.adminChartTooltipHide = adminChartTooltipHide;
 window.adminTrendCrosshair = adminTrendCrosshair;
 window.adminSetTab = adminSetTab;
+window.adminListingsPage = adminListingsPage;
 window.adminSetListingStatus = adminSetListingStatus;
 window.adminSetLicenceTab = adminSetLicenceTab;
+window.adminLicencesPage = adminLicencesPage;
 window.adminSetLicenceStatus = adminSetLicenceStatus;
 window.adminRejectLicence = adminRejectLicence;
 window.adminSetVerificationTab = adminSetVerificationTab;
+window.adminVerificationsPage = adminVerificationsPage;
 window.adminSetVerificationStatus = adminSetVerificationStatus;
 window.adminRejectVerification = adminRejectVerification;
 window.adminDownloadVerificationFile = adminDownloadVerificationFile;
@@ -1003,7 +1500,17 @@ window.adminUsersFilterRole = adminUsersFilterRole;
 window.adminUsersFilterSuspended = adminUsersFilterSuspended;
 window.adminUsersPage = adminUsersPage;
 window.adminToggleUserSuspend = adminToggleUserSuspend;
+window.adminToggleLandlordSubscription = adminToggleLandlordSubscription;
 window.adminChangeUserRole = adminChangeUserRole;
+window.adminCommissionsPage = adminCommissionsPage;
+window.adminSetCommissionStatus = adminSetCommissionStatus;
+window.adminRejectCommission = adminRejectCommission;
+window.adminSetCommissionTab = adminSetCommissionTab;
+window.adminPayoutsPage = adminPayoutsPage;
+window.adminApprovePayout = adminApprovePayout;
+window.adminRejectPayout = adminRejectPayout;
+window.adminSetPayoutTab = adminSetPayoutTab;
+window.adminRunLedgerReconcile = adminRunLedgerReconcile;
 
 export function renderAdminDashboardPage() {
   const root = document.getElementById('admin-dashboard');
@@ -1023,6 +1530,13 @@ export function renderAdminDashboardPage() {
         <div class="ad-section-tab" style="cursor:pointer;padding:0 0 12px;font-size:15px;font-weight:700;color:var(--stone);border-bottom:2px solid transparent;white-space:nowrap;flex-shrink:0;" onclick="adminSetSection('providers', this)">Service Providers</div>
         <div class="ad-section-tab" style="cursor:pointer;padding:0 0 12px;font-size:15px;font-weight:700;color:var(--stone);border-bottom:2px solid transparent;white-space:nowrap;flex-shrink:0;" onclick="adminSetSection('bookings', this)">Bookings</div>
         <div class="ad-section-tab" style="cursor:pointer;padding:0 0 12px;font-size:15px;font-weight:700;color:var(--stone);border-bottom:2px solid transparent;white-space:nowrap;flex-shrink:0;" onclick="adminSetSection('mpesa', this)">Payments</div>
+        <div class="ad-section-tab" style="cursor:pointer;padding:0 0 12px;font-size:15px;font-weight:700;color:var(--stone);border-bottom:2px solid transparent;white-space:nowrap;flex-shrink:0;" onclick="adminSetSection('commissions', this)">
+          Commissions <span id="ad-commission-pending-count" style="background:#E63946;color:#fff;border-radius:10px;padding:1px 8px;font-size:11px;margin-left:4px;">0</span>
+        </div>
+        <div class="ad-section-tab" style="cursor:pointer;padding:0 0 12px;font-size:15px;font-weight:700;color:var(--stone);border-bottom:2px solid transparent;white-space:nowrap;flex-shrink:0;" onclick="adminSetSection('payouts', this)">
+          Payouts <span id="ad-payout-pending-count" style="background:#E63946;color:#fff;border-radius:10px;padding:1px 8px;font-size:11px;margin-left:4px;">0</span>
+        </div>
+        <div class="ad-section-tab" style="cursor:pointer;padding:0 0 12px;font-size:15px;font-weight:700;color:var(--stone);border-bottom:2px solid transparent;white-space:nowrap;flex-shrink:0;" onclick="adminSetSection('ledger', this)">Ledger</div>
         <div class="ad-section-tab" style="cursor:pointer;padding:0 0 12px;font-size:15px;font-weight:700;color:var(--stone);border-bottom:2px solid transparent;white-space:nowrap;flex-shrink:0;" onclick="adminSetSection('users', this)">Users</div>
         <div class="ad-section-tab" style="cursor:pointer;padding:0 0 12px;font-size:15px;font-weight:700;color:var(--stone);border-bottom:2px solid transparent;white-space:nowrap;flex-shrink:0;" onclick="adminSetSection('audit', this)">Audit Log</div>
       </div>
@@ -1048,6 +1562,11 @@ export function renderAdminDashboardPage() {
           <div class="ad-tab" style="cursor:pointer;padding:8px 16px;border-radius:8px;font-size:13px;font-weight:600;color:var(--stone);" onclick="adminSetTab('rejected', this)">Rejected</div>
         </div>
         <div id="ad-listings"></div>
+        <div style="display:flex;justify-content:center;align-items:center;gap:16px;margin-top:16px;">
+          <button class="btn bg" id="ad-listings-prev" style="font-size:12px;" onclick="adminListingsPage(-1)">← Prev</button>
+          <span id="ad-listings-page-info" style="font-size:12px;color:var(--stone);">0–0 of 0</span>
+          <button class="btn bg" id="ad-listings-next" style="font-size:12px;" onclick="adminListingsPage(1)">Next →</button>
+        </div>
       </div>
 
       <div id="ad-section-licences" style="display:none">
@@ -1061,6 +1580,11 @@ export function renderAdminDashboardPage() {
           <div class="ad-licence-tab" style="cursor:pointer;padding:8px 16px;border-radius:8px;font-size:13px;font-weight:600;color:var(--stone);" onclick="adminSetLicenceTab('rejected', this)">Rejected</div>
         </div>
         <div id="ad-licences"></div>
+        <div style="display:flex;justify-content:center;align-items:center;gap:16px;margin-top:16px;">
+          <button class="btn bg" id="ad-licences-prev" style="font-size:12px;" onclick="adminLicencesPage(-1)">← Prev</button>
+          <span id="ad-licences-page-info" style="font-size:12px;color:var(--stone);">0–0 of 0</span>
+          <button class="btn bg" id="ad-licences-next" style="font-size:12px;" onclick="adminLicencesPage(1)">Next →</button>
+        </div>
       </div>
 
       <div id="ad-section-verifications" style="display:none">
@@ -1074,6 +1598,11 @@ export function renderAdminDashboardPage() {
           <div class="ad-verification-tab" style="cursor:pointer;padding:8px 16px;border-radius:8px;font-size:13px;font-weight:600;color:var(--stone);" onclick="adminSetVerificationTab('rejected', this)">Rejected</div>
         </div>
         <div id="ad-verifications"></div>
+        <div style="display:flex;justify-content:center;align-items:center;gap:16px;margin-top:16px;">
+          <button class="btn bg" id="ad-verifications-prev" style="font-size:12px;" onclick="adminVerificationsPage(-1)">← Prev</button>
+          <span id="ad-verifications-page-info" style="font-size:12px;color:var(--stone);">0–0 of 0</span>
+          <button class="btn bg" id="ad-verifications-next" style="font-size:12px;" onclick="adminVerificationsPage(1)">Next →</button>
+        </div>
       </div>
 
       <div id="ad-section-providers" style="display:none">
@@ -1147,6 +1676,56 @@ export function renderAdminDashboardPage() {
         </div>
       </div>
 
+      <div id="ad-section-commissions" style="display:none">
+        <div style="margin-bottom:24px;">
+          <div class="st" style="margin-bottom:4px;">Commission <span>Verification</span></div>
+          <div class="ssub">Verifying an agent's self-reported deal posts a real ledger credit to their balance — nothing is paid out until you do.</div>
+        </div>
+        <div style="display:flex;gap:8px;margin-bottom:16px;">
+          <div class="ad-commission-tab" style="cursor:pointer;padding:8px 16px;border-radius:8px;background:var(--sur2);font-size:13px;font-weight:600;" onclick="adminSetCommissionTab('pending', this)">Pending</div>
+          <div class="ad-commission-tab" style="cursor:pointer;padding:8px 16px;border-radius:8px;font-size:13px;font-weight:600;color:var(--stone);" onclick="adminSetCommissionTab('verified', this)">Verified</div>
+          <div class="ad-commission-tab" style="cursor:pointer;padding:8px 16px;border-radius:8px;font-size:13px;font-weight:600;color:var(--stone);" onclick="adminSetCommissionTab('rejected', this)">Rejected</div>
+        </div>
+        <div id="ad-commissions"></div>
+        <div style="display:flex;justify-content:center;align-items:center;gap:16px;margin-top:16px;">
+          <button class="btn bg" id="ad-commissions-prev" style="font-size:12px;" onclick="adminCommissionsPage(-1)">← Prev</button>
+          <span id="ad-commissions-page-info" style="font-size:12px;color:var(--stone);">0–0 of 0</span>
+          <button class="btn bg" id="ad-commissions-next" style="font-size:12px;" onclick="adminCommissionsPage(1)">Next →</button>
+        </div>
+      </div>
+
+      <div id="ad-section-payouts" style="display:none">
+        <div style="margin-bottom:24px;">
+          <div class="st" style="margin-bottom:4px;">Payout <span>Approval</span></div>
+          <div class="ssub">Payouts of KES 10,000 or more wait here for one-tap approval before any M-Pesa B2C request fires. Funds are already reserved the moment a request is made.</div>
+        </div>
+        <div style="display:flex;gap:8px;margin-bottom:16px;">
+          <div class="ad-payout-tab" style="cursor:pointer;padding:8px 16px;border-radius:8px;background:var(--sur2);font-size:13px;font-weight:600;" onclick="adminSetPayoutTab('pending_approval', this)">Pending Approval</div>
+          <div class="ad-payout-tab" style="cursor:pointer;padding:8px 16px;border-radius:8px;font-size:13px;font-weight:600;color:var(--stone);" onclick="adminSetPayoutTab('processing', this)">Processing</div>
+          <div class="ad-payout-tab" style="cursor:pointer;padding:8px 16px;border-radius:8px;font-size:13px;font-weight:600;color:var(--stone);" onclick="adminSetPayoutTab('completed', this)">Completed</div>
+          <div class="ad-payout-tab" style="cursor:pointer;padding:8px 16px;border-radius:8px;font-size:13px;font-weight:600;color:var(--stone);" onclick="adminSetPayoutTab('failed', this)">Failed</div>
+          <div class="ad-payout-tab" style="cursor:pointer;padding:8px 16px;border-radius:8px;font-size:13px;font-weight:600;color:var(--stone);" onclick="adminSetPayoutTab('rejected', this)">Rejected</div>
+        </div>
+        <div id="ad-payouts"></div>
+        <div style="display:flex;justify-content:center;align-items:center;gap:16px;margin-top:16px;">
+          <button class="btn bg" id="ad-payouts-prev" style="font-size:12px;" onclick="adminPayoutsPage(-1)">← Prev</button>
+          <span id="ad-payouts-page-info" style="font-size:12px;color:var(--stone);">0–0 of 0</span>
+          <button class="btn bg" id="ad-payouts-next" style="font-size:12px;" onclick="adminPayoutsPage(1)">Next →</button>
+        </div>
+      </div>
+
+      <div id="ad-section-ledger" style="display:none">
+        <div style="margin-bottom:24px;">
+          <div class="st" style="margin-bottom:4px;">Ledger <span>Reconciliation</span></div>
+          <div class="ssub">Read-only — every balance here is only ever changed by a posted ledger transaction, never edited directly.</div>
+        </div>
+        <div class="ldp-card" style="margin-bottom:16px;padding:16px;">
+          <button class="btn bp" style="font-size:12.5px;margin-bottom:12px;" onclick="adminRunLedgerReconcile()">Run Reconciliation Check</button>
+          <div id="ad-ledger-reconcile"></div>
+        </div>
+        <div id="ad-ledger-accounts"></div>
+      </div>
+
       <div id="ad-section-users" style="display:none">
         <div style="margin-bottom:24px;">
           <div class="st" style="margin-bottom:4px;">User <span>Management</span></div>
@@ -1204,4 +1783,6 @@ export function renderAdminDashboardPage() {
   loadAdminListings('pending');
   loadAdminLicences('pending');
   loadAdminVerifications('pending');
+  loadAdminCommissions('pending');
+  loadAdminPayouts('pending_approval');
 }

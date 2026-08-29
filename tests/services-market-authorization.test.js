@@ -3,6 +3,7 @@ import request from 'supertest';
 import { app } from './helpers/app.js';
 import { ensureTestSchema, truncateAll, db } from './helpers/db.js';
 import { makeAuthedUser } from './helpers/auth.js';
+import { postLedgerTransaction } from '../server/ledger.js';
 
 beforeAll(async () => { await ensureTestSchema(); });
 beforeEach(async () => { await truncateAll(); });
@@ -79,6 +80,86 @@ describe('service marketplace booking status authorization', () => {
     const booking = await db('service_bookings').where({ id: bookingId }).first();
     expect(provider.jobs_completed).toBe(1);
     expect(Number(booking.final_amount)).toBe(3200);
+  });
+});
+
+describe('completing a job releases the provider\'s held ledger earnings', () => {
+  it('flips the provider\'s pending balance to available exactly on the in_progress -> completed transition', async () => {
+    const { providerUser, providerId, bookingId } = await makeServiceBooking();
+    await postLedgerTransaction(db, {
+      type: 'service_payment', sourceTable: 'service_bookings', sourceId: bookingId, amount: 3200,
+      entries: [
+        { ownerType: 'mpesa_suspense', ownerId: null, direction: 'debit', amount: 3200 },
+        { ownerType: 'user', ownerId: providerUser.user.id, direction: 'credit', amount: 3200 },
+      ],
+    });
+    const beforeAccount = await db('ledger_accounts').where({ owner_type: 'user', owner_id: providerUser.user.id }).first();
+    expect(Number(beforeAccount.pending_balance)).toBe(3200);
+    expect(Number(beforeAccount.available_balance)).toBe(0);
+
+    const setStatus = status => request(app)
+      .patch(`/api/services/market/bookings/${bookingId}/status`)
+      .set('Authorization', `Bearer ${providerUser.token}`)
+      .send({ status });
+    expect((await setStatus('confirmed')).status).toBe(200);
+    expect((await setStatus('in_progress')).status).toBe(200);
+
+    // Still pending after in_progress -- release is tied to 'completed' only.
+    const midAccount = await db('ledger_accounts').where({ owner_type: 'user', owner_id: providerUser.user.id }).first();
+    expect(Number(midAccount.pending_balance)).toBe(3200);
+    expect(Number(midAccount.available_balance)).toBe(0);
+
+    expect((await setStatus('completed')).status).toBe(200);
+
+    const afterAccount = await db('ledger_accounts').where({ owner_type: 'user', owner_id: providerUser.user.id }).first();
+    expect(Number(afterAccount.pending_balance)).toBe(0);
+    expect(Number(afterAccount.available_balance)).toBe(3200);
+
+    const provider = await db('service_providers').where({ id: providerId }).first();
+    expect(provider.jobs_completed).toBe(1); // unaffected by the added release call
+  });
+
+  it('is a silent no-op when a job completes with no prior ledger transaction (e.g. never paid through M-Pesa)', async () => {
+    const { providerUser, bookingId } = await makeServiceBooking();
+    const setStatus = status => request(app)
+      .patch(`/api/services/market/bookings/${bookingId}/status`)
+      .set('Authorization', `Bearer ${providerUser.token}`)
+      .send({ status });
+    expect((await setStatus('confirmed')).status).toBe(200);
+    expect((await setStatus('in_progress')).status).toBe(200);
+    expect((await setStatus('completed')).status).toBe(200);
+    expect((await db('service_bookings').where({ id: bookingId }).first()).status).toBe('completed');
+  });
+});
+
+describe('provider can set quoted_amount on confirm', () => {
+  it('lets the assigned provider set a real quote when confirming a job with no preset hourly_rate', async () => {
+    const { providerUser, bookingId } = await makeServiceBooking();
+    const res = await request(app)
+      .patch(`/api/services/market/bookings/${bookingId}/status`)
+      .set('Authorization', `Bearer ${providerUser.token}`)
+      .send({ status: 'confirmed', quoted_amount: 4500 });
+    expect(res.status).toBe(200);
+    expect(Number((await db('service_bookings').where({ id: bookingId }).first()).quoted_amount)).toBe(4500);
+  });
+
+  it('rejects a zero or negative quoted_amount', async () => {
+    const { providerUser, bookingId } = await makeServiceBooking();
+    const res = await request(app)
+      .patch(`/api/services/market/bookings/${bookingId}/status`)
+      .set('Authorization', `Bearer ${providerUser.token}`)
+      .send({ status: 'confirmed', quoted_amount: 0 });
+    expect(res.status).toBe(400);
+  });
+
+  it('does not let the customer set their own quoted_amount', async () => {
+    const { customer, bookingId } = await makeServiceBooking();
+    const res = await request(app)
+      .patch(`/api/services/market/bookings/${bookingId}/status`)
+      .set('Authorization', `Bearer ${customer.token}`)
+      .send({ status: 'cancelled', quoted_amount: 1 });
+    expect(res.status).toBe(403);
+    expect((await db('service_bookings').where({ id: bookingId }).first()).quoted_amount).toBeNull();
   });
 });
 

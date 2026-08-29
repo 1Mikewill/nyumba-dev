@@ -143,6 +143,17 @@ export async function initDB() {
     t.string('mpesa_receipt'); t.json('raw_callback'); t.timestamps(true, true);
   });
 
+  // Widen mpesa_transactions so the one collection-audit table can also back
+  // service_bookings/rent_payments STK flows, not just bookings. Legacy rows
+  // (source_table null) imply 'bookings' via the existing booking_id column,
+  // which is kept for backward compatibility rather than migrated away.
+  if (await has('mpesa_transactions') && !await db.schema.hasColumn('mpesa_transactions', 'source_table')) {
+    await db.schema.alterTable('mpesa_transactions', t => {
+      t.string('source_table');
+      t.integer('source_id');
+    });
+  }
+
   // Records who did what in the admin dashboard -- e.g. "which admin approved
   // this listing" was previously unanswerable even though req.user.id was
   // available at every call site, it just never got written down anywhere.
@@ -200,7 +211,7 @@ export async function initExtendedDB() {
     t.integer('listing_id');
     t.integer('agent_id');
     t.datetime('scheduled_at');
-    t.string('status').defaultTo('pending'); // pending, confirmed, completed, ghosted
+    t.string('status').defaultTo('pending');
     t.boolean('deposit_paid').defaultTo(false);
     t.decimal('deposit_amount', 10, 2).defaultTo(500);
     t.string('deposit_mpesa_ref');
@@ -218,13 +229,19 @@ export async function initExtendedDB() {
     t.decimal('property_price', 14, 2);
     t.decimal('commission_rate', 5, 3); // e.g. 0.025 = 2.5%
     t.decimal('commission_amount', 14, 2);
-    t.string('status').defaultTo('pending'); // pending, paid, overdue
+    t.string('status').defaultTo('pending'); // pending, verified, rejected
     t.date('expected_date');
     t.date('paid_date');
     t.string('mpesa_ref');
     t.text('notes');
     t.timestamps(true, true);
   });
+  // Added once admin verification (PATCH /api/admin/commissions/:id/status)
+  // replaced the old agent self-service "mark paid" -- a rejected submission
+  // needs somewhere to record why, same as agent_licences/listing_verifications.
+  if (await has('commissions') && !await db.schema.hasColumn('commissions', 'rejection_reason')) {
+    await db.schema.alterTable('commissions', t => { t.text('rejection_reason'); });
+  }
 
   // EARB licence tracking
   if (!await has('agent_licences')) await db.schema.createTable('agent_licences', t => {
@@ -402,6 +419,120 @@ export async function initExtendedDB() {
     t.boolean('used').defaultTo(false);
     t.timestamps(true, true);
   });
+
+  // ── Payment ledger ──────────────────────────────────────────────────────
+  // Double-entry ledger: one row per party (a user, the platform, or the
+  // M-Pesa collection till) whose money the platform tracks. Balances are
+  // materialized here (not summed from ledger_entries on every read) since
+  // dashboards poll this frequently and there's no cache layer -- the only
+  // code allowed to write available_balance/pending_balance is server/ledger.js.
+  if (!await has('ledger_accounts')) await db.schema.createTable('ledger_accounts', t => {
+    t.increments('id');
+    t.string('owner_type').notNullable(); // user | platform | mpesa_suspense
+    t.integer('owner_id'); // users.id when owner_type='user'; null for the two singleton accounts
+    t.string('currency').defaultTo('KES');
+    t.decimal('available_balance', 14, 2).notNullable().defaultTo(0);
+    t.decimal('pending_balance', 14, 2).notNullable().defaultTo(0);
+    t.unique(['owner_type', 'owner_id']);
+    t.timestamps(true, true);
+  });
+
+  // One row per real-world money event (a booking paid, a payout sent).
+  // unique(source_table, source_id, type) makes posting idempotent against a
+  // retried Safaricom webhook or a duplicate trigger firing twice.
+  if (!await has('ledger_transactions')) await db.schema.createTable('ledger_transactions', t => {
+    t.increments('id');
+    t.string('reference').unique().notNullable();
+    t.string('type').notNullable(); // booking_payment | service_payment | rent_payment | landlord_subscription | commission | payout | refund
+    t.string('source_table');
+    t.integer('source_id');
+    t.decimal('amount', 14, 2).notNullable();
+    t.decimal('commission_rate', 5, 3); // frozen at posting time, not re-derived later
+    t.string('status').defaultTo('posted'); // posted | reversed
+    t.integer('reversed_transaction_id'); // self-referencing: the refund/reversal that undid this one
+    t.integer('created_by');
+    t.text('notes');
+    t.timestamps(true, true);
+    t.unique(['source_table', 'source_id', 'type']);
+    t.index(['type']);
+    t.index(['status']);
+  });
+
+  // The actual double entry. Every ledger_transaction posts >=2 rows here
+  // whose debits and credits sum to zero.
+  if (!await has('ledger_entries')) await db.schema.createTable('ledger_entries', t => {
+    t.increments('id');
+    t.integer('transaction_id').notNullable().references('id').inTable('ledger_transactions');
+    t.integer('account_id').notNullable().references('id').inTable('ledger_accounts');
+    t.string('direction').notNullable(); // debit | credit
+    t.decimal('amount', 14, 2).notNullable(); // always positive; direction carries the sign
+    t.string('balance_state').notNullable(); // pending | available
+    t.timestamp('released_at');
+    t.timestamps(true, true);
+    t.index(['transaction_id']);
+    t.index(['account_id', 'balance_state']);
+  });
+
+  if (!await has('payout_requests')) await db.schema.createTable('payout_requests', t => {
+    t.increments('id');
+    t.string('reference').unique().notNullable();
+    t.integer('account_id').notNullable().references('id').inTable('ledger_accounts');
+    t.integer('requested_by').notNullable();
+    t.decimal('amount', 14, 2).notNullable();
+    t.string('destination_phone').notNullable();
+    t.string('status').defaultTo('requested'); // requested | pending_approval | processing | completed | failed | rejected
+    t.boolean('requires_approval').defaultTo(false);
+    t.integer('approved_by');
+    t.timestamp('approved_at');
+    t.integer('ledger_transaction_id');
+    t.string('mpesa_conversation_id').unique();
+    t.string('mpesa_originator_conversation_id');
+    t.string('mpesa_transaction_id'); // B2C receipt from the result callback
+    t.text('failure_reason');
+    t.json('raw_result_callback');
+    t.timestamp('completed_at');
+    t.timestamps(true, true);
+    t.index(['status']);
+    t.index(['account_id']);
+  });
+
+  // Landlords pay OMARI a recurring monthly premium for the rent-collection
+  // feature rather than a per-payment commission -- rent itself is never cut.
+  if (!await has('landlord_subscriptions')) await db.schema.createTable('landlord_subscriptions', t => {
+    t.increments('id');
+    t.integer('landlord_id').notNullable().unique();
+    t.decimal('amount', 10, 2).notNullable();
+    t.string('status').defaultTo('active'); // active | lapsed
+    t.timestamp('next_charge_at');
+    t.timestamp('last_charged_at');
+    t.timestamps(true, true);
+  });
+
+  // One row per billing cycle for a landlord_subscriptions row -- needed
+  // because ledger_transactions' idempotency key is (source_table, source_id,
+  // type), so a recurring monthly charge can never key off the subscription's
+  // own id directly (a second month's charge would be silently treated as a
+  // duplicate of the first and never post). This is the same "per-event row"
+  // shape rent_payments already uses (one row per period) for the same reason.
+  if (!await has('landlord_subscription_charges')) await db.schema.createTable('landlord_subscription_charges', t => {
+    t.increments('id');
+    t.integer('subscription_id').notNullable().references('id').inTable('landlord_subscriptions');
+    t.integer('landlord_id').notNullable();
+    t.decimal('amount', 10, 2).notNullable();
+    t.string('period').notNullable(); // 'YYYY-MM'
+    t.string('status').defaultTo('pending'); // pending | paid | failed
+    t.string('mpesa_ref');
+    t.timestamps(true, true);
+    t.unique(['subscription_id', 'period']);
+  });
+
+  // Seed the two singleton non-user accounts exactly once, idempotently.
+  if (!await db('ledger_accounts').where({ owner_type: 'platform' }).first()) {
+    await db('ledger_accounts').insert({ owner_type: 'platform', owner_id: null });
+  }
+  if (!await db('ledger_accounts').where({ owner_type: 'mpesa_suspense' }).first()) {
+    await db('ledger_accounts').insert({ owner_type: 'mpesa_suspense', owner_id: null });
+  }
 
   console.log('✅ Extended database tables ready');
 }

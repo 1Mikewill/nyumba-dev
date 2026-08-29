@@ -25,7 +25,7 @@ The product supports five principal user roles:
 | Agent | Create and manage listings, maintain a CRM pipeline, schedule viewings, track commissions, and submit an EARB licence for review. |
 | Landlord | Manage owned listings, tenants, rent records, maintenance work, documents, and landlord reporting. |
 | Service provider | Maintain a marketplace profile and review assigned service jobs. |
-| Admin | View a platform-wide metrics overview; moderate listing publication, agent-licence verification, and service-provider verification; oversee bookings and M-Pesa transactions across every user; search/manage user accounts, change roles, and suspend/reactivate access; review an audit log of every admin action taken. |
+| Admin | View a platform-wide metrics overview; moderate listing publication, agent-licence verification, and service-provider verification; oversee bookings and M-Pesa transactions across every user; approve/reject M-Pesa B2C payouts and verify agent commissions against the real ledger; review a read-only ledger reconciliation view; search/manage user accounts, change roles, and suspend/reactivate access; review an audit log of every admin action taken. Every list-style tab (bookings, payments, listings, licences, verifications, providers, commissions, payouts, ledger, users, audit log) shares one numbered-table + summary-card + volume/status/revenue-analytics pattern rather than eleven bespoke views. |
 
 Key domain capabilities include:
 
@@ -34,6 +34,7 @@ Key domain capabilities include:
 - Listing submission, moderation, Cloudinary-backed photo uploads, agent detail pages, and user engagement features.
 - Purchase/rental/stay booking workflows with Safaricom Daraja M-Pesa STK Push initiation, callback handling, and status polling.
 - Agent CRM, services marketplace, extended-stay/corporate features, landlord tenancy/rent/document workflows, and SEO sitemap/robots/meta handling.
+- A real, Uber/Bolt-style double-entry payment ledger: every booking, service job, rent payment, and landlord subscription charge posts a balanced ledger transaction (not just a status flip), held funds release on their real trigger event (check-in, job completion, or a fixed window), and agents/landlords/providers can withdraw a real available balance via M-Pesa B2C payouts (shipped behind a disabled feature flag pending a live Safaricom Initiator credential).
 
 ## Architecture
 
@@ -106,12 +107,16 @@ omari/
 ├── playwright.config.js           # Browser-test server and Playwright settings
 ├── render.yaml                    # Render build, health check, and production environment definition
 ├── .env.example                   # Safe template for local/server and Vite environment variables
+├── nodemon.json                   # Scopes the dev API's file watcher to server/ only (avoids restart loops from vite/Playwright output)
 ├── ROADMAP.md                     # Project delivery history, scope decisions, and known follow-up work
 ├── server/
 │   ├── index.js                   # Express composition root, production static serving, health/SEO endpoints
 │   ├── db.js                      # Knex setup plus bootstrap schema creation/evolution routines
 │   ├── mailer.js                  # SMTP-configured mail sender with a safe logging fallback
 │   ├── seo.js                     # SEO metadata, sitemap, robots.txt, and HTML metadata injection helpers
+│   ├── ledger.js                  # Double-entry posting engine: postLedgerTransaction, hold/release, reversal
+│   ├── mpesaAuth.js               # Shared Safaricom Daraja OAuth token logic used by both STK and B2C
+│   ├── mpesaB2C.js                # M-Pesa B2C payout initiation (Business-to-Customer, real payouts out)
 │   ├── data/
 │   │   └── counties.js            # Canonical list of Kenyan counties used in SEO sitemap generation
 │   ├── middleware/
@@ -121,12 +126,13 @@ omari/
 │       ├── listings.js            # Listing discovery, ownership-managed CRUD, and Cloudinary photo uploads
 │       ├── agents.js              # Public agent browsing/details and agent-profile creation
 │       ├── bookings.js            # Customer property/stay booking records and cancellation
-│       ├── mpesa.js               # STK Push, provider callback, local transaction state, and status query
-│       ├── crm.js                 # Agent leads, viewings, commissions, licences, and market data
-│       ├── landlord.js            # Landlord tenants, rent, documents, and overview operations
+│       ├── mpesa.js               # STK Push (all payment types), provider callback, ledger posting on success
+│       ├── payouts.js             # Balance lookup, debit-first payout requests, B2C result/timeout callbacks
+│       ├── crm.js                 # Agent leads, viewings, commission submission, licences, and market data
+│       ├── landlord.js            # Landlord tenants, rent, documents, subscription self-serve, and overview operations
 │       ├── services_market.js     # Provider profiles, marketplace jobs, reviews, categories, and metrics
 │       ├── stays_ext.js           # Extended-stay listings, corporate accounts, destinations, and host reporting
-│       ├── admin.js               # Listing and agent-licence moderation
+│       ├── admin.js               # Listing/licence/verification/provider moderation, payouts, commissions, ledger, users, audit
 │       └── ...                    # Alerts, enquiries, messages, maintenance, saved/recent views, and requests
 ├── src/
 │   ├── css/
@@ -182,14 +188,15 @@ Every protected endpoint expects `Authorization: Bearer <jwt>`. Successful endpo
 | `/api/listings` | Browse, read, create, update, delete, upload photos, list own records, submit/read an ownership-verification document | Query filters (`type`, `county`, price, beds, text, pagination) or listing JSON/multipart photos/verification document in; listing records and metadata out. Creation is restricted to agent, landlord, or admin roles; verification submission requires listing ownership or admin. |
 | `/api/agents` | Browse verified agents, view details/listings, create agent profile | Public filters/detail requests or authenticated profile payloads in; agent objects out. |
 | `/api/bookings` | List own bookings, create booking, cancel booking | Authenticated booking details in; booking reference/status records out. |
-| `/api/mpesa` | Start STK, receive callback, read/query transaction status | Phone/payment/booking information or Daraja callback in; checkout IDs and payment state out. |
+| `/api/mpesa` | Start STK (bookings, service jobs, rent, landlord subscription), receive callback, read/query transaction status | Phone/payment/source-record information or Daraja callback in; checkout IDs, payment state, and a posted ledger transaction on success out. |
+| `/api/payouts` | Read own ledger balance, request a payout, B2C result/timeout callbacks | Authenticated withdrawal requests in; a debit-first reserved payout (auto-fired below KES 10,000, queued for admin approval at/above it) out. Destination phone is always the caller's own verified number, never client-supplied. |
 | `/api/alerts`, `/api/saved-properties`, `/api/recently-viewed`, `/api/requests` | Buyer engagement and persistence. Approving a listing (`/api/admin`) now emails every matching active alert. | Alert/listing/request payloads in; user-specific records or public open requests out. |
 | `/api/enquiries`, `/api/messages`, `/api/maintenance` | Property contact, communication, and maintenance workflows | Contact/message/maintenance payloads in; created or updated record acknowledgements out. |
-| `/api/crm` | Leads, pipeline, viewings, commissions, licence, performance, market information | Agent/admin-authenticated CRM fields in; owned CRM records, aggregates, and matches out. |
+| `/api/crm` | Leads, pipeline, viewings, commission submission (verification now happens only via `/api/admin/commissions/:id/status`, not agent self-service), licence, performance, market information | Agent/admin-authenticated CRM fields in; owned CRM records, aggregates, and matches out. |
 | `/api/services/market` | Provider profiles (now including `email`, for real contact links), service jobs, reviews, categories, marketplace metrics | Provider/job/review payloads in; provider, booking, category, and aggregate data out. |
 | `/api/stays/ext` | Stay attributes, pricing suggestion, corporate users, destinations, tax/host reporting | Stay listing/corporate data and query filters in; extended stay records and report data out. |
 | `/api/landlord` | Landlord overview, tenants, rent generation/payment, documents | Landlord-authenticated management operations and upload data in; owner-scoped records/files out. |
-| `/api/admin` | Platform overview metrics; listing (now including fraud/plausibility flags on the pending queue), EARB licence, listing-ownership-verification, and service-provider moderation; read-only booking/M-Pesa oversight; user search/role-change/suspend; audit log | Admin-only status decisions or user-management actions in; moderation queues, user directory, aggregate counts, audit trail, and state changes out. |
+| `/api/admin` | Platform overview metrics; listing (now including fraud/plausibility flags on the pending queue), EARB licence, listing-ownership-verification, and service-provider moderation; read-only booking/M-Pesa oversight; commission verification (posts a real ledger credit); payout approval/rejection; read-only ledger accounts/transactions/reconciliation; landlord subscription activation; user search/role-change/suspend; audit log | Admin-only status decisions or user-management actions in; every list route returns `{ total, data, summary }` — `summary` is a shared aggregation (status/category breakdowns, a realized-revenue total where relevant, and a zero-filled 30-day trend) computed server-side so the dashboard never has to derive it client-side. |
 
 ### Supporting HTTP endpoints
 
@@ -206,7 +213,7 @@ PostgreSQL is the system of record. `initDB()` creates the core account, listing
 | Identity and profile | `users`, `agents`, `password_resets` |
 | Platform administration | `admin_audit_log` |
 | Real estate | `listings`, `bookings`, `enquiries`, `saved_properties`, `recently_viewed`, `alerts`, `requests` |
-| Payments | `mpesa_transactions` |
+| Payments | `mpesa_transactions` (now source-polymorphic via `source_table`/`source_id`, not booking-only), `ledger_accounts`, `ledger_transactions`, `ledger_entries`, `payout_requests`, `landlord_subscriptions`, `landlord_subscription_charges` |
 | Communication and operations | `messages`, `maintenance`, `tenants`, `rent_payments`, `documents` |
 | Agent CRM | `leads`, `client_preferences`, `viewings`, `commissions`, `agent_licences`, `market_data` |
 | Marketplace | `service_providers`, `service_bookings` |
@@ -221,9 +228,11 @@ Implemented controls include:
 - Password hashing with bcrypt (work factor 12), short-lived password-reset tokens stored as hashes, and generic reset responses that avoid account enumeration.
 - HS256 JWT verification with an explicit algorithm allowlist. A per-user `token_version` check supports immediate invalidation after a password reset.
 - `requireAuth` and role guards on most ownership-sensitive routes, with explicit ownership checks in listing and landlord operations.
-- Helmet, production fail-closed CORS requiring `ALLOWED_ORIGIN`, proxy awareness, and route-class-specific rate limits.
+- Helmet, production fail-closed CORS requiring `ALLOWED_ORIGIN`, proxy awareness, and route-class-specific rate limits. The strict, brute-force-oriented limiter is scoped to only the credential-sensitive auth routes (register, login, forgot/reset-password, Google sign-in) — a signed-in user's own routine `GET /api/auth/me` session checks fall under the general, much higher API-wide limit instead, after a real incident where legitimate traffic volume could throttle a real user's own session.
 - 10 MB per-file in-memory listing upload limit, Cloudinary remote storage, and restricted MIME checking for landlord documents.
-- M-Pesa booking charges are derived from the stored booking total rather than accepting the browser-supplied amount.
+- M-Pesa charges (bookings, service jobs, rent, landlord subscription) are always derived from the stored source record's own amount column rather than accepting the browser-supplied amount.
+- Payout requests reserve funds atomically (row-locked debit before Safaricom is ever called), always resolve `destination_phone` server-side from the caller's own verified number, and require admin approval at or above KES 10,000; any failure reverses the ledger debit rather than leaving funds in limbo.
+- Client session restoration (`restoreSession()`) distinguishes a genuine 401/403 (immediate logout) from a transient failure such as a 429 or dropped network request (retried twice before giving up), so a brief server hiccup no longer signs a real user out.
 - Production error handling intentionally exits after uncaught exceptions/rejections so a process manager can restart from a known state.
 
 ## Architecture review
@@ -246,7 +255,7 @@ Implemented controls include:
 | High — partially addressed (uncommitted) | User/API data is interpolated into `innerHTML` without evident output encoding (for example, listing title, town, agent name, and photo URL in `realPropCard`). | Stored data can become an XSS vector. | `src/js/rendering.js` now provides `escapeHtml`/`safeAssetUrl`/`safeInteger` and they're applied to `app.js`'s real-listing/agent card renderers and the admin/provider/user dashboards. **Still open**: `agent-dashboard.js`, `landlord-dashboard.js`, and roughly 96 of `app.js`'s 112 `innerHTML` sites remain unescaped. A restrictive CSP still requires removing inline `onclick` handlers first, which hasn't started. |
 | High | Schema evolution occurs at application startup via `hasTable`/`alterTable`; relationships mostly lack database foreign keys and query-supporting indexes. | No migration history/rollback path; concurrent deploys and data integrity/performance risks grow with scale. | Move to versioned Knex migrations, add foreign keys/check constraints, and index common ownership/filter/order fields. |
 | Medium | Input validation is largely per-route manual checks; several query `limit`/numeric inputs are directly converted with `Number()` and not bounded centrally. | Invalid, excessive, or semantically inconsistent input can reach database/business logic. | Use a schema validator (e.g. Zod/Joi/express-validator), define pagination caps/defaults, enums, date/amount/phone validation, and a consistent error contract. |
-| Medium | Payment callback and transaction state updates are multi-statement operations rather than a single database transaction. Several M-Pesa routes are public by design but expose powerful lifecycle operations. | A partial DB failure may leave payment and booking state out of sync; operational abuse surface is larger than necessary. | Wrap coupled transaction/booking writes in `db.transaction`; require ownership/auth for client initiation/status operations where compatible with Daraja callbacks, and add monitoring/audit logs. |
+| Medium — mostly addressed | Payment callback and transaction state updates were multi-statement operations rather than a single database transaction. | A partial DB failure could leave payment and booking state out of sync. | Addressed for the money-moving path: `server/ledger.js`'s `postLedgerTransaction` wraps every posting (booking/service/rent/subscription payment, commission verification, payout request/approval/rejection) in `db.transaction`, is idempotent against a retried webhook via a `(source_table, source_id, type)` uniqueness constraint, and locks affected accounts in a stable order to avoid deadlocks. Several M-Pesa/B2C callback routes remain public by design (Safaricom can't authenticate as an app user) but only ever act on a matching `pending`/`processing` record, closing the replay/forgery surface. |
 | Medium | The frontend still contains mock data and parallel mock/real flows documented in `ROADMAP.md`. | Users can encounter inconsistent behavior and legacy code keeps the app difficult to reason about. | Assign an owner and removal milestone per mock flow; migrate each UI surface to a shared real-data component/API client. |
 | Medium | CSS is one global ~92 KB stylesheet and browser auth state is token storage in `localStorage`. | Styles are harder to isolate; an XSS issue can expose bearer tokens. | Split styles by feature/tokens and, when the threat model warrants it, move sessions to secure HttpOnly cookies with CSRF protection. |
 
@@ -356,13 +365,13 @@ npm run test:e2e
 
 ## Testing and deployment
 
-The repository includes Vitest/Supertest coverage for authentication (including registration phone/password-length validation), authorization, listing ownership (including ownership-verification document submission and admin-only file access), alerts/saved/recent/request CRUD, M-Pesa flow safeguards, SEO helpers, routing, admin licence transactions, agent onboarding/CRM access, marketplace booking authorization (including provider-registration phone validation), output-escaping helpers, admin user management (search/role-change/suspend, including live token-revocation behavior), platform overview aggregates, service-provider verification, read-only booking/M-Pesa oversight, the admin audit log, alert-match email notifications, listing fraud/plausibility flags (price outliers and cross-agent duplicate detection), the listing ownership-verification approval transaction, the Kenyan phone normalize/validate helper, and dashboard behavior. Playwright covers a persisted saved-property browser smoke test, dashboard route-gating (unauthenticated/wrong-role redirects, and confirming a legitimate admin hard-refreshing the URL directly still gets in), county filtering (directory clicks and the advanced-filter dropdown actually filter, not just navigate), and a session-data-leak regression (cached landlord/CRM data is cleared on sign-out so it can't be read by the next person on a shared tab).
+The repository includes Vitest/Supertest coverage for authentication (including registration phone/password-length validation), authorization, listing ownership (including ownership-verification document submission and admin-only file access), alerts/saved/recent/request CRUD, M-Pesa flow safeguards, SEO helpers, routing, admin licence transactions, agent onboarding/CRM access, marketplace booking authorization (including provider-registration phone validation), output-escaping helpers, admin user management (search/role-change/suspend, including live token-revocation behavior), platform overview aggregates, service-provider verification, read-only booking/M-Pesa oversight, the admin audit log, alert-match email notifications, listing fraud/plausibility flags (price outliers and cross-agent duplicate detection), the listing ownership-verification approval transaction, the Kenyan phone normalize/validate helper, dashboard behavior, the ledger posting engine (balanced-entry enforcement, idempotent posting, hold/release transitions, reversal-nets-to-zero), landlord subscription billing, and payout requests (including the `PAYOUTS_ENABLED` kill switch). Playwright covers a persisted saved-property browser smoke test, dashboard route-gating (unauthenticated/wrong-role redirects, and confirming a legitimate admin hard-refreshing the URL directly still gets in), county filtering (directory clicks and the advanced-filter dropdown actually filter, not just navigate), a session-data-leak regression (cached landlord/CRM data is cleared on sign-out so it can't be read by the next person on a shared tab), session-restore resilience (a transient failure retries; a suspended account logs out immediately), real ledger balance/withdraw UI across every earning dashboard, a full real-service-booking lifecycle against a real Safaricom sandbox STK push, the real Privacy Policy/Terms of Service modals, and three further live-found QA fixes (a role-gate race, a duplicate photo-upload listener, and Map Search's dead action button).
 
 The current verification run completed successfully:
 
 ```text
-Vitest: 21 test files passed, 172 tests passed
-Playwright: 8 of 8 e2e tests passed
+Vitest: 27 test files passed, 255 tests passed
+Playwright: 19 of 19 e2e tests passed
 Vite production build: passed
 ```
 
@@ -394,3 +403,7 @@ A free-tier beta instance is live at `https://nyumba-zvio.onrender.com`, seeded 
 20. ~~Add a client-side safety net for a stuck Google Sign-In popup.~~ Done, not yet committed — a real production bug found and reported by the user: the "Continue with Google" popup can open to a blank `accounts.google.com` page and never resolve (a Google-side origin-authorization issue, not fixable from this codebase). Since that's a separate, cross-origin window this app has no handle on, the fix is a visible escape hatch on our own page instead: if window focus doesn't return within 8 seconds of clicking the button, a persistent on-page hint appears pointing to the email/password fallback (a toast wouldn't be seen since the user's attention is on the other window).
 21. ~~Add a password show/hide toggle to the sign-in/sign-up/reset-password fields.~~ Done, not yet committed — raised directly by the user; none of the four password fields had one. New `togglePasswordVisibility()` + a `.pw-wrap`/`.pw-eye` CSS pattern, applied consistently across all four.
 22. ~~Bring the Map Search page's Tour/Share buttons to real listings everywhere.~~ Done, not yet committed — raised directly by the user, who wanted the same Tour/Share capability outside Map Search (which still runs on mock data). Real listings previously had neither: no photo tour, no working share, and clicking a card opened a one-line toast instead of a detail view. Added a real photo-gallery lightbox (`#m-real-gallery`, honest "no photos yet" fallback rather than the mock system's fake gradient-room tour), real-data Share (`REAL_AD_COPY`, "Verified Listing" claimed only when actually true), and a real detail modal (`#m-real-view`, replacing the toast) — all on `realPropCard()`, so every real grid gets them. Found and fixed a real bug while testing: `_rvId`, a module-scoped variable, was referenced directly inside inline `onclick=""` attributes, which run in global scope and can't see it — fixed with `rvOpenGallery()`/`rvOpenShare()` wrappers on `window`. See `ROADMAP.md` Phase 6. Deliberately out of scope: migrating Map Search itself off mock data (would also need a location-picker added to the listing form, since `lat`/`lng` are never captured today).
+23. ~~Replace the five ad-hoc "has this been paid" flags with a real double-entry ledger, and add M-Pesa B2C payouts.~~ Done, not yet committed — see `OMARI_Payment_Ledger_Architecture.docx` for the full design and as-built detail. New `server/ledger.js`, `server/mpesaAuth.js`, `server/mpesaB2C.js`, `server/routes/payouts.js`, and six new tables. Real STK collection now covers all four payment types (bookings, service jobs, rent, landlord subscription premium), each posts a balanced ledger transaction, held funds release on their real trigger event, and agents/landlords/providers can withdraw a real balance. Shipped behind `PAYOUTS_ENABLED=false` pending a real Safaricom Initiator credential — an operational step, not a code gap.
+24. ~~Rebuild the services marketplace's "Book Now" flow, which was a client-only mock with no backend behind it.~~ Done, not yet committed — the backend routes it needed were already fully built and simply never called. A real request now creates a real `service_bookings` row, the provider quotes and the customer pays via a real STK push, and the provider completes the job, releasing earnings to their ledger balance. Verified with a Playwright test driving a real browser through the entire lifecycle against the Safaricom sandbox.
+25. ~~Convert every Admin list tab (bookings, payments, listings, licences, verifications, providers, commissions, payouts, ledger, users, audit log) from a stack of cards to a numbered table with a summary strip and volume/status/revenue analytics.~~ Done, not yet committed — raised directly by the user via an annotated screenshot of the Booking Oversight tab, with explicit direction to apply the treatment to every list tab at once. One shared server-side aggregation helper (`computeListSummary` in `server/routes/admin.js`) and one shared set of frontend table/chart components (`admin-dashboard.js`) back all eleven tabs. Caught and fixed a real regression in the same pass: four routes had already gained a `{total, data, summary}` response shape while their frontend loaders still assumed a bare array.
+26. ~~Scope the strict auth rate limiter away from a signed-in user's own session checks, and make `restoreSession()` resilient to a transient failure.~~ Done, not yet committed — found while investigating a real flaky test: the general `/api/` limiter (not the auth-specific one) was being exhausted by a single clean full-suite test run, and `restoreSession()` was treating that 429 identically to a genuine 401, logging a real user out on a transient hiccup. Fixed both: the strict limiter now only covers register/login/forgot-password/reset-password/google, and `restoreSession()` retries a non-401/403 failure twice before giving up.

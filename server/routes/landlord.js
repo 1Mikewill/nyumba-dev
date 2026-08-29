@@ -5,6 +5,7 @@ import fs from 'fs';
 import { fileURLToPath } from 'url';
 import { db } from '../db.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
+import { LANDLORD_MONTHLY_PREMIUM_KES } from './mpesa.js';
 
 const router = Router();
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -116,7 +117,7 @@ router.get('/rent', async (req, res) => {
   try {
     const rows = await db('rent_payments as rp')
       .join('tenants as t', 'rp.tenant_id', 't.id')
-      .select('rp.*', 't.name as tenant_name', 't.unit_label')
+      .select('rp.*', 't.name as tenant_name', 't.unit_label', 't.phone as tenant_phone')
       .where('rp.landlord_id', req.user.id)
       .orderBy('rp.due_date', 'desc');
     res.json(rows);
@@ -152,6 +153,52 @@ router.patch('/rent/:id/paid', async (req, res) => {
       mpesa_ref: mpesa_ref || null, updated_at: new Date(),
     });
     res.json({ message: 'Marked as paid' });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+// ── SUBSCRIPTION (rent-collection premium) ────────────────────────────────
+// Self-serve half of enrollment -- an admin can also activate/deactivate a
+// landlord's subscription from the Admin dashboard (PATCH
+// /api/admin/landlords/:userId/subscription), landing on this exact same row.
+router.get('/subscription', async (req, res) => {
+  try {
+    const sub = await db('landlord_subscriptions').where({ landlord_id: req.user.id }).first();
+    res.json({
+      active: sub?.status === 'active',
+      amount: sub ? Number(sub.amount) : null,
+      next_charge_at: sub?.next_charge_at || null,
+      last_charged_at: sub?.last_charged_at || null,
+    });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+router.post('/subscription/subscribe', async (req, res) => {
+  try {
+    if (!LANDLORD_MONTHLY_PREMIUM_KES) return res.status(400).json({ error: 'Rent collection premium is not yet configured' });
+    const existing = await db('landlord_subscriptions').where({ landlord_id: req.user.id }).first();
+    if (existing?.status === 'active') return res.status(409).json({ error: 'Already subscribed' });
+
+    if (existing) {
+      await db('landlord_subscriptions').where({ id: existing.id }).update({
+        status: 'active', amount: LANDLORD_MONTHLY_PREMIUM_KES,
+        next_charge_at: db.raw("now() + interval '1 month'"), updated_at: new Date(),
+      });
+    } else {
+      await db('landlord_subscriptions').insert({
+        landlord_id: req.user.id, amount: LANDLORD_MONTHLY_PREMIUM_KES, status: 'active',
+        next_charge_at: db.raw("now() + interval '1 month'"),
+      });
+    }
+    res.status(201).json({ message: 'Subscribed to the rent collection premium' });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+router.post('/subscription/cancel', async (req, res) => {
+  try {
+    const existing = await db('landlord_subscriptions').where({ landlord_id: req.user.id, status: 'active' }).first();
+    if (!existing) return res.status(404).json({ error: 'No active subscription' });
+    await db('landlord_subscriptions').where({ id: existing.id }).update({ status: 'lapsed', updated_at: new Date() });
+    res.json({ message: 'Subscription cancelled' });
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 

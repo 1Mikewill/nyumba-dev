@@ -8,6 +8,8 @@ import fs from 'fs';
 import { fileURLToPath } from 'url';
 import { db, initDB, initExtendedDB } from './db.js';
 import { metaForPath, injectMeta, buildSitemapXml, buildRobotsTxt } from './seo.js';
+import { releaseMaturedHolds } from './ledger.js';
+import { chargeLandlordSubscriptions } from './routes/mpesa.js';
 
 import authRoutes        from './routes/auth.js';
 import listingsRoutes    from './routes/listings.js';
@@ -21,6 +23,7 @@ import crmRoutes        from './routes/crm.js';
 import svcMktRoutes    from './routes/services_market.js';
 import staysRoutes      from './routes/stays_ext.js';
 import mpesaRoutes       from './routes/mpesa.js';
+import payoutsRoutes     from './routes/payouts.js';
 import landlordRoutes    from './routes/landlord.js';
 import adminRoutes       from './routes/admin.js';
 import savedPropertiesRoutes from './routes/saved-properties.js';
@@ -66,8 +69,19 @@ app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
 // Rate limiting
-app.use('/api/', rateLimit({ windowMs: 15 * 60 * 1000, max: 300 }));
-app.use('/api/auth/', rateLimit({ windowMs: 15 * 60 * 1000, max: 20 }));
+// Overridable so a heavy local/CI end-to-end run (a single clean pass of a
+// large Playwright suite can itself approach this ceiling, purely from real
+// page loads and dashboard interactions) can raise it for that context
+// without ever touching the real, unset-by-default production value.
+app.use('/api/', rateLimit({ windowMs: 15 * 60 * 1000, max: Number(process.env.API_RATE_LIMIT_MAX) || 300 }));
+// Scoped to the actual credential-guessing/abuse-sensitive endpoints, not the
+// whole /api/auth/ prefix -- GET/PUT /api/auth/me already require a valid JWT
+// (requireAuth), so there's no brute-force surface there for this limiter to
+// protect; it previously just throttled routine session-hydration checks that
+// fire on every page load, which a heavy legitimate session (many tabs, a
+// flaky network causing retries) could trip for no security benefit.
+const authRateLimit = rateLimit({ windowMs: 15 * 60 * 1000, max: 20 });
+['register', 'login', 'forgot-password', 'reset-password', 'google'].forEach(p => app.use(`/api/auth/${p}`, authRateLimit));
 app.use('/api/mpesa/', rateLimit({ windowMs: 60 * 1000, max: 30 }));
 
 // ── Routes ───────────────────────────────────────────────────
@@ -80,6 +94,7 @@ app.use('/api/enquiries',   enquiriesRoutes);
 app.use('/api/messages',    messagesRoutes);
 app.use('/api/maintenance', maintenanceRoutes);
 app.use('/api/mpesa',       mpesaRoutes);
+app.use('/api/payouts',     payoutsRoutes);
 app.use('/api/crm',         crmRoutes);
 app.use('/api/services/market', svcMktRoutes);
 app.use('/api/stays/ext',   staysRoutes);
@@ -131,6 +146,17 @@ async function start() {
     console.log(`   Health      →  http://localhost:${PORT}/api/health`);
     console.log(`   M-Pesa STK  →  POST http://localhost:${PORT}/api/mpesa/stk\n`);
   });
+
+  // Releases rent_payment (net_t_plus_1) and booking_payment (check_in) holds
+  // once their maturity condition arrives. Hold periods here are measured in
+  // days, not seconds, so an hourly in-process sweep is simple and sufficient
+  // -- no cron dependency exists anywhere else in this repo. Caught per-tick
+  // so one bad sweep (e.g. a transient DB blip) never becomes an uncaught
+  // rejection that takes the whole server down.
+  setInterval(() => {
+    releaseMaturedHolds().catch(err => console.error('releaseMaturedHolds sweep failed:', err.message));
+    chargeLandlordSubscriptions().catch(err => console.error('chargeLandlordSubscriptions sweep failed:', err.message));
+  }, 60 * 60 * 1000);
 }
 
 // Only auto-start (bind a port, run migrations) when this file is the actual

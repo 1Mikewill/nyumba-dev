@@ -1,0 +1,5 @@
+{
+  "watch": ["server"],
+  "ext": "js,mjs,cjs,json",
+  "ignore": ["dist/*", "test-results/*", "playwright-report/*", "coverage/*", "data/*"]
+}

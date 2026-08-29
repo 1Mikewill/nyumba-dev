@@ -244,6 +244,40 @@
   </div>
 </div></div>
 
+<!-- Request a service from a specific real provider -- creates a real
+     service_bookings row (POST /api/services/market/bookings), unlike m-svc
+     which still backs the older category quick-book mock flow. -->
+<div class="mo" id="m-request-service"><div class="md">
+  <div class="mh"><div class="mt">Request Service</div><button class="mx" onclick="CM('m-request-service')">✕</button></div>
+  <div class="mb">
+    <div id="svcrq-form">
+      <div style="display:flex;align-items:center;gap:12px;background:var(--sur2);border-radius:var(--r);padding:12px 14px;margin-bottom:16px;border:1px solid var(--bdr);">
+        <div style="width:44px;height:44px;border-radius:50%;background:#2A9D8F;display:flex;align-items:center;justify-content:center;font-size:16px;font-weight:700;color:#fff;flex-shrink:0;" id="svcrq-avatar"></div>
+        <div><div style="font-weight:600;font-size:14px;" id="svcrq-provider-name"></div><div style="font-size:12px;color:var(--stone);margin-top:1px;" id="svcrq-provider-meta"></div></div>
+      </div>
+      <div class="fg"><label class="fl">Service Needed</label><select class="fs" id="svcrq-category"></select></div>
+      <div class="fg"><label class="fl">Describe the job</label><textarea class="ft" id="svcrq-description" style="min-height:65px;" placeholder="What needs to be done?"></textarea></div>
+      <div class="fg"><label class="fl">Address / Location</label><input class="fi" id="svcrq-location" placeholder="Where should the provider go?"></div>
+      <div class="fr">
+        <div class="fg"><label class="fl">Date &amp; Time</label><input class="fi" type="datetime-local" id="svcrq-datetime"></div>
+        <div class="fg"><label class="fl">Estimated Hours</label><input class="fi" type="number" id="svcrq-hours" min="1" max="12" value="2"></div>
+      </div>
+      <label style="display:flex;align-items:center;gap:8px;font-size:13px;color:var(--dark);margin-bottom:16px;cursor:pointer;"><input type="checkbox" id="svcrq-emergency"> This is an emergency (50% surge fee)</label>
+      <button class="btn bp" style="width:100%;justify-content:center;padding:12px;" id="svcrq-submit-btn" onclick="submitServiceRequest()">Send Request</button>
+    </div>
+    <div id="svcrq-result" style="display:none;text-align:center;padding:10px 0;">
+      <div style="font-size:44px;margin-bottom:10px;" id="svcrq-result-icon">✅</div>
+      <div style="font-size:14px;font-weight:600;color:var(--dark);margin-bottom:6px;" id="svcrq-result-title"></div>
+      <div style="font-size:13px;color:var(--stone);margin-bottom:18px;" id="svcrq-result-msg"></div>
+      <div id="svcrq-pay-block" style="display:none;">
+        <div class="fg" style="text-align:left;"><label class="fl">Phone (M-Pesa)</label><input class="fi" id="svcrq-pay-phone" placeholder="07xx xxx xxx"></div>
+        <button class="btn bp" style="width:100%;justify-content:center;padding:12px;margin-bottom:8px;" onclick="payForServiceRequest()">Pay <span id="svcrq-pay-amount"></span> with M-Pesa</button>
+      </div>
+      <button class="btn bg" style="width:100%;justify-content:center;" onclick="CM('m-request-service');SP('services');setSvcTab('mybookings')">View My Bookings</button>
+    </div>
+  </div>
+</div></div>
+
 <!-- M-Pesa -->
 <div class="mo" id="m-mpesa"><div class="md" style="max-width:400px;">
   <div class="mh"><div class="mt">M-Pesa Payment</div><button class="mx" onclick="CM('m-mpesa')">✕</button></div>
@@ -1435,8 +1469,8 @@
       <div class="fln" onclick="openBlogArticle('b5')">Blog</div>
       <div class="fln" onclick="openCareers()">Careers</div>
       <div class="fln" onclick="openAbout()">Press &amp; Media</div>
-      <div class="fln" onclick="T('Privacy policy opening…')">Privacy Policy</div>
-      <div class="fln" onclick="T('Terms of service opening…')">Terms of Service</div>
+      <div class="fln" onclick="openPrivacyPolicy()">Privacy Policy</div>
+      <div class="fln" onclick="openTermsOfService()">Terms of Service</div>
     </div>
   </div>
   <div class="fbt">

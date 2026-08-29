@@ -2,28 +2,178 @@ import { Router } from 'express';
 import axios from 'axios';
 import { db } from '../db.js';
 import { normalizeKenyanPhone } from '../phone.js';
+import { postLedgerTransaction } from '../ledger.js';
+import { getMpesaToken, MPESA_BASE } from '../mpesaAuth.js';
 
 const router = Router();
 
-const CONSUMER_KEY    = process.env.MPESA_CONSUMER_KEY;
-const CONSUMER_SECRET = process.env.MPESA_CONSUMER_SECRET;
+// A property-viewing/rent deposit (bookings.type !== 'stay') has no natural
+// commission precedent the way a stay booking does -- default to 0% (the
+// full amount payable to the agent) until a real business rate is set, same
+// "safe default, configure later" pattern used for service jobs.
+const LEDGER_COMMISSION_RATE_BOOKING = Number(process.env.LEDGER_COMMISSION_RATE_BOOKING || 0);
+
+// Posts the real double-entry ledger transaction for a paid booking: the
+// gross amount leaves mpesa_suspense, split between the platform's
+// commission and the listing's agent. Idempotent (postLedgerTransaction's
+// own unique constraint) -- safe to call from both /callback and /query,
+// since only one of those two paths ever actually runs for a given payment
+// depending on environment (see /query's own comment below).
+async function postBookingPaymentLedger(bookingId, grossAmount) {
+  const booking = await db('bookings').where({ id: bookingId }).first();
+  if (!booking) return;
+  const listing = booking.listing_id ? await db('listings').where({ id: booking.listing_id }).first() : null;
+  const staysRow = listing?.type === 'stay'
+    ? await db('stays_listings').where({ listing_id: listing.id }).first()
+    : null;
+  const rate = staysRow ? Number(staysRow.direct_booking_rate) : LEDGER_COMMISSION_RATE_BOOKING;
+
+  const gross = Number(grossAmount);
+  const commissionAmt = +(gross * rate).toFixed(2);
+  const payableAmt = +(gross - commissionAmt).toFixed(2);
+  const agentId = listing?.agent_id || null;
+
+  const entries = [{ ownerType: 'mpesa_suspense', ownerId: null, direction: 'debit', amount: gross }];
+  if (agentId && payableAmt > 0) {
+    // Skip a zero-amount "commission" entry when the rate is 0% (the default
+    // until a real business rate is set) -- a meaningless entry, not a real split.
+    if (commissionAmt > 0) entries.push({ ownerType: 'platform', ownerId: null, direction: 'credit', amount: commissionAmt });
+    entries.push({ ownerType: 'user', ownerId: agentId, direction: 'credit', amount: payableAmt });
+  } else {
+    // No agent on this listing (or nothing payable after commission) --
+    // the platform gets credited in full rather than crashing or losing track
+    // of the money.
+    entries.push({ ownerType: 'platform', ownerId: null, direction: 'credit', amount: gross });
+  }
+
+  await postLedgerTransaction(db, {
+    type: 'booking_payment', sourceTable: 'bookings', sourceId: bookingId, amount: gross,
+    commissionRate: agentId ? rate : 1, entries,
+  });
+}
+
+// Service jobs have no existing commission precedent anywhere in the
+// codebase -- default to 0% (the full amount payable to the provider) until
+// a real business rate is set.
+const LEDGER_COMMISSION_RATE_SERVICE = Number(process.env.LEDGER_COMMISSION_RATE_SERVICE || 0);
+
+async function postServicePaymentLedger(serviceBookingId, grossAmount) {
+  const booking = await db('service_bookings').where({ id: serviceBookingId }).first();
+  if (!booking) return;
+  const provider = booking.provider_id ? await db('service_providers').where({ id: booking.provider_id }).first() : null;
+  const providerUserId = provider?.user_id || null;
+
+  const gross = Number(grossAmount);
+  const commissionAmt = +(gross * LEDGER_COMMISSION_RATE_SERVICE).toFixed(2);
+  const payableAmt = +(gross - commissionAmt).toFixed(2);
+
+  const entries = [{ ownerType: 'mpesa_suspense', ownerId: null, direction: 'debit', amount: gross }];
+  if (providerUserId && payableAmt > 0) {
+    if (commissionAmt > 0) entries.push({ ownerType: 'platform', ownerId: null, direction: 'credit', amount: commissionAmt });
+    entries.push({ ownerType: 'user', ownerId: providerUserId, direction: 'credit', amount: payableAmt });
+  } else {
+    // No linked provider account -- platform holds the full amount rather
+    // than losing track of it.
+    entries.push({ ownerType: 'platform', ownerId: null, direction: 'credit', amount: gross });
+  }
+
+  await postLedgerTransaction(db, {
+    type: 'service_payment', sourceTable: 'service_bookings', sourceId: serviceBookingId, amount: gross,
+    commissionRate: providerUserId ? LEDGER_COMMISSION_RATE_SERVICE : 1, entries,
+  });
+}
+
+// Rent gets no per-transaction commission at all -- the landlord keeps 100%
+// of every rent payment through the ledger. OMARI's revenue on this feature
+// comes from landlord_subscriptions (a separate, later phase), not a cut of
+// rent itself.
+async function postRentPaymentLedger(rentPaymentId, grossAmount) {
+  const rent = await db('rent_payments').where({ id: rentPaymentId }).first();
+  if (!rent) return;
+  const gross = Number(grossAmount);
+  await postLedgerTransaction(db, {
+    type: 'rent_payment', sourceTable: 'rent_payments', sourceId: rentPaymentId, amount: gross, commissionRate: 0,
+    entries: [
+      { ownerType: 'mpesa_suspense', ownerId: null, direction: 'debit', amount: gross },
+      { ownerType: 'user', ownerId: rent.landlord_id, direction: 'credit', amount: gross },
+    ],
+  });
+}
+
+// The rent-collection premium is a single global monthly fee (not a
+// per-landlord custom rate) -- unset/0 ships the whole subscription feature
+// inert, same "safe default, configure later" pattern as the commission rates.
+export const LANDLORD_MONTHLY_PREMIUM_KES = Number(process.env.LANDLORD_MONTHLY_PREMIUM_KES || 0);
+
+// Pure platform revenue -- no split, no held/pending state (HOLD_POLICY:
+// 'landlord_subscription' -> 'immediate').
+async function postLandlordSubscriptionLedger(chargeId, grossAmount) {
+  const charge = await db('landlord_subscription_charges').where({ id: chargeId }).first();
+  if (!charge) return;
+  const gross = Number(grossAmount);
+  await postLedgerTransaction(db, {
+    type: 'landlord_subscription', sourceTable: 'landlord_subscription_charges', sourceId: chargeId, amount: gross, commissionRate: 1,
+    entries: [
+      { ownerType: 'mpesa_suspense', ownerId: null, direction: 'debit', amount: gross },
+      { ownerType: 'platform', ownerId: null, direction: 'credit', amount: gross },
+    ],
+  });
+}
+
+// One entry point (/stk) backs collection for every payment type -- each
+// source table names its own trustworthy amount column and how to tell an
+// already-paid record apart, so the "never trust the client's amount" rule
+// (established for bookings) generalizes cleanly to service jobs and rent.
+// landlord_subscription_charges is deliberately absent -- those charges are
+// only ever created and STK-initiated server-side by chargeLandlordSubscriptions()
+// below, never by a client hitting this route, so there's no reason to widen
+// this already-unauthenticated endpoint's surface to accept one.
+const AMOUNT_SOURCES = {
+  bookings:         { table: 'bookings',         amountCol: 'total_amount',  isPaid: r => r.payment_status === 'paid' },
+  service_bookings: { table: 'service_bookings', amountCol: 'quoted_amount', isPaid: r => r.payment_status === 'paid' },
+  rent_payments:    { table: 'rent_payments',    amountCol: 'amount',        isPaid: r => r.status === 'paid' },
+};
+
+// Shared by /callback and /query -- only one of those two paths ever actually
+// runs for a given payment depending on environment (see /query's own
+// comment below), but both need to do the same thing on success: mark the
+// source record paid and post the matching ledger transaction.
+async function applyPaymentSuccess(existing, receipt) {
+  const sourceTable = existing.source_table || (existing.booking_id ? 'bookings' : null);
+  const sourceId = existing.source_id || existing.booking_id;
+  if (!sourceTable || !sourceId) return;
+
+  if (sourceTable === 'bookings') {
+    await db('bookings').where({ id: sourceId })
+      .update({ payment_status: 'paid', status: 'confirmed', mpesa_ref: receipt || null });
+    await postBookingPaymentLedger(sourceId, existing.amount);
+  } else if (sourceTable === 'service_bookings') {
+    await db('service_bookings').where({ id: sourceId })
+      .update({ payment_status: 'paid', mpesa_ref: receipt || null, updated_at: new Date() });
+    await postServicePaymentLedger(sourceId, existing.amount);
+  } else if (sourceTable === 'rent_payments') {
+    await db('rent_payments').where({ id: sourceId })
+      .update({ status: 'paid', paid_date: new Date().toISOString().split('T')[0], mpesa_ref: receipt || null, updated_at: new Date() });
+    await postRentPaymentLedger(sourceId, existing.amount);
+  } else if (sourceTable === 'landlord_subscription_charges') {
+    await db('landlord_subscription_charges').where({ id: sourceId })
+      .update({ status: 'paid', mpesa_ref: receipt || null, updated_at: new Date() });
+    const charge = await db('landlord_subscription_charges').where({ id: sourceId }).first();
+    await db('landlord_subscriptions').where({ id: charge.subscription_id })
+      .update({ status: 'active', last_charged_at: new Date(), next_charge_at: db.raw("now() + interval '1 month'") });
+    await postLandlordSubscriptionLedger(sourceId, existing.amount);
+  }
+}
+
 const SHORTCODE       = process.env.MPESA_SHORTCODE || '174379';
 const PASSKEY         = process.env.MPESA_PASSKEY;
-const ENV             = process.env.MPESA_ENV || 'sandbox';
 const CALLBACK_URL    = process.env.MPESA_CALLBACK_URL;
 
-const BASE = ENV === 'production'
-  ? 'https://api.safaricom.co.ke'
-  : 'https://sandbox.safaricom.co.ke';
-
-// Get OAuth token from Safaricom
-async function getToken() {
-  const creds = Buffer.from(`${CONSUMER_KEY}:${CONSUMER_SECRET}`).toString('base64');
-  const { data } = await axios.get(`${BASE}/oauth/v1/generate?grant_type=client_credentials`, {
-    headers: { Authorization: `Basic ${creds}` },
-  });
-  return data.access_token;
-}
+// getToken/BASE are re-exported names for the shared OAuth helper -- kept so
+// every call site below didn't need touching once B2C (mpesaB2C.js) also
+// needed the same token endpoint.
+const getToken = getMpesaToken;
+const BASE = MPESA_BASE;
 
 // Build password and timestamp
 function buildPassword() {
@@ -35,24 +185,39 @@ function buildPassword() {
 // POST /api/mpesa/stk — initiate STK Push
 router.post('/stk', async (req, res) => {
   try {
-    const { phone, amount, description, booking_id } = req.body;
-    if (!phone || !amount) {
-      return res.status(400).json({ error: 'phone and amount are required' });
+    let { phone, amount, description, booking_id, source_table, source_id } = req.body;
+    // booking_id is the legacy shape (still fully supported) -- a plain alias
+    // for source_table:'bookings'.
+    if (booking_id && !source_table) { source_table = 'bookings'; source_id = booking_id; }
+
+    let payAmount = amount !== undefined ? Number(amount) : null;
+
+    if (source_table) {
+      if (!AMOUNT_SOURCES[source_table]) return res.status(400).json({ error: 'Unknown source_table' });
+      const src = AMOUNT_SOURCES[source_table];
+      const row = await db(src.table).where({ id: source_id }).first();
+      if (!row) return res.status(404).json({ error: `${src.table} record not found` });
+      if (src.isPaid(row)) return res.status(409).json({ error: 'Already paid' });
+      const rowAmount = row[src.amountCol];
+      if (!rowAmount) return res.status(400).json({ error: 'Nothing due on this record' });
+      // The stored record's amount is the only trustworthy figure -- never
+      // charge whatever the client claims, for any source type.
+      payAmount = Number(rowAmount);
+      booking_id = source_table === 'bookings' ? source_id : null; // legacy column, only meaningful for bookings
+
+      // Rent is requested by the landlord FROM the tenant -- the tenant's own
+      // phone (not whatever the caller supplies) is who actually needs to
+      // approve the STK prompt, so it's derived server-side, same principle
+      // as never trusting a client-supplied amount.
+      if (source_table === 'rent_payments') {
+        const tenant = await db('tenants').where({ id: row.tenant_id }).first();
+        if (!tenant) return res.status(404).json({ error: 'Tenant not found for this rent record' });
+        phone = tenant.phone;
+      }
     }
 
-    // If this payment is tied to a booking, the booking's stored total is the
-    // only trustworthy amount — never charge whatever the client claims.
-    let payAmount = Number(amount);
-    if (booking_id) {
-      const booking = await db('bookings').where({ id: booking_id }).first();
-      if (!booking) return res.status(404).json({ error: 'Booking not found' });
-      if (booking.payment_status === 'paid') {
-        return res.status(409).json({ error: 'Booking already paid' });
-      }
-      if (!booking.total_amount) {
-        return res.status(400).json({ error: 'Booking has no amount due' });
-      }
-      payAmount = Number(booking.total_amount);
+    if (!phone || !payAmount) {
+      return res.status(400).json({ error: 'phone and amount are required' });
     }
 
     const msisdn = normalizeKenyanPhone(phone);
@@ -88,6 +253,8 @@ router.post('/stk', async (req, res) => {
       amount:              Math.ceil(payAmount),
       description:         description || 'OMARI Payment',
       booking_id:          booking_id || null,
+      source_table:        source_table || (booking_id ? 'bookings' : null),
+      source_id:           source_table ? source_id : (booking_id || null),
       status:              'pending',
     });
 
@@ -127,24 +294,23 @@ router.post('/callback', async (req, res) => {
     }
 
     if (resultCode === 0) {
-      // Payment successful — extract receipt
+      // Payment successful — extract receipt. Note: the ledger posts against
+      // existing.amount (the server's own trusted figure captured at STK-push
+      // time), not this callback's Amount field -- same "never trust the
+      // caller's number" principle /query already relies on, and Safaricom's
+      // basic Daraja integration can't even be verified as the real caller.
       const items   = body.CallbackMetadata?.Item || [];
       const get     = name => items.find(i => i.Name === name)?.Value;
       const receipt = get('MpesaReceiptNumber');
-      const paidAmt = get('Amount');
       const phone   = String(get('PhoneNumber') || '');
 
       await db('mpesa_transactions')
         .where({ checkout_request_id: checkoutId })
         .update({ status: 'success', mpesa_receipt: receipt, raw_callback: JSON.stringify(body) });
 
-      // Update linked booking to paid
-      if (existing.booking_id) {
-        await db('bookings').where({ id: existing.booking_id })
-          .update({ payment_status: 'paid', status: 'confirmed', mpesa_ref: receipt });
-      }
+      await applyPaymentSuccess(existing, receipt);
 
-      console.log(`✅ M-Pesa payment confirmed: ${receipt} · KES ${paidAmt} from ${phone}`);
+      console.log(`✅ M-Pesa payment confirmed: ${receipt} · KES ${existing.amount} from ${phone}`);
 
     } else {
       // Payment failed/cancelled
@@ -210,12 +376,24 @@ router.post('/query', async (req, res) => {
       .where({ checkout_request_id })
       .update({ status: newStatus });
 
+    // txn.amount is the server-derived, trusted amount stored at STK-push
+    // time (never whatever Safaricom's query response happens to include) --
+    // same value /callback would have used had it been reachable.
     const txn = await db('mpesa_transactions').where({ checkout_request_id }).first();
-    if (txn?.booking_id) {
-      await db('bookings').where({ id: txn.booking_id })
-        .update(resolved
-          ? { payment_status: 'paid', status: 'confirmed' }
-          : { payment_status: 'unpaid', status: 'pending' });
+    if (txn) {
+      const sourceTable = txn.source_table || (txn.booking_id ? 'bookings' : null);
+      const sourceId = txn.source_id || txn.booking_id;
+      if (resolved) {
+        await applyPaymentSuccess(txn, null);
+      } else if (sourceTable === 'bookings') {
+        await db('bookings').where({ id: sourceId }).update({ payment_status: 'unpaid', status: 'pending' });
+      } else if (sourceTable === 'service_bookings') {
+        await db('service_bookings').where({ id: sourceId }).update({ payment_status: 'unpaid' });
+      } else if (sourceTable === 'rent_payments') {
+        await db('rent_payments').where({ id: sourceId }).update({ status: 'pending' });
+      } else if (sourceTable === 'landlord_subscription_charges') {
+        await db('landlord_subscription_charges').where({ id: sourceId }).update({ status: 'failed' });
+      }
     }
 
     res.json({ result_code: data.ResultCode, result_desc: data.ResultDesc });
@@ -225,5 +403,54 @@ router.post('/query', async (req, res) => {
     res.status(500).json({ error: msg });
   }
 });
+
+// Bills every active landlord_subscriptions row whose next_charge_at has
+// arrived. Unlike the collection flows above (initiated by a real client
+// request to /stk), a recurring charge has no request to piggyback on -- the
+// sweep fires the STK push itself. Run hourly from server/index.js, same
+// process as releaseMaturedHolds().
+export async function chargeLandlordSubscriptions() {
+  if (!LANDLORD_MONTHLY_PREMIUM_KES) return; // feature inactive until a real premium is configured
+
+  const due = await db('landlord_subscriptions')
+    .where({ status: 'active' })
+    .where(function () { this.whereNull('next_charge_at').orWhere('next_charge_at', '<=', db.fn.now()); });
+
+  for (const sub of due) {
+    // Skip if a charge for this billing cycle already exists (paid, failed,
+    // or still pending) -- the unique(subscription_id, period) constraint is
+    // the hard backstop, this check just avoids spamming a duplicate STK
+    // prompt every time the sweep runs before next_charge_at advances.
+    const period = new Date().toISOString().slice(0, 7); // 'YYYY-MM'
+    const existingForPeriod = await db('landlord_subscription_charges').where({ subscription_id: sub.id, period }).first();
+    if (existingForPeriod) continue;
+
+    const landlord = await db('users').where({ id: sub.landlord_id }).first();
+    if (!landlord?.phone) continue;
+
+    try {
+      const [{ id: chargeId }] = await db('landlord_subscription_charges').insert({
+        subscription_id: sub.id, landlord_id: sub.landlord_id, amount: sub.amount, period, status: 'pending',
+      }).returning('id');
+
+      const msisdn = normalizeKenyanPhone(landlord.phone);
+      const token = await getToken();
+      const { ts, pwd } = buildPassword();
+      const { data } = await axios.post(`${BASE}/mpesa/stkpush/v1/processrequest`, {
+        BusinessShortCode: SHORTCODE, Password: pwd, Timestamp: ts, TransactionType: 'CustomerPayBillOnline',
+        Amount: Math.ceil(Number(sub.amount)), PartyA: msisdn, PartyB: SHORTCODE, PhoneNumber: msisdn,
+        CallBackURL: CALLBACK_URL, AccountReference: 'OMARI', TransactionDesc: 'OMARI Rent Collection Premium',
+      }, { headers: { Authorization: `Bearer ${token}` } });
+
+      await db('mpesa_transactions').insert({
+        checkout_request_id: data.CheckoutRequestID, merchant_request_id: data.MerchantRequestID,
+        phone: msisdn, amount: Math.ceil(Number(sub.amount)), description: 'OMARI Rent Collection Premium',
+        source_table: 'landlord_subscription_charges', source_id: chargeId, status: 'pending',
+      });
+    } catch (err) {
+      console.error(`Landlord subscription charge failed for subscription ${sub.id}:`, err.response?.data?.errorMessage || err.message);
+    }
+  }
+}
 
 export default router;

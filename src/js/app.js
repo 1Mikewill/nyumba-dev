@@ -86,7 +86,8 @@ window.addEventListener('popstate', function(){
 // ══════════════════════════════════════════════════════════════
 // SESSION RESTORATION — restore user from localStorage on page load
 // ══════════════════════════════════════════════════════════════
-async function restoreSession(){
+async function restoreSession(attempt){
+  attempt = attempt || 0;
   updateNavAuthButton(); // set the correct default immediately, before the async check below resolves
   const token = localStorage.getItem('omari_token');
   if(!token) return;
@@ -98,21 +99,44 @@ async function restoreSession(){
       const user = await res.json();
       window.currentUser = user;
       updateProfileDisplay();
-    } else {
+    } else if(res.status === 401 || res.status === 403) {
+      // The two responses that genuinely mean "log out" -- requireAuth
+      // returns 401 for a missing/expired/revoked token, and 403
+      // specifically (only) for a suspended account. Neither is transient.
       localStorage.removeItem('omari_token');
       window.currentUser = null;
       updateNavAuthButton();
+    } else if(attempt < 2) {
+      // Anything else (a burst rate limit, a momentary 5xx) is a transient
+      // server-side hiccup, not evidence the session is actually invalid --
+      // previously this branch logged the user out regardless, which also
+      // meant a single failed request permanently stuck every role-dependent
+      // check on the page (e.g. List a Property's role gate) in the wrong
+      // state for the rest of that page view, with no way to recover short of
+      // a manual refresh. Retry a couple of times before giving up.
+      await new Promise(r => setTimeout(r, 1000));
+      return restoreSession(attempt + 1);
     }
   } catch(err) {
+    if(attempt < 2){
+      await new Promise(r => setTimeout(r, 1000));
+      return restoreSession(attempt + 1);
+    }
     console.error('Session restore failed:', err);
   }
 }
 
-// Call on page load
+// Call on page load. Also kept as a shared, awaitable promise -- any check
+// that needs the REAL role rather than whatever's known at the instant it
+// runs (e.g. List a Property's role gate, below) can await this instead of
+// racing it, regardless of which of the two paths below actually fired.
+let sessionRestorePromise;
 if(document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', restoreSession);
+  sessionRestorePromise = new Promise(resolve => {
+    document.addEventListener('DOMContentLoaded', () => resolve(restoreSession()));
+  });
 } else {
-  restoreSession();
+  sessionRestorePromise = restoreSession();
 }
 
 // The footer's visibility is toggled inside SP() on every navigation, but
@@ -181,6 +205,14 @@ const PROPS={
   stay3:{n:'Mt. Kenya Forest Retreat',l:'Nanyuki, Laikipia',p:'KES 9,500',s:'/night',bdg:'BnB & Stays',bc:'bby',ic:'inn',beds:2,baths:2,sz:'4 guests',nightly:9500,cleanFee:1500,rating:'4.7 (28 reviews)',ag:'agt-jm',t:'stay',feat:['Forest Walks','Fireplace','Mountain Views','Trekking','Bird Watching','Organic Garden','Sauna','Stargazing']},
   stay4:{n:'Mombasa Old Town Riad',l:'Old Town, Mombasa',p:'KES 7,500',s:'/night',bdg:'BnB & Stays',bc:'bby',ic:'ims',beds:2,baths:1,sz:'4 guests',nightly:7500,cleanFee:1000,rating:'4.6 (19 reviews)',ag:'agt-fw',t:'stay',feat:['Rooftop Terrace','A/C','Historic Views','Daily Breakfast','City Tours','Near Fort Jesus','Cultural Experience','Secure Parking']},
   stay5:{n:'Naivasha Lake House',l:'Naivasha, Nakuru',p:'KES 11,000',s:'/night',bdg:'BnB & Stays',bc:'bby',ic:'ims',beds:3,baths:2,sz:'6 guests',nightly:11000,cleanFee:1800,rating:'4.7 (22 reviews)',ag:'agt-dk',t:'stay',feat:['Lake Views','Kayaks & Canoes','Fishing Gear','Bonfire Area','BBQ','Generator','Solar Water Heater','Private Jetty']},
+  // Monthly Stays tab (MEDIUM_STAYS below) reuses these PROPS entries for its
+  // Tour/Share buttons -- openVirtualTour2()/openShareModal() both key off
+  // PROPS[id], so a mock listing needs an entry here to use either, same as
+  // every other mock card in the app. Same ids and figures as MEDIUM_STAYS.
+  ms1:{n:'Furnished 2-Bed — Kilimani',l:'Kilimani, Nairobi',p:'KES 4,500',s:'/night',bdg:'BnB & Stays',bc:'bby',ic:'id',beds:2,baths:2,sz:'4 guests',nightly:4500,cleanFee:0,rating:'4.8 (14 reviews)',ag:'agt-fw',t:'stay',feat:['50Mbps WiFi','Ergonomic workspace','Smart TV','Backup power','Secure parking']},
+  ms2:{n:'Corporate Suite — Westlands',l:'Westlands, Nairobi',p:'KES 6,500',s:'/night',bdg:'BnB & Stays',bc:'bby',ic:'iab',beds:1,baths:1,sz:'2 guests',nightly:6500,cleanFee:0,rating:'4.9 (21 reviews)',ag:'agt-fw',t:'stay',feat:['80Mbps fibre','KRA receipts','Conference room access','Gym','Concierge']},
+  ms3:{n:'3-Bed Family Home — Karen',l:'Karen, Nairobi',p:'KES 8,500',s:'/night',bdg:'BnB & Stays',bc:'bby',ic:'inn',beds:3,baths:2,sz:'6 guests',nightly:8500,cleanFee:0,rating:'4.9 (9 reviews)',ag:'agt-fw',t:'stay',feat:['Garden','Swimming pool','Staff quarters','Safe neighbourhood',"Near int'l schools"]},
+  ms4:{n:'Studio — Kileleshwa',l:'Kileleshwa, Nairobi',p:'KES 3,200',s:'/night',bdg:'BnB & Stays',bc:'bby',ic:'ims',beds:1,baths:1,sz:'2 guests',nightly:3200,cleanFee:0,rating:'4.6 (11 reviews)',ag:'agt-fw',t:'stay',feat:['40Mbps WiFi','Furnished','Near CBD','Balcony','Secure compound']},
   land1:{n:'Prime Residential Plot',l:'Ruaka, Kiambu',p:'KES 8,000,000',s:'',bdg:'Land',bc:'bbl',ic:'il',beds:null,baths:null,sz:'1/8 Acre',ag:'agt-jm',t:'land',raw:8000000,zoning:'Residential',feat:['Ready Title Deed','All-Weather Road','Electricity','Water Access','Serene Area','Near Schools','Build Ready','Fenced']},
   land2:{n:'2-Acre Agricultural Land',l:'Juja, Kiambu',p:'KES 4,500,000',s:'',bdg:'Land',bc:'bbl',ic:'ip',beds:null,baths:null,sz:'2 Acres',ag:'agt-cn',t:'land',raw:4500000,zoning:'Agricultural',feat:['Ready Title','Borehole','Fertile Soil','River Access','Farm Road','Near Highway','Electricity Nearby','Horticulture']},
   land3:{n:'Beachside Commercial Plot',l:'Malindi, Kilifi',p:'KES 22,000,000',s:'',bdg:'Land',bc:'bbl',ic:'id',beds:null,baths:null,sz:'0.5 Acres',ag:'agt-fw',t:'land',raw:22000000,zoning:'Commercial',feat:['Ocean Frontage','Ready Title','Commercial Zone','Tourism Zone','High ROI','Road Frontage','Electricity','High Demand']},
@@ -915,7 +947,12 @@ async function startStayBooking(){
 window.startStayBooking=startStayBooking;
 
 // ── Real M-Pesa STK push + polling (no in-browser PIN -- Safaricom prompts the user's own phone) ──
+// Generalized beyond stay bookings (source_table/source_id + a custom
+// success message/callback) so the exact same modal + polling UX backs
+// rent collection and any other STK-collectible source, instead of forking
+// a near-duplicate flow per payment type.
 var _stkPollHandle=null, _stkElapsedHandle=null, _stkCurrentCheckoutId=null, _stkCurrentBookingId=null;
+var _stkCurrentSource=null, _stkOnSuccess=null, _stkSuccessMessage=null;
 
 function stkShowState(state){
   ['stk-sending','stk-waiting','stk-result'].forEach(function(id){
@@ -923,18 +960,29 @@ function stkShowState(state){
   });
 }
 
-async function startStkPayment(bookingId, phone, amount, description){
-  _stkCurrentBookingId=bookingId;
-  document.getElementById('stk-phone-1').textContent=phone;
-  document.getElementById('stk-phone-2').textContent=phone;
-  document.getElementById('stk-amount').textContent='KES '+Number(amount).toLocaleString();
-  document.getElementById('stk-desc').textContent=description;
+async function startStkPayment(bookingIdOrOpts, phone, amount, description){
+  var opts = (bookingIdOrOpts && typeof bookingIdOrOpts === 'object')
+    ? bookingIdOrOpts
+    : { bookingId: bookingIdOrOpts, phone: phone, amount: amount, description: description };
+
+  _stkCurrentBookingId = opts.bookingId || null;
+  _stkCurrentSource = opts.sourceTable ? { source_table: opts.sourceTable, source_id: opts.sourceId } : null;
+  _stkOnSuccess = opts.onSuccess || null;
+  _stkSuccessMessage = opts.successMessage || 'Payment confirmed! Your booking is confirmed.';
+
+  document.getElementById('stk-phone-1').textContent = opts.phone || 'the number on file';
+  document.getElementById('stk-phone-2').textContent = opts.phone || 'the number on file';
+  document.getElementById('stk-amount').textContent = 'KES '+Number(opts.amount).toLocaleString();
+  document.getElementById('stk-desc').textContent = opts.description;
   stkShowState('stk-sending');
   OM2('m-stk');
   try{
+    var body = opts.sourceTable
+      ? { phone: opts.phone, description: opts.description, source_table: opts.sourceTable, source_id: opts.sourceId }
+      : { phone: opts.phone, amount: opts.amount, description: opts.description, booking_id: opts.bookingId };
     var res=await fetch('/api/mpesa/stk',{
       method:'POST', headers:{'Content-Type':'application/json', Authorization:'Bearer '+localStorage.getItem('omari_token')},
-      body: JSON.stringify({ phone:phone, amount:amount, description:description, booking_id:bookingId }),
+      body: JSON.stringify(body),
     });
     var data=await res.json();
     if(!res.ok || !data.success){
@@ -944,7 +992,7 @@ async function startStkPayment(bookingId, phone, amount, description){
     _stkCurrentCheckoutId=data.checkout_request_id;
     stkShowState('stk-waiting');
     stkStartElapsedCounter();
-    pollStkStatus(data.checkout_request_id, bookingId);
+    pollStkStatus(data.checkout_request_id, opts.bookingId);
   } catch(err){
     console.error('STK push failed:',err);
     stkFinish(false, 'Unable to reach M-Pesa — check your connection');
@@ -966,14 +1014,15 @@ function stkFinish(success, message){
   if(_stkElapsedHandle){ clearInterval(_stkElapsedHandle); _stkElapsedHandle=null; }
   document.getElementById('stk-result-icon').textContent = success ? '✅' : (message==='timeout' ? '⏳' : '❌');
   document.getElementById('stk-result-msg').textContent = success
-    ? 'Payment confirmed! Your booking is confirmed.'
+    ? (_stkSuccessMessage || 'Payment confirmed! Your booking is confirmed.')
     : (message==='timeout'
         ? "We couldn't confirm this payment yet. If you completed it on your phone, it may still be processing."
         : (message || 'Payment was not completed.'));
   var retryBtn=document.getElementById('stk-retry-btn');
   if(retryBtn) retryBtn.style.display = success ? 'none' : 'inline-flex';
   stkShowState('stk-result');
-  if(success && typeof renderBookings==='function') renderBookings();
+  if(success && !_stkCurrentSource && typeof renderBookings==='function') renderBookings();
+  if(success && typeof _stkOnSuccess==='function') _stkOnSuccess();
 }
 
 function pollStkStatus(checkoutId, bookingId, attempt){
@@ -1191,6 +1240,19 @@ var ROLE_DASHBOARD_PAGES = {
   'admin-dashboard': 'admin',
 };
 
+// Shows the real form for an agent/landlord/admin, or the "you don't have
+// permission" gate for everyone else. Extracted so it can be re-run once the
+// real session is known, not just once at the moment the page is opened --
+// see the sessionRestorePromise.then(...) call at its call site below.
+function applyListPropertyRoleGate(){
+  var lpRole = window.currentUser && window.currentUser.role;
+  var lpCanList = lpRole==='agent' || lpRole==='landlord' || lpRole==='admin';
+  var lpGate = document.getElementById('lp-role-gate');
+  var lpFormWrap = document.getElementById('lp-form-wrap');
+  if(lpGate) lpGate.style.display = lpCanList ? 'none' : '';
+  if(lpFormWrap) lpFormWrap.style.display = lpCanList ? 'grid' : 'none';
+}
+
 function SP(id,btn){
   var requiredRole = ROLE_DASHBOARD_PAGES[id];
   if(requiredRole){
@@ -1291,12 +1353,15 @@ function SP(id,btn){
   }
   if(id==='list-property') {
     setTimeout(initPhotoUpload,50);
-    var lpRole = window.currentUser && window.currentUser.role;
-    var lpCanList = lpRole==='agent' || lpRole==='landlord' || lpRole==='admin';
-    var lpGate = document.getElementById('lp-role-gate');
-    var lpFormWrap = document.getElementById('lp-form-wrap');
-    if(lpGate) lpGate.style.display = lpCanList ? 'none' : '';
-    if(lpFormWrap) lpFormWrap.style.display = lpCanList ? 'grid' : 'none';
+    applyListPropertyRoleGate();
+    // A hard refresh or deep link lands here before restoreSession()'s async
+    // /api/auth/me round trip resolves, so window.currentUser can still be
+    // null on the check just above even for a legitimately allowed agent/
+    // landlord/admin. Re-apply the same gate once the real session is known,
+    // so it self-corrects instead of staying wrong for the rest of the visit.
+    sessionRestorePromise.then(function(){
+      if(document.getElementById('list-property')?.classList.contains('act')) applyListPropertyRoleGate();
+    });
   }
 
   // Properties gets a more specific URL (mode + optional county) set by
@@ -1329,6 +1394,24 @@ function updateNavAuthButton(){
   ['nl-wishlist', 'nav-bookings-btn', 'nav-list-btn', 'notif-btn', 'nav-agentcrm-btn'].forEach(function(id){
     const el = document.getElementById(id);
     if(el) el.style.display = loggedIn ? '' : 'none';
+  });
+
+  // Beyond "signed in or not", these three are role-specific actions, not
+  // universal ones -- an admin (or a provider) has no personal bookings to
+  // view, no CRM pipeline unless they're also an agent, and isn't the one who
+  // lists properties. Previously any signed-in role saw all three regardless,
+  // which is real, unnecessary noise on the one dashboard (Admin) that's
+  // meant to be a focused back-office view.
+  var role = window.currentUser && window.currentUser.role;
+  var roleVisibility = {
+    'nav-bookings-btn': ['buyer', 'agent', 'landlord'],
+    'nav-agentcrm-btn': ['agent'],
+    'nav-list-btn': ['agent', 'landlord', 'admin'],
+  };
+  Object.keys(roleVisibility).forEach(function(id){
+    if (!loggedIn) return; // already hidden above
+    var el = document.getElementById(id);
+    if (el) el.style.display = roleVisibility[id].includes(role) ? '' : 'none';
   });
 }
 
@@ -2763,7 +2846,7 @@ function renderMapPanel(type) {
 
   panel.innerHTML = ids.map(function(id) {
     var p = PROPS[id];
-    var act = p.t==='stay' ? "OS_stay('" + id + "')" : p.t==='rent' ? "ORent('" + id + "')" : p.t==='land' ? "OLand('" + id + "')" : "OBuy('" + id + "')";
+    var act = "mapPanelAction('" + id + "','" + p.t + "')";
     return '<div class="map-panel-card" id="mpc-' + id + '" onclick="panToProperty(\'' + id + '\')">'
       + '<div class="pi ' + p.ic + '" style="width:72px;height:56px;flex-shrink:0;min-height:unset;"></div>'
       + '<div style="padding:8px 10px 8px 0;flex:1;min-width:0;">'
@@ -2779,6 +2862,25 @@ function renderMapPanel(type) {
     + '</div>';
   }).join('');
 }
+
+// Map Search still renders from the legacy PROPS sample-data set (a
+// documented scope boundary, not an oversight), but its primary action
+// button called the same OBuy/ORent/OLand/OS_stay handlers the real listing
+// grids use -- those now look the listing up in REAL_PROPERTIES_CACHE only,
+// so a sample-data id (which is never in that cache) made the button
+// silently do nothing. This at least tells the user why, instead of a dead
+// click with no feedback at all.
+function mapPanelAction(id, type) {
+  if (!REAL_PROPERTIES_CACHE[id]) {
+    T('This is a sample listing for map demonstration — search Buy/Rent/Stays for real, bookable properties');
+    return;
+  }
+  if (type==='stay') OS_stay(id);
+  else if (type==='rent') ORent(id);
+  else if (type==='land') OLand(id);
+  else OBuy(id);
+}
+window.mapPanelAction = mapPanelAction;
 
 function panToProperty(id) {
   var coords = PROP_COORDS[id];
@@ -3219,6 +3321,13 @@ function initPhotoUpload(){
   var input=document.getElementById('photo-input');
   var preview=document.getElementById('photo-preview');
   if(!zone||!input)return;
+  // This runs again on every visit to List a Property (SP() calls it via
+  // setTimeout on every navigation), but zone/input are the same persistent
+  // DOM elements every time in this single-page app -- without this guard,
+  // each visit stacked another full set of listeners, so selecting one photo
+  // after N visits queued N copies of it.
+  if(zone.dataset.wired==='1')return;
+  zone.dataset.wired='1';
 
   zone.addEventListener('click',function(){input.click();});
   zone.addEventListener('dragover',function(e){e.preventDefault();zone.style.borderColor='var(--gold)';});
@@ -3438,6 +3547,131 @@ function openCareers(){
   T('OMARI is hiring! Send your CV to careers@omari.co.ke — we\'re building the team in Nairobi 🚀');
 }
 
+// Shared renderer for the two legal-document modals below: turns a plain-text
+// block into real HTML, treating a line starting with "## " as a heading and
+// "- " as a list item -- the same lightweight convention openBlogArticle()
+// already uses for its own long-form modal content, extended with headings
+// since a legal document needs real section structure, not just paragraphs.
+function legalContentToHtml(text){
+  var html = '';
+  var inList = false;
+  text.split('\n').forEach(function(line){
+    line = line.trim();
+    if(line.indexOf('## ')===0){
+      if(inList){ html+='</ul>'; inList=false; }
+      html += '<div style="font-family:\'Playfair Display\',serif;font-size:15.5px;font-weight:700;color:var(--dark);margin:22px 0 8px;">'+line.slice(3)+'</div>';
+    } else if(line.indexOf('- ')===0){
+      if(!inList){ html+='<ul style="margin:0 0 12px;padding-left:20px;">'; inList=true; }
+      html += '<li style="font-size:13.5px;color:var(--stone);line-height:1.7;margin-bottom:4px;">'+line.slice(2)+'</li>';
+    } else if(line){
+      if(inList){ html+='</ul>'; inList=false; }
+      html += '<p style="font-size:13.5px;color:var(--stone);line-height:1.75;margin:0 0 12px;">'+line+'</p>';
+    }
+  });
+  if(inList) html+='</ul>';
+  return html;
+}
+
+var LEGAL_DRAFT_NOTICE = '<div style="background:#FDF0ED;border:1px solid #F0C9C0;border-radius:var(--r);padding:12px 14px;margin-bottom:18px;font-size:12.5px;color:#9C3B2E;line-height:1.6;"><strong>Draft — not yet reviewed by counsel.</strong> This document was prepared to give the platform a real starting point instead of a placeholder, and describes OMARI\'s actual data handling and payment mechanics accurately as of the date below. It has not been reviewed by a lawyer and should not be treated as the operative legal document until it has.</div>';
+
+function openPrivacyPolicy(){
+  var existing = document.getElementById('m-privacy');
+  if(!existing){
+    existing = document.createElement('div');
+    existing.id = 'm-privacy';
+    existing.className = 'mo';
+    existing.addEventListener('click', function(e){ if(e.target===existing) CM('m-privacy'); });
+    document.body.appendChild(existing);
+  }
+  var body = [
+    'Effective date: 29 August 2026 · OMARI Real Estate Ltd, Westlands, Nairobi (Reg. PVT-2024-KE-08812) is the data controller for the personal data described below.',
+    '## 1. What We Collect',
+    'Account details you provide directly: name, email, phone number, and password (stored as a bcrypt hash, never in plain text). Depending on your role, we also collect: an EARB licence number and issue/expiry dates (agents); property ownership documents such as a title deed or lease agreement (landlords and agents, for listing verification); skills, location, and hourly rate (service providers).',
+    'Property and booking data: listings you create, viewings and stays you book, service jobs you request or fulfil, and rent records if you use the Landlord Portal.',
+    'Payment data: M-Pesa phone number, transaction amounts, and Safaricom-issued receipt numbers for every payment made or received through OMARI. We never see or store your M-Pesa PIN — that is entered directly on your own phone via Safaricom\'s STK prompt.',
+    'Usage data: pages visited, searches performed, and alerts you set, used to show you relevant listings and to operate saved-search notifications.',
+    '## 2. How We Use It',
+    '- To create and secure your account, and to show you the dashboard appropriate to your role.',
+    '- To process payments: collecting rent, bookings, and service fees via M-Pesa, and paying out verified balances to agents, landlords, and service providers.',
+    '- To verify listings, agent licences, and service provider profiles before they are shown publicly, so that a "Verified" badge means something real.',
+    '- To send you transactional communications: booking confirmations, payment receipts, alert matches, and account-security notices.',
+    '- To investigate fraud or abuse reports, including comparing listing prices and photos against other listings to catch copy-paste scam patterns.',
+    '## 3. Legal Basis for Processing',
+    'We process your data under the Data Protection Act, 2019 (Kenya) on the following bases: performance of a contract (creating your account, processing a booking or payment you requested), your consent (marketing communications, which you can withdraw at any time), and our legitimate interest in keeping the platform safe from fraud and abuse.',
+    '## 4. Who We Share It With',
+    'We share the minimum data necessary with the following processors, each bound by their own data protection obligations: Safaricom (M-Pesa collection and payouts), Cloudinary (photo and document storage), Google (sign-in via Google Identity Services, and Maps for location features), and our email provider (transactional email delivery). We do not sell personal data to third parties, ever.',
+    '## 5. How Long We Keep It',
+    'Account and transaction data is kept for as long as your account is active, and for a reasonable period afterward to meet our legal and tax record-keeping obligations. Verification documents (title deeds, licences) are retained only as long as needed to support the verification they were submitted for, and are deleted on request once no longer required for an active or disputed listing.',
+    '## 6. Your Rights',
+    'Under the Data Protection Act, 2019, you have the right to: access the personal data we hold about you; request correction of inaccurate data; request deletion of your data, subject to our legal retention obligations; object to processing based on legitimate interest; and lodge a complaint with the Office of the Data Protection Commissioner (ODPC) if you believe your rights have been violated. To exercise any of these rights, contact us using the details below.',
+    '## 7. Security',
+    'Passwords are hashed with bcrypt and never stored in plain text. Sessions use JWTs that are immediately revoked platform-wide on password reset or role change. Payment amounts are always verified server-side, never trusted from your device. Despite these measures, no system is perfectly secure, and we encourage you to use a strong, unique password.',
+    '## 8. Children\'s Privacy',
+    'OMARI is not directed at, and does not knowingly collect data from, anyone under 18. If you believe a minor has created an account, contact us and we will remove it.',
+    '## 9. Changes to This Policy',
+    'We will update the effective date above whenever this policy changes, and post the updated version here. Material changes will also be announced on the platform.',
+    '## 10. Contact Us',
+    'OMARI Real Estate Ltd · Westlands, Nairobi, Kenya · hello@omari.co.ke · +254 700 123 456',
+  ].join('\n');
+  existing.innerHTML = '<div class="md mdw" style="max-width:640px;">'
+    +'<div class="mh"><div class="mt">Privacy Policy</div><button class="mx" onclick="CM(\'m-privacy\')">✕</button></div>'
+    +'<div class="mb">'+LEGAL_DRAFT_NOTICE+legalContentToHtml(body)
+      +'<div style="border-top:1px solid var(--bdr);padding-top:16px;margin-top:8px;"><button class="btn bg" onclick="CM(\'m-privacy\')">Close</button></div>'
+    +'</div>'
+  +'</div>';
+  OM2('m-privacy');
+}
+window.openPrivacyPolicy = openPrivacyPolicy;
+
+function openTermsOfService(){
+  var existing = document.getElementById('m-terms');
+  if(!existing){
+    existing = document.createElement('div');
+    existing.id = 'm-terms';
+    existing.className = 'mo';
+    existing.addEventListener('click', function(e){ if(e.target===existing) CM('m-terms'); });
+    document.body.appendChild(existing);
+  }
+  var body = [
+    'Effective date: 29 August 2026 · These Terms govern your use of the OMARI platform, operated by OMARI Real Estate Ltd, Westlands, Nairobi (Reg. PVT-2024-KE-08812). By creating an account or using OMARI, you agree to these Terms.',
+    '## 1. Eligibility',
+    'You must be at least 18 years old and able to form a binding contract under Kenyan law to create an OMARI account.',
+    '## 2. Accounts and Roles',
+    'OMARI offers five account types — buyer, agent, landlord, service provider, and admin — each with role-specific capabilities. You are responsible for keeping your password confidential and for all activity under your account. Agents must submit a real EARB licence for verification before receiving a Verified badge; service providers remain hidden from the public marketplace until an administrator verifies their profile.',
+    '## 3. Listings and Verification',
+    'Agents and landlords are solely responsible for the accuracy of the listings they create, including price, description, and legal status of the property. OMARI\'s listing verification (an automated price/duplicate-content check, plus human review of submitted ownership documents) is a fraud-reduction measure, not a guarantee of legal title, and does not make OMARI a party to any resulting sale or lease. Report suspected fraudulent listings to hello@omari.co.ke.',
+    '## 4. Payments',
+    'Bookings, rent, and service jobs are paid via M-Pesa directly through the platform. OMARI records every payment in a real, auditable ledger and takes a commission on stay bookings and, where configured, service jobs — never on rent payments, which are passed to the landlord in full. Landlords may separately subscribe to a recurring monthly premium for the rent-collection feature.',
+    'Held funds (for example, a stay booking\'s payment) are released to the payee\'s available balance according to the type of transaction — at check-in for a stay, on job completion for a service job, or after a short holding window for rent — and can then be withdrawn to the recipient\'s own verified M-Pesa number. Withdrawals above a threshold set by OMARI require administrator approval before they are sent, as a fraud-prevention measure. Payout functionality may be unavailable at OMARI\'s discretion while it is being rolled out.',
+    '## 5. Service Marketplace',
+    'Service providers listed on OMARI are independent contractors, not OMARI employees or agents. A service booking made through OMARI forms a contract between you and the provider directly; OMARI facilitates the connection, the request/quote/payment flow, and holds the payment until the job is confirmed complete, but is not a party to the underlying service agreement and does not guarantee the quality of work performed.',
+    '## 6. Prohibited Conduct',
+    '- Listing a property you do not have the legal right to sell, rent, or advertise.',
+    '- Submitting fraudulent verification documents or impersonating another person or business.',
+    '- Attempting to circumvent OMARI\'s payment system to avoid applicable commissions.',
+    '- Using the platform to harass, defraud, or discriminate against another user.',
+    '- Attempting to interfere with, probe, or bypass the platform\'s security measures.',
+    '## 7. Disclaimers and Limitation of Liability',
+    'OMARI is provided "as is." To the maximum extent permitted by Kenyan law, OMARI is not liable for indirect, incidental, or consequential damages arising from your use of the platform, disputes between users, or the accuracy of listings or provider work. Nothing in these Terms limits liability that cannot be excluded under Kenyan law.',
+    '## 8. Suspension and Termination',
+    'OMARI may suspend or terminate an account that violates these Terms, engages in fraud, or poses a risk to other users, with or without notice depending on severity. You may close your account at any time by contacting us.',
+    '## 9. Governing Law',
+    'These Terms are governed by the laws of the Republic of Kenya. Any dispute arising from these Terms or your use of OMARI will be subject to the exclusive jurisdiction of the courts of Kenya.',
+    '## 10. Changes to These Terms',
+    'We will update the effective date above whenever these Terms change, and post the updated version here. Continued use of OMARI after a change constitutes acceptance of the updated Terms.',
+    '## 11. Contact Us',
+    'OMARI Real Estate Ltd · Westlands, Nairobi, Kenya · hello@omari.co.ke · +254 700 123 456',
+  ].join('\n');
+  existing.innerHTML = '<div class="md mdw" style="max-width:640px;">'
+    +'<div class="mh"><div class="mt">Terms of Service</div><button class="mx" onclick="CM(\'m-terms\')">✕</button></div>'
+    +'<div class="mb">'+LEGAL_DRAFT_NOTICE+legalContentToHtml(body)
+      +'<div style="border-top:1px solid var(--bdr);padding-top:16px;margin-top:8px;"><button class="btn bg" onclick="CM(\'m-terms\')">Close</button></div>'
+    +'</div>'
+  +'</div>';
+  OM2('m-terms');
+}
+window.openTermsOfService = openTermsOfService;
+
 // ══════════════════════════════════════════════════════════════
 // FINAL INIT — wire everything up
 // ══════════════════════════════════════════════════════════════
@@ -3518,6 +3752,8 @@ async function openLandlordPortal(force) {
   ldpRenderMsgThreads();
   ldpUpdateSummaries();
   ldpPopulateSelects();
+  ldpLoadBalance();
+  ldpLoadSubscription();
 }
 
 function ldpUpdateSummaries() {
@@ -3841,6 +4077,7 @@ function ldpRenderRentFull() {
       +'<div class="ldp-pay-date"><div class="ldp-pay-day">'+day+'</div><div class="ldp-pay-month">'+mon+'</div></div>'
       +'<div class="ldp-pay-info"><div class="ldp-pay-tenant">'+p.tenant_name+'</div><div class="ldp-pay-prop">'+(p.unit_label||'')+' · '+p.period+'</div></div>'
       +'<span class="ldp-pay-status '+(displayStatus==='pending'?'due':displayStatus)+'">'+(p.status==='paid'?'Paid':displayStatus==='overdue'?'Overdue':'Due')+'</span>'
+      +(p.status!=='paid'?'<button class="ldp-remind-btn" style="margin-right:6px;" onclick="ldpCollectRentMpesa('+p.id+')">📲 Collect via M-Pesa</button>':'')
       +(p.status!=='paid'?'<button class="ldp-remind-btn" onclick="ldpMarkRentPaid('+p.id+')">✓ Mark Paid</button>':'')
       +'<div class="ldp-pay-amt">'+Number(p.amount).toLocaleString()+'</div>'
     +'</div>';
@@ -3877,6 +4114,98 @@ async function ldpMarkRentPaid(id) {
     ldpToast('Marked as paid ✓');
   } catch (err) { console.error(err); ldpToast('Unable to update — check your connection'); }
 }
+
+// Fires a real STK push at the tenant's own phone on file (the server
+// derives it from tenants.phone -- see /api/mpesa/stk -- so this never needs
+// to ask the landlord for it). Reuses the same modal/polling UX as stay
+// booking payments via startStkPayment's generalized source_table option.
+function ldpCollectRentMpesa(id) {
+  var row = LDP_RENT.find(function(r) { return r.id === id; });
+  if (!row) return;
+  startStkPayment({
+    sourceTable: 'rent_payments', sourceId: id,
+    phone: row.tenant_phone || null,
+    amount: row.amount,
+    description: 'Rent — ' + (row.unit_label || row.tenant_name || ''),
+    successMessage: 'Payment confirmed! Rent has been recorded as paid.',
+    onSuccess: async function() { await ldpLoadAll(true); ldpRenderRentFull(); ldpRenderTenants(); ldpUpdateSummaries(); },
+  });
+}
+window.ldpCollectRentMpesa = ldpCollectRentMpesa;
+
+// ── Balance / Withdraw (payment ledger) ───────────────────────
+async function ldpLoadBalance() {
+  try {
+    const res = await fetch('/api/payouts/balance', { headers: crmAuthHeaders() });
+    if (!res.ok) return;
+    const bal = await res.json();
+    const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = 'KES ' + Number(v).toLocaleString(); };
+    set('ldp-balance-available', bal.available);
+    set('ldp-balance-pending', bal.pending);
+  } catch (err) { console.error('Failed to load balance:', err); }
+}
+
+async function ldpWithdraw() {
+  const availEl = document.getElementById('ldp-balance-available');
+  const amountStr = prompt('Withdraw how much? (KES)' + (availEl ? '\nAvailable: ' + availEl.textContent : ''));
+  if (!amountStr) return;
+  const amount = Number(amountStr);
+  if (!Number.isFinite(amount) || amount <= 0) { ldpToast('Enter a valid amount'); return; }
+  try {
+    const res = await fetch('/api/payouts', { method: 'POST', headers: crmAuthHeaders(), body: JSON.stringify({ amount }) });
+    const data = await res.json();
+    if (!res.ok) { ldpToast(data.error || 'Unable to withdraw'); return; }
+    ldpToast(data.status === 'pending_approval' ? 'Withdrawal submitted — awaiting admin approval ✓' : 'Withdrawal initiated ✓');
+    ldpLoadBalance();
+  } catch (err) { console.error(err); ldpToast('Unable to reach the server — check your connection'); }
+}
+window.ldpWithdraw = ldpWithdraw;
+
+// ── Rent Collection Premium subscription ──────────────────────
+async function ldpLoadSubscription() {
+  const el = document.getElementById('ldp-subscription-body');
+  if (!el) return;
+  try {
+    const res = await fetch('/api/landlord/subscription', { headers: crmAuthHeaders() });
+    if (!res.ok) { el.innerHTML = '<div style="color:var(--stone);font-size:13px;">Unable to load subscription status.</div>'; return; }
+    const sub = await res.json();
+    if (sub.active) {
+      const next = sub.next_charge_at ? new Date(sub.next_charge_at).toLocaleDateString('en-KE', { year: 'numeric', month: 'short', day: 'numeric' }) : '—';
+      el.innerHTML = '<div><span class="ldp-pill high">Active</span></div>'
+        + '<div style="font-size:13px;color:var(--dark);">KES ' + Number(sub.amount).toLocaleString() + '/month · next charge ' + next + '</div>'
+        + '<button class="ldp-btn-outline" style="margin-left:auto;" onclick="ldpCancelSubscription()">Cancel</button>';
+    } else {
+      el.innerHTML = '<div style="font-size:13px;color:var(--stone);flex:1;min-width:220px;">Not subscribed. Subscribing unlocks nothing extra today — rent collection already works — this is OMARI\'s recurring fee for the feature.</div>'
+        + '<button class="ldp-btn-gold" onclick="ldpSubscribeToPremium()">Subscribe</button>';
+    }
+  } catch (err) {
+    console.error('Failed to load subscription:', err);
+    el.innerHTML = '<div style="color:var(--stone);font-size:13px;">Unable to reach the server — check your connection.</div>';
+  }
+}
+
+async function ldpSubscribeToPremium() {
+  try {
+    const res = await fetch('/api/landlord/subscription/subscribe', { method: 'POST', headers: crmAuthHeaders() });
+    const data = await res.json();
+    if (!res.ok) { ldpToast(data.error || 'Unable to subscribe'); return; }
+    ldpToast('Subscribed ✓');
+    ldpLoadSubscription();
+  } catch (err) { console.error(err); ldpToast('Unable to reach the server — check your connection'); }
+}
+window.ldpSubscribeToPremium = ldpSubscribeToPremium;
+
+async function ldpCancelSubscription() {
+  if (!confirm('Cancel your Rent Collection Premium subscription?')) return;
+  try {
+    const res = await fetch('/api/landlord/subscription/cancel', { method: 'POST', headers: crmAuthHeaders() });
+    const data = await res.json();
+    if (!res.ok) { ldpToast(data.error || 'Unable to cancel'); return; }
+    ldpToast('Subscription cancelled');
+    ldpLoadSubscription();
+  } catch (err) { console.error(err); ldpToast('Unable to reach the server — check your connection'); }
+}
+window.ldpCancelSubscription = ldpCancelSubscription;
 
 // ── Render: Full Maintenance view ─────────────────────────────
 function ldpRenderMaintFull() {
@@ -4876,12 +5205,16 @@ async function setCRMTab(tab, navEl) {
     const el = document.getElementById('crm-panel-' + p);
     if (el) el.style.display = p === tab ? '' : 'none';
   });
-  await loadCRMData();
+  // force:true -- every real tab switch should reflect current data (a newly
+  // recorded commission, a lead added from another device), not whatever was
+  // cached the first time this session's dashboard loaded (same fix as the
+  // Landlord Portal's openLandlordPortal()).
+  await loadCRMData(true);
   agpUpdateBadges();
   if (tab === 'pipeline')    renderKanban();
   if (tab === 'leads')       renderLeadsList(CRM_LEADS);
   if (tab === 'viewings')    renderViewings();
-  if (tab === 'commission')  renderCommissions();
+  if (tab === 'commission')  { renderCommissions(); commLoadBalance(); }
   if (tab === 'performance') renderPerformance();
   if (tab === 'earb')        loadEARBStatus();
 }
@@ -5139,16 +5472,21 @@ function calcCommissionPreview() {
 
 function renderCommissions() {
   // Stats
-  const paid    = CRM_COMMISSIONS.filter(c => c.status === 'paid');
+  const paid    = CRM_COMMISSIONS.filter(c => c.status === 'verified');
   const pending = CRM_COMMISSIONS.filter(c => c.status === 'pending');
   const now     = new Date();
   const thisMonthPaid = paid.filter(c => {
     const d = new Date(c.paid_date || '');
     return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
   });
-  const monthTotal   = thisMonthPaid.reduce((s,c) => s + c.commission_amount, 0);
-  const pendingTotal = pending.reduce((s,c) => s + c.commission_amount, 0);
-  const ytdTotal     = paid.reduce((s,c) => s + c.commission_amount, 0);
+  const thisYearPaid = paid.filter(c => new Date(c.paid_date || '').getFullYear() === now.getFullYear());
+  // commission_amount comes back from the API as a string (Postgres DECIMAL
+  // columns are returned as strings, not numbers, by the pg driver) -- Number()
+  // it before summing, or "+" silently concatenates instead of adding once
+  // more than one row is involved.
+  const monthTotal   = thisMonthPaid.reduce((s,c) => s + Number(c.commission_amount), 0);
+  const pendingTotal = pending.reduce((s,c) => s + Number(c.commission_amount), 0);
+  const ytdTotal     = thisYearPaid.reduce((s,c) => s + Number(c.commission_amount), 0);
 
   const cm = document.getElementById('comm-month');    if(cm) cm.textContent = 'KES ' + fmtM(monthTotal);
   const cp = document.getElementById('comm-pending');  if(cp) cp.textContent = 'KES ' + fmtM(pendingTotal);
@@ -5158,20 +5496,20 @@ function renderCommissions() {
   const el = document.getElementById('commissions-list');
   if (!el) return;
   el.innerHTML = CRM_COMMISSIONS.map(c => {
-    const statusColor = { paid: '#2A9D8F', pending: '#C8A84B', overdue: '#E63946' };
+    const statusColor = { verified: '#2A9D8F', pending: '#C8A84B', rejected: '#E63946' };
     return `
     <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:12px;padding:14px;margin-bottom:10px;">
       <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:8px;">
         <div>
           <div style="font-size:13px;font-weight:600;">${c.deal_type === 'sale' ? '🏠' : c.deal_type === 'rental' ? '🔑' : '🏨'} ${c.deal_type.charAt(0).toUpperCase()+c.deal_type.slice(1)} Deal</div>
           <div style="font-size:12px;color:var(--stone);">Property: KES ${Number(c.property_price).toLocaleString()} · Rate: ${(c.commission_rate*100).toFixed(1)}%</div>
+          ${c.status === 'rejected' && c.rejection_reason ? `<div style="font-size:11px;color:#E63946;margin-top:4px;">Reason: ${escapeHtml(c.rejection_reason)}</div>` : ''}
         </div>
         <div style="text-align:right;">
           <div style="font-size:15px;font-weight:700;font-family:'Playfair Display',serif;color:var(--dark);">KES ${Number(c.commission_amount).toLocaleString()}</div>
-          <span style="font-size:11px;color:${statusColor[c.status]};font-weight:600;text-transform:uppercase;">${c.status}</span>
+          <span style="font-size:11px;color:${statusColor[c.status]};font-weight:600;text-transform:uppercase;">${c.status === 'pending' ? 'Awaiting admin verification' : c.status}</span>
         </div>
       </div>
-      ${c.status === 'pending' ? `<button onclick="markCommPaid(${c.id})" style="margin-top:10px;font-size:11px;padding:5px 12px;background:#2A9D8F;color:#fff;border:none;border-radius:6px;cursor:pointer;">Mark Paid ✓</button>` : ''}
     </div>`;
   }).join('');
 }
@@ -5195,19 +5533,38 @@ async function recordCommission() {
   } catch (err) { console.error(err); T('Unable to record commission — check your connection'); }
 }
 
-async function markCommPaid(id) {
-  const c = CRM_COMMISSIONS.find(x => x.id === id);
-  if (!c) return;
+// Commissions are marked paid by real admin verification now (see
+// PATCH /api/admin/commissions/:id/verify), not agent self-report -- the old
+// markCommPaid() sent an empty-body PATCH an agent could fire on their own
+// deal with nothing actually checked. What an agent CAN do themselves is
+// withdraw whatever the ledger has already verified as their own available
+// balance, via the real payout flow below.
+async function commLoadBalance() {
   try {
-    const res = await fetch(`/api/crm/commissions/${id}/paid`, { method: 'PATCH', headers: crmAuthHeaders(), body: JSON.stringify({}) });
-    const data = await res.json();
-    if (!res.ok) { T(data.error || 'Failed to mark as paid'); return; }
-    c.status = 'paid';
-    c.paid_date = new Date().toISOString().split('T')[0];
-    renderCommissions();
-    T('Commission marked as paid ✓');
-  } catch (err) { console.error(err); T('Unable to update commission — check your connection'); }
+    const res = await fetch('/api/payouts/balance', { headers: crmAuthHeaders() });
+    if (!res.ok) return;
+    const bal = await res.json();
+    const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = 'KES ' + Number(v).toLocaleString(); };
+    set('comm-balance-available', bal.available);
+    set('comm-balance-pending', bal.pending);
+  } catch (err) { console.error('Failed to load commission balance:', err); }
 }
+
+async function commWithdraw() {
+  const availEl = document.getElementById('comm-balance-available');
+  const amountStr = prompt('Withdraw how much? (KES)' + (availEl ? '\nAvailable: ' + availEl.textContent : ''));
+  if (!amountStr) return;
+  const amount = Number(amountStr);
+  if (!Number.isFinite(amount) || amount <= 0) { T('Enter a valid amount'); return; }
+  try {
+    const res = await fetch('/api/payouts', { method: 'POST', headers: crmAuthHeaders(), body: JSON.stringify({ amount }) });
+    const data = await res.json();
+    if (!res.ok) { T(data.error || 'Unable to withdraw'); return; }
+    T(data.status === 'pending_approval' ? 'Withdrawal submitted — awaiting admin approval ✓' : 'Withdrawal initiated ✓');
+    commLoadBalance();
+  } catch (err) { console.error(err); T('Unable to reach the server — check your connection'); }
+}
+window.commWithdraw = commWithdraw;
 
 // ── PERFORMANCE ──────────────────────────────────────────────────────────────
 function renderPerformance() {
@@ -5215,7 +5572,7 @@ function renderPerformance() {
   const thisMonth= CRM_LEADS.filter(l => l.created_at >= new Date().toISOString().slice(0,7)).length;
   const closed   = CRM_LEADS.filter(l => l.stage === 'closed').length;
   const conv     = total > 0 ? ((closed/total)*100).toFixed(1) : '0.0';
-  const commEarned = CRM_COMMISSIONS.filter(c=>c.status==='paid').reduce((s,c)=>s+c.commission_amount,0);
+  const commEarned = CRM_COMMISSIONS.filter(c=>c.status==='verified').reduce((s,c)=>s+Number(c.commission_amount),0);
 
   const set = (id,v) => { const el=document.getElementById(id); if(el) el.textContent=v; };
   set('perf-total-leads', total);
@@ -5462,7 +5819,12 @@ function renderMediumStays(filter) {
   const tierBadge = { verified:'🟡 Verified', select:'🟢 Select', listed:'🔵 Listed' };
   el.innerHTML = stays.map(s => `
     <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;overflow:hidden;">
-      <div style="background:var(--sur2);height:120px;display:flex;align-items:center;justify-content:center;font-size:40px;">🏠</div>
+      <div style="background:var(--sur2);height:120px;display:flex;align-items:center;justify-content:center;font-size:40px;position:relative;">🏠
+        <div class="pgal">
+          <div class="pgal-btn" onclick="event.stopPropagation();openVirtualTour2('${s.id}')" title="Photo Tour">🏠</div>
+          <div class="pgal-btn" onclick="event.stopPropagation();openShareModal('${s.id}')" title="Share">📤</div>
+        </div>
+      </div>
       <div style="padding:14px;">
         <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:6px;">
           <div>
@@ -5661,10 +6023,95 @@ function filterSvcs(el, cat) {
   document.querySelectorAll('#svc-panel-book .fb .fc').forEach(f => f.classList.remove('on'));
   el.classList.add('on');
 }
+// ── Real service request flow (creates an actual service_bookings row) ──
+let _rqProvider = null;
+let _rqBookingId = null;
+let _rqQuotedAmount = null;
+
 function bookProvider(p) {
   if (!p) return;
-  T(`Opening booking for ${p.name} — select a date and time`);
+  if (!window.currentUser) { T('Please sign in to request a service'); SP('signin'); return; }
+  _rqProvider = p;
+  _rqBookingId = null;
+  _rqQuotedAmount = null;
+
+  document.getElementById('svcrq-avatar').textContent = (p.name || '?').split(' ').map(w => w[0]).slice(0, 2).join('').toUpperCase();
+  document.getElementById('svcrq-provider-name').textContent = p.name;
+  document.getElementById('svcrq-provider-meta').textContent = (p.location ? p.location + ' · ' : '') + 'From KES ' + Number(p.hourly_rate || 0).toLocaleString() + '/hr';
+
+  const skills = Array.isArray(p.skills) ? p.skills : [];
+  const catSel = document.getElementById('svcrq-category');
+  catSel.innerHTML = skills.length
+    ? skills.map(s => `<option value="${escapeHtml(s)}">${escapeHtml(String(s).charAt(0).toUpperCase() + String(s).slice(1))}</option>`).join('')
+    : '<option value="other">Other</option>';
+
+  document.getElementById('svcrq-description').value = '';
+  document.getElementById('svcrq-location').value = '';
+  document.getElementById('svcrq-datetime').value = '';
+  document.getElementById('svcrq-hours').value = 2;
+  document.getElementById('svcrq-emergency').checked = false;
+  document.getElementById('svcrq-form').style.display = '';
+  document.getElementById('svcrq-result').style.display = 'none';
+  OM2('m-request-service');
 }
+window.bookProvider = bookProvider;
+
+async function submitServiceRequest() {
+  const service_category = document.getElementById('svcrq-category')?.value;
+  const description = document.getElementById('svcrq-description')?.value.trim();
+  const location = document.getElementById('svcrq-location')?.value.trim();
+  const scheduled_at = document.getElementById('svcrq-datetime')?.value;
+  const estimated_hours = Number(document.getElementById('svcrq-hours')?.value) || 2;
+  const emergency = document.getElementById('svcrq-emergency')?.checked || false;
+  if (!location || !scheduled_at) { T('Location and date/time are required'); return; }
+
+  const btn = document.getElementById('svcrq-submit-btn');
+  if (btn) { btn.disabled = true; btn.textContent = 'Sending…'; }
+  try {
+    const res = await fetch('/api/services/market/bookings', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + localStorage.getItem('omari_token') },
+      body: JSON.stringify({ provider_id: _rqProvider.id, service_category, description, location, scheduled_at, estimated_hours, emergency }),
+    });
+    const data = await res.json();
+    if (!res.ok) { T(data.error || 'Unable to send request'); return; }
+    _rqBookingId = data.id;
+    _rqQuotedAmount = data.quoted_amount;
+
+    document.getElementById('svcrq-form').style.display = 'none';
+    document.getElementById('svcrq-result').style.display = '';
+    document.getElementById('svcrq-result-title').textContent = 'Request sent ✓';
+    const payBlock = document.getElementById('svcrq-pay-block');
+    if (_rqQuotedAmount) {
+      document.getElementById('svcrq-result-msg').textContent = `${_rqProvider.name} has been notified. Quoted: KES ${Number(_rqQuotedAmount).toLocaleString()}.`;
+      document.getElementById('svcrq-pay-amount').textContent = 'KES ' + Number(_rqQuotedAmount).toLocaleString();
+      document.getElementById('svcrq-pay-phone').value = (window.currentUser && window.currentUser.phone) || '';
+      payBlock.style.display = '';
+    } else {
+      document.getElementById('svcrq-result-msg').textContent = `${_rqProvider.name} will confirm a quote shortly. You'll be able to pay once it's set.`;
+      payBlock.style.display = 'none';
+    }
+  } catch (err) {
+    console.error(err);
+    T('Unable to reach the server — check your connection');
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = 'Send Request'; }
+  }
+}
+window.submitServiceRequest = submitServiceRequest;
+
+function payForServiceRequest() {
+  const phone = document.getElementById('svcrq-pay-phone')?.value.trim();
+  if (!phone) { T('Enter the phone number to charge'); return; }
+  if (!_rqBookingId || !_rqQuotedAmount) return;
+  CM('m-request-service');
+  startStkPayment({
+    sourceTable: 'service_bookings', sourceId: _rqBookingId, phone, amount: _rqQuotedAmount,
+    description: (_rqProvider && _rqProvider.name) ? 'Service — ' + _rqProvider.name : 'Service payment',
+    successMessage: 'Payment confirmed! Your service booking is paid.',
+    onSuccess: function() { if (typeof loadMyServiceBookings === 'function') loadMyServiceBookings(); },
+  });
+}
+window.payForServiceRequest = payForServiceRequest;
 function openJoinAsProvider() {
   T('Provider registration — complete your profile and our team will vet your qualifications within 48 hours');
 }
@@ -5695,7 +6142,6 @@ window.openLandlordPortalFromHome = openLandlordPortalFromHome;
 window.adjH                 = adjH;
 window.scheduleViewing      = scheduleViewing;
 window.recordCommission     = recordCommission;
-window.markCommPaid         = markCommPaid;
 window.markViewingStatus    = markViewingStatus;
 window.filterLeads          = filterLeads;
 window.filterLeadsByStage   = filterLeadsByStage;
@@ -6064,90 +6510,115 @@ function sendAIMsg() {
 window.sendAIMsg = sendAIMsg;
 
 // ══════════════════════════════════════════════════════════════
-// FIX 5: bookProvider — Open the actual booking modal (OS) for
-//         the matching SVCS entry instead of just toasting
+// "My Bookings" tab in Services — real service_bookings data via
+// GET /api/services/market/bookings, with real actions (Pay Now, Cancel,
+// Review) wired to the same routes the provider dashboard and the STK
+// modal already use. Replaces an older client-only mock array that only
+// ever recorded the separate category quick-book flow's fake payments.
 // ══════════════════════════════════════════════════════════════
-var PROVIDER_SKILL_TO_SVC = {
-  'plumbing':    's1',
-  'electrical':  's2',
-  'cleaning':    's3',
-  'security':    's5',
-  'landscaping': 's6',
-  'carpentry':   's7',
-};
+function svcBookingStatusBadge(status) {
+  var colors = { pending: '#C8A84B', confirmed: '#2563EB', in_progress: '#2563EB', completed: '#2A9D8F', cancelled: '#8B8880' };
+  var labels = { pending: 'Pending', confirmed: 'Confirmed', in_progress: 'In Progress', completed: 'Completed', cancelled: 'Cancelled' };
+  return '<span style="font-size:11px;background:' + colors[status] + '1F;color:' + colors[status] + ';padding:3px 10px;border-radius:10px;font-weight:600;">' + (labels[status] || status) + '</span>';
+}
 
-function bookProviderFixed(p) {
-  if (!p) return;
-  var skill = (p.skills && p.skills[0]) || '';
-  var svcId = PROVIDER_SKILL_TO_SVC[skill];
-  var svc   = svcId ? SVCS.find(function(s) { return s.id === svcId; }) : null;
-  if (svc) {
-    OS(svc); // Open the booking modal
-  } else {
-    T('Opening booking for ' + p.name + ' — select a date and time');
-    OM2('m-svc');
+async function loadMyServiceBookings() {
+  var el = document.getElementById('svc-panel-mybookings');
+  if (!el) return;
+  el.innerHTML = '<div style="text-align:center;padding:40px;color:var(--stone);">Loading…</div>';
+  try {
+    var res = await fetch('/api/services/market/bookings', { headers: { Authorization: 'Bearer ' + localStorage.getItem('omari_token') } });
+    var rows = res.ok ? await res.json() : [];
+    renderMyServiceBookings(rows);
+  } catch (err) {
+    console.error('Failed to load service bookings:', err);
+    el.innerHTML = '<div style="text-align:center;padding:40px;color:var(--stone);">Unable to load your bookings — check your connection.</div>';
   }
 }
-window.bookProvider = bookProviderFixed;
 
-// ══════════════════════════════════════════════════════════════
-// FIX 6: "My Bookings" tab in Services — show real bookings list
-// ══════════════════════════════════════════════════════════════
-var MY_BOOKINGS_DATA = [];
-
-// Intercept OS() to record bookings
-var _origOS = OS;
-function OSWithRecord(s) {
-  _origOS(s);
+function renderMyServiceBookings(rows) {
+  var el = document.getElementById('svc-panel-mybookings');
+  if (!el) return;
+  if (!rows.length) {
+    el.innerHTML = '<div style="text-align:center;padding:40px 20px;">'
+      + '<div style="font-size:48px;margin-bottom:12px;">📋</div>'
+      + '<div style="font-size:14px;font-weight:600;color:var(--dark);margin-bottom:6px;">No bookings yet</div>'
+      + '<div style="font-size:13px;color:var(--stone);margin-bottom:18px;">Book a service to see it here</div>'
+      + '<button class="btn bp" onclick="setSvcTab(\'providers\')">Browse Providers</button>'
+      + '</div>';
+    return;
+  }
+  el.innerHTML = rows.map(function(b) {
+    var dt = b.scheduled_at ? new Date(b.scheduled_at) : null;
+    var when = dt ? dt.toLocaleDateString('en-KE', { weekday: 'short', month: 'short', day: 'numeric' }) + ' ' + dt.toLocaleTimeString('en-KE', { hour: '2-digit', minute: '2-digit' }) : 'Unscheduled';
+    var amount = b.final_amount || b.quoted_amount;
+    var canPay = ['pending', 'confirmed', 'in_progress'].includes(b.status) && b.payment_status !== 'paid' && Number(b.quoted_amount) > 0;
+    var canCancel = ['pending', 'confirmed'].includes(b.status);
+    var canReview = b.status === 'completed' && !b.rating;
+    return '<div style="background:var(--sur);border:1px solid var(--bdr);border-radius:12px;padding:14px;margin-bottom:10px;">'
+      + '<div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;">'
+        + '<div><div style="font-size:13px;font-weight:600;">' + escapeHtml((b.service_category||'').charAt(0).toUpperCase() + (b.service_category||'').slice(1)) + (b.description ? ' — ' + escapeHtml(b.description) : '') + '</div>'
+        + '<div style="font-size:12px;color:var(--stone);margin-top:2px;">' + escapeHtml(b.location || '') + ' · ' + when + '</div></div>'
+        + '<div style="text-align:right;">' + svcBookingStatusBadge(b.status) + '<div style="font-size:13px;font-weight:700;margin-top:4px;">' + (amount ? 'KES ' + Number(amount).toLocaleString() : 'Awaiting quote') + '</div>'
+        + (b.payment_status === 'paid' ? '<div style="font-size:10.5px;color:#2A9D8F;font-weight:600;">✓ Paid</div>' : '') + '</div>'
+      + '</div>'
+      + (canPay || canCancel || canReview ? '<div style="display:flex;gap:7px;margin-top:10px;flex-wrap:wrap;">'
+        + (canPay ? '<button class="btn bp" style="font-size:11.5px;" onclick="paySvcBooking(' + b.id + ',' + b.quoted_amount + ',\'' + escapeHtml(b.service_category||'') + '\')">Pay Now</button>' : '')
+        + (canCancel ? '<button class="btn bg" style="font-size:11.5px;" onclick="cancelSvcBooking(' + b.id + ')">Cancel</button>' : '')
+        + (canReview ? '<button class="btn bg" style="font-size:11.5px;" onclick="reviewSvcBooking(' + b.id + ')">Leave a Review</button>' : '')
+      + '</div>' : '')
+    + '</div>';
+  }).join('');
 }
-window.OS = OSWithRecord;
 
-// Patch doPayComplete to save booking
-var _origDoPayComplete = doPayComplete;
-function doPayCompleteFixed() {
-  _origDoPayComplete();
-  // Record booking after payment
-  if (_curSvc) {
-    MY_BOOKINGS_DATA.push({
-      name: _curSvc.n,
-      icon: _curSvc.icon,
-      provider: _curSvc.provs,
-      date: new Date().toLocaleDateString('en-KE', { weekday: 'short', month: 'short', day: 'numeric' }),
-      status: 'confirmed',
-      amount: document.getElementById('sv-tot') ? document.getElementById('sv-tot').textContent : '',
+function paySvcBooking(id, quotedAmount, category) {
+  var phone = prompt('Phone number to charge (M-Pesa):', (window.currentUser && window.currentUser.phone) || '');
+  if (!phone) return;
+  startStkPayment({
+    sourceTable: 'service_bookings', sourceId: id, phone: phone.trim(), amount: quotedAmount,
+    description: 'Service — ' + category, successMessage: 'Payment confirmed! Your service booking is paid.',
+    onSuccess: loadMyServiceBookings,
+  });
+}
+window.paySvcBooking = paySvcBooking;
+
+async function cancelSvcBooking(id) {
+  if (!confirm('Cancel this service request?')) return;
+  try {
+    var res = await fetch('/api/services/market/bookings/' + id + '/status', {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + localStorage.getItem('omari_token') },
+      body: JSON.stringify({ status: 'cancelled' }),
     });
-  }
+    var data = await res.json();
+    if (!res.ok) { T(data.error || 'Unable to cancel'); return; }
+    T('Booking cancelled');
+    loadMyServiceBookings();
+  } catch (err) { console.error(err); T('Unable to reach the server — check your connection'); }
 }
-window.doPayComplete = doPayCompleteFixed;
+window.cancelSvcBooking = cancelSvcBooking;
 
-// Render My Bookings when tab is switched
+async function reviewSvcBooking(id) {
+  var rating = Number(prompt('Rate this provider 1-5 stars:', '5'));
+  if (!rating || rating < 1 || rating > 5) { T('Enter a rating from 1 to 5'); return; }
+  var review = prompt('Leave a short review (optional):', '') || '';
+  try {
+    var res = await fetch('/api/services/market/bookings/' + id + '/review', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + localStorage.getItem('omari_token') },
+      body: JSON.stringify({ rating, review }),
+    });
+    var data = await res.json();
+    if (!res.ok) { T(data.error || 'Unable to submit review'); return; }
+    T('Review submitted! Thank you ⭐');
+    loadMyServiceBookings();
+  } catch (err) { console.error(err); T('Unable to reach the server — check your connection'); }
+}
+window.reviewSvcBooking = reviewSvcBooking;
+
+// Render My Bookings when its tab is switched to.
 var _origSetSvcTab = setSvcTab;
 function setSvcTabFixed(tab) {
   _origSetSvcTab(tab);
-  if (tab === 'mybookings') {
-    var el = document.getElementById('svc-panel-mybookings');
-    if (!el) return;
-    if (MY_BOOKINGS_DATA.length === 0) {
-      el.innerHTML = '<div style="text-align:center;padding:40px 20px;">'
-        + '<div style="font-size:48px;margin-bottom:12px;">📋</div>'
-        + '<div style="font-size:14px;font-weight:600;color:var(--dark);margin-bottom:6px;">No bookings yet</div>'
-        + '<div style="font-size:13px;color:var(--stone);margin-bottom:18px;">Book a service to see it here</div>'
-        + '<button class="btn bp" onclick="setSvcTab(\'book\')">Browse Services</button>'
-        + '</div>';
-    } else {
-      el.innerHTML = MY_BOOKINGS_DATA.map(function(b) {
-        return '<div style="background:var(--sur);border:1px solid var(--bdr);border-radius:12px;padding:14px;margin-bottom:10px;display:flex;gap:12px;align-items:center;">'
-          + '<div style="font-size:28px;">' + b.icon + '</div>'
-          + '<div style="flex:1;">'
-            + '<div style="font-size:13px;font-weight:600;">' + b.name + '</div>'
-            + '<div style="font-size:12px;color:var(--stone);">' + b.provider + ' · ' + b.date + '</div>'
-            + '<div style="font-size:12px;color:var(--dark);margin-top:2px;">' + b.amount + '</div>'
-          + '</div>'
-          + '<span style="font-size:11px;background:#E8F5E9;color:#2A9D8F;padding:3px 10px;border-radius:10px;font-weight:600;">✓ ' + b.status + '</span>'
-        + '</div>';
-      }).join('');
-    }
-  }
+  if (tab === 'mybookings') loadMyServiceBookings();
 }
 window.setSvcTab = setSvcTabFixed;
 

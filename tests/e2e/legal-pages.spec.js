@@ -1,0 +1,21 @@
+import { test, expect } from '@playwright/test';
+
+// The footer's Privacy Policy / Terms of Service links used to be placeholder
+// toasts ("Privacy policy opening…") with no real document behind them at
+// all. Both now open a real modal with real, if explicitly-marked-draft, text.
+
+test('Privacy Policy opens a real modal with real content, not a toast', async ({ page }) => {
+  await page.goto('/');
+  await page.getByText('Privacy Policy', { exact: true }).click();
+  await expect(page.locator('#m-privacy')).toBeVisible();
+  await expect(page.locator('#m-privacy')).toContainText('Data Protection Act');
+  await expect(page.locator('#m-privacy')).toContainText('Draft');
+});
+
+test('Terms of Service opens a real modal with real content, not a toast', async ({ page }) => {
+  await page.goto('/');
+  await page.getByText('Terms of Service', { exact: true }).click();
+  await expect(page.locator('#m-terms')).toBeVisible();
+  await expect(page.locator('#m-terms')).toContainText('Governing Law');
+  await expect(page.locator('#m-terms')).toContainText('Draft');
+});

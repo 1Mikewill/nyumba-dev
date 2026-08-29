@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { db } from '../db.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { isValidKenyanPhone } from '../phone.js';
+import { releaseEntriesForSource } from '../ledger.js';
 
 const router = Router();
 
@@ -148,12 +149,15 @@ router.post('/bookings', requireAuth, async (req, res) => {
 // PATCH /api/services/market/bookings/:id/status — update booking status
 router.patch('/bookings/:id/status', requireAuth, async (req, res) => {
   try {
-    const { status, final_amount } = req.body;
+    const { status, final_amount, quoted_amount } = req.body;
     const valid = ['confirmed','in_progress','completed','cancelled'];
     if (!valid.includes(status)) return res.status(400).json({ error: 'Invalid status' });
 
     if (final_amount !== undefined && (!Number.isFinite(Number(final_amount)) || Number(final_amount) < 0)) {
       return res.status(400).json({ error: 'final_amount must be a non-negative number' });
+    }
+    if (quoted_amount !== undefined && (!Number.isFinite(Number(quoted_amount)) || Number(quoted_amount) <= 0)) {
+      return res.status(400).json({ error: 'quoted_amount must be a positive number' });
     }
 
     await db.transaction(async trx => {
@@ -205,15 +209,35 @@ router.patch('/bookings/:id/status', requireAuth, async (req, res) => {
         err.status = 403;
         throw err;
       }
+      // Lets a provider without a preset hourly_rate (or one overriding the
+      // auto-quote) name a real price when confirming a job -- without this,
+      // a booking whose quoted_amount came back null at creation time could
+      // never be paid via STK at all (AMOUNT_SOURCES keys collection off
+      // quoted_amount, and there's no other route that ever sets it).
+      if (quoted_amount !== undefined && !isAdmin && !isProvider) {
+        const err = new Error('Only the assigned provider or an admin can set quoted_amount');
+        err.status = 403;
+        throw err;
+      }
 
       const update = { status, updated_at: new Date() };
       if (final_amount !== undefined) update.final_amount = Number(final_amount);
+      if (quoted_amount !== undefined) update.quoted_amount = Number(quoted_amount);
       await trx('service_bookings').where({ id: booking.id }).update(update);
 
       // This can execute only on the one valid in_progress -> completed
       // transition above, making the provider metric naturally idempotent.
       if (status === 'completed' && booking.provider_id) {
         await trx('service_providers').where({ id: booking.provider_id }).increment('jobs_completed', 1);
+      }
+
+      // service_payment is a job_completed-hold type (HOLD_POLICY in
+      // ledger.js) -- this transition is its one and only release trigger.
+      // Runs inside the same trx as the status flip and provider metric
+      // above, via a knex savepoint, so a job can never end up 'completed'
+      // with its earnings still stuck pending, or vice versa.
+      if (status === 'completed') {
+        await releaseEntriesForSource(trx, 'service_bookings', booking.id, 'service_payment');
       }
     });
     res.json({ message: 'Status updated' });

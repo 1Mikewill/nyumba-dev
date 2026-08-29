@@ -239,6 +239,20 @@ export function renderLandlordDashboardPage() {
               <div><div style="font-family:'Playfair Display',serif;font-size:22px;font-weight:700;color:var(--dark);">Rent Collection</div><div style="font-size:12px;color:var(--stone);margin-top:2px;" id="ldp-rent-sub">Loading…</div></div>
               <button class="ldp-btn-gold" onclick="ldpGenerateRent()">💳 Generate This Month's Rent</button>
             </div>
+            <div class="ldp-card" style="margin-bottom:16px;">
+              <div class="ldp-card-hdr"><div class="ldp-card-title">Your Balance</div></div>
+              <div class="ldp-card-body" style="display:flex;align-items:center;gap:28px;flex-wrap:wrap;">
+                <div><div style="font-size:11px;color:var(--stone);text-transform:uppercase;letter-spacing:.06em;">Available</div><div style="font-size:22px;font-weight:700;color:#2A9D8F;" id="ldp-balance-available">—</div></div>
+                <div><div style="font-size:11px;color:var(--stone);text-transform:uppercase;letter-spacing:.06em;">Pending (held)</div><div style="font-size:22px;font-weight:700;color:var(--dark);" id="ldp-balance-pending">—</div></div>
+                <button class="ldp-btn-outline" style="margin-left:auto;" onclick="ldpWithdraw()">↗ Withdraw</button>
+              </div>
+            </div>
+            <div class="ldp-card" style="margin-bottom:16px;">
+              <div class="ldp-card-hdr"><div class="ldp-card-title">Rent Collection Premium</div></div>
+              <div class="ldp-card-body" id="ldp-subscription-body" style="display:flex;align-items:center;gap:16px;flex-wrap:wrap;">
+                <div style="color:var(--stone);font-size:13px;">Loading…</div>
+              </div>
+            </div>
             <div class="ldp-card">
               <div class="ldp-card-hdr">
                 <div><div class="ldp-card-title">Payment Status</div></div>

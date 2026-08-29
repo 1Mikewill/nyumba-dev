@@ -7,6 +7,93 @@ function pdAuthHeaders() {
   return headers;
 }
 
+async function pdLoadBalance() {
+  try {
+    const res = await fetch('/api/payouts/balance', { headers: pdAuthHeaders() });
+    if (!res.ok) return;
+    const bal = await res.json();
+    const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = 'KES ' + Number(v).toLocaleString(); };
+    set('pd-earnings-month', bal.available);
+    set('pd-balance-pending', bal.pending);
+  } catch (err) { console.error('Failed to load provider balance:', err); }
+}
+
+async function pdWithdraw() {
+  const availEl = document.getElementById('pd-earnings-month');
+  const amountStr = prompt('Withdraw how much? (KES)' + (availEl ? '\nAvailable: ' + availEl.textContent : ''));
+  if (!amountStr) return;
+  const amount = Number(amountStr);
+  if (!Number.isFinite(amount) || amount <= 0) { alert('Enter a valid amount'); return; }
+  try {
+    const res = await fetch('/api/payouts', { method: 'POST', headers: pdAuthHeaders(), body: JSON.stringify({ amount }) });
+    const data = await res.json();
+    if (!res.ok) { alert(data.error || 'Unable to withdraw'); return; }
+    alert(data.status === 'pending_approval' ? 'Withdrawal submitted — awaiting admin approval.' : 'Withdrawal initiated.');
+    pdLoadBalance();
+  } catch (err) { console.error(err); alert('Unable to reach the server — check your connection'); }
+}
+window.pdWithdraw = pdWithdraw;
+
+// Real status-transition actions, wired to the same PATCH
+// /bookings/:id/status the admin/customer paths already use. A pending job
+// has no button styling class 'bp'/'bg' collision issue since these render
+// inside a plain string template, not JSX.
+function pdJobActions(id, status) {
+  if (status === 'pending') {
+    return `<button class="btn bp" style="font-size:11px;padding:5px 10px;" onclick="pdConfirmBooking(${id})">Confirm</button>`
+      + `<button class="btn bg" style="font-size:11px;padding:5px 10px;" onclick="pdUpdateBookingStatus(${id},'cancelled')">Decline</button>`;
+  }
+  if (status === 'confirmed') {
+    return `<button class="btn bp" style="font-size:11px;padding:5px 10px;" onclick="pdUpdateBookingStatus(${id},'in_progress')">Start Job</button>`
+      + `<button class="btn bg" style="font-size:11px;padding:5px 10px;" onclick="pdUpdateBookingStatus(${id},'cancelled')">Cancel</button>`;
+  }
+  if (status === 'in_progress') {
+    return `<button class="btn bp" style="font-size:11px;padding:5px 10px;" onclick="pdCompleteBooking(${id})">Mark Complete</button>`;
+  }
+  return '';
+}
+
+async function pdUpdateBookingStatus(id, status, extra) {
+  try {
+    const res = await fetch(`/api/services/market/bookings/${id}/status`, {
+      method: 'PATCH', headers: pdAuthHeaders(), body: JSON.stringify({ status, ...extra }),
+    });
+    const data = await res.json();
+    if (!res.ok) { alert(data.error || 'Unable to update booking'); return; }
+    loadProviderDashboardData();
+  } catch (err) { console.error(err); alert('Unable to reach the server — check your connection'); }
+}
+window.pdUpdateBookingStatus = pdUpdateBookingStatus;
+
+// Confirming is also the one moment a job with no preset hourly_rate gets a
+// real price -- quoted_amount is what /api/mpesa/stk's AMOUNT_SOURCES keys
+// collection off, so a booking can never be paid without one.
+function pdConfirmBooking(id) {
+  const quoteStr = prompt('Confirm this job. Enter a quote (KES) if one isn\'t already set, or leave blank to keep the existing quote:');
+  if (quoteStr === null) return;
+  const extra = {};
+  if (quoteStr.trim()) {
+    const quoted_amount = Number(quoteStr);
+    if (!Number.isFinite(quoted_amount) || quoted_amount <= 0) { alert('Enter a valid quote amount'); return; }
+    extra.quoted_amount = quoted_amount;
+  }
+  pdUpdateBookingStatus(id, 'confirmed', extra);
+}
+window.pdConfirmBooking = pdConfirmBooking;
+
+function pdCompleteBooking(id) {
+  const amountStr = prompt('Mark this job complete. Enter the final amount (KES), or leave blank to use the quoted amount:');
+  if (amountStr === null) return;
+  const extra = {};
+  if (amountStr.trim()) {
+    const final_amount = Number(amountStr);
+    if (!Number.isFinite(final_amount) || final_amount < 0) { alert('Enter a valid amount'); return; }
+    extra.final_amount = final_amount;
+  }
+  pdUpdateBookingStatus(id, 'completed', extra);
+}
+window.pdCompleteBooking = pdCompleteBooking;
+
 function pdStatusLabel(status) {
   const labels = { pending: 'Pending', confirmed: 'Confirmed', in_progress: 'In Progress', completed: 'Completed', cancelled: 'Cancelled' };
   const colors = { pending: '#C8A84B', confirmed: '#2A9D8F', in_progress: '#2563EB', completed: '#6B7280', cancelled: '#E63946' };
@@ -28,20 +115,11 @@ async function loadProviderDashboardData() {
     const provider = await profileRes.json();
     const bookings = bookingsRes.ok ? await bookingsRes.json() : [];
 
-    const now = new Date();
     const upcoming = bookings.filter(b => ['pending', 'confirmed', 'in_progress'].includes(b.status));
-    const completed = bookings.filter(b => b.status === 'completed');
-    const earningsThisMonth = completed
-      .filter(b => {
-        const d = new Date(b.updated_at || b.scheduled_at);
-        return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
-      })
-      .reduce((sum, b) => sum + Number(b.final_amount || b.quoted_amount || 0), 0);
     const activeClients = new Set(bookings.map(b => b.customer_id)).size;
 
     const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
     set('pd-upcoming-jobs', upcoming.length);
-    set('pd-earnings-month', 'KES ' + Math.round(earningsThisMonth).toLocaleString());
     set('pd-active-clients', activeClients);
     set('pd-rating', provider.rating ? Number(provider.rating).toFixed(1) : '—');
 
@@ -59,15 +137,19 @@ async function loadProviderDashboardData() {
         ? upcoming.slice(0, 10).map(b => {
             const dt = b.scheduled_at ? new Date(b.scheduled_at) : null;
             const when = dt ? dt.toLocaleDateString('en-KE', { weekday: 'short', month: 'short', day: 'numeric' }) + ' ' + dt.toLocaleTimeString('en-KE', { hour: '2-digit', minute: '2-digit' }) : 'Unscheduled';
+            const rawCategory = b.service_category || '';
             b = {
               ...b,
-              service_category: escapeHtml(b.service_category || ''),
+              service_category: escapeHtml(rawCategory),
               description: b.description ? escapeHtml(b.description) : '',
               location: escapeHtml(b.location || 'Location TBC'),
             };
+            const actions = pdJobActions(b.id, b.status);
             return `
-            <div style="display:flex;justify-content:space-between;gap:12px;padding:14px;border-radius:12px;background:var(--sur2);">
-              <div><div style="font-size:13px;font-weight:600;">${b.service_category.charAt(0).toUpperCase() + b.service_category.slice(1)}${b.description ? ' - ' + b.description : ''}</div><div style="font-size:11px;color:var(--stone);">${b.location || 'Location TBC'} · ${when}</div></div>
+            <div style="display:flex;justify-content:space-between;gap:12px;padding:14px;border-radius:12px;background:var(--sur2);flex-wrap:wrap;">
+              <div><div style="font-size:13px;font-weight:600;">${b.service_category.charAt(0).toUpperCase() + b.service_category.slice(1)}${b.description ? ' - ' + b.description : ''}</div><div style="font-size:11px;color:var(--stone);">${b.location || 'Location TBC'} · ${when}</div>
+                ${actions ? `<div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap;">${actions}</div>` : ''}
+              </div>
               <div style="text-align:right;"><div style="font-size:12px;">${pdStatusLabel(b.status)}</div><div style="font-size:12px;color:var(--stone);">${b.quoted_amount ? 'KES ' + Number(b.quoted_amount).toLocaleString() : '—'}</div></div>
             </div>`;
           }).join('')
@@ -102,8 +184,10 @@ export function renderProviderDashboardPage() {
           <div style="font-size:28px;font-weight:700;color:var(--dark);" id="pd-upcoming-jobs">—</div>
         </div>
         <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:18px;">
-          <div style="font-size:11px;color:var(--stone);text-transform:uppercase;letter-spacing:.08em;margin-bottom:10px;">Earnings This Month</div>
+          <div style="font-size:11px;color:var(--stone);text-transform:uppercase;letter-spacing:.08em;margin-bottom:10px;">Available Balance</div>
           <div style="font-size:28px;font-weight:700;color:#2A9D8F;" id="pd-earnings-month">—</div>
+          <div style="font-size:11px;color:var(--stone);margin-top:6px;">Pending: <span id="pd-balance-pending">—</span></div>
+          <button class="btn bg" style="font-size:11px;padding:6px 12px;margin-top:8px;" onclick="pdWithdraw()">↗ Withdraw</button>
         </div>
         <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:18px;">
           <div style="font-size:11px;color:var(--stone);text-transform:uppercase;letter-spacing:.08em;margin-bottom:10px;">Active Clients</div>
@@ -139,4 +223,5 @@ export function renderProviderDashboardPage() {
   `;
 
   loadProviderDashboardData();
+  pdLoadBalance();
 }

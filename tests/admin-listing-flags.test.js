@@ -23,7 +23,7 @@ async function getPendingQueue(adminToken) {
   const res = await request(app).get('/api/admin/listings?status=pending')
     .set('Authorization', `Bearer ${adminToken}`);
   expect(res.status).toBe(200);
-  return res.body;
+  return res.body.data;
 }
 
 describe('admin listing moderation-queue fraud/plausibility flags', () => {
@@ -113,6 +113,6 @@ describe('admin listing moderation-queue fraud/plausibility flags', () => {
     const res = await request(app).get('/api/admin/listings?status=live')
       .set('Authorization', `Bearer ${admin.token}`);
     expect(res.status).toBe(200);
-    expect(res.body[0].flags).toBeUndefined();
+    expect(res.body.data[0].flags).toBeUndefined();
   });
 });
