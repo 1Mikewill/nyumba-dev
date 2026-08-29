@@ -1,7 +1,7 @@
 /* global google */
 import { renderUserDashboardPage } from './pages/user-dashboard.js';
 import { renderAgentDashboardPage } from './pages/agent-dashboard.js';
-import { renderProviderDashboardPage } from './pages/provider-dashboard.js';
+import { renderProviderDashboardPage, loadProviderDashboardData, pdLoadBalance } from './pages/provider-dashboard.js';
 import { renderLandlordDashboardPage } from './pages/landlord-dashboard.js';
 import { renderAdminDashboardPage } from './pages/admin-dashboard.js';
 import { slugifyCounty, unslugifyCounty, pageToPath, pathToRoute } from './routing.js';
@@ -1126,7 +1126,7 @@ function OAgent(agent){
 function contactProvider(p){
   const rawName = p.name || 'Provider';
   const name = escapeHtml(rawName);
-  const skills = Array.isArray(p.skills) ? p.skills.join(', ') : escapeHtml(p.skills || '');
+  const skills = Array.isArray(p.skills) ? p.skills.map(escapeHtml).join(', ') : escapeHtml(p.skills || '');
   const location = escapeHtml(p.location || '');
   const initials = (rawName.split(' ').map(s => s[0]).join('').slice(0, 2) || 'PR').toUpperCase();
   document.getElementById('pc-t').textContent = 'Contact ' + rawName;
@@ -1301,11 +1301,21 @@ function SP(id,btn){
     var agentPortal = document.getElementById('agent-portal');
     if (agentPortal) agentPortal.classList.add('open');
     document.body.classList.add('agent-mode');
-    // Init CRM pipeline on first load
-    setTimeout(function(){
-      var pb = document.getElementById('crm-panel-pipeline');
-      if(pb && pb.style.display !== 'none') renderKanban();
-    }, 80);
+    // Every visit to the agent dashboard should reflect current data (a lead
+    // added from another device, a commission just approved), not whatever
+    // was cached the first time this session's dashboard loaded -- same fix
+    // as the Landlord Portal's openLandlordPortal(true). setCRMTab() already
+    // does loadCRMData(true) plus the correct render call for whichever
+    // panel is passed, so re-running it for the currently-visible panel (or
+    // 'pipeline' as the default, first-load panel) covers every CRM tab.
+    if (typeof setCRMTab === 'function') {
+      var crmPanels = ['pipeline','leads','viewings','commission','earb','performance','market'];
+      var activePanel = crmPanels.find(function(p) {
+        var el = document.getElementById('crm-panel-' + p);
+        return el && el.style.display !== 'none';
+      }) || 'pipeline';
+      setCRMTab(activePanel);
+    }
   }
   if(id==='landlord-dashboard') {
     if(typeof renderLandlordDashboardPage==='function') renderLandlordDashboardPage();
@@ -1317,9 +1327,42 @@ function SP(id,btn){
     document.body.classList.add('landlord-mode');
   }
   if(id==='admin-dashboard') {
+    var adRoot = document.getElementById('admin-dashboard');
+    var adAlreadyRendered = adRoot && adRoot.dataset.rendered === '1';
     if(typeof renderAdminDashboardPage==='function') renderAdminDashboardPage();
+    // renderAdminDashboardPage() only loads real data on its very first call
+    // this session (its own dataset.rendered guard) -- every later visit
+    // needs an explicit refresh of whichever section tab is showing, same
+    // fix shape as the Landlord Portal/Agent CRM force-reloads above. Clear
+    // each "loaded once" section's own dataset.loaded flag too, so the next
+    // click on any of them (not just the one currently visible) also
+    // reloads instead of reusing a stale cache from before this visit.
+    if (adAlreadyRendered && typeof window.adminSetSection === 'function') {
+      var adOnceSections = ['listings','licences','verifications','providers','bookings','mpesa','ledger','audit','users'];
+      var adAllSections = adOnceSections.concat('overview','commissions','payouts');
+      var activeSection = adAllSections.find(function(s) {
+        var el = document.getElementById('ad-section-' + s);
+        return el && el.style.display !== 'none';
+      }) || 'overview';
+      adOnceSections.forEach(function(s) {
+        var el = document.getElementById('ad-section-' + s);
+        if (el) delete el.dataset.loaded;
+      });
+      window.adminSetSection(activeSection);
+    }
   }
-  if(id==='provider-dashboard') { if(typeof renderProviderDashboardPage==='function') renderProviderDashboardPage(); }
+  if(id==='provider-dashboard') {
+    var pdRoot = document.getElementById('provider-dashboard');
+    var pdAlreadyRendered = pdRoot && pdRoot.dataset.rendered === '1';
+    if(typeof renderProviderDashboardPage==='function') renderProviderDashboardPage();
+    // renderProviderDashboardPage() only loads real data on its very first
+    // call this session -- every later visit needs an explicit reload, same
+    // fix shape as the Landlord Portal/Agent CRM/Admin force-reloads above.
+    if (pdAlreadyRendered) {
+      if (typeof loadProviderDashboardData === 'function') loadProviderDashboardData();
+      if (typeof pdLoadBalance === 'function') pdLoadBalance();
+    }
+  }
   if(id==='stays') {
     // Ensure browse tab is active by default
     setTimeout(function(){
@@ -4448,7 +4491,7 @@ function ldpRenderMsgThreads() {
           +'<span style="font-size:12.5px;font-weight:'+(t.unread?'600':'400')+';color:#FAFAF8;">Contact #'+t.contactId+'</span>'
           +(t.unread?'<span style="width:7px;height:7px;border-radius:50%;background:var(--gold);flex-shrink:0;margin-top:5px;"></span>':'<span style="font-size:10px;color:#8B8880;">'+time+'</span>')
         +'</div>'
-        +'<div style="font-size:11.5px;color:#8B8880;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">'+t.last.body+'</div>'
+        +'<div style="font-size:11.5px;color:#8B8880;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">'+escapeHtml(t.last.body)+'</div>'
       +'</div>'
     +'</div>';
   }).join('');
@@ -4467,7 +4510,7 @@ function ldpOpenThread(contactId) {
     var time = new Date(m.created_at).toLocaleString('en-KE', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
     return '<div style="display:flex;'+(isMe?'justify-content:flex-end':'justify-content:flex-start')+';margin-bottom:10px;">'
       +'<div style="max-width:75%;background:'+(isMe?'rgba(212,175,55,.14)':'#252420')+';border-radius:10px;padding:10px 13px;font-size:12.5px;line-height:1.55;color:'+(isMe?'var(--gold)':'#E8E5DF')+';">'
-        +'<div>'+m.body+'</div>'
+        +'<div>'+escapeHtml(m.body)+'</div>'
         +'<div style="font-size:10px;color:#8B8880;margin-top:4px;text-align:'+(isMe?'right':'left')+';">'+time+'</div>'
       +'</div>'
     +'</div>';
@@ -5253,9 +5296,9 @@ function renderKanban() {
     const leads = CRM_LEADS.filter(l => l.stage === stage.id);
     const cards = leads.map(l => `
       <div style="background:var(--bg);border:1px solid var(--bdr);border-radius:10px;padding:10px;margin-bottom:8px;cursor:pointer;" onclick="openLeadDetail(${l.id})">
-        <div style="font-size:12.5px;font-weight:600;color:var(--dark);margin-bottom:3px;">${l.name}</div>
-        <div style="font-size:11px;color:var(--stone);margin-bottom:6px;">${l.phone} · ${l.source}</div>
-        ${l.preferred_location ? `<div style="font-size:11px;color:var(--stone);">📍 ${l.preferred_location}</div>` : ''}
+        <div style="font-size:12.5px;font-weight:600;color:var(--dark);margin-bottom:3px;">${escapeHtml(l.name)}</div>
+        <div style="font-size:11px;color:var(--stone);margin-bottom:6px;">${escapeHtml(l.phone)} · ${escapeHtml(l.source)}</div>
+        ${l.preferred_location ? `<div style="font-size:11px;color:var(--stone);">📍 ${escapeHtml(l.preferred_location)}</div>` : ''}
         ${l.budget_max ? `<div style="font-size:11px;color:var(--stone);">💰 Up to ${fmtM(l.budget_max)}</div>` : ''}
         <div style="display:flex;gap:5px;margin-top:8px;flex-wrap:wrap;">
           ${stage.id !== 'closed' && stage.id !== 'lost' ? `<button onclick="event.stopPropagation();moveLeadForward(${l.id})" style="flex:1;padding:4px 6px;font-size:10px;background:${stage.color};color:#fff;border:none;border-radius:5px;cursor:pointer;">→ Next</button>` : ''}
@@ -5315,13 +5358,13 @@ function renderLeadsList(leads) {
     const stage = CRM_STAGES.find(s => s.id === l.stage) || CRM_STAGES[0];
     return `
     <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:12px;padding:14px;margin-bottom:10px;display:flex;align-items:center;gap:14px;flex-wrap:wrap;">
-      <div style="width:38px;height:38px;border-radius:50%;background:${stage.color};display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;color:#fff;flex-shrink:0;">${l.name.charAt(0)}</div>
+      <div style="width:38px;height:38px;border-radius:50%;background:${stage.color};display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;color:#fff;flex-shrink:0;">${escapeHtml((l.name || '?').charAt(0))}</div>
       <div style="flex:1;min-width:160px;">
-        <div style="font-size:13px;font-weight:600;margin-bottom:2px;">${l.name}</div>
-        <div style="font-size:12px;color:var(--stone);">${l.phone} · <span style="color:${stage.color};font-weight:600;">${stage.label}</span></div>
-        <div style="font-size:11.5px;color:var(--stone);margin-top:3px;">${l.preferred_location || '—'} · ${l.property_type || 'Any'} · Budget: ${l.budget_max ? 'KES '+fmtM(l.budget_max) : '—'}</div>
+        <div style="font-size:13px;font-weight:600;margin-bottom:2px;">${escapeHtml(l.name)}</div>
+        <div style="font-size:12px;color:var(--stone);">${escapeHtml(l.phone)} · <span style="color:${stage.color};font-weight:600;">${escapeHtml(stage.label)}</span></div>
+        <div style="font-size:11.5px;color:var(--stone);margin-top:3px;">${escapeHtml(l.preferred_location || '—')} · ${escapeHtml(l.property_type || 'Any')} · Budget: ${l.budget_max ? 'KES '+fmtM(l.budget_max) : '—'}</div>
       </div>
-      <div style="font-size:11px;color:var(--stone);text-align:right;min-width:70px;">${l.source}<br>${l.created_at || ''}</div>
+      <div style="font-size:11px;color:var(--stone);text-align:right;min-width:70px;">${escapeHtml(l.source)}<br>${escapeHtml(l.created_at || '')}</div>
       <div style="display:flex;gap:6px;">
         <button onclick="waLeadChat(${l.id})" style="padding:6px 10px;font-size:11px;background:#25D366;color:#fff;border:none;border-radius:7px;cursor:pointer;">📱 WA</button>
         <button onclick="openLeadDetail(${l.id})" style="padding:6px 10px;font-size:11px;background:var(--sur2);color:var(--dark);border:1px solid var(--bdr);border-radius:7px;cursor:pointer;">View →</button>

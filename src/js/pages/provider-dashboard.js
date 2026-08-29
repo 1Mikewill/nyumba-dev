@@ -7,7 +7,7 @@ function pdAuthHeaders() {
   return headers;
 }
 
-async function pdLoadBalance() {
+export async function pdLoadBalance() {
   try {
     const res = await fetch('/api/payouts/balance', { headers: pdAuthHeaders() });
     if (!res.ok) return;
@@ -100,7 +100,7 @@ function pdStatusLabel(status) {
   return `<span style="color:${colors[status] || '#666'};font-weight:700;">${escapeHtml(labels[status] || status)}</span>`;
 }
 
-async function loadProviderDashboardData() {
+export async function loadProviderDashboardData() {
   const jobsEl = document.getElementById('pd-jobs-list');
   try {
     const [profileRes, bookingsRes] = await Promise.all([

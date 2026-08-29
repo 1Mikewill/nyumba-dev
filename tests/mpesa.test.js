@@ -328,6 +328,41 @@ describe('POST /api/mpesa/callback -- service_bookings and rent_payments ledger 
     expect(Number(providerAccount.pending_balance)).toBe(4000); // service_payment is a job_completed-hold type
   });
 
+  it('credits a service payment straight to available (not pending) when the job was already completed before payment arrived', async () => {
+    // service_payment's one release trigger is the in_progress -> completed
+    // transition, which only fires once. A customer paying *after* the
+    // provider already marked the job completed (a legitimate pay-on-
+    // completion ordering) must not get stuck in pending_balance forever
+    // with no release event left to ever fire.
+    const { user: provider } = await makeAuthedUser();
+    const [{ id: providerId }] = await db('service_providers').insert({
+      user_id: provider.id, name: 'Test Provider', phone: '0712345678', skills: JSON.stringify(['plumbing']),
+    }).returning('id');
+    const [{ id: serviceBookingId }] = await db('service_bookings').insert({
+      reference: 'SVC-CB-COMPLETED', provider_id: providerId, service_category: 'plumbing',
+      quoted_amount: 5000, payment_status: 'unpaid', status: 'completed',
+    }).returning('id');
+    await db('mpesa_transactions').insert({
+      checkout_request_id: 'SVC_COMPLETED_PAY', merchant_request_id: 'ms1', phone: '254708374149',
+      amount: 5000, description: 'test', source_table: 'service_bookings', source_id: serviceBookingId, status: 'pending',
+    });
+
+    const res = await request(app).post('/api/mpesa/callback').send({
+      Body: { stkCallback: { CheckoutRequestID: 'SVC_COMPLETED_PAY', ResultCode: 0, ResultDesc: 'Success',
+        CallbackMetadata: { Item: [{ Name: 'MpesaReceiptNumber', Value: 'SVCRCPT2' }, { Name: 'Amount', Value: 5000 }, { Name: 'PhoneNumber', Value: '254708374149' }] } } },
+    });
+    expect(res.status).toBe(200);
+
+    const providerAccount = await db('ledger_accounts').where({ owner_type: 'user', owner_id: provider.id }).first();
+    expect(Number(providerAccount.available_balance)).toBe(5000);
+    expect(Number(providerAccount.pending_balance)).toBe(0);
+    const entries = await db('ledger_entries')
+      .join('ledger_transactions', 'ledger_entries.transaction_id', 'ledger_transactions.id')
+      .where({ source_table: 'service_bookings', source_id: serviceBookingId, type: 'service_payment' });
+    expect(entries.every(e => e.balance_state === 'available')).toBe(true);
+    expect(entries.every(e => e.released_at !== null)).toBe(true);
+  });
+
   it('credits the platform in full when a paid service booking has no linked provider', async () => {
     const [{ id: serviceBookingId }] = await db('service_bookings').insert({
       reference: 'SVC-CB-2', provider_id: null, service_category: 'plumbing', quoted_amount: 2500, payment_status: 'unpaid',

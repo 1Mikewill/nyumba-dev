@@ -25,7 +25,11 @@ router.get('/providers', async (req, res) => {
     if (location) query = query.where('sp.location', location);
     if (top_pro)  query = query.where({ 'sp.top_pro': true });
     if (q) query = query.whereLike('sp.name', `%${q}%`);
-    if (skill) query = query.whereLike('sp.skills', `%${skill}%`);
+    // sp.skills is a json column -- Postgres has no LIKE operator for json, so
+    // match against its text representation instead (a real, live 500 this
+    // fixed: whereLike() only ever worked under this project's earlier SQLite
+    // mode, where a json column silently degrades to text).
+    if (skill) query = query.whereRaw('sp.skills::text ilike ?', [`%${skill}%`]);
     res.json(await query);
   } catch (err) { res.status(500).json({ error: err.message }); }
 });

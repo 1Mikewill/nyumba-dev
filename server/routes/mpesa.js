@@ -67,14 +67,22 @@ async function postServicePaymentLedger(serviceBookingId, grossAmount) {
   const commissionAmt = +(gross * LEDGER_COMMISSION_RATE_SERVICE).toFixed(2);
   const payableAmt = +(gross - commissionAmt).toFixed(2);
 
-  const entries = [{ ownerType: 'mpesa_suspense', ownerId: null, direction: 'debit', amount: gross }];
+  // service_payment's one release trigger is the in_progress -> completed
+  // transition (services_market.js), which only ever fires once. If the
+  // customer pays *after* the provider has already marked the job completed
+  // (a legitimate pay-on-completion ordering), that trigger has already
+  // fired and will never fire again -- post straight to 'available' instead
+  // of 'pending', or these earnings would be stuck in pending_balance forever.
+  const balanceState = booking.status === 'completed' ? 'available' : undefined;
+
+  const entries = [{ ownerType: 'mpesa_suspense', ownerId: null, direction: 'debit', amount: gross, balanceState }];
   if (providerUserId && payableAmt > 0) {
-    if (commissionAmt > 0) entries.push({ ownerType: 'platform', ownerId: null, direction: 'credit', amount: commissionAmt });
-    entries.push({ ownerType: 'user', ownerId: providerUserId, direction: 'credit', amount: payableAmt });
+    if (commissionAmt > 0) entries.push({ ownerType: 'platform', ownerId: null, direction: 'credit', amount: commissionAmt, balanceState });
+    entries.push({ ownerType: 'user', ownerId: providerUserId, direction: 'credit', amount: payableAmt, balanceState });
   } else {
     // No linked provider account -- platform holds the full amount rather
     // than losing track of it.
-    entries.push({ ownerType: 'platform', ownerId: null, direction: 'credit', amount: gross });
+    entries.push({ ownerType: 'platform', ownerId: null, direction: 'credit', amount: gross, balanceState });
   }
 
   await postLedgerTransaction(db, {
