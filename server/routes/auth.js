@@ -7,6 +7,8 @@ import { db } from '../db.js';
 import { requireAuth } from '../middleware/auth.js';
 import { sendMail } from '../mailer.js';
 import { isValidKenyanPhone } from '../phone.js';
+import { isDisposableEmailDomain, hasValidMailDomain } from '../emailValidation.js';
+import { passwordStrengthMessage } from '../passwordStrength.js';
 
 const router = Router();
 const googleClient = process.env.GOOGLE_CLIENT_ID ? new OAuth2Client(process.env.GOOGLE_CLIENT_ID) : null;
@@ -26,11 +28,23 @@ router.post('/register', async (req, res) => {
     if (!EMAIL_RE.test(email)) {
       return res.status(400).json({ error: 'Please enter a valid email address' });
     }
-    // Same 8-character floor the reset-password flow already enforces --
-    // registration was the weaker gate on the thing that matters more.
-    if (password.length < 8) {
-      return res.status(400).json({ error: 'Password must be at least 8 characters' });
+    // "Credible" email means two things, checked without ever sending
+    // anything: not a known disposable/temp-mail provider (a real, if
+    // incomplete, abuse signal), and a domain that can actually receive mail
+    // at all (catches typos like gmial.com and made-up domains). Neither
+    // check confirms the *specific mailbox* is reachable -- that would need
+    // a real confirmation-link flow -- but both are cheap, immediate, and
+    // catch the overwhelming majority of non-credible signups.
+    if (isDisposableEmailDomain(email)) {
+      return res.status(400).json({ error: 'Disposable or temporary email addresses are not allowed. Please use a real email address.' });
     }
+    if (!(await hasValidMailDomain(email))) {
+      return res.status(400).json({ error: "That email domain doesn't appear to accept mail — please check for a typo." });
+    }
+    // Same real strength floor the reset-password flow now enforces too --
+    // length alone let "aaaaaaaa" and "password" through equally.
+    const pwError = passwordStrengthMessage(password);
+    if (pwError) return res.status(400).json({ error: pwError });
     if (!allowedRoles.includes(role)) {
       return res.status(400).json({ error: 'Invalid role' });
     }
@@ -148,7 +162,8 @@ router.post('/reset-password', async (req, res) => {
   try {
     const { token, password } = req.body;
     if (!token || !password) return res.status(400).json({ error: 'token and password are required' });
-    if (password.length < 8) return res.status(400).json({ error: 'Password must be at least 8 characters' });
+    const pwError = passwordStrengthMessage(password);
+    if (pwError) return res.status(400).json({ error: pwError });
 
     const row = await db('password_resets')
       .where({ token_hash: hashToken(token), used: false })

@@ -843,6 +843,47 @@ body.agent-mode #ft { display: none !important; }
 .ldp-tab.ldp-active { color: var(--gm); border-bottom-color: var(--gold); }
 .ldp-tab:hover:not(.ldp-active) { color: var(--dark); }
 
+/* ── horizontally-scrollable strip (tab bars, kanban, wide tables) ──
+   overflow-x:auto alone gives no visual hint there's more to scroll to on a
+   touchscreen, where there's no scrollbar to see -- this fades both edges
+   so a partially-visible next item reads as "more this way", regardless of
+   current scroll position (harmless at either end, so no JS scroll-tracking
+   needed). Purely a visual mask, so it never affects layout or click
+   targets, and does nothing at all when content doesn't overflow. */
+.hscroll-fade {
+  -webkit-mask-image: linear-gradient(to right, transparent, black 18px, black calc(100% - 18px), transparent);
+  mask-image: linear-gradient(to right, transparent, black 18px, black calc(100% - 18px), transparent);
+}
+
+/* ── Map Search: map/list toggle below 700px ──
+   The map and side-list panes sit side by side on wide screens, but a phone
+   has no width to spare for both -- squeezing them in leaves the map an
+   unusably narrow sliver. Below 700px only one pane shows at a time,
+   switched via the .map-view-toggle buttons (mapViewToggle() in app.js);
+   .list-active is the only state that needs a class, since "map" is the
+   default look with no override needed. */
+@media(max-width:700px) {
+  .map-view-toggle { display: flex !important; }
+  .map-search-body { flex-direction: column; height: auto !important; min-height: 0 !important; }
+  .map-search-body .map-gmap-wrap { height: 60vh; min-height: 320px; flex: none; }
+  .map-search-body:not(.list-active) #map-panel { display: none; }
+  .map-search-body.list-active .map-gmap-wrap { display: none; }
+  #map-panel { width: 100% !important; border-left: none !important; border-top: 1px solid var(--bdr); }
+}
+
+/* ── My Messages: list/conversation toggle below 700px ──
+   Same problem as Map Search -- a fixed two-column chat layout squeezes the
+   active conversation into an unreadable sliver on a phone. Below 700px,
+   opening a thread (openThread() in app.js) switches to showing just the
+   conversation, full width, with a ← Back button to return to the list. */
+@media(max-width:700px) {
+  .msg-body { grid-template-columns: 1fr !important; }
+  .msg-body .msg-thread-list { border-right: none !important; }
+  .msg-body.conversation-active .msg-thread-list { display: none !important; }
+  .msg-body:not(.conversation-active) .msg-conversation { display: none !important; }
+  .msg-back-btn { display: inline-flex !important; }
+}
+
 /* ── properties table ── */
 .ldp-table { width: 100%; border-collapse: collapse; }
 .ldp-table th { text-align: left; font-size: 10px; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; color: var(--stone); padding: 0 13px 9px; }

@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { db } from '../db.js';
 import { requireAuth } from '../middleware/auth.js';
+import { notifyUser } from '../notify.js';
 
 const router = Router();
 
@@ -23,6 +24,11 @@ router.post('/', requireAuth, async (req, res) => {
     const [{ id }] = await db('messages').insert({
       sender_id: req.user.id, recipient_id, listing_id, body
     }).returning('id');
+    const sender = await db('users').where({ id: req.user.id }).first();
+    await notifyUser(db, {
+      userId: recipient_id, type: 'message', link: 'messages',
+      text: `${sender?.name || 'Someone'} sent you a message`,
+    });
     res.status(201).json({ id });
   } catch (err) { res.status(500).json({ error: err.message }); }
 });

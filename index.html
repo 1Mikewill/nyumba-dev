@@ -21,7 +21,7 @@
 <body>
 <div class="toast" id="toast"></div>
 <nav>
-  <a class="logo" onclick="SP('home')"><img src="/omari-logo-full.png" alt="OMARI Real Estate" style="height:36px;width:auto;"></a>
+  <a class="logo" onclick="SP('home')"><img src="/omari-logo-full.png" alt="OMARI Platform" style="height:36px;width:auto;"></a>
   <div class="nls">
     <button class="nl on" id="nl-home" onclick="SP('home',this)">Home</button>
     <div class="nl-dropdown">
@@ -52,7 +52,7 @@
     <button class="btn bg" id="nav-agentcrm-btn" style="font-size:12.5px;" onclick="SP('agent-dashboard')">📋 Agent CRM</button>
     <button class="btn bg" id="nav-list-btn" style="font-size:12.5px;" onclick="SP('list-property')">+ List</button>
     <button class="btn bg" style="position:relative;padding:9px 13px;" onclick="openNotifications()" title="Notifications" id="notif-btn">
-      🔔<span id="notif-badge" style="position:absolute;top:4px;right:4px;width:16px;height:16px;border-radius:50%;background:#E63946;color:#fff;font-size:9px;font-weight:700;display:flex;align-items:center;justify-content:center;line-height:1;">3</span>
+      🔔<span id="notif-badge" style="position:absolute;top:4px;right:4px;width:16px;height:16px;border-radius:50%;background:#E63946;color:#fff;font-size:9px;font-weight:700;display:none;align-items:center;justify-content:center;line-height:1;">0</span>
     </button>
     <button class="btn bp" id="nav-account-btn" onclick="SP('account')">👤 Account</button>
     <div class="hbg2" onclick="document.getElementById('mm').classList.toggle('op')"><span></span><span></span><span></span></div>
@@ -580,12 +580,12 @@
   </div>
 
   <!-- Tabs -->
-  <div style="display:flex;gap:4px;background:var(--sur2);border-radius:10px;padding:4px;margin-bottom:24px;overflow-x:auto;">
-    <button class="stays-tab active" id="stab-browse" onclick="setStaysTab('browse')" style="flex:1;min-width:90px;padding:8px 14px;border:none;background:var(--sur);border-radius:7px;font-size:12.5px;font-weight:600;cursor:pointer;color:var(--dark);transition:all .2s;">🔍 Browse Stays</button>
-    <button class="stays-tab" id="stab-medium" onclick="setStaysTab('medium')" style="flex:1;min-width:110px;padding:8px 14px;border:none;background:transparent;border-radius:7px;font-size:12.5px;font-weight:600;cursor:pointer;color:var(--stone);transition:all .2s;">📅 Monthly Stays</button>
-    <button class="stays-tab" id="stab-destinations" onclick="setStaysTab('destinations')" style="flex:1;min-width:120px;padding:8px 14px;border:none;background:transparent;border-radius:7px;font-size:12.5px;font-weight:600;cursor:pointer;color:var(--stone);transition:all .2s;">🗺️ Destinations</button>
-    <button class="stays-tab" id="stab-corporate" onclick="setStaysTab('corporate')" style="flex:1;min-width:110px;padding:8px 14px;border:none;background:transparent;border-radius:7px;font-size:12.5px;font-weight:600;cursor:pointer;color:var(--stone);transition:all .2s;">🏢 Corporate</button>
-    <button class="stays-tab" id="stab-host" onclick="setStaysTab('host')" style="flex:1;min-width:90px;padding:8px 14px;border:none;background:transparent;border-radius:7px;font-size:12.5px;font-weight:600;cursor:pointer;color:var(--stone);transition:all .2s;">🏠 Host</button>
+  <div class="hscroll-fade" style="display:flex;gap:4px;background:var(--sur2);border-radius:10px;padding:4px;margin-bottom:24px;overflow-x:auto;">
+    <button class="stays-tab active" id="stab-browse" onclick="setStaysTab('browse')" style="flex:0 0 auto;min-width:90px;padding:8px 14px;border:none;background:var(--sur);border-radius:7px;font-size:12.5px;font-weight:600;cursor:pointer;color:var(--dark);transition:all .2s;white-space:nowrap;">🔍 Browse Stays</button>
+    <button class="stays-tab" id="stab-medium" onclick="setStaysTab('medium')" style="flex:0 0 auto;min-width:110px;padding:8px 14px;border:none;background:transparent;border-radius:7px;font-size:12.5px;font-weight:600;cursor:pointer;color:var(--stone);transition:all .2s;white-space:nowrap;">📅 Monthly Stays</button>
+    <button class="stays-tab" id="stab-destinations" onclick="setStaysTab('destinations')" style="flex:0 0 auto;min-width:120px;padding:8px 14px;border:none;background:transparent;border-radius:7px;font-size:12.5px;font-weight:600;cursor:pointer;color:var(--stone);transition:all .2s;white-space:nowrap;">🗺️ Destinations</button>
+    <button class="stays-tab" id="stab-corporate" onclick="setStaysTab('corporate')" style="flex:0 0 auto;min-width:110px;padding:8px 14px;border:none;background:transparent;border-radius:7px;font-size:12.5px;font-weight:600;cursor:pointer;color:var(--stone);transition:all .2s;white-space:nowrap;">🏢 Corporate</button>
+    <button class="stays-tab" id="stab-host" onclick="setStaysTab('host')" style="flex:0 0 auto;min-width:90px;padding:8px 14px;border:none;background:transparent;border-radius:7px;font-size:12.5px;font-weight:600;cursor:pointer;color:var(--stone);transition:all .2s;white-space:nowrap;">🏠 Host</button>
   </div>
 
   <!-- BROWSE TAB -->
@@ -842,11 +842,11 @@
   </div>
 
   <!-- Tabs -->
-  <div style="display:flex;gap:4px;background:var(--sur2);border-radius:10px;padding:4px;margin-bottom:24px;overflow-x:auto;">
-    <button class="svc-tab active" id="svtab-book" onclick="setSvcTab('book')" style="flex:1;min-width:100px;padding:8px 14px;border:none;background:var(--sur);border-radius:7px;font-size:12.5px;font-weight:600;cursor:pointer;color:var(--dark);">🔍 Book a Service</button>
-    <button class="svc-tab" id="svtab-providers" onclick="setSvcTab('providers')" style="flex:1;min-width:100px;padding:8px 14px;border:none;background:transparent;border-radius:7px;font-size:12.5px;font-weight:600;cursor:pointer;color:var(--stone);">👷 Providers</button>
-    <button class="svc-tab" id="svtab-mybookings" onclick="setSvcTab('mybookings')" style="flex:1;min-width:120px;padding:8px 14px;border:none;background:transparent;border-radius:7px;font-size:12.5px;font-weight:600;cursor:pointer;color:var(--stone);">📋 My Bookings</button>
-    <button class="svc-tab" id="svtab-emergency" onclick="setSvcTab('emergency')" style="flex:1;min-width:110px;padding:8px 14px;border:none;background:transparent;border-radius:7px;font-size:12.5px;font-weight:600;cursor:pointer;color:var(--stone);">🚨 Emergency</button>
+  <div class="hscroll-fade" style="display:flex;gap:4px;background:var(--sur2);border-radius:10px;padding:4px;margin-bottom:24px;overflow-x:auto;">
+    <button class="svc-tab active" id="svtab-book" onclick="setSvcTab('book')" style="flex:0 0 auto;min-width:100px;padding:8px 14px;border:none;background:var(--sur);border-radius:7px;font-size:12.5px;font-weight:600;cursor:pointer;color:var(--dark);white-space:nowrap;">🔍 Book a Service</button>
+    <button class="svc-tab" id="svtab-providers" onclick="setSvcTab('providers')" style="flex:0 0 auto;min-width:100px;padding:8px 14px;border:none;background:transparent;border-radius:7px;font-size:12.5px;font-weight:600;cursor:pointer;color:var(--stone);white-space:nowrap;">👷 Providers</button>
+    <button class="svc-tab" id="svtab-mybookings" onclick="setSvcTab('mybookings')" style="flex:0 0 auto;min-width:120px;padding:8px 14px;border:none;background:transparent;border-radius:7px;font-size:12.5px;font-weight:600;cursor:pointer;color:var(--stone);white-space:nowrap;">📋 My Bookings</button>
+    <button class="svc-tab" id="svtab-emergency" onclick="setSvcTab('emergency')" style="flex:0 0 auto;min-width:110px;padding:8px 14px;border:none;background:transparent;border-radius:7px;font-size:12.5px;font-weight:600;cursor:pointer;color:var(--stone);white-space:nowrap;">🚨 Emergency</button>
   </div>
 
   <!-- BOOK TAB -->
@@ -1013,12 +1013,20 @@
     <button class="btn bg" style="font-size:12px;" onclick="mapLocate()">📍 Near Me</button>
     <button class="btn bg" style="font-size:12px;" onclick="mapDiag()">🔧 Diagnose</button>
     <div style="font-size:12px;color:var(--stone);" id="map-count">Showing all listings</div>
+    <!-- Mobile-only: the map and list panes stack and only one shows at a
+         time below 700px (see main.css), since a side-by-side split leaves
+         neither one usably wide on a phone. Hidden on wider screens, where
+         both panes already show together. -->
+    <div class="map-view-toggle" style="display:none;gap:6px;width:100%;">
+      <button class="btn bp" id="map-view-btn-map" style="flex:1;font-size:12.5px;" onclick="mapViewToggle('map')">🗺️ Map</button>
+      <button class="btn bg" id="map-view-btn-list" style="flex:1;font-size:12.5px;" onclick="mapViewToggle('list')">📋 List</button>
+    </div>
   </div>
 
   <!-- Map + Side panel -->
-  <div style="display:flex;height:calc(100vh - 130px);min-height:500px;">
+  <div style="display:flex;height:calc(100vh - 130px);min-height:500px;" class="map-search-body" id="map-search-body">
     <!-- Google Map -->
-    <div style="flex:1;position:relative;">
+    <div style="flex:1;position:relative;" class="map-gmap-wrap">
   <div id="gmap" style="width:100%;height:100%;"></div>
   <!-- Loading overlay - hidden once map loads -->
   <div id="map-loading" style="position:absolute;inset:0;background:var(--sur2);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;z-index:10;">
@@ -1346,7 +1354,7 @@
 <div id="signin" class="page">
   <div class="swrap"><div class="scard">
     <div style="text-align:center;margin-bottom:24px;">
-      <div class="logo" style="justify-content:center;margin-bottom:5px;"><img src="/omari-logo-full.png" alt="OMARI Real Estate" style="height:32px;width:auto;"></div>
+      <div class="logo" style="justify-content:center;margin-bottom:5px;"><img src="/omari-logo-full.png" alt="OMARI Platform" style="height:32px;width:auto;"></div>
       <div style="font-size:13px;color:var(--stone);">Sign in to your account</div>
     </div>
     <div id="google-signin-btn" style="display:flex;justify-content:center;margin-bottom:10px;"></div>
@@ -1373,7 +1381,7 @@
 <div id="forgot-password" class="page">
   <div class="swrap"><div class="scard">
     <div style="text-align:center;margin-bottom:24px;">
-      <div class="logo" style="justify-content:center;margin-bottom:5px;"><img src="/omari-logo-full.png" alt="OMARI Real Estate" style="height:32px;width:auto;"></div>
+      <div class="logo" style="justify-content:center;margin-bottom:5px;"><img src="/omari-logo-full.png" alt="OMARI Platform" style="height:32px;width:auto;"></div>
       <div style="font-size:13px;color:var(--stone);">Reset your password</div>
     </div>
     <div id="fp-form">
@@ -1393,10 +1401,10 @@
 <div id="reset-password" class="page">
   <div class="swrap"><div class="scard">
     <div style="text-align:center;margin-bottom:24px;">
-      <div class="logo" style="justify-content:center;margin-bottom:5px;"><img src="/omari-logo-full.png" alt="OMARI Real Estate" style="height:32px;width:auto;"></div>
+      <div class="logo" style="justify-content:center;margin-bottom:5px;"><img src="/omari-logo-full.png" alt="OMARI Platform" style="height:32px;width:auto;"></div>
       <div style="font-size:13px;color:var(--stone);">Choose a new password</div>
     </div>
-    <div class="fg"><label class="fl">New Password</label><div class="pw-wrap"><input class="fi" id="rp-password" type="password" placeholder="••••••••"><button type="button" class="pw-eye" onclick="togglePasswordVisibility('rp-password',this)" aria-label="Show password">👁</button></div></div>
+    <div class="fg"><label class="fl">New Password</label><div class="pw-wrap"><input class="fi" id="rp-password" type="password" placeholder="••••••••" oninput="updatePasswordStrengthHint('rp-password','rp-password-hint')"><button type="button" class="pw-eye" onclick="togglePasswordVisibility('rp-password',this)" aria-label="Show password">👁</button></div><div id="rp-password-hint"></div></div>
     <div class="fg"><label class="fl">Confirm Password</label><div class="pw-wrap"><input class="fi" id="rp-password2" type="password" placeholder="••••••••"><button type="button" class="pw-eye" onclick="togglePasswordVisibility('rp-password2',this)" aria-label="Show password">👁</button></div></div>
     <button class="btn bp" style="width:100%;justify-content:center;margin-bottom:10px;" onclick="handleResetPassword()">Reset Password</button>
     <p style="text-align:center;font-size:12.5px;color:var(--stone);"><a href="#" style="color:var(--gm);font-weight:600;" onclick="SP('signin')">← Back to sign in</a></p>
@@ -1406,7 +1414,7 @@
 <div id="signup" class="page">
   <div class="swrap"><div class="scard">
     <div style="text-align:center;margin-bottom:24px;">
-      <div class="logo" style="justify-content:center;margin-bottom:5px;"><img src="/omari-logo-full.png" alt="OMARI Real Estate" style="height:32px;width:auto;"></div>
+      <div class="logo" style="justify-content:center;margin-bottom:5px;"><img src="/omari-logo-full.png" alt="OMARI Platform" style="height:32px;width:auto;"></div>
       <div style="font-size:13px;color:var(--stone);">Create your OMARI account</div>
     </div>
     <div class="fg"><label class="fl">Full Name</label><input class="fi" id="su-name" type="text" placeholder="Jane Doe"></div>
@@ -1418,7 +1426,7 @@
     <div class="fg provider-only" style="display:none;"><label class="fl">Service Skills</label><input class="fi" id="su-skills" type="text" placeholder="Plumbing, Electrical, Cleaning"></div>
     <div class="fg provider-only" style="display:none;"><label class="fl">Hourly Rate</label><input class="fi" id="su-hourly-rate" type="number" placeholder="KES per hour"></div>
     <div class="fg provider-only" style="display:none;"><label class="fl">Service Location</label><input class="fi" id="su-location" type="text" placeholder="Nairobi, Mombasa, Kisumu"></div>
-    <div class="fg"><label class="fl">Password</label><div class="pw-wrap"><input class="fi" id="su-password" type="password" placeholder="••••••••"><button type="button" class="pw-eye" onclick="togglePasswordVisibility('su-password',this)" aria-label="Show password">👁</button></div></div>
+    <div class="fg"><label class="fl">Password</label><div class="pw-wrap"><input class="fi" id="su-password" type="password" placeholder="••••••••" oninput="updatePasswordStrengthHint('su-password','su-password-hint')"><button type="button" class="pw-eye" onclick="togglePasswordVisibility('su-password',this)" aria-label="Show password">👁</button></div><div id="su-password-hint"></div></div>
     <button class="btn bp" style="width:100%;justify-content:center;margin-bottom:10px;" onclick="handleSignUp()">Create Account</button>
     <p style="text-align:center;font-size:12.5px;color:var(--stone);">Already have an account? <a href="#" style="color:var(--gm);font-weight:600;" onclick="SP('signin')">Sign in</a></p>
   </div></div>
@@ -1432,7 +1440,7 @@
   <div class="county-panel" id="county-panel" style="display:none;"></div>
   <div class="fi2">
     <div>
-      <div class="flo"><img src="/omari-logo-full.png" alt="OMARI Real Estate" style="height:28px;width:auto;"></div>
+      <div class="flo"><img src="/omari-logo-full.png" alt="OMARI Platform" style="height:28px;width:auto;"></div>
       <p class="fds">Kenya's most trusted real estate platform - connecting buyers, renters, and investors with verified properties and agents across all 47 counties.</p>
       <div style="display:flex;gap:7px;margin-top:14px;flex-wrap:wrap;">
         <span style="background:rgba(200,168,75,.15);color:var(--gl);font-size:11px;padding:4px 11px;border-radius:20px;border:1px solid rgba(200,168,75,.2);">✅ Verified</span>
@@ -1474,7 +1482,7 @@
     </div>
   </div>
   <div class="fbt">
-    <div class="fcpy">© 2026 OMARI Real Estate Ltd. All rights reserved. Nairobi, Kenya.</div>
+    <div class="fcpy">© 2026 OMARI Platform Ltd. All rights reserved. Nairobi, Kenya.</div>
     <div class="fbdg">🏠 M-Pesa · Stripe · Airtel Money · SWIFT</div>
   </div>
 </footer>
@@ -1507,17 +1515,18 @@
 <div id="messages" class="page"><div class="sec">
   <div class="st" style="margin-bottom:4px;">My <span>Messages</span></div>
   <div class="ssub" style="margin-bottom:28px;">Chat with agents, landlords and service providers</div>
-  <div style="display:grid;grid-template-columns:300px 1fr;gap:0;background:var(--sur);border-radius:var(--rl);border:1px solid var(--bdr);overflow:hidden;min-height:480px;">
+  <div style="display:grid;grid-template-columns:300px 1fr;gap:0;background:var(--sur);border-radius:var(--rl);border:1px solid var(--bdr);overflow:hidden;min-height:480px;" class="msg-body" id="msg-body">
     <!-- Thread list -->
-    <div style="border-right:1px solid var(--bdr);">
+    <div style="border-right:1px solid var(--bdr);" class="msg-thread-list">
       <div style="padding:14px 16px;border-bottom:1px solid var(--bdr);">
         <input class="fi" placeholder="🔍 Search conversations…" style="font-size:12.5px;padding:8px 12px;">
       </div>
       <div id="msg-threads"></div>
     </div>
     <!-- Active conversation -->
-    <div style="display:flex;flex-direction:column;">
+    <div style="display:flex;flex-direction:column;" class="msg-conversation">
       <div style="padding:14px 18px;border-bottom:1px solid var(--bdr);display:flex;align-items:center;gap:11px;" id="msg-header">
+        <button class="btn bg msg-back-btn" style="display:none;font-size:12px;padding:6px 10px;flex-shrink:0;" onclick="closeMobileThread()">← Back</button>
         <div style="width:38px;height:38px;border-radius:50%;background:var(--dark);display:flex;align-items:center;justify-content:center;color:var(--gold);font-size:14px;font-weight:700;">AK</div>
         <div><div style="font-weight:600;font-size:13.5px;color:var(--dark);">Amina Kamau</div><div style="font-size:11.5px;color:var(--stone);">Senior Property Consultant · Online now</div></div>
         <div style="margin-left:auto;display:flex;gap:7px;">
@@ -1799,7 +1808,7 @@
 <!-- ═══ NOTIFICATION PANEL ═══ -->
 <div class="notif-panel" id="notif-panel">
   <div class="notif-header">
-    <div class="notif-title">Notifications <span id="notif-count" style="background:var(--sur2);color:var(--stone);font-size:11px;padding:1px 7px;border-radius:20px;margin-left:5px;font-weight:600;">3</span></div>
+    <div class="notif-title">Notifications <span id="notif-count" style="background:var(--sur2);color:var(--stone);font-size:11px;padding:1px 7px;border-radius:20px;margin-left:5px;font-weight:600;">0</span></div>
     <div class="notif-clear" onclick="clearAllNotifs()">Mark all read</div>
   </div>
   <div class="notif-list" id="notif-list"></div>

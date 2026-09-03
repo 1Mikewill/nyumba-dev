@@ -47,11 +47,26 @@ function adminChartTooltipShow(evt, text) {
     tip.style.cssText = 'position:fixed;pointer-events:none;background:var(--dark);color:#fff;font-size:11.5px;font-weight:600;padding:5px 9px;border-radius:6px;z-index:999;white-space:nowrap;transform:translate(-50%,-130%);';
     document.body.appendChild(tip);
   }
+  // A TouchEvent has no clientX/clientY of its own -- the position lives on
+  // its first touch point instead.
+  const point = evt.touches && evt.touches[0] ? evt.touches[0] : evt;
   tip.textContent = text;
-  tip.style.left = evt.clientX + 'px';
-  tip.style.top = evt.clientY + 'px';
+  tip.style.left = point.clientX + 'px';
+  tip.style.top = point.clientY + 'px';
   tip.style.display = 'block';
 }
+
+// Touch has no hover/mouseleave, so tapping a mark shows the tooltip once
+// and this auto-hides it shortly after -- otherwise it would linger on
+// screen with nothing to dismiss it until the next tap elsewhere.
+let _adminTooltipTouchTimer = null;
+function adminChartTooltipTouch(evt, text, crosshairId, crosshairX) {
+  adminChartTooltipShow(evt, text);
+  if (crosshairId) window.adminTrendCrosshair(crosshairId, crosshairX);
+  clearTimeout(_adminTooltipTouchTimer);
+  _adminTooltipTouchTimer = setTimeout(adminChartTooltipHide, 2000);
+}
+
 function adminChartTooltipHide() {
   const tip = document.getElementById('ad-chart-tooltip');
   if (tip) tip.style.display = 'none';
@@ -87,7 +102,8 @@ function renderListingsByCountyChart(payload) {
         <div style="width:${pct.toFixed(1)}%;height:18px;background:${COUNTY_BAR_COLOR};border-radius:0 4px 4px 0;transition:filter .1s;"
           onmouseenter="this.style.filter='brightness(1.12)';window.adminChartTooltipShow(event,'${safeCounty}: ${r.count} listing${r.count === 1 ? '' : 's'}')"
           onmousemove="window.adminChartTooltipShow(event,'${safeCounty}: ${r.count} listing${r.count === 1 ? '' : 's'}')"
-          onmouseleave="this.style.filter='';window.adminChartTooltipHide()"></div>
+          onmouseleave="this.style.filter='';window.adminChartTooltipHide()"
+          ontouchstart="window.adminChartTooltipTouch(event,'${safeCounty}: ${r.count} listing${r.count === 1 ? '' : 's'}')"></div>
       </div>
       <div style="width:28px;flex-shrink:0;font-size:11.5px;font-weight:600;">${r.count}</div>
     </div>`;
@@ -147,7 +163,8 @@ function renderTrendChart(trend, { title, unitLabel = 'item', color = TREND_LINE
     return `<rect x="${x.toFixed(1)}" y="${padT}" width="${(step || plotW).toFixed(1)}" height="${(baseY - padT).toFixed(1)}" fill="transparent"
       onmouseenter="window.adminChartTooltipShow(event,'${tip}');window.adminTrendCrosshair('${crosshairId}',${xFor(i).toFixed(1)})"
       onmousemove="window.adminChartTooltipShow(event,'${tip}')"
-      onmouseleave="window.adminChartTooltipHide()"/>`;
+      onmouseleave="window.adminChartTooltipHide()"
+      ontouchstart="window.adminChartTooltipTouch(event,'${tip}','${crosshairId}',${xFor(i).toFixed(1)})"/>`;
   }).join('');
 
   const last = points[points.length - 1];
@@ -156,7 +173,7 @@ function renderTrendChart(trend, { title, unitLabel = 'item', color = TREND_LINE
   return `
   <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:18px;">
     <div style="font-size:13px;font-weight:700;margin-bottom:2px;">${escapeHtml(title)}</div>
-    <div style="font-size:11.5px;color:var(--stone);margin-bottom:10px;">${total} total, last 30 days &middot; hover a day for the exact count</div>
+    <div style="font-size:11.5px;color:var(--stone);margin-bottom:10px;">${total} total, last 30 days &middot; tap or hover a day for the exact count</div>
     <svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block;" role="img" aria-label="${escapeHtml(title)}">
       ${gridlines}
       <path d="${areaPath}" fill="${fill}" stroke="none"/>
@@ -199,7 +216,8 @@ function renderBreakdownChart(breakdown, { title, unitLabel = 'item' } = {}) {
         <div style="width:${pct.toFixed(1)}%;height:18px;background:${color};border-radius:0 4px 4px 0;transition:filter .1s;"
           onmouseenter="this.style.filter='brightness(1.12)';window.adminChartTooltipShow(event,'${tip}')"
           onmousemove="window.adminChartTooltipShow(event,'${tip}')"
-          onmouseleave="this.style.filter='';window.adminChartTooltipHide()"></div>
+          onmouseleave="this.style.filter='';window.adminChartTooltipHide()"
+          ontouchstart="window.adminChartTooltipTouch(event,'${tip}')"></div>
       </div>
       <div style="width:32px;flex-shrink:0;font-size:11.5px;font-weight:600;">${n}</div>
     </div>`;
@@ -240,7 +258,7 @@ function renderAdminTable({ headers, rows, offset = 0, emptyMessage = 'No record
   }
   const headHtml = `<th style="width:44px;">#</th>` + headers.map(h => `<th>${escapeHtml(h)}</th>`).join('');
   const bodyHtml = rows.map((cells, i) => `<tr><td style="color:var(--stone);">${offset + i + 1}</td>${cells.map(c => `<td>${c}</td>`).join('')}</tr>`).join('');
-  return `<div style="overflow-x:auto;"><table class="ldp-table"><thead><tr>${headHtml}</tr></thead><tbody>${bodyHtml}</tbody></table></div>`;
+  return `<div class="hscroll-fade" style="overflow-x:auto;"><table class="ldp-table"><thead><tr>${headHtml}</tr></thead><tbody>${bodyHtml}</tbody></table></div>`;
 }
 
 // Shared "Prev/Next of Total" pager, used under every table -- identical
@@ -1467,6 +1485,7 @@ async function adminChangeUserRole(id, role) {
 // Referenced from onclick="" attributes in the template below, which run in
 // global scope -- must be exposed explicitly since this is a separate module.
 window.adminChartTooltipShow = adminChartTooltipShow;
+window.adminChartTooltipTouch = adminChartTooltipTouch;
 window.adminChartTooltipHide = adminChartTooltipHide;
 window.adminTrendCrosshair = adminTrendCrosshair;
 window.adminSetTab = adminSetTab;
@@ -1518,7 +1537,7 @@ export function renderAdminDashboardPage() {
   root.dataset.rendered = '1';
   root.innerHTML = `
     <div class="sec">
-      <div style="display:flex;gap:24px;margin-bottom:24px;border-bottom:1px solid var(--bdr);overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;">
+      <div class="hscroll-fade" style="display:flex;gap:24px;margin-bottom:24px;border-bottom:1px solid var(--bdr);overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;">
         <div class="ad-section-tab" style="cursor:pointer;padding:0 0 12px;font-size:15px;font-weight:700;color:var(--dark);border-bottom:2px solid var(--dark);white-space:nowrap;flex-shrink:0;" onclick="adminSetSection('overview', this)">Overview</div>
         <div class="ad-section-tab" style="cursor:pointer;padding:0 0 12px;font-size:15px;font-weight:700;color:var(--stone);border-bottom:2px solid transparent;white-space:nowrap;flex-shrink:0;" onclick="adminSetSection('listings', this)">Listings</div>
         <div class="ad-section-tab" style="cursor:pointer;padding:0 0 12px;font-size:15px;font-weight:700;color:var(--stone);border-bottom:2px solid transparent;white-space:nowrap;flex-shrink:0;" onclick="adminSetSection('licences', this)">

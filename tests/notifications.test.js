@@ -1,0 +1,142 @@
+import { describe, it, expect, beforeAll, beforeEach } from 'vitest';
+import request from 'supertest';
+
+// PAYOUTS_ENABLED is read once at module load time (server/routes/payouts.js),
+// so must be set before app.js -- which mounts it -- is ever imported. Same
+// pattern as tests/payouts.test.js, needed here only for the one test that
+// drives a real payout through to a notification.
+process.env.PAYOUTS_ENABLED = 'true';
+process.env.LEDGER_PAYOUT_APPROVAL_THRESHOLD_KES = '10000';
+
+const { app } = await import('./helpers/app.js');
+const { ensureTestSchema, truncateAll, db } = await import('./helpers/db.js');
+const { makeAuthedUser } = await import('./helpers/auth.js');
+const { notifyUser } = await import('../server/notify.js');
+const { postLedgerTransaction } = await import('../server/ledger.js');
+
+let seedCounter = 0;
+async function fundUser(userId, amount) {
+  seedCounter += 1;
+  await postLedgerTransaction(db, {
+    type: 'commission', sourceTable: 'test_seed', sourceId: seedCounter, amount,
+    entries: [
+      { ownerType: 'mpesa_suspense', ownerId: null, direction: 'debit', amount },
+      { ownerType: 'user', ownerId: userId, direction: 'credit', amount },
+    ],
+  });
+}
+
+beforeAll(async () => { await ensureTestSchema(); });
+beforeEach(async () => { await truncateAll(); });
+
+describe('notifyUser', () => {
+  it('inserts a real row for a real recipient', async () => {
+    const { user } = await makeAuthedUser();
+    await notifyUser(db, { userId: user.id, type: 'message', text: 'Hello', link: 'messages' });
+    const row = await db('notifications').where({ user_id: user.id }).first();
+    expect(row).toBeTruthy();
+    expect(row.text).toBe('Hello');
+    expect(row.read).toBe(false);
+  });
+
+  it('is a silent no-op when there is no real recipient', async () => {
+    await expect(notifyUser(db, { userId: null, type: 'message', text: 'Hello' })).resolves.toBeUndefined();
+    const count = await db('notifications').count('id as n').first();
+    expect(Number(count.n)).toBe(0);
+  });
+});
+
+describe('GET /api/notifications', () => {
+  it('returns only the caller\'s own notifications, most recent first', async () => {
+    const { user: alice, token: aliceToken } = await makeAuthedUser();
+    const { user: bob } = await makeAuthedUser();
+    await notifyUser(db, { userId: alice.id, type: 'message', text: 'First' });
+    await notifyUser(db, { userId: bob.id, type: 'message', text: 'Not for Alice' });
+    await notifyUser(db, { userId: alice.id, type: 'message', text: 'Second' });
+
+    const res = await request(app).get('/api/notifications').set('Authorization', `Bearer ${aliceToken}`);
+    expect(res.status).toBe(200);
+    expect(res.body).toHaveLength(2);
+    expect(res.body.map(n => n.text)).toEqual(['Second', 'First']);
+  });
+
+  it('requires authentication', async () => {
+    const res = await request(app).get('/api/notifications');
+    expect(res.status).toBe(401);
+  });
+});
+
+describe('PATCH /api/notifications/:id/read', () => {
+  it('marks the caller\'s own notification read', async () => {
+    const { user, token } = await makeAuthedUser();
+    await notifyUser(db, { userId: user.id, type: 'message', text: 'Hi' });
+    const notif = await db('notifications').where({ user_id: user.id }).first();
+
+    const res = await request(app).patch(`/api/notifications/${notif.id}/read`).set('Authorization', `Bearer ${token}`);
+    expect(res.status).toBe(200);
+    const row = await db('notifications').where({ id: notif.id }).first();
+    expect(row.read).toBe(true);
+  });
+
+  it('cannot mark another user\'s notification read', async () => {
+    const { user: alice } = await makeAuthedUser();
+    const { token: bobToken } = await makeAuthedUser();
+    await notifyUser(db, { userId: alice.id, type: 'message', text: 'Private to Alice' });
+    const notif = await db('notifications').where({ user_id: alice.id }).first();
+
+    await request(app).patch(`/api/notifications/${notif.id}/read`).set('Authorization', `Bearer ${bobToken}`);
+    const row = await db('notifications').where({ id: notif.id }).first();
+    expect(row.read).toBe(false); // unchanged -- the update matched zero rows
+  });
+});
+
+describe('PATCH /api/notifications/read-all', () => {
+  it('marks every one of the caller\'s unread notifications as read, without touching another user\'s', async () => {
+    const { user: alice, token: aliceToken } = await makeAuthedUser();
+    const { user: bob } = await makeAuthedUser();
+    await notifyUser(db, { userId: alice.id, type: 'message', text: 'A1' });
+    await notifyUser(db, { userId: alice.id, type: 'message', text: 'A2' });
+    await notifyUser(db, { userId: bob.id, type: 'message', text: 'B1' });
+
+    const res = await request(app).patch('/api/notifications/read-all').set('Authorization', `Bearer ${aliceToken}`);
+    expect(res.status).toBe(200);
+    const aliceRows = await db('notifications').where({ user_id: alice.id });
+    expect(aliceRows.every(r => r.read)).toBe(true);
+    const bobRow = await db('notifications').where({ user_id: bob.id }).first();
+    expect(bobRow.read).toBe(false);
+  });
+});
+
+describe('real trigger points create a real notification', () => {
+  it('a new message creates a notification for the recipient', async () => {
+    const { user: sender, token: senderToken } = await makeAuthedUser({ name: 'Amina Kamau' });
+    const { user: recipient } = await makeAuthedUser();
+
+    const res = await request(app).post('/api/messages')
+      .set('Authorization', `Bearer ${senderToken}`)
+      .send({ recipient_id: recipient.id, body: 'Hello there' });
+    expect(res.status).toBe(201);
+
+    const notif = await db('notifications').where({ user_id: recipient.id, type: 'message' }).first();
+    expect(notif).toBeTruthy();
+    expect(notif.text).toMatch(/Amina Kamau/);
+    expect(notif.link).toBe('messages');
+  });
+
+  it('rejecting a payout notifies the requester', async () => {
+    const { user: agent, token: agentToken } = await makeAuthedUser({ role: 'agent' });
+    const { token: adminToken } = await makeAuthedUser({ role: 'admin' });
+    await fundUser(agent.id, 20000);
+    // Amount >= KES 10,000 queues for admin approval rather than firing immediately.
+    await request(app).post('/api/payouts').set('Authorization', `Bearer ${agentToken}`).send({ amount: 15000 });
+    const payout = await db('payout_requests').where({ requested_by: agent.id }).first();
+
+    const res = await request(app).patch(`/api/admin/payouts/${payout.id}/reject`)
+      .set('Authorization', `Bearer ${adminToken}`).send({ reason: 'Not enough info' });
+    expect(res.status).toBe(200);
+
+    const notif = await db('notifications').where({ user_id: agent.id, type: 'payout_status' }).first();
+    expect(notif).toBeTruthy();
+    expect(notif.text).toMatch(/rejected/);
+  });
+});

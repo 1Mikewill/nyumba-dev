@@ -4,6 +4,7 @@ import { db } from '../db.js';
 import { normalizeKenyanPhone } from '../phone.js';
 import { postLedgerTransaction } from '../ledger.js';
 import { getMpesaToken, MPESA_BASE } from '../mpesaAuth.js';
+import { notifyUser } from '../notify.js';
 
 const router = Router();
 
@@ -152,9 +153,14 @@ async function applyPaymentSuccess(existing, receipt) {
   if (!sourceTable || !sourceId) return;
 
   if (sourceTable === 'bookings') {
-    await db('bookings').where({ id: sourceId })
-      .update({ payment_status: 'paid', status: 'confirmed', mpesa_ref: receipt || null });
+    const [booking] = await db('bookings').where({ id: sourceId })
+      .update({ payment_status: 'paid', status: 'confirmed', mpesa_ref: receipt || null })
+      .returning(['user_id', 'reference']);
     await postBookingPaymentLedger(sourceId, existing.amount);
+    await notifyUser(db, {
+      userId: booking?.user_id, type: 'booking_confirmed', link: 'bookings',
+      text: `Payment received — your booking ${booking?.reference || ''} is confirmed.`,
+    });
   } else if (sourceTable === 'service_bookings') {
     await db('service_bookings').where({ id: sourceId })
       .update({ payment_status: 'paid', mpesa_ref: receipt || null, updated_at: new Date() });

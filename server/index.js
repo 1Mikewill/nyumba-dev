@@ -29,6 +29,7 @@ import adminRoutes       from './routes/admin.js';
 import savedPropertiesRoutes from './routes/saved-properties.js';
 import recentlyViewedRoutes  from './routes/recently-viewed.js';
 import requestsRoutes from './routes/requests.js';
+import notificationsRoutes from './routes/notifications.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app  = express();
@@ -80,7 +81,11 @@ app.use('/api/', rateLimit({ windowMs: 15 * 60 * 1000, max: Number(process.env.A
 // protect; it previously just throttled routine session-hydration checks that
 // fire on every page load, which a heavy legitimate session (many tabs, a
 // flaky network causing retries) could trip for no security benefit.
-const authRateLimit = rateLimit({ windowMs: 15 * 60 * 1000, max: 20 });
+// Overridable for the same reason as the general limiter above -- a test run
+// that adds coverage across all five of these routes (register, login,
+// forgot-password, reset-password, google) shares one budget on this one
+// limiter instance, and can approach the real default on its own.
+const authRateLimit = rateLimit({ windowMs: 15 * 60 * 1000, max: Number(process.env.AUTH_RATE_LIMIT_MAX) || 20 });
 ['register', 'login', 'forgot-password', 'reset-password', 'google'].forEach(p => app.use(`/api/auth/${p}`, authRateLimit));
 app.use('/api/mpesa/', rateLimit({ windowMs: 60 * 1000, max: 30 }));
 
@@ -103,10 +108,11 @@ app.use('/api/admin',       adminRoutes);
 app.use('/api/saved-properties', savedPropertiesRoutes);
 app.use('/api/recently-viewed',  recentlyViewedRoutes);
 app.use('/api/requests', requestsRoutes);
+app.use('/api/notifications', notificationsRoutes);
 
 // ── Health check ─────────────────────────────────────────────
 app.get('/api/health', (_req, res) => res.json({
-  status: 'ok', app: 'OMARI Kenya Real Estate', version: '2.0.0',
+  status: 'ok', app: 'OMARI Kenya Platform', version: '2.0.0',
   env: process.env.NODE_ENV, timestamp: new Date().toISOString(),
 }));
 

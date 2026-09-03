@@ -8,6 +8,7 @@ import { sendMail } from '../mailer.js';
 import { slugifyCounty } from '../seo.js';
 import { LANDLORD_MONTHLY_PREMIUM_KES } from './mpesa.js';
 import { reverseLedgerTransaction, postLedgerTransaction } from '../ledger.js';
+import { notifyUser } from '../notify.js';
 import { initiateB2C } from '../mpesaB2C.js';
 
 const router = Router();
@@ -186,7 +187,7 @@ async function notifyMatchingAlerts(listing, siteOrigin) {
     .where(function () { this.whereNull('a.max_price').orWhere('a.max_price', '>=', listing.price); })
     .where(function () { this.whereNull('a.min_bedrooms').orWhere('a.min_bedrooms', '<=', listing.bedrooms || 0); })
     .where(function () { this.whereNull('a.location').orWhereRaw('a.location ILIKE ?', [listing.county]); })
-    .select('a.id', 'a.name', 'a.notify_via', 'u.email', 'u.name as user_name');
+    .select('a.id', 'a.user_id', 'a.name', 'a.notify_via', 'u.email', 'u.name as user_name');
 
   if (!alerts.length) return;
 
@@ -195,6 +196,14 @@ async function notifyMatchingAlerts(listing, siteOrigin) {
   const listingsUrl = `${siteOrigin}/${modePath}${countyPath}`;
 
   for (const alert of alerts) {
+    // In-app is always on -- unlike email, there's no opt-out preference for
+    // it today, and surfacing a match in the bell icon costs the user
+    // nothing the way an unwanted email would.
+    await notifyUser(db, {
+      userId: alert.user_id, type: 'alert_match', link: 'alerts',
+      text: `New match for your alert "${alert.name}": ${listing.title}`,
+    }).catch(err => console.error(`Failed to create alert-match notification for alert ${alert.id}:`, err.message || err));
+
     // notify_via is a real Postgres json column -- the pg driver already
     // hands it back as a parsed array, not a string (learned the hard way
     // on admin_audit_log.details earlier this session; not repeating it here).
@@ -335,6 +344,14 @@ router.patch('/listings/:id/status', async (req, res) => {
     const wasLive = listing.status === 'live';
     await db('listings').where({ id: req.params.id }).update({ status, updated_at: new Date() });
     await logAdminAction(db, req.user.id, 'listing.status', 'listing', listing.id, { from: listing.status, to: status });
+    if (status !== listing.status) {
+      await notifyUser(db, {
+        // 'my-dashboard' -- the owner may be an agent or a landlord, and only
+        // the client knows which of its own two dashboards that resolves to.
+        userId: listing.agent_id, type: 'listing_status', link: 'my-dashboard',
+        text: `Your listing "${listing.title}" was marked ${status}${status === 'rejected' ? ' — check it for details' : ''}.`,
+      });
+    }
     // Fire-and-forget: alert emails shouldn't make the admin's approve-click
     // wait on N SMTP round trips. Only on a genuine pending/rejected -> live
     // transition, so re-saving an already-live listing never re-notifies.
@@ -409,6 +426,10 @@ router.patch('/commissions/:id/status', async (req, res) => {
           ],
         });
         await logAdminAction(trx, req.user.id, 'commission.verify', 'commission', commission.id, { amount: commission.commission_amount });
+        await notifyUser(trx, {
+          userId: commission.agent_id, type: 'commission_status', link: 'agent-dashboard',
+          text: `Your ${commission.deal_type} commission was verified and credited to your balance.`,
+        });
       });
       return res.json({ message: "Commission verified and credited to the agent's balance" });
     }
@@ -418,6 +439,12 @@ router.patch('/commissions/:id/status', async (req, res) => {
       status, rejection_reason: status === 'rejected' ? (rejection_reason || null) : null, updated_at: new Date(),
     });
     await logAdminAction(db, req.user.id, 'commission.status', 'commission', commission.id, { from: commission.status, to: status, rejection_reason: rejection_reason || null });
+    if (status === 'rejected') {
+      await notifyUser(db, {
+        userId: commission.agent_id, type: 'commission_status', link: 'agent-dashboard',
+        text: `Your ${commission.deal_type} commission submission was rejected — check it for details.`,
+      });
+    }
     res.json({ message: `Commission marked ${status}` });
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
@@ -465,6 +492,11 @@ router.patch('/agent-licences/:id/status', async (req, res) => {
       });
       await trx('agents').where({ id: licence.agent_id }).update({ verified: status === 'verified' });
       await logAdminAction(trx, req.user.id, 'agent_licence.status', 'agent_licence', licence.id, { from: licence.status, to: status, rejection_reason: rejection_reason || null });
+      const agent = await trx('agents').where({ id: licence.agent_id }).first();
+      await notifyUser(trx, {
+        userId: agent?.user_id, type: 'agent_licence_status', link: 'agent-dashboard',
+        text: `Your EARB licence submission was marked ${status}${status === 'rejected' ? ' — check it for details' : ''}.`,
+      });
     });
     res.json({ message: `Licence marked ${status}` });
   } catch (err) { res.status(500).json({ error: err.message }); }
@@ -519,6 +551,10 @@ router.patch('/listing-verifications/:id/status', async (req, res) => {
         verification_tier: status,
       });
       await logAdminAction(trx, req.user.id, 'listing_verification.status', 'listing_verification', verification.id, { from: verification.status, to: status, rejection_reason: rejection_reason || null });
+      await notifyUser(trx, {
+        userId: verification.submitted_by, type: 'listing_verification_status', link: 'my-dashboard',
+        text: `Your ownership document submission was marked ${status}${status === 'rejected' ? ' — check it for details' : ''}.`,
+      });
     });
     res.json({ message: `Verification marked ${status}` });
   } catch (err) { res.status(500).json({ error: err.message }); }
@@ -631,6 +667,10 @@ router.patch('/service-providers/:id/verify', async (req, res) => {
     if (!provider) return res.status(404).json({ error: 'Service provider not found' });
     await db('service_providers').where({ id: req.params.id }).update({ verified });
     await logAdminAction(db, req.user.id, 'service_provider.verify', 'service_provider', provider.id, { from: provider.verified, to: verified });
+    await notifyUser(db, {
+      userId: provider.user_id, type: 'service_provider_verify', link: 'provider-dashboard',
+      text: verified ? 'You are now a verified provider and visible in the marketplace.' : 'Your provider verification was revoked.',
+    });
     res.json({ message: verified ? 'Provider verified' : 'Provider verification revoked' });
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
@@ -709,9 +749,17 @@ router.patch('/payouts/:id/approve', async (req, res) => {
       await reverseLedgerTransaction(db, payout.ledger_transaction_id, { createdBy: req.user.id, notes: 'B2C initiation failed after approval' });
       await db('payout_requests').where({ id: payout.id }).update({ status: 'failed', failure_reason: err.message });
       await logAdminAction(db, req.user.id, 'payout.approve_failed', 'payout_request', payout.id, { error: err.message });
+      await notifyUser(db, {
+        userId: payout.requested_by, type: 'payout_status', link: 'my-dashboard',
+        text: `Your KES ${Number(payout.amount).toLocaleString()} payout failed to send and the funds were released back to your balance.`,
+      });
       return res.status(502).json({ error: 'Approved, but B2C initiation failed -- funds released back to the requester', details: err.message });
     }
     await logAdminAction(db, req.user.id, 'payout.approve', 'payout_request', payout.id, { amount: payout.amount });
+    await notifyUser(db, {
+      userId: payout.requested_by, type: 'payout_status', link: 'my-dashboard',
+      text: `Your KES ${Number(payout.amount).toLocaleString()} payout was approved and is on its way.`,
+    });
     res.json({ message: 'Payout approved and initiated' });
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
@@ -729,6 +777,10 @@ router.patch('/payouts/:id/reject', async (req, res) => {
     await db('payout_requests').where({ id: payout.id }).update({ status: 'rejected', failure_reason: reason });
     await reverseLedgerTransaction(db, payout.ledger_transaction_id, { createdBy: req.user.id, notes: reason });
     await logAdminAction(db, req.user.id, 'payout.reject', 'payout_request', payout.id, { reason });
+    await notifyUser(db, {
+      userId: payout.requested_by, type: 'payout_status', link: 'my-dashboard',
+      text: `Your KES ${Number(payout.amount).toLocaleString()} payout was rejected and the funds were released back to your balance.`,
+    });
     res.json({ message: 'Payout rejected and funds released' });
   } catch (err) { res.status(500).json({ error: err.message }); }
 });

@@ -34,6 +34,30 @@ describe('POST /api/auth/register -- email format validation', () => {
   });
 });
 
+describe('POST /api/auth/register -- credible-email checks', () => {
+  it('rejects a disposable/temp-mail domain and creates no user', async () => {
+    const res = await request(app).post('/api/auth/register')
+      .send({ name: 'Test User', email: 'someone@mailinator.com', password: 'Passw0rd123!' });
+    expect(res.status).toBe(400);
+    expect(res.body.error).toMatch(/disposable|temporary/i);
+    const row = await db('users').where({ email: 'someone@mailinator.com' }).first();
+    expect(row).toBeUndefined();
+  });
+
+  it('rejects a well-formed email whose domain does not exist at all', async () => {
+    const res = await request(app).post('/api/auth/register')
+      .send({ name: 'Test User', email: 'someone@this-domain-does-not-exist-omari-test-9182.com', password: 'Passw0rd123!' });
+    expect(res.status).toBe(400);
+    expect(res.body.error).toMatch(/domain/i);
+  }, 10000);
+
+  it('still accepts a real, well-formed email', async () => {
+    const res = await request(app).post('/api/auth/register')
+      .send({ name: 'Test User', email: 'someone@gmail.com', password: 'Passw0rd123!' });
+    expect(res.status).toBe(201);
+  }, 10000);
+});
+
 describe('POST /api/auth/register -- password length', () => {
   it('rejects a password under 8 characters, matching the reset-password floor', async () => {
     const res = await request(app).post('/api/auth/register')
@@ -46,8 +70,24 @@ describe('POST /api/auth/register -- password length', () => {
 
   it('accepts an 8-character password', async () => {
     const res = await request(app).post('/api/auth/register')
-      .send({ name: 'Test User', email: 'okpw@example.com', password: 'Passw0rd' });
+      .send({ name: 'Test User', email: 'okpw@example.com', password: 'Nairobi1' });
     expect(res.status).toBe(201);
+  });
+
+  it('rejects a long password with only one character class', async () => {
+    const res = await request(app).post('/api/auth/register')
+      .send({ name: 'Test User', email: 'onelclass@example.com', password: 'aaaaaaaaaaaa' });
+    expect(res.status).toBe(400);
+    expect(res.body.error).toMatch(/3 of/);
+    const row = await db('users').where({ email: 'onelclass@example.com' }).first();
+    expect(row).toBeUndefined();
+  });
+
+  it('rejects a commonly used password even when it meets length and character-class rules', async () => {
+    const res = await request(app).post('/api/auth/register')
+      .send({ name: 'Test User', email: 'commonpw@example.com', password: 'P@ssw0rd' });
+    expect(res.status).toBe(400);
+    expect(res.body.error).toMatch(/commonly used/);
   });
 });
 

@@ -1290,7 +1290,7 @@ function SP(id,btn){
   if(id==='home')            renderRecentlyViewed();
   if(id==='land')            loadListingsGrid('g-land', 'land', null, null, 'land parcels');
   if(id==='decor')           { if(typeof renderDecor==='function') renderDecor(); }
-  if(id==='messages')        { if(typeof renderMsgThreads==='function'){ renderMsgThreads(); openThread('t1'); } }
+  if(id==='messages')        { if(typeof renderMsgThreads==='function'){ renderMsgThreads(); openThread('t1', false); } }
   if(id==='requests')        { if(typeof renderRequests==='function') renderRequests(); }
   if(id==='user-dashboard')  { if(typeof renderUserDashboardPage==='function') renderUserDashboardPage(); }
   if(id==='agent-dashboard') {
@@ -1575,6 +1575,7 @@ window.addEventListener('focus', () => {
 function updateProfileDisplay(){
   updateNavAuthButton();
   if(!window.currentUser) return;
+  loadNotifications();
   const u = window.currentUser;
   const nameParts = (u.name || 'User').split(' ');
   const fname = nameParts[0] || 'User';
@@ -1609,6 +1610,49 @@ function togglePasswordVisibility(inputId, btn){
   input.type = showing ? 'password' : 'text';
   btn.textContent = showing ? '👁' : '🙈';
   btn.setAttribute('aria-label', showing ? 'Show password' : 'Hide password');
+}
+
+// Mirrors server/passwordStrength.js's rules exactly, for live, before-
+// submit guidance only -- the server is still the one real, enforced gate
+// (a client-side check is trivially bypassable and must never be trusted as
+// the actual gate; this only helps a real user meet it on the first try).
+var COMMON_WEAK_PASSWORDS = new Set(['password','password1','password123','12345678','123456789','1234567890','qwerty123','qwertyui','letmein1','welcome1','admin123','iloveyou1','sunshine1','princess1','football1','monkey123','dragon123','master123','abc123456','123123123','passw0rd','p@ssw0rd','trustno1','baseball1','superman1','starwars1','11111111','00000000','changeme1','default1']);
+
+function checkPasswordStrengthClient(pw){
+  pw = pw || '';
+  var lengthOk = pw.length >= 8;
+  var classes = [/[a-z]/,/[A-Z]/,/[0-9]/,/[^A-Za-z0-9]/].filter(function(re){ return re.test(pw); }).length;
+  var classesOk = classes >= 3;
+  var commonOk = !COMMON_WEAK_PASSWORDS.has(pw.toLowerCase());
+  var score = (lengthOk?1:0) + (classesOk?1:0) + (commonOk?1:0);
+  return { lengthOk:lengthOk, classesOk:classesOk, commonOk:commonOk, score:score, valid: lengthOk && classesOk && commonOk };
+}
+
+// Updates the small strength bar + guidance line under a password field as
+// the user types -- wired via oninput on sign-up's and reset-password's new-
+// password fields (not sign-in, which enters an existing password, and not
+// a confirm-password field, which only needs to match).
+function updatePasswordStrengthHint(inputId, hintId){
+  var input = document.getElementById(inputId);
+  var hint = document.getElementById(hintId);
+  if(!input || !hint) return;
+  var pw = input.value;
+  if(!pw){ hint.innerHTML = ''; return; }
+  var s = checkPasswordStrengthClient(pw);
+  var labels = ['Weak','Weak','Fair','Strong'];
+  var colors = ['#E63946','#E63946','#C8A84B','#2A9D8F'];
+  var label = labels[s.score];
+  var color = colors[s.score];
+  var pct = (s.score / 3 * 100).toFixed(0);
+  var missing = [];
+  if(!s.lengthOk) missing.push('at least 8 characters');
+  if(!s.classesOk) missing.push('a mix of upper/lowercase, numbers, and symbols');
+  if(!s.commonOk) missing.push('not a commonly used password');
+  hint.innerHTML =
+    '<div style="height:4px;background:var(--sur2);border-radius:3px;overflow:hidden;margin-top:6px;">'
+      + '<div style="height:100%;width:'+pct+'%;background:'+color+';transition:width .2s,background .2s;"></div>'
+    + '</div>'
+    + '<div style="font-size:11px;margin-top:4px;color:'+color+';font-weight:600;">'+escapeHtml(label)+(missing.length ? ' — needs ' + escapeHtml(missing.join(', ')) : '')+'</div>';
 }
 
 async function handleSignIn(){
@@ -2410,8 +2454,26 @@ function renderMsgThreads(){
   }).join('');
 }
 
-function openThread(id){
+// Below 700px (see main.css), the thread list and the active conversation
+// take turns filling the whole width instead of splitting it -- opening a
+// thread switches to the conversation pane, and ← Back returns to the list.
+// A no-op above that breakpoint, where both panes already show together.
+function closeMobileThread(){
+  var body=document.getElementById('msg-body');
+  if(body) body.classList.remove('conversation-active');
+}
+
+function openThread(id, userInitiated){
   _activeMsgThread=id;
+  // Only a real tap on a thread should switch mobile to the conversation
+  // view -- the initial page-load call that pre-populates the default
+  // conversation for desktop's side-by-side layout must leave a mobile
+  // visitor looking at the thread list first, not drop them straight into
+  // a chat with no thread list in sight.
+  if(userInitiated!==false){
+    var body=document.getElementById('msg-body');
+    if(body) body.classList.add('conversation-active');
+  }
   renderMsgThreads();
   var t=MSG_THREADS.find(function(x){return x.id===id;})||MSG_THREADS[0];
   var msgs=MSG_CONVO[id]||MSG_CONVO.t1;
@@ -2869,6 +2931,20 @@ function filterAndRenderMarkers(type) {
   renderMapPanel(type);
 }
 
+// Mobile-only map/list toggle -- see the .map-view-toggle buttons and the
+// max-width:700px rules in main.css that give each pane full width and hide
+// whichever one isn't active. A no-op above that breakpoint, where both
+// panes already show side by side and the toggle buttons are hidden.
+function mapViewToggle(which) {
+  var body = document.getElementById('map-search-body');
+  if (!body) return;
+  body.classList.toggle('list-active', which === 'list');
+  var mapBtn = document.getElementById('map-view-btn-map');
+  var listBtn = document.getElementById('map-view-btn-list');
+  if (mapBtn) mapBtn.className = 'btn ' + (which === 'map' ? 'bp' : 'bg');
+  if (listBtn) listBtn.className = 'btn ' + (which === 'list' ? 'bp' : 'bg');
+}
+
 function mapFilter(type, btn) {
   activeMapFilter = type;
   document.querySelectorAll('#map-search .tw .tg').forEach(function(b) { b.classList.remove('on'); });
@@ -3197,36 +3273,80 @@ function openBlogArticle(id) {
 
 
 // ══════════════════════════════════════════════════════════════
-// NOTIFICATION SYSTEM
+// NOTIFICATION SYSTEM -- real, per-user data from GET /api/notifications,
+// not the fixed mock array this replaced (which showed the same 6 fake
+// items to every signed-in user regardless of role or actual activity).
 // ══════════════════════════════════════════════════════════════
-var NOTIFS = [
-  {id:'n1',type:'alert',ic:'ni-alert',icon:'🔔',txt:'New 3-bed apartment listed in Westlands — matches your alert',time:'2 min ago',unread:true,action:function(){SP('properties');setTgl('buy');}},
-  {id:'n2',type:'msg',  ic:'ni-msg',  icon:'💬',txt:'Amina Kamau replied to your enquiry about the Karen villa',time:'15 min ago',unread:true,action:function(){SP('messages');}},
-  {id:'n3',type:'match',ic:'ni-match',icon:'🏘️',txt:'Price drop: 4-Bed Townhouse in Thika Rd reduced by KES 500,000',time:'1 hr ago',unread:true,action:function(){OProp('buy3');}},
-  {id:'n4',type:'book', ic:'ni-book', icon:'📅',txt:'Viewing confirmed: 3-Bed Apartment, 22 Apr at 11:00 AM',time:'3 hrs ago',unread:false,action:function(){SP('bookings');}},
-  {id:'n5',type:'msg',  ic:'ni-msg',  icon:'💬',txt:'James Mutua sent you property documents for review',time:'Yesterday',unread:false,action:function(){SP('messages');}},
-  {id:'n6',type:'alert',ic:'ni-alert',icon:'🔔',txt:'5 new land plots listed in Kiambu — matches your alert',time:'Yesterday',unread:false,action:function(){SP('land');}},
-];
+var NOTIFS = [];
+
+var NOTIF_ICONS = {
+  alert_match:                 {ic:'ni-alert', icon:'🔔'},
+  message:                     {ic:'ni-msg',   icon:'💬'},
+  booking_confirmed:           {ic:'ni-book',  icon:'📅'},
+  listing_status:              {ic:'ni-match', icon:'🏠'},
+  agent_licence_status:        {ic:'ni-match', icon:'🪪'},
+  listing_verification_status: {ic:'ni-match', icon:'📄'},
+  service_provider_verify:     {ic:'ni-match', icon:'✅'},
+  commission_status:           {ic:'ni-match', icon:'💰'},
+  payout_status:                {ic:'ni-match', icon:'💸'},
+};
+
+function notifAuthHeaders(){
+  var token=localStorage.getItem('omari_token');
+  var headers={'Content-Type':'application/json'};
+  if(token) headers.Authorization='Bearer '+token;
+  return headers;
+}
+
+async function loadNotifications(){
+  var token=localStorage.getItem('omari_token');
+  if(!token){ NOTIFS=[]; updateNotifBadge(); return; }
+  try {
+    var res=await fetch('/api/notifications',{headers:notifAuthHeaders()});
+    NOTIFS = res.ok ? await res.json() : [];
+  } catch(err){ console.error('Failed to load notifications:', err); NOTIFS=[]; }
+  updateNotifBadge();
+}
 
 function renderNotifList(){
   var el=document.getElementById('notif-list');if(!el)return;
+  if(!NOTIFS.length){
+    el.innerHTML='<div style="text-align:center;padding:30px 16px;color:var(--stone);font-size:12.5px;">No notifications yet.</div>';
+    return;
+  }
   el.innerHTML=NOTIFS.map(function(n){
-    return '<div class="notif-item'+(n.unread?' unread':'')+'" onclick="handleNotif(\''+n.id+'\')">'
-      +'<div class="notif-ic '+n.ic+'">'+n.icon+'</div>'
-      +'<div class="notif-body"><div class="notif-txt">'+n.txt+'</div><div class="notif-time">'+n.time+'</div></div>'
-      +(n.unread?'<div class="notif-dot"></div>':'')
+    var meta=NOTIF_ICONS[n.type]||{ic:'ni-alert',icon:'🔔'};
+    return '<div class="notif-item'+(n.read?'':' unread')+'" onclick="handleNotif('+n.id+')">'
+      +'<div class="notif-ic '+meta.ic+'">'+meta.icon+'</div>'
+      +'<div class="notif-body"><div class="notif-txt">'+escapeHtml(n.text)+'</div><div class="notif-time">'+timeAgo(n.created_at)+'</div></div>'
+      +(n.read?'':'<div class="notif-dot"></div>')
     +'</div>';
   }).join('');
+}
+
+// 'my-dashboard' defers to the CURRENT user's own role, since some
+// notifications (a listing decision, a payout status) apply to more than
+// one role and only the client knows which of its own dashboards to open.
+function navigateNotifLink(link){
+  if(!link) return;
+  if(link==='my-dashboard'){
+    var role=window.currentUser&&window.currentUser.role;
+    var roleDash={agent:'agent-dashboard',landlord:'landlord-dashboard',provider:'provider-dashboard',admin:'admin-dashboard'};
+    SP(roleDash[role]||'user-dashboard');
+    return;
+  }
+  SP(link);
 }
 
 function handleNotif(id){
   var n=NOTIFS.find(function(x){return x.id===id;});
   if(!n)return;
-  n.unread=false;
+  n.read=true;
   updateNotifBadge();
   renderNotifList();
   closeNotifications();
-  if(n.action)n.action();
+  fetch('/api/notifications/'+id+'/read',{method:'PATCH',headers:notifAuthHeaders()}).catch(function(){});
+  navigateNotifLink(n.link);
 }
 
 function openNotifications(){
@@ -3234,7 +3354,7 @@ function openNotifications(){
   if(!panel)return;
   var isOpen=panel.classList.contains('open');
   if(isOpen){closeNotifications();return;}
-  renderNotifList();
+  loadNotifications().then(renderNotifList);
   panel.classList.add('open');
   // Close on outside click
   setTimeout(function(){
@@ -3256,13 +3376,14 @@ function closeNotifications(){
 }
 
 function clearAllNotifs(){
-  NOTIFS.forEach(function(n){n.unread=false;});
+  NOTIFS.forEach(function(n){n.read=true;});
   updateNotifBadge();
   renderNotifList();
+  fetch('/api/notifications/read-all',{method:'PATCH',headers:notifAuthHeaders()}).catch(function(){});
 }
 
 function updateNotifBadge(){
-  var count=NOTIFS.filter(function(n){return n.unread;}).length;
+  var count=NOTIFS.filter(function(n){return !n.read;}).length;
   var badge=document.getElementById('notif-badge');
   var countEl=document.getElementById('notif-count');
   if(badge){badge.textContent=count;badge.style.display=count?'flex':'none';}
@@ -3561,7 +3682,7 @@ function openAbout(){
       +'<div class="mb">'
         +'<div style="display:flex;align-items:center;gap:14px;margin-bottom:20px;">'
           +'<img src="/omari-globe.png" alt="OMARI" style="width:52px;height:52px;border-radius:12px;">'
-          +'<div><div style="font-family:\'Playfair Display\',serif;font-size:20px;font-weight:700;">OMARI Real Estate Ltd</div>'
+          +'<div><div style="font-family:\'Playfair Display\',serif;font-size:20px;font-weight:700;">OMARI Platform Ltd</div>'
           +'<div style="font-size:13px;color:var(--stone);">Nairobi, Kenya · Est. 2024 · Reg. PVT-2024-KE-08812</div></div>'
         +'</div>'
         +'<p style="font-size:13.5px;color:var(--stone);line-height:1.8;margin-bottom:14px;">OMARI is Kenya\'s most trusted real estate platform — connecting buyers, renters, investors, and agents with verified properties across all 47 counties. Built by Kenyans, for Kenya.</p>'
@@ -3627,7 +3748,7 @@ function openPrivacyPolicy(){
     document.body.appendChild(existing);
   }
   var body = [
-    'Effective date: 29 August 2026 · OMARI Real Estate Ltd, Westlands, Nairobi (Reg. PVT-2024-KE-08812) is the data controller for the personal data described below.',
+    'Effective date: 29 August 2026 · OMARI Platform Ltd, Westlands, Nairobi (Reg. PVT-2024-KE-08812) is the data controller for the personal data described below.',
     '## 1. What We Collect',
     'Account details you provide directly: name, email, phone number, and password (stored as a bcrypt hash, never in plain text). Depending on your role, we also collect: an EARB licence number and issue/expiry dates (agents); property ownership documents such as a title deed or lease agreement (landlords and agents, for listing verification); skills, location, and hourly rate (service providers).',
     'Property and booking data: listings you create, viewings and stays you book, service jobs you request or fulfil, and rent records if you use the Landlord Portal.',
@@ -3654,7 +3775,7 @@ function openPrivacyPolicy(){
     '## 9. Changes to This Policy',
     'We will update the effective date above whenever this policy changes, and post the updated version here. Material changes will also be announced on the platform.',
     '## 10. Contact Us',
-    'OMARI Real Estate Ltd · Westlands, Nairobi, Kenya · hello@omari.co.ke · +254 700 123 456',
+    'OMARI Platform Ltd · Westlands, Nairobi, Kenya · hello@omari.co.ke · +254 700 123 456',
   ].join('\n');
   existing.innerHTML = '<div class="md mdw" style="max-width:640px;">'
     +'<div class="mh"><div class="mt">Privacy Policy</div><button class="mx" onclick="CM(\'m-privacy\')">✕</button></div>'
@@ -3676,7 +3797,7 @@ function openTermsOfService(){
     document.body.appendChild(existing);
   }
   var body = [
-    'Effective date: 29 August 2026 · These Terms govern your use of the OMARI platform, operated by OMARI Real Estate Ltd, Westlands, Nairobi (Reg. PVT-2024-KE-08812). By creating an account or using OMARI, you agree to these Terms.',
+    'Effective date: 29 August 2026 · These Terms govern your use of the OMARI platform, operated by OMARI Platform Ltd, Westlands, Nairobi (Reg. PVT-2024-KE-08812). By creating an account or using OMARI, you agree to these Terms.',
     '## 1. Eligibility',
     'You must be at least 18 years old and able to form a binding contract under Kenyan law to create an OMARI account.',
     '## 2. Accounts and Roles',
@@ -3703,7 +3824,7 @@ function openTermsOfService(){
     '## 10. Changes to These Terms',
     'We will update the effective date above whenever these Terms change, and post the updated version here. Continued use of OMARI after a change constitutes acceptance of the updated Terms.',
     '## 11. Contact Us',
-    'OMARI Real Estate Ltd · Westlands, Nairobi, Kenya · hello@omari.co.ke · +254 700 123 456',
+    'OMARI Platform Ltd · Westlands, Nairobi, Kenya · hello@omari.co.ke · +254 700 123 456',
   ].join('\n');
   existing.innerHTML = '<div class="md mdw" style="max-width:640px;">'
     +'<div class="mh"><div class="mt">Terms of Service</div><button class="mx" onclick="CM(\'m-terms\')">✕</button></div>'
@@ -5039,6 +5160,7 @@ function openLandlordPortalFromHome(){
 // Expose all button handlers to global scope for inline onclick attributes
 window.handleSignIn=handleSignIn;
 window.togglePasswordVisibility=togglePasswordVisibility;
+window.updatePasswordStrengthHint=updatePasswordStrengthHint;
 window.handleSignUp=handleSignUp;
 window.handleForgotPassword=handleForgotPassword;
 window.handleResetPassword=handleResetPassword;
@@ -5073,6 +5195,7 @@ window.rvOpenGallery=rvOpenGallery;
 window.rvOpenShare=rvOpenShare;
 window.openLandlordPortal=openLandlordPortal;
 window.openThread=openThread;
+window.closeMobileThread=closeMobileThread;
 window.sendMsg=sendMsg;
 window.ldpNav=ldpNav;
 window.ldpTab=ldpTab;
@@ -6176,6 +6299,7 @@ window.setCRMTab            = setCRMTab;
 window.setSvcTab            = setSvcTab;
 window.filterMediumStays    = filterMediumStays;
 window.mapFilter            = mapFilter;
+window.mapViewToggle        = mapViewToggle;
 window.mapSearchPlace       = mapSearchPlace;
 window.closeLandlordPortal  = closeLandlordPortal;
 window.togglePortalSidebar  = togglePortalSidebar;
@@ -6195,6 +6319,7 @@ window.submitNewLead        = submitNewLead;
 window.calcCommissionPreview= calcCommissionPreview;
 window.openNotifications    = openNotifications;
 window.clearAllNotifs       = clearAllNotifs;
+window.handleNotif          = handleNotif;
 window.openAbout            = openAbout;
 window.openCareers          = openCareers;
 window.renderDestinations   = renderDestinations;

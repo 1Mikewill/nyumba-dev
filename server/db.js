@@ -163,6 +163,20 @@ export async function initDB() {
     t.integer('target_id'); t.json('details'); t.timestamps(true, true);
   });
 
+  // Real, per-user in-app notifications -- replaces a frontend-only mock
+  // array that showed the same fictional content to every user regardless
+  // of role. `link` is a page id (e.g. 'messages', 'bookings') the client
+  // already knows how to navigate to via SP(), matching the mock's own
+  // per-notification action shape rather than inventing a new routing
+  // scheme just for this.
+  if (!await has('notifications')) await db.schema.createTable('notifications', t => {
+    t.increments('id'); t.integer('user_id').notNullable();
+    t.string('type').notNullable(); t.text('text').notNullable();
+    t.string('link'); t.boolean('read').defaultTo(false);
+    t.timestamps(true, true);
+    t.index(['user_id', 'read']);
+  });
+
   console.log('✅ Database ready:', process.env.DATABASE_URL?.split('@')[1]);
 }
 
