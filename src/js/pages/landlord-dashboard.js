@@ -309,9 +309,10 @@ export function renderLandlordDashboardPage() {
           <!-- ── VIEW: MESSAGES ── -->
           <div class="ldp-view" id="ldp-messages-v">
             <div style="margin-bottom:16px;"><div style="font-family:'Playfair Display',serif;font-size:22px;font-weight:700;color:var(--dark);">Messages</div><div style="font-size:12px;color:var(--stone);margin-top:2px;">Inbox · 2 unread</div></div>
-            <div class="ldp-card" style="display:grid;grid-template-columns:260px 1fr;overflow:hidden;min-height:400px;">
-              <div style="border-right:1px solid var(--bdr);overflow-y:auto;" id="ldp-msg-threads"></div>
-              <div style="display:flex;flex-direction:column;">
+            <div class="ldp-card ldp-msg-grid" id="ldp-msg-grid" style="display:grid;grid-template-columns:260px 1fr;overflow:hidden;min-height:400px;">
+              <div class="ldp-msg-thread-list" style="border-right:1px solid var(--bdr);overflow-y:auto;" id="ldp-msg-threads"></div>
+              <div class="ldp-msg-conversation" style="display:flex;flex-direction:column;">
+                <button class="ldp-btn-gold ldp-msg-back-btn" style="display:none;margin:10px 10px 0;font-size:12px;padding:6px 10px;align-self:flex-start;" onclick="ldpCloseMobileThread()">← Back</button>
                 <div style="flex:1;padding:18px;font-size:13px;color:var(--stone);display:flex;align-items:center;justify-content:center;" id="ldp-msg-body">Select a conversation</div>
                 <div style="padding:12px 14px;border-top:1px solid var(--bdr);display:flex;gap:8px;">
                   <input id="ldp-msg-input" class="ldp-searchbar" style="flex:1;width:auto;padding:9px 14px;" placeholder="Type a message…" onkeydown="if(event.key==='Enter')ldpSendMsg()">

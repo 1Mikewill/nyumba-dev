@@ -92,6 +92,10 @@ router.put('/providers/:id', requireAuth, async (req, res) => {
     const allowed = ['bio','hourly_rate','location','available','skills'];
     const update = {};
     allowed.forEach(k => { if (req.body[k] !== undefined) update[k] = req.body[k]; });
+    // sp.skills is a json column -- pg needs it pre-serialized, same as the
+    // POST route above; nothing called this with an array until now, so this
+    // 500 (invalid input syntax for type json) went undetected until then.
+    if (update.skills !== undefined) update.skills = JSON.stringify(Array.isArray(update.skills) ? update.skills : [update.skills]);
     await db('service_providers').where({ id: req.params.id }).update(update);
     res.json({ message: 'Profile updated' });
   } catch (err) { res.status(500).json({ error: err.message }); }

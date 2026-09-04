@@ -34,6 +34,97 @@ async function pdWithdraw() {
 }
 window.pdWithdraw = pdWithdraw;
 
+// The dashboard's own "Update profile" -- create the provider's real
+// service_providers row on first use (nothing else in the app ever calls
+// POST /providers, so without this a new provider has no way to ever
+// complete the profile the dashboard keeps telling them to complete), or
+// edit it afterwards. name/phone are only editable at creation -- PUT
+// /providers/:id deliberately doesn't allow changing them.
+let _ppProviderId = null;
+
+async function openProviderProfileModal() {
+  window.OM2('m-provider-profile');
+  const titleEl = document.getElementById('pp-t');
+  const statusEl = document.getElementById('pp-status');
+  const identityRow = document.getElementById('pp-identity-row');
+  const skillBoxes = document.querySelectorAll('#pp-skills input[type=checkbox]');
+  try {
+    const res = await fetch('/api/services/market/providers/me', { headers: pdAuthHeaders() });
+    if (res.ok) {
+      const p = await res.json();
+      _ppProviderId = p.id;
+      titleEl.textContent = 'Update Profile';
+      identityRow.style.display = 'none';
+      statusEl.style.display = 'block';
+      statusEl.innerHTML = (p.verified ? '✅ Verified' : '⏳ Pending admin verification')
+        + ' · ' + (p.jobs_completed || 0) + ' jobs completed'
+        + (p.rating ? ' · ' + Number(p.rating).toFixed(1) + '★' : '');
+      document.getElementById('pp-location').value = p.location || '';
+      document.getElementById('pp-rate').value = Number(p.hourly_rate) > 0 ? p.hourly_rate : '';
+      document.getElementById('pp-bio').value = p.bio || '';
+      document.getElementById('pp-available').checked = !!p.available;
+      const skills = Array.isArray(p.skills) ? p.skills : [];
+      skillBoxes.forEach(cb => { cb.checked = skills.includes(cb.value); });
+    } else {
+      _ppProviderId = null;
+      titleEl.textContent = 'Complete Your Provider Profile';
+      identityRow.style.display = '';
+      statusEl.style.display = 'none';
+      document.getElementById('pp-name').value = (window.currentUser && window.currentUser.name) || '';
+      document.getElementById('pp-phone').value = '';
+      document.getElementById('pp-location').value = '';
+      document.getElementById('pp-rate').value = '';
+      document.getElementById('pp-bio').value = '';
+      document.getElementById('pp-available').checked = true;
+      skillBoxes.forEach(cb => { cb.checked = false; });
+    }
+  } catch (err) {
+    console.error('Failed to load provider profile:', err);
+    window.T('Unable to load your profile — check your connection');
+  }
+}
+window.openProviderProfileModal = openProviderProfileModal;
+
+async function submitProviderProfile() {
+  const skills = Array.from(document.querySelectorAll('#pp-skills input[type=checkbox]:checked')).map(cb => cb.value);
+  if (!skills.length) { window.T('Select at least one service you offer'); return; }
+  const location = document.getElementById('pp-location').value.trim();
+  const rateStr = document.getElementById('pp-rate').value;
+  const hourly_rate = rateStr ? Number(rateStr) : null;
+  const bio = document.getElementById('pp-bio').value.trim();
+  const available = document.getElementById('pp-available').checked;
+
+  const btn = document.getElementById('pp-submit-btn');
+  btn.disabled = true; btn.textContent = 'Saving…';
+  try {
+    let res;
+    if (_ppProviderId) {
+      res = await fetch('/api/services/market/providers/' + _ppProviderId, {
+        method: 'PUT', headers: pdAuthHeaders(),
+        body: JSON.stringify({ skills, location, hourly_rate, bio, available }),
+      });
+    } else {
+      const name = document.getElementById('pp-name').value.trim();
+      const phone = document.getElementById('pp-phone').value.trim();
+      if (!name || !phone) { window.T('Name and phone are required'); btn.disabled = false; btn.textContent = 'Save Profile'; return; }
+      res = await fetch('/api/services/market/providers', {
+        method: 'POST', headers: pdAuthHeaders(),
+        body: JSON.stringify({ name, phone, skills, location, hourly_rate, bio }),
+      });
+    }
+    const data = await res.json();
+    if (!res.ok) { window.T(data.error || 'Unable to save profile'); btn.disabled = false; btn.textContent = 'Save Profile'; return; }
+    window.T(_ppProviderId ? 'Profile updated' : 'Profile created — pending admin verification');
+    window.CM('m-provider-profile');
+    loadProviderDashboardData();
+  } catch (err) {
+    console.error('Failed to save provider profile:', err);
+    window.T('Unable to reach the server — check your connection');
+  }
+  btn.disabled = false; btn.textContent = 'Save Profile';
+}
+window.submitProviderProfile = submitProviderProfile;
+
 // Real status-transition actions, wired to the same PATCH
 // /bookings/:id/status the admin/customer paths already use. A pending job
 // has no button styling class 'bp'/'bg' collision issue since these render
@@ -109,7 +200,7 @@ export async function loadProviderDashboardData() {
     ]);
 
     if (!profileRes.ok) {
-      if (jobsEl) jobsEl.innerHTML = '<div style="color:var(--stone);font-size:13px;padding:20px 0;">Complete your provider profile to start receiving requests.</div>';
+      if (jobsEl) jobsEl.innerHTML = '<div style="color:var(--stone);font-size:13px;padding:20px 0;">Complete your provider profile to start receiving requests. <a href="#" onclick="openProviderProfileModal();return false;" style="color:var(--gold);font-weight:600;">Complete it now →</a></div>';
       return;
     }
     const provider = await profileRes.json();
@@ -169,12 +260,12 @@ export function renderProviderDashboardPage() {
     <div class="sec">
       <div style="display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:24px;flex-wrap:wrap;gap:16px;">
         <div>
-          <div class="st" style="margin-bottom:4px;">SAMIRA <span>Provider Hub</span></div>
+          <div class="st" style="margin-bottom:4px;">Provider <span>Dashboard</span></div>
           <div class="ssub">Manage bookings, availability, earnings and client requests.</div>
         </div>
         <div style="display:flex;gap:9px;flex-wrap:wrap;">
-          <button class="btn bp" style="font-size:12.5px;" onclick="SP('services')">Browse Leads</button>
-          <button class="btn bg" style="font-size:12.5px;" onclick="openJoinAsProvider()">Update profile</button>
+          <button class="btn bp" style="font-size:12.5px;" onclick="document.getElementById('pd-jobs-card').scrollIntoView({behavior:'smooth',block:'start'})">Browse Leads</button>
+          <button class="btn bg" style="font-size:12.5px;" onclick="openProviderProfileModal()">Update profile</button>
         </div>
       </div>
 
@@ -201,7 +292,7 @@ export function renderProviderDashboardPage() {
 
       <div style="display:grid;grid-template-columns:1.4fr 0.9fr;gap:20px;">
         <div>
-          <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:20px;">
+          <div id="pd-jobs-card" style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:20px;">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;"><div><div style="font-size:14px;font-weight:700;">Upcoming Service Requests</div><div style="font-size:12px;color:var(--stone);">Respond quickly to keep your rating high.</div></div></div>
             <div id="pd-jobs-list" style="display:flex;flex-direction:column;gap:12px;">
               <div style="color:var(--stone);font-size:13px;padding:20px 0;">Loading…</div>

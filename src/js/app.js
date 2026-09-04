@@ -555,9 +555,12 @@ function showRealListingQuickView(id){
 }
 
 // ── Real property photo gallery ("Tour") — the listing's actual uploaded
-// photos in a lightbox, not the legacy mock tour's simulated rooms. ────────
-var _rgPhotos = [];
-var _rgIdx = 0;
+// photos in a lightbox, not the legacy mock tour's simulated rooms. Built on
+// Swiper (loaded via CDN in index.html) for real touch drag, momentum, and
+// pinch/double-tap zoom -- the old version was a single <img> swapped by
+// hand, with no touch gesture support at all. ─────────────────────────────
+var _rgMainSwiper = null;
+var _rgThumbsSwiper = null;
 
 function openRealPropertyGallery(id, startIdx){
   var row = REAL_PROPERTIES_CACHE[id];
@@ -566,36 +569,55 @@ function openRealPropertyGallery(id, startIdx){
   var cover = safeAssetUrl(row.cover_photo);
   if(cover && photos.indexOf(cover) === -1) photos.unshift(cover);
   if(!photos.length){ T('No photos have been uploaded for this listing yet'); return; }
-  _rgPhotos = photos;
   document.getElementById('rg-title').textContent = row.title;
-  renderRealGallery(startIdx || 0);
-  OM2('m-real-gallery');
-}
 
-function renderRealGallery(idx){
-  if(!_rgPhotos.length) return;
-  _rgIdx = ((idx % _rgPhotos.length) + _rgPhotos.length) % _rgPhotos.length;
-  document.getElementById('rg-main-img').src = _rgPhotos[_rgIdx];
-  document.getElementById('rg-counter').textContent = (_rgIdx+1)+' / '+_rgPhotos.length;
-  document.getElementById('rg-thumbs').innerHTML = _rgPhotos.map(function(url,i){
-    return '<img src="'+url+'" onclick="renderRealGallery('+i+')" alt="" style="width:64px;height:48px;object-fit:cover;border-radius:6px;cursor:pointer;flex-shrink:0;opacity:'+(i===_rgIdx?'1':'.5')+';border:2px solid '+(i===_rgIdx?'var(--gold)':'transparent')+';">';
+  // Rebuilt fresh per open since the photo set differs per listing --
+  // destroy any previous instance first so repeated opens never leak
+  // listeners or leave stale slides behind.
+  if(_rgMainSwiper){ _rgMainSwiper.destroy(true, true); _rgMainSwiper=null; }
+  if(_rgThumbsSwiper){ _rgThumbsSwiper.destroy(true, true); _rgThumbsSwiper=null; }
+
+  document.getElementById('rg-main-wrapper').innerHTML = photos.map(function(url){
+    return '<div class="swiper-slide"><div class="swiper-zoom-container"><img src="'+url+'" alt=""></div></div>';
   }).join('');
-}
+  document.getElementById('rg-thumbs-wrapper').innerHTML = photos.map(function(url){
+    return '<div class="swiper-slide"><img src="'+url+'" alt=""></div>';
+  }).join('');
 
-function realGalleryNav(dir){ renderRealGallery(_rgIdx+dir); }
+  // The modal is display:none until OM2() adds .op -- Swiper must init
+  // *after* that, or it measures a zero-size hidden container and every
+  // slide renders broken until something forces a relayout.
+  OM2('m-real-gallery');
+
+  if(typeof Swiper==='undefined'){
+    // Swiper failed to load (offline, CDN blocked) -- the first photo is
+    // already the first slide in plain markup, so the modal still shows
+    // something rather than being blank.
+    return;
+  }
+
+  _rgThumbsSwiper = new Swiper('.rg-thumbs-swiper', {
+    slidesPerView: 'auto', spaceBetween: 6, freeMode: true, watchSlidesProgress: true,
+  });
+  _rgMainSwiper = new Swiper('.rg-main-swiper', {
+    zoom: true, navigation: { nextEl: '.rg-nav.swiper-button-next', prevEl: '.rg-nav.swiper-button-prev' },
+    thumbs: { swiper: _rgThumbsSwiper }, initialSlide: startIdx || 0,
+    // onlyInViewport:false -- Swiper's default keyboard control only
+    // responds when the element is scroll-visible in the page, which this
+    // app's fixed-position modal overlay doesn't reliably satisfy.
+    keyboard: { enabled: true, onlyInViewport: false },
+  });
+  var counterEl = document.getElementById('rg-counter');
+  var updateCounter = function(){ counterEl.textContent = (_rgMainSwiper.activeIndex+1)+' / '+photos.length; };
+  _rgMainSwiper.on('slideChange', updateCounter);
+  updateCounter();
+}
 
 // Inline onclick="" attributes execute in global scope and can't see a
 // module-scoped var like _rvId directly (app.js is an ES module) -- these
 // small wrappers close over it instead of exposing the variable itself.
 function rvOpenGallery(){ if(_rvId != null) openRealPropertyGallery(_rvId, 0); }
 function rvOpenShare(){ if(_rvId != null) openShareModal(_rvId); }
-
-document.addEventListener('keydown', function(e){
-  var modal = document.getElementById('m-real-gallery');
-  if(!modal || !modal.classList.contains('op')) return;
-  if(e.key==='ArrowLeft') realGalleryNav(-1);
-  else if(e.key==='ArrowRight') realGalleryNav(1);
-});
 
 function trackRealListingView(id){
   var token = localStorage.getItem('omari_token');
@@ -4605,25 +4627,47 @@ function ldpRenderMsgThreads() {
   }
   el.innerHTML = threads.map(function(t) {
     var time = new Date(t.last.created_at).toLocaleDateString('en-KE', { month: 'short', day: 'numeric' });
-    return '<div onclick="ldpOpenThread('+t.contactId+')" style="padding:12px 14px;border-bottom:1px solid rgba(255,255,255,.06);cursor:pointer;display:flex;gap:9px;align-items:center;">'
+    var active = t.contactId === _ldpActiveMsgThread;
+    return '<div onclick="ldpOpenThread('+t.contactId+')" style="padding:12px 14px;border-bottom:1px solid var(--bdr);cursor:pointer;display:flex;gap:9px;align-items:center;background:'+(active?'var(--sur2)':'var(--sur)')+';">'
       +'<div style="width:34px;height:34px;border-radius:50%;background:#C8A84B;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:12px;color:#0F0E0A;flex-shrink:0;">#'+t.contactId+'</div>'
       +'<div style="flex:1;min-width:0;">'
         +'<div style="display:flex;justify-content:space-between;margin-bottom:2px;">'
-          +'<span style="font-size:12.5px;font-weight:'+(t.unread?'600':'400')+';color:#FAFAF8;">Contact #'+t.contactId+'</span>'
-          +(t.unread?'<span style="width:7px;height:7px;border-radius:50%;background:var(--gold);flex-shrink:0;margin-top:5px;"></span>':'<span style="font-size:10px;color:#8B8880;">'+time+'</span>')
+          +'<span style="font-size:12.5px;font-weight:'+(t.unread?'600':'400')+';color:var(--dark);">Contact #'+t.contactId+'</span>'
+          +(t.unread?'<span style="width:7px;height:7px;border-radius:50%;background:var(--gold);flex-shrink:0;margin-top:5px;"></span>':'<span style="font-size:10px;color:var(--stone);">'+time+'</span>')
         +'</div>'
-        +'<div style="font-size:11.5px;color:#8B8880;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">'+escapeHtml(t.last.body)+'</div>'
+        +'<div style="font-size:11.5px;color:var(--stone);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">'+escapeHtml(t.last.body)+'</div>'
       +'</div>'
     +'</div>';
   }).join('');
-  ldpOpenThread(threads[0].contactId);
+  // Only auto-select on the very first render -- ldpOpenThread() itself
+  // calls back into this function to refresh the list's read/unread state,
+  // and this call unconditionally re-opening a thread every time created an
+  // infinite mutual-recursion loop (ldpOpenThread -> ldpRenderMsgThreads ->
+  // ldpOpenThread -> ...) that crashed the tab the moment any thread was
+  // opened -- a real, pre-existing bug this specific test finally surfaced.
+  if (!_ldpActiveMsgThread) ldpOpenThread(threads[0].contactId, false);
 }
 
-function ldpOpenThread(contactId) {
+// Below 700px (see main.css), the thread list and the active conversation
+// take turns filling the whole width -- same fix as the main My Messages
+// page. userInitiated defaults true (a real tap on a thread) so the
+// unmodified onclick="ldpOpenThread(id)" calls above still switch to the
+// conversation view; the initial auto-load call above passes false so a
+// mobile visitor lands on the thread list first, not straight into a chat.
+function ldpCloseMobileThread(){
+  var grid = document.getElementById('ldp-msg-grid');
+  if (grid) grid.classList.remove('conversation-active');
+}
+
+function ldpOpenThread(contactId, userInitiated) {
   _ldpActiveMsgThread = contactId;
   var myId = window.currentUser && window.currentUser.id;
   var thread = ldpThreads().find(function(t) { return t.contactId === contactId; });
   var body = document.getElementById('ldp-msg-body'); if (!body || !thread) return;
+  if (userInitiated !== false) {
+    var grid = document.getElementById('ldp-msg-grid');
+    if (grid) grid.classList.add('conversation-active');
+  }
   body.style.alignItems = 'flex-start';
   body.style.padding = '16px';
   body.innerHTML = thread.msgs.map(function(m) {
@@ -5189,8 +5233,6 @@ window.openAIChat=openAIChat;
 window.openShareModal=openShareModal;
 window.openVirtualTour2=openVirtualTour2;
 window.openRealPropertyGallery=openRealPropertyGallery;
-window.renderRealGallery=renderRealGallery;
-window.realGalleryNav=realGalleryNav;
 window.rvOpenGallery=rvOpenGallery;
 window.rvOpenShare=rvOpenShare;
 window.openLandlordPortal=openLandlordPortal;
@@ -5202,6 +5244,7 @@ window.ldpTab=ldpTab;
 window.ldpToast=ldpToast;
 window.ldpSearch=ldpSearch;
 window.ldpOpenThread=ldpOpenThread;
+window.ldpCloseMobileThread=ldpCloseMobileThread;
 window.ldpSendMsg=ldpSendMsg;
 window.ldpGenerateRent=ldpGenerateRent;
 window.ldpMarkRentPaid=ldpMarkRentPaid;

@@ -16,6 +16,11 @@
   <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,600;0,700;1,400&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/src/css/main.css">
   <!-- Inline CSS moved to src/css/main.css -->
+  <!-- Real-photo gallery lightbox (#m-real-gallery) touch/swipe/zoom -- pinned
+       exact version, not a floating tag, so a CDN-side release never
+       silently changes this app's behavior. -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/swiper@11.2.10/swiper-bundle.min.css">
+  <script src="https://cdn.jsdelivr.net/npm/swiper@11.2.10/swiper-bundle.min.js" defer></script>
   <script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
 <body>
@@ -60,7 +65,7 @@
 </nav>
 <div class="mmn" id="mm">
   <div class="mnl" onclick="SP('home');this.closest('#mm').classList.remove('op')">🏠 Home</div>
-  <div class="mnl" onclick="SP('properties');this.closest('#mm').classList.remove('op')">Properties</div>
+  <div class="mnl" onclick="SP('properties');this.closest('#mm').classList.remove('op')">🏢 Properties</div>
   <div class="mnl" onclick="SP('map-search');this.closest('#mm').classList.remove('op')">🗺️ Map Search</div>
   <div class="mnl" onclick="SP('stays');this.closest('#mm').classList.remove('op')">🌴 Stays</div>
   <div class="mnl" onclick="SP('land');this.closest('#mm').classList.remove('op')">📐 Land &amp; Plots</div>
@@ -275,6 +280,36 @@
       </div>
       <button class="btn bg" style="width:100%;justify-content:center;" onclick="CM('m-request-service');SP('services');setSvcTab('mybookings')">View My Bookings</button>
     </div>
+  </div>
+</div></div>
+
+<!-- Provider Profile (create on first use, update afterwards) -->
+<div class="mo" id="m-provider-profile"><div class="md">
+  <div class="mh"><div class="mt" id="pp-t">Update Profile</div><button class="mx" onclick="CM('m-provider-profile')">✕</button></div>
+  <div class="mb">
+    <div id="pp-status" style="display:none;background:var(--sur2);border-radius:var(--r);padding:10px 14px;margin-bottom:16px;border:1px solid var(--bdr);font-size:12.5px;"></div>
+    <div class="fr" id="pp-identity-row">
+      <div class="fg"><label class="fl">Full Name</label><input class="fi" id="pp-name" placeholder="Full name"></div>
+      <div class="fg"><label class="fl">Phone</label><input class="fi" id="pp-phone" placeholder="07xx xxx xxx"></div>
+    </div>
+    <div class="fg">
+      <label class="fl">Services You Offer</label>
+      <div id="pp-skills" style="display:flex;flex-wrap:wrap;gap:8px;">
+        <label style="display:flex;align-items:center;gap:6px;font-size:12.5px;padding:7px 12px;border:1px solid var(--bdr);border-radius:20px;cursor:pointer;background:var(--sur2);"><input type="checkbox" value="plumbing" style="margin:0;"> 🔧 Plumbing</label>
+        <label style="display:flex;align-items:center;gap:6px;font-size:12.5px;padding:7px 12px;border:1px solid var(--bdr);border-radius:20px;cursor:pointer;background:var(--sur2);"><input type="checkbox" value="electrical" style="margin:0;"> 💡 Electrical</label>
+        <label style="display:flex;align-items:center;gap:6px;font-size:12.5px;padding:7px 12px;border:1px solid var(--bdr);border-radius:20px;cursor:pointer;background:var(--sur2);"><input type="checkbox" value="cleaning" style="margin:0;"> 🧹 Cleaning</label>
+        <label style="display:flex;align-items:center;gap:6px;font-size:12.5px;padding:7px 12px;border:1px solid var(--bdr);border-radius:20px;cursor:pointer;background:var(--sur2);"><input type="checkbox" value="carpentry" style="margin:0;"> 🔨 Carpentry</label>
+        <label style="display:flex;align-items:center;gap:6px;font-size:12.5px;padding:7px 12px;border:1px solid var(--bdr);border-radius:20px;cursor:pointer;background:var(--sur2);"><input type="checkbox" value="painting" style="margin:0;"> 🎨 Painting</label>
+        <label style="display:flex;align-items:center;gap:6px;font-size:12.5px;padding:7px 12px;border:1px solid var(--bdr);border-radius:20px;cursor:pointer;background:var(--sur2);"><input type="checkbox" value="landscaping" style="margin:0;"> 🌿 Landscaping</label>
+      </div>
+    </div>
+    <div class="fr">
+      <div class="fg"><label class="fl">Location</label><input class="fi" id="pp-location" placeholder="e.g. Kilimani"></div>
+      <div class="fg"><label class="fl">Hourly Rate (KES)</label><input class="fi" type="number" min="0" id="pp-rate" placeholder="e.g. 1500"></div>
+    </div>
+    <div class="fg"><label class="fl">Bio</label><textarea class="ft" id="pp-bio" style="min-height:70px;" placeholder="Tell customers about your experience…"></textarea></div>
+    <label style="display:flex;align-items:center;gap:8px;font-size:13px;color:var(--dark);margin-bottom:16px;cursor:pointer;"><input type="checkbox" id="pp-available"> Available for new jobs right now</label>
+    <button class="btn bp" style="width:100%;justify-content:center;padding:12px;" id="pp-submit-btn" onclick="submitProviderProfile()">Save Profile</button>
   </div>
 </div></div>
 
@@ -1289,7 +1324,7 @@
 <div id="account" class="page"><div class="sec">
   <div class="st" style="margin-bottom:4px;">My <span>Account</span></div>
   <div class="ssub" style="margin-bottom:32px;">Manage your profile, preferences and activity</div>
-  <div style="display:grid;grid-template-columns:240px 1fr;gap:22px;align-items:start;">
+  <div class="account-grid" style="display:grid;grid-template-columns:240px 1fr;gap:22px;align-items:start;">
     <div>
       <div style="background:var(--sur);border-radius:var(--rl);padding:22px;border:1px solid var(--bdr);text-align:center;margin-bottom:12px;">
         <div style="width:68px;height:68px;border-radius:50%;background:var(--dark);display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:700;color:var(--gold);margin:0 auto 11px;" id="prof-initials">JD</div>
@@ -1734,13 +1769,19 @@
     <button class="mx" onclick="CM('m-real-gallery')" style="color:#FAFAF8;">✕</button>
   </div>
   <div class="mb">
-    <div style="position:relative;height:420px;background:#000;border-radius:var(--r);overflow:hidden;display:flex;align-items:center;justify-content:center;">
-      <img id="rg-main-img" src="" style="max-width:100%;max-height:100%;object-fit:contain;" alt="">
-      <button onclick="realGalleryNav(-1)" aria-label="Previous photo" style="position:absolute;left:10px;top:50%;transform:translateY(-50%);background:rgba(255,255,255,.15);border:none;color:#fff;width:36px;height:36px;border-radius:50%;font-size:18px;cursor:pointer;">‹</button>
-      <button onclick="realGalleryNav(1)" aria-label="Next photo" style="position:absolute;right:10px;top:50%;transform:translateY(-50%);background:rgba(255,255,255,.15);border:none;color:#fff;width:36px;height:36px;border-radius:50%;font-size:18px;cursor:pointer;">›</button>
-      <div id="rg-counter" style="position:absolute;bottom:10px;right:14px;background:rgba(0,0,0,.5);color:#fff;font-size:11px;padding:3px 10px;border-radius:20px;"></div>
+    <!-- Swiper (touch drag, pinch/double-tap zoom via the Zoom module, momentum)
+         replaces the old single-<img>-swap + manual prev/next buttons. Slides
+         are rebuilt fresh each time the gallery opens (see openRealPropertyGallery
+         in app.js), since the photo set is different per listing. -->
+    <div class="swiper rg-main-swiper" style="height:420px;background:#000;border-radius:var(--r);overflow:hidden;">
+      <div class="swiper-wrapper" id="rg-main-wrapper"></div>
+      <div class="swiper-button-prev rg-nav"></div>
+      <div class="swiper-button-next rg-nav"></div>
+      <div id="rg-counter" style="position:absolute;bottom:10px;right:14px;background:rgba(0,0,0,.5);color:#fff;font-size:11px;padding:3px 10px;border-radius:20px;z-index:10;"></div>
     </div>
-    <div id="rg-thumbs" style="display:flex;gap:6px;margin-top:10px;overflow-x:auto;padding-bottom:4px;"></div>
+    <div class="swiper rg-thumbs-swiper" style="margin-top:10px;height:56px;">
+      <div class="swiper-wrapper" id="rg-thumbs-wrapper"></div>
+    </div>
   </div>
 </div></div>
 
