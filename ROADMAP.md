@@ -111,3 +111,5 @@ Status as of 2026-08-23. This is a working document — update the status marker
 ---
 
 **Known gap in this document:** the original roadmap conversation referenced "5 phases," but only four are grounded in what's actually traceable through this session's history and the codebase. If there was a 5th phase, its content didn't survive into this write-up — treat this doc as the reconstructed, code-verified version, not a verbatim copy of the original.
+
+**Maintenance note:** this document tracks large, strategic phases (SEO, rebrand, Tour/Share) and hasn't been extended for the substantial work shipped after Phase 6 — real notifications, the double-entry payment ledger and M-Pesa B2C payouts, listing verification, a full mobile UI sweep, the Swiper photo gallery, Provider Dashboard fixes, the logo update, and a live GPS provider-tracking map. That work is real and current; its record lives in `README.md`'s numbered milestone list and the "Document Update" sections in `OMARI_Project_Overview.docx`/`OMARI_Functionality_Test_Report.docx`, not here.

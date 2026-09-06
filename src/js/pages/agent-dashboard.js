@@ -36,38 +36,54 @@ export function renderAgentDashboardPage() {
         </div>
 
         <div class="ldp-nav">
-          <div class="ldp-nav-label">Pipeline</div>
-          <div class="ldp-nav-item ldp-active" onclick="setCRMTab('pipeline',this)">
-            <span class="ldp-nav-icon">📋</span> Pipeline
-          </div>
-          <div class="ldp-nav-item" id="agp-nav-leads" onclick="setCRMTab('leads',this)">
-            <span class="ldp-nav-icon">👥</span> Leads
-            <span class="ldp-badge amber" id="agp-badge-leads">—</span>
-          </div>
-          <div class="ldp-nav-item" onclick="setCRMTab('viewings',this)">
-            <span class="ldp-nav-icon">📅</span> Viewings
-            <span class="ldp-badge" id="agp-badge-viewings">—</span>
-          </div>
-
-          <div class="ldp-nav-label">Business</div>
-          <div class="ldp-nav-item" onclick="setCRMTab('commission',this)">
-            <span class="ldp-nav-icon">💰</span> Commissions
-          </div>
-          <div class="ldp-nav-item" onclick="setCRMTab('performance',this)">
-            <span class="ldp-nav-icon">📊</span> Performance
-          </div>
-          <div class="ldp-nav-item" onclick="setCRMTab('market',this)">
-            <span class="ldp-nav-icon">🧠</span> Market Intel
+          <div class="ldp-nav-group">
+            <div class="ldp-nav-label" onclick="toggleNavGroup(this)">Pipeline <span class="ldp-nav-chevron">▾</span></div>
+            <div class="ldp-nav-group-items">
+              <div class="ldp-nav-item ldp-active" onclick="setCRMTab('pipeline',this)">
+                <span class="ldp-nav-icon">📋</span> Pipeline
+              </div>
+              <div class="ldp-nav-item" id="agp-nav-leads" onclick="setCRMTab('leads',this)">
+                <span class="ldp-nav-icon">👥</span> Leads
+                <span class="ldp-badge amber" id="agp-badge-leads">—</span>
+              </div>
+              <div class="ldp-nav-item" onclick="setCRMTab('viewings',this)">
+                <span class="ldp-nav-icon">📅</span> Viewings
+                <span class="ldp-badge" id="agp-badge-viewings">—</span>
+              </div>
+            </div>
           </div>
 
-          <div class="ldp-nav-label">Compliance</div>
-          <div class="ldp-nav-item" onclick="setCRMTab('earb',this)">
-            <span class="ldp-nav-icon">🏅</span> EARB
+          <div class="ldp-nav-group collapsed">
+            <div class="ldp-nav-label" onclick="toggleNavGroup(this)">Business <span class="ldp-nav-chevron">▾</span></div>
+            <div class="ldp-nav-group-items">
+              <div class="ldp-nav-item" onclick="setCRMTab('commission',this)">
+                <span class="ldp-nav-icon">💰</span> Commissions
+              </div>
+              <div class="ldp-nav-item" onclick="setCRMTab('performance',this)">
+                <span class="ldp-nav-icon">📊</span> Performance
+              </div>
+              <div class="ldp-nav-item" onclick="setCRMTab('market',this)">
+                <span class="ldp-nav-icon">🧠</span> Market Intel
+              </div>
+            </div>
           </div>
 
-          <div class="ldp-nav-label">Account</div>
-          <div class="ldp-nav-item" onclick="closeAgentPortal();SP('list-property')">
-            <span class="ldp-nav-icon">➕</span> List a Property
+          <div class="ldp-nav-group collapsed">
+            <div class="ldp-nav-label" onclick="toggleNavGroup(this)">Compliance <span class="ldp-nav-chevron">▾</span></div>
+            <div class="ldp-nav-group-items">
+              <div class="ldp-nav-item" onclick="setCRMTab('earb',this)">
+                <span class="ldp-nav-icon">🏅</span> EARB
+              </div>
+            </div>
+          </div>
+
+          <div class="ldp-nav-group collapsed">
+            <div class="ldp-nav-label" onclick="toggleNavGroup(this)">Account <span class="ldp-nav-chevron">▾</span></div>
+            <div class="ldp-nav-group-items">
+              <div class="ldp-nav-item" onclick="closeAgentPortal();SP('list-property')">
+                <span class="ldp-nav-icon">➕</span> List a Property
+              </div>
+            </div>
           </div>
         </div>
 

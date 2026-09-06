@@ -10,6 +10,7 @@ import { db, initDB, initExtendedDB } from './db.js';
 import { metaForPath, injectMeta, buildSitemapXml, buildRobotsTxt } from './seo.js';
 import { releaseMaturedHolds } from './ledger.js';
 import { chargeLandlordSubscriptions } from './routes/mpesa.js';
+import { initSockets } from './sockets/index.js';
 
 import authRoutes        from './routes/auth.js';
 import listingsRoutes    from './routes/listings.js';
@@ -20,7 +21,7 @@ import enquiriesRoutes   from './routes/enquiries.js';
 import messagesRoutes    from './routes/messages.js';
 import maintenanceRoutes from './routes/maintenance.js';
 import crmRoutes        from './routes/crm.js';
-import svcMktRoutes    from './routes/services_market.js';
+import svcMktRoutes, { setBookingSocketIO } from './routes/services_market.js';
 import staysRoutes      from './routes/stays_ext.js';
 import mpesaRoutes       from './routes/mpesa.js';
 import payoutsRoutes     from './routes/payouts.js';
@@ -152,6 +153,7 @@ async function start() {
     console.log(`   Health      →  http://localhost:${PORT}/api/health`);
     console.log(`   M-Pesa STK  →  POST http://localhost:${PORT}/api/mpesa/stk\n`);
   });
+  setBookingSocketIO(initSockets(server));
 
   // Releases rent_payment (net_t_plus_1) and booking_payment (check_in) holds
   // once their maturity condition arrives. Hold periods here are measured in

@@ -215,3 +215,7 @@ Vitest: 21 test files passed, 172 tests passed
 Playwright: 8 of 8 e2e tests passed
 Vite production build: passed
 ```
+
+---
+
+**Maintenance note (added later, not part of the narrative above):** this file stopped being updated after the Google Sign-In/password-toggle fix above. Everything shipped since — the rebrand, real notifications, the double-entry payment ledger and M-Pesa B2C payouts, listing verification, admin analytics, session/rate-limit hardening, a full mobile UI sweep, the Swiper photo gallery, Provider Dashboard fixes, the logo update, and a live GPS provider-tracking map — is real and current, but its record now lives in `README.md`'s numbered "Suggested next milestones" list (the master index) and the "Document Update" sections appended to `OMARI_Project_Overview.docx` and `OMARI_Functionality_Test_Report.docx` (the detailed narrative, in the same spirit as the entries above). Treat this file as a historical record of Phase 1 up to that point, not the current source of truth for what has shipped since.

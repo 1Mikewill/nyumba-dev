@@ -931,16 +931,46 @@ async function adminDownloadVerificationFile(id) {
   }
 }
 
+// Same dispatch shape as ldpNav()/pdNav() (see app.js / provider-dashboard.js),
+// scoped to #admin-portal so it can never affect another portal's nav-item/
+// view state. Kept as one function -- rather than split chrome-switching into
+// a new adNav() plus this for data-loading -- since every one of its 16 call
+// sites (all inline onclick="adminSetSection(...)" in the sidebar markup
+// above) already uses this exact name and signature.
 function adminSetSection(section, el) {
-  document.querySelectorAll('.ad-section-tab').forEach(t => {
-    t.style.color = 'var(--stone)';
-    t.style.borderBottomColor = 'transparent';
-  });
-  if (el) { el.style.color = 'var(--dark)'; el.style.borderBottomColor = 'var(--dark)'; }
-  const overviewEl = document.getElementById('ad-section-overview');
-  const listingsEl = document.getElementById('ad-section-listings');
-  const licencesEl = document.getElementById('ad-section-licences');
-  const verificationsEl = document.getElementById('ad-section-verifications');
+  var portal = document.getElementById('admin-portal');
+  if (portal) {
+    portal.querySelectorAll('.ldp-nav-item').forEach(function(n) { n.classList.remove('ldp-active'); });
+    if (el) {
+      el.classList.add('ldp-active');
+      var grp = el.closest('.ldp-nav-group'); if (grp) grp.classList.remove('collapsed');
+    }
+    portal.querySelectorAll('.ldp-view').forEach(function(v) { v.classList.remove('active'); });
+    var target = document.getElementById('ad-section-' + section);
+    if (target) target.classList.add('active');
+  }
+  var titles = {
+    overview: ['Overview', 'A live snapshot of users, listings, bookings, and payments across the platform.'],
+    listings: ['Listings', 'Review and moderate every property listing on the platform.'],
+    licences: ['Agent Licences', 'Verify EARB credentials before an agent earns a Verified badge.'],
+    verifications: ['Listing Verifications', 'Review ownership documents and fraud/plausibility signals.'],
+    providers: ['Service Providers', 'Verify service providers before they appear in the public marketplace.'],
+    bookings: ['Bookings', 'Every property and stay booking made on the platform.'],
+    mpesa: ['Payments', 'Every M-Pesa STK transaction, read-only by design.'],
+    commissions: ['Commissions', 'Review and verify agent commission claims before they post to the ledger.'],
+    payouts: ['Payouts', 'Approve or reject payout requests above the auto-approval threshold.'],
+    ledger: ['Ledger', 'Real double-entry account balances, reconciled against posted transactions.'],
+    users: ['Users', 'Search, manage roles, and suspend/reactivate any account.'],
+    audit: ['Audit Log', 'Every moderation action taken through this dashboard, and which admin took it.'],
+  };
+  var info = document.getElementById('ad-topbar-info');
+  if (info && titles[section]) {
+    info.innerHTML = '<div class="ldp-topbar-title">' + titles[section][0] + '</div>'
+      + '<div class="ldp-topbar-sub">' + titles[section][1] + '</div>';
+  }
+  var ca = document.getElementById('ad-content-area');
+  if (ca) ca.scrollTop = 0;
+
   const providersEl = document.getElementById('ad-section-providers');
   const bookingsEl = document.getElementById('ad-section-bookings');
   const mpesaEl = document.getElementById('ad-section-mpesa');
@@ -949,18 +979,6 @@ function adminSetSection(section, el) {
   const ledgerEl = document.getElementById('ad-section-ledger');
   const auditEl = document.getElementById('ad-section-audit');
   const usersEl = document.getElementById('ad-section-users');
-  if (overviewEl) overviewEl.style.display = section === 'overview' ? '' : 'none';
-  if (listingsEl) listingsEl.style.display = section === 'listings' ? '' : 'none';
-  if (licencesEl) licencesEl.style.display = section === 'licences' ? '' : 'none';
-  if (verificationsEl) verificationsEl.style.display = section === 'verifications' ? '' : 'none';
-  if (providersEl) providersEl.style.display = section === 'providers' ? '' : 'none';
-  if (bookingsEl) bookingsEl.style.display = section === 'bookings' ? '' : 'none';
-  if (mpesaEl) mpesaEl.style.display = section === 'mpesa' ? '' : 'none';
-  if (commissionsEl) commissionsEl.style.display = section === 'commissions' ? '' : 'none';
-  if (payoutsEl) payoutsEl.style.display = section === 'payouts' ? '' : 'none';
-  if (ledgerEl) ledgerEl.style.display = section === 'ledger' ? '' : 'none';
-  if (auditEl) auditEl.style.display = section === 'audit' ? '' : 'none';
-  if (usersEl) usersEl.style.display = section === 'users' ? '' : 'none';
   if (section === 'overview') loadAdminOverview(); // cheap aggregate query -- always refresh on entry
   if (section === 'providers' && !providersEl.dataset.loaded) { providersEl.dataset.loaded = '1'; loadAdminProviders(); }
   if (section === 'bookings' && !bookingsEl.dataset.loaded) { bookingsEl.dataset.loaded = '1'; loadAdminBookings(); }
@@ -1536,31 +1554,110 @@ export function renderAdminDashboardPage() {
   if (!root || root.dataset.rendered === '1') return;
   root.dataset.rendered = '1';
   root.innerHTML = `
-    <div class="sec">
-      <div class="hscroll-fade" style="display:flex;gap:24px;margin-bottom:24px;border-bottom:1px solid var(--bdr);overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;">
-        <div class="ad-section-tab" style="cursor:pointer;padding:0 0 12px;font-size:15px;font-weight:700;color:var(--dark);border-bottom:2px solid var(--dark);white-space:nowrap;flex-shrink:0;" onclick="adminSetSection('overview', this)">Overview</div>
-        <div class="ad-section-tab" style="cursor:pointer;padding:0 0 12px;font-size:15px;font-weight:700;color:var(--stone);border-bottom:2px solid transparent;white-space:nowrap;flex-shrink:0;" onclick="adminSetSection('listings', this)">Listings</div>
-        <div class="ad-section-tab" style="cursor:pointer;padding:0 0 12px;font-size:15px;font-weight:700;color:var(--stone);border-bottom:2px solid transparent;white-space:nowrap;flex-shrink:0;" onclick="adminSetSection('licences', this)">
-          Agent Licences <span id="ad-licence-pending-count" style="background:#E63946;color:#fff;border-radius:10px;padding:1px 8px;font-size:11px;margin-left:4px;">0</span>
-        </div>
-        <div class="ad-section-tab" style="cursor:pointer;padding:0 0 12px;font-size:15px;font-weight:700;color:var(--stone);border-bottom:2px solid transparent;white-space:nowrap;flex-shrink:0;" onclick="adminSetSection('verifications', this)">
-          Listing Verifications <span id="ad-verification-pending-count" style="background:#E63946;color:#fff;border-radius:10px;padding:1px 8px;font-size:11px;margin-left:4px;">0</span>
-        </div>
-        <div class="ad-section-tab" style="cursor:pointer;padding:0 0 12px;font-size:15px;font-weight:700;color:var(--stone);border-bottom:2px solid transparent;white-space:nowrap;flex-shrink:0;" onclick="adminSetSection('providers', this)">Service Providers</div>
-        <div class="ad-section-tab" style="cursor:pointer;padding:0 0 12px;font-size:15px;font-weight:700;color:var(--stone);border-bottom:2px solid transparent;white-space:nowrap;flex-shrink:0;" onclick="adminSetSection('bookings', this)">Bookings</div>
-        <div class="ad-section-tab" style="cursor:pointer;padding:0 0 12px;font-size:15px;font-weight:700;color:var(--stone);border-bottom:2px solid transparent;white-space:nowrap;flex-shrink:0;" onclick="adminSetSection('mpesa', this)">Payments</div>
-        <div class="ad-section-tab" style="cursor:pointer;padding:0 0 12px;font-size:15px;font-weight:700;color:var(--stone);border-bottom:2px solid transparent;white-space:nowrap;flex-shrink:0;" onclick="adminSetSection('commissions', this)">
-          Commissions <span id="ad-commission-pending-count" style="background:#E63946;color:#fff;border-radius:10px;padding:1px 8px;font-size:11px;margin-left:4px;">0</span>
-        </div>
-        <div class="ad-section-tab" style="cursor:pointer;padding:0 0 12px;font-size:15px;font-weight:700;color:var(--stone);border-bottom:2px solid transparent;white-space:nowrap;flex-shrink:0;" onclick="adminSetSection('payouts', this)">
-          Payouts <span id="ad-payout-pending-count" style="background:#E63946;color:#fff;border-radius:10px;padding:1px 8px;font-size:11px;margin-left:4px;">0</span>
-        </div>
-        <div class="ad-section-tab" style="cursor:pointer;padding:0 0 12px;font-size:15px;font-weight:700;color:var(--stone);border-bottom:2px solid transparent;white-space:nowrap;flex-shrink:0;" onclick="adminSetSection('ledger', this)">Ledger</div>
-        <div class="ad-section-tab" style="cursor:pointer;padding:0 0 12px;font-size:15px;font-weight:700;color:var(--stone);border-bottom:2px solid transparent;white-space:nowrap;flex-shrink:0;" onclick="adminSetSection('users', this)">Users</div>
-        <div class="ad-section-tab" style="cursor:pointer;padding:0 0 12px;font-size:15px;font-weight:700;color:var(--stone);border-bottom:2px solid transparent;white-space:nowrap;flex-shrink:0;" onclick="adminSetSection('audit', this)">Audit Log</div>
-      </div>
+    <div id="admin-portal">
 
-      <div id="ad-section-overview">
+      <div class="ldp-sidebar-backdrop" onclick="togglePortalSidebar()"></div>
+
+      <aside class="ldp-sidebar">
+        <div class="ldp-logo">
+          <img class="ldp-logo-mark" src="/omari-globe.png" alt="OMARI" style="object-fit:cover;">
+          <div>
+            <div class="ldp-logo-text">OMARI</div>
+            <div class="ldp-logo-sub">Admin Dashboard</div>
+          </div>
+          <button class="ldp-exit" onclick="closeAdminPortal()" title="Back to OMARI">✕</button>
+        </div>
+
+        <div class="ldp-nav">
+          <div class="ldp-nav-group">
+            <div class="ldp-nav-label" onclick="toggleNavGroup(this)">Overview <span class="ldp-nav-chevron">▾</span></div>
+            <div class="ldp-nav-group-items">
+              <div class="ldp-nav-item ldp-active" onclick="adminSetSection('overview', this)">
+                <span class="ldp-nav-icon">⊞</span> Overview
+              </div>
+            </div>
+          </div>
+
+          <div class="ldp-nav-group collapsed">
+            <div class="ldp-nav-label" onclick="toggleNavGroup(this)">Moderation <span class="ldp-nav-chevron">▾</span></div>
+            <div class="ldp-nav-group-items">
+              <div class="ldp-nav-item" onclick="adminSetSection('listings', this)">
+                <span class="ldp-nav-icon">🏘</span> Listings
+              </div>
+              <div class="ldp-nav-item" onclick="adminSetSection('licences', this)">
+                <span class="ldp-nav-icon">🎖</span> Agent Licences
+                <span class="ldp-badge" id="ad-licence-pending-count">0</span>
+              </div>
+              <div class="ldp-nav-item" onclick="adminSetSection('verifications', this)">
+                <span class="ldp-nav-icon">✅</span> Listing Verifications
+                <span class="ldp-badge" id="ad-verification-pending-count">0</span>
+              </div>
+              <div class="ldp-nav-item" onclick="adminSetSection('providers', this)">
+                <span class="ldp-nav-icon">🔧</span> Service Providers
+              </div>
+            </div>
+          </div>
+
+          <div class="ldp-nav-group collapsed">
+            <div class="ldp-nav-label" onclick="toggleNavGroup(this)">Finance <span class="ldp-nav-chevron">▾</span></div>
+            <div class="ldp-nav-group-items">
+              <div class="ldp-nav-item" onclick="adminSetSection('bookings', this)">
+                <span class="ldp-nav-icon">📅</span> Bookings
+              </div>
+              <div class="ldp-nav-item" onclick="adminSetSection('mpesa', this)">
+                <span class="ldp-nav-icon">💳</span> Payments
+              </div>
+              <div class="ldp-nav-item" onclick="adminSetSection('commissions', this)">
+                <span class="ldp-nav-icon">💰</span> Commissions
+                <span class="ldp-badge" id="ad-commission-pending-count">0</span>
+              </div>
+              <div class="ldp-nav-item" onclick="adminSetSection('payouts', this)">
+                <span class="ldp-nav-icon">↗</span> Payouts
+                <span class="ldp-badge" id="ad-payout-pending-count">0</span>
+              </div>
+              <div class="ldp-nav-item" onclick="adminSetSection('ledger', this)">
+                <span class="ldp-nav-icon">📊</span> Ledger
+              </div>
+            </div>
+          </div>
+
+          <div class="ldp-nav-group collapsed">
+            <div class="ldp-nav-label" onclick="toggleNavGroup(this)">Users <span class="ldp-nav-chevron">▾</span></div>
+            <div class="ldp-nav-group-items">
+              <div class="ldp-nav-item" onclick="adminSetSection('users', this)">
+                <span class="ldp-nav-icon">👥</span> Users
+              </div>
+              <div class="ldp-nav-item" onclick="adminSetSection('audit', this)">
+                <span class="ldp-nav-icon">🧾</span> Audit Log
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="ldp-user">
+          <div class="ldp-avatar" id="ad-user-avatar">—</div>
+          <div>
+            <div class="ldp-user-name" id="ad-user-name">—</div>
+            <div class="ldp-user-role">Admin</div>
+          </div>
+        </div>
+      </aside>
+
+      <div class="ldp-main">
+        <div class="ldp-topbar">
+          <div class="ldp-hamburger" onclick="togglePortalSidebar()">☰</div>
+          <div id="ad-topbar-info">
+            <div class="ldp-topbar-title">Overview</div>
+            <div class="ldp-topbar-sub">A live snapshot of users, listings, bookings, and payments across the platform.</div>
+          </div>
+          <div class="ldp-topbar-right">
+            <button class="ldp-btn-outline" onclick="closeAdminPortal()">← Exit Portal</button>
+          </div>
+        </div>
+
+        <div class="ldp-content" id="ad-content-area">
+
+      <div id="ad-section-overview" class="ldp-view active">
         <div style="margin-bottom:24px;">
           <div class="st" style="margin-bottom:4px;">Platform <span>Overview</span></div>
           <div class="ssub">A live snapshot of users, listings, bookings, and payments across the platform.</div>
@@ -1568,7 +1665,7 @@ export function renderAdminDashboardPage() {
         <div id="ad-overview"></div>
       </div>
 
-      <div id="ad-section-listings" style="display:none">
+      <div id="ad-section-listings" class="ldp-view">
         <div style="margin-bottom:24px;">
           <div class="st" style="margin-bottom:4px;">Listing <span>Moderation</span></div>
           <div class="ssub">Review and approve properties submitted by agents and landlords before they go live.</div>
@@ -1588,7 +1685,7 @@ export function renderAdminDashboardPage() {
         </div>
       </div>
 
-      <div id="ad-section-licences" style="display:none">
+      <div id="ad-section-licences" class="ldp-view">
         <div style="margin-bottom:24px;">
           <div class="st" style="margin-bottom:4px;">EARB Licence <span>Verification</span></div>
           <div class="ssub">Review agent-submitted EARB licence numbers. Approving here flips the agent's Verified badge on; rejecting requires a reason the agent will see.</div>
@@ -1606,7 +1703,7 @@ export function renderAdminDashboardPage() {
         </div>
       </div>
 
-      <div id="ad-section-verifications" style="display:none">
+      <div id="ad-section-verifications" class="ldp-view">
         <div style="margin-bottom:24px;">
           <div class="st" style="margin-bottom:4px;">Listing Ownership <span>Verification</span></div>
           <div class="ssub">Review title deeds and lease agreements submitted for a listing. Approving here flips the listing's real Verified badge on; rejecting requires a reason the submitter will see.</div>
@@ -1624,7 +1721,7 @@ export function renderAdminDashboardPage() {
         </div>
       </div>
 
-      <div id="ad-section-providers" style="display:none">
+      <div id="ad-section-providers" class="ldp-view">
         <div style="margin-bottom:24px;">
           <div class="st" style="margin-bottom:4px;">Service Provider <span>Verification</span></div>
           <div class="ssub">Providers stay hidden from the public marketplace until verified here — this is the only way to turn that on.</div>
@@ -1645,7 +1742,7 @@ export function renderAdminDashboardPage() {
         </div>
       </div>
 
-      <div id="ad-section-bookings" style="display:none">
+      <div id="ad-section-bookings" class="ldp-view">
         <div style="margin-bottom:24px;">
           <div class="st" style="margin-bottom:4px;">Booking <span>Oversight</span></div>
           <div class="ssub">Read-only view across every user's bookings — status changes/payment overrides aren't done here.</div>
@@ -1673,7 +1770,7 @@ export function renderAdminDashboardPage() {
         </div>
       </div>
 
-      <div id="ad-section-mpesa" style="display:none">
+      <div id="ad-section-mpesa" class="ldp-view">
         <div style="margin-bottom:24px;">
           <div class="st" style="margin-bottom:4px;">M-Pesa <span>Payments</span></div>
           <div class="ssub">Every STK push attempt and its resolution — useful for investigating a stuck or failed payment.</div>
@@ -1695,7 +1792,7 @@ export function renderAdminDashboardPage() {
         </div>
       </div>
 
-      <div id="ad-section-commissions" style="display:none">
+      <div id="ad-section-commissions" class="ldp-view">
         <div style="margin-bottom:24px;">
           <div class="st" style="margin-bottom:4px;">Commission <span>Verification</span></div>
           <div class="ssub">Verifying an agent's self-reported deal posts a real ledger credit to their balance — nothing is paid out until you do.</div>
@@ -1713,7 +1810,7 @@ export function renderAdminDashboardPage() {
         </div>
       </div>
 
-      <div id="ad-section-payouts" style="display:none">
+      <div id="ad-section-payouts" class="ldp-view">
         <div style="margin-bottom:24px;">
           <div class="st" style="margin-bottom:4px;">Payout <span>Approval</span></div>
           <div class="ssub">Payouts of KES 10,000 or more wait here for one-tap approval before any M-Pesa B2C request fires. Funds are already reserved the moment a request is made.</div>
@@ -1733,7 +1830,7 @@ export function renderAdminDashboardPage() {
         </div>
       </div>
 
-      <div id="ad-section-ledger" style="display:none">
+      <div id="ad-section-ledger" class="ldp-view">
         <div style="margin-bottom:24px;">
           <div class="st" style="margin-bottom:4px;">Ledger <span>Reconciliation</span></div>
           <div class="ssub">Read-only — every balance here is only ever changed by a posted ledger transaction, never edited directly.</div>
@@ -1745,7 +1842,7 @@ export function renderAdminDashboardPage() {
         <div id="ad-ledger-accounts"></div>
       </div>
 
-      <div id="ad-section-users" style="display:none">
+      <div id="ad-section-users" class="ldp-view">
         <div style="margin-bottom:24px;">
           <div class="st" style="margin-bottom:4px;">User <span>Management</span></div>
           <div class="ssub">Search and manage every account on the platform — change roles or suspend access.</div>
@@ -1774,7 +1871,7 @@ export function renderAdminDashboardPage() {
         </div>
       </div>
 
-      <div id="ad-section-audit" style="display:none">
+      <div id="ad-section-audit" class="ldp-view">
         <div style="margin-bottom:24px;">
           <div class="st" style="margin-bottom:4px;">Audit <span>Log</span></div>
           <div class="ssub">Every moderation action taken through this dashboard, and which admin took it.</div>
@@ -1796,8 +1893,17 @@ export function renderAdminDashboardPage() {
           <button class="btn bg" id="ad-audit-next" style="font-size:12px;" onclick="adminAuditPage(1)">Next →</button>
         </div>
       </div>
+
+        </div>
+      </div>
     </div>
   `;
+
+  var adName = (window.currentUser && window.currentUser.name) || 'Admin';
+  var adNameEl = document.getElementById('ad-user-name'); if (adNameEl) adNameEl.textContent = adName;
+  var adAvEl = document.getElementById('ad-user-avatar');
+  if (adAvEl) adAvEl.textContent = adName.split(' ').map(function(w) { return w[0]; }).join('').slice(0, 2).toUpperCase();
+
   loadAdminOverview();
   loadAdminListings('pending');
   loadAdminLicences('pending');

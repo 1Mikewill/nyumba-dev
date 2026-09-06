@@ -24,15 +24,49 @@ async function postBookingPaymentLedger(bookingId, grossAmount) {
   const booking = await db('bookings').where({ id: bookingId }).first();
   if (!booking) return;
   const listing = booking.listing_id ? await db('listings').where({ id: booking.listing_id }).first() : null;
+  const gross = Number(grossAmount);
+  const agentId = listing?.agent_id || null;
+
+  // A rent booking's "Due Now" is a deposit + an optional agency fee (see
+  // server/routes/bookings.js), and the two split differently: the deposit is
+  // the tenant's money passed straight through to whoever manages the listing
+  // (a self-listing landlord or a third-party agent) with no platform cut at
+  // all -- the same 0%-commission shape rent_payment already uses elsewhere
+  // -- while only the agency fee (present only when the listing's owner is a
+  // real agent) goes through the ordinary commission split below.
+  if (booking.type === 'rent' && booking.deposit_amount != null) {
+    const depositAmt = Number(booking.deposit_amount);
+    const feeAmt = Number(booking.agency_fee_amount || 0);
+    const entries = [{ ownerType: 'mpesa_suspense', ownerId: null, direction: 'debit', amount: gross }];
+    if (agentId) {
+      if (depositAmt > 0) entries.push({ ownerType: 'user', ownerId: agentId, direction: 'credit', amount: depositAmt });
+      if (feeAmt > 0) {
+        const feeCommission = +(feeAmt * LEDGER_COMMISSION_RATE_BOOKING).toFixed(2);
+        const feePayable = +(feeAmt - feeCommission).toFixed(2);
+        if (feeCommission > 0) entries.push({ ownerType: 'platform', ownerId: null, direction: 'credit', amount: feeCommission });
+        entries.push({ ownerType: 'user', ownerId: agentId, direction: 'credit', amount: feePayable });
+      }
+    } else {
+      // No listing owner on record (shouldn't happen -- every listing gets an
+      // agent_id at creation) -- platform gets it in full rather than losing
+      // track of the money.
+      entries.push({ ownerType: 'platform', ownerId: null, direction: 'credit', amount: gross });
+    }
+    await postLedgerTransaction(db, {
+      type: 'booking_payment', sourceTable: 'bookings', sourceId: bookingId, amount: gross,
+      commissionRate: agentId && feeAmt > 0 ? LEDGER_COMMISSION_RATE_BOOKING : 0, entries,
+    });
+    return;
+  }
+
+  // Every other booking type (a buy-side viewing enquiry, or a stay) keeps
+  // the original shape: one commission split against the listing's agent.
   const staysRow = listing?.type === 'stay'
     ? await db('stays_listings').where({ listing_id: listing.id }).first()
     : null;
   const rate = staysRow ? Number(staysRow.direct_booking_rate) : LEDGER_COMMISSION_RATE_BOOKING;
-
-  const gross = Number(grossAmount);
   const commissionAmt = +(gross * rate).toFixed(2);
   const payableAmt = +(gross - commissionAmt).toFixed(2);
-  const agentId = listing?.agent_id || null;
 
   const entries = [{ ownerType: 'mpesa_suspense', ownerId: null, direction: 'debit', amount: gross }];
   if (agentId && payableAmt > 0) {

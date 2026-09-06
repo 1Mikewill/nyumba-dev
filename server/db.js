@@ -73,6 +73,26 @@ export async function initDB() {
     t.text('notes'); t.timestamps(true, true);
   });
 
+  // A rent booking's "Due Now" is a deposit (landlord-set, or a 2x-rent
+  // estimate for listings that haven't set one) plus an agency fee that only
+  // applies when the listing's owner is a real agent -- both re-derived and
+  // frozen here at booking-creation time (server/routes/bookings.js), never
+  // trusted from the client, so the ledger split at payment time doesn't need
+  // to re-fetch the listing and risk drifting from what was actually charged.
+  if (await has('bookings') && !await db.schema.hasColumn('bookings', 'deposit_amount')) {
+    await db.schema.alterTable('bookings', t => {
+      t.decimal('deposit_amount', 14, 2);
+      t.decimal('agency_fee_amount', 14, 2);
+    });
+  }
+
+  // Landlord-set per listing -- previously hardcoded to 2x monthly rent for
+  // every rental with no way to override it. Null means "not set yet"; the
+  // booking flow falls back to that same 2x estimate for such listings.
+  if (await has('listings') && !await db.schema.hasColumn('listings', 'deposit_amount')) {
+    await db.schema.alterTable('listings', t => { t.decimal('deposit_amount', 14, 2); });
+  }
+
   if (!await has('saved_properties')) await db.schema.createTable('saved_properties', t => {
     t.increments('id'); t.integer('user_id').notNullable(); t.integer('listing_id').notNullable();
     t.unique(['user_id', 'listing_id']); t.timestamps(true, true);
@@ -151,6 +171,18 @@ export async function initDB() {
     await db.schema.alterTable('mpesa_transactions', t => {
       t.string('source_table');
       t.integer('source_id');
+    });
+  }
+
+  // Live GPS position for the Uber-style provider tracking map -- a provider
+  // shares these while a job is in progress so the customer's map can render
+  // a moving marker and a real ETA; not a permanent address, just their most
+  // recent reported position.
+  if (await has('service_providers') && !await db.schema.hasColumn('service_providers', 'current_lat')) {
+    await db.schema.alterTable('service_providers', t => {
+      t.decimal('current_lat', 10, 7);
+      t.decimal('current_lng', 10, 7);
+      t.timestamp('last_location_update');
     });
   }
 
@@ -332,6 +364,19 @@ export async function initExtendedDB() {
     t.boolean('emergency').defaultTo(false);
     t.timestamps(true, true);
   });
+
+  // Captured once at request time (Places Autocomplete pick, or an explicit
+  // "Use my current location" tap) -- a real, precise job-site pin instead of
+  // re-geocoding the free-text `location` on every tracking-map open, which
+  // only ever resolved to a vague neighborhood centroid. Nullable: a booking
+  // made before this existed, or one where the customer skipped both options,
+  // still falls back to that same geocode-on-open behavior.
+  if (await has('service_bookings') && !await db.schema.hasColumn('service_bookings', 'pickup_lat')) {
+    await db.schema.alterTable('service_bookings', t => {
+      t.decimal('pickup_lat', 10, 7);
+      t.decimal('pickup_lng', 10, 7);
+    });
+  }
 
   // Stays: medium-term / extended stays
   if (!await has('stays_listings')) await db.schema.createTable('stays_listings', t => {

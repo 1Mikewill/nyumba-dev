@@ -19,45 +19,61 @@ export function renderLandlordDashboardPage() {
         </div>
 
         <div class="ldp-nav">
-          <div class="ldp-nav-label">Overview</div>
-          <div class="ldp-nav-item ldp-active" onclick="ldpNav(this,'ldp-dashboard')">
-            <span class="ldp-nav-icon">⊞</span> Dashboard
-          </div>
-          <div class="ldp-nav-item" onclick="ldpNav(this,'ldp-properties')">
-            <span class="ldp-nav-icon">🏘</span> My Properties
-            <span class="ldp-badge amber" id="ldp-badge-props">—</span>
-          </div>
-          <div class="ldp-nav-item" onclick="ldpNav(this,'ldp-tenants')">
-            <span class="ldp-nav-icon">👥</span> Tenants
-          </div>
-
-          <div class="ldp-nav-label">Finance</div>
-          <div class="ldp-nav-item" onclick="ldpNav(this,'ldp-rent')">
-            <span class="ldp-nav-icon">💳</span> Rent Collection
-            <span class="ldp-badge" id="ldp-badge-rent">—</span>
-          </div>
-          <div class="ldp-nav-item" onclick="ldpNav(this,'ldp-analytics')">
-            <span class="ldp-nav-icon">📊</span> Analytics
-          </div>
-          <div class="ldp-nav-item" onclick="ldpNav(this,'ldp-docs')">
-            <span class="ldp-nav-icon">🧾</span> Documents
+          <div class="ldp-nav-group">
+            <div class="ldp-nav-label" onclick="toggleNavGroup(this)">Overview <span class="ldp-nav-chevron">▾</span></div>
+            <div class="ldp-nav-group-items">
+              <div class="ldp-nav-item ldp-active" onclick="ldpNav(this,'ldp-dashboard')">
+                <span class="ldp-nav-icon">⊞</span> Dashboard
+              </div>
+              <div class="ldp-nav-item" onclick="ldpNav(this,'ldp-properties')">
+                <span class="ldp-nav-icon">🏘</span> My Properties
+                <span class="ldp-badge amber" id="ldp-badge-props">—</span>
+              </div>
+              <div class="ldp-nav-item" onclick="ldpNav(this,'ldp-tenants')">
+                <span class="ldp-nav-icon">👥</span> Tenants
+              </div>
+            </div>
           </div>
 
-          <div class="ldp-nav-label">Management</div>
-          <div class="ldp-nav-item" onclick="ldpNav(this,'ldp-maintenance')">
-            <span class="ldp-nav-icon">🔧</span> Maintenance
-            <span class="ldp-badge" id="ldp-badge-maint">—</span>
-          </div>
-          <div class="ldp-nav-item" onclick="ldpNav(this,'ldp-messages-v')">
-            <span class="ldp-nav-icon">💬</span> Messages
+          <div class="ldp-nav-group collapsed">
+            <div class="ldp-nav-label" onclick="toggleNavGroup(this)">Finance <span class="ldp-nav-chevron">▾</span></div>
+            <div class="ldp-nav-group-items">
+              <div class="ldp-nav-item" onclick="ldpNav(this,'ldp-rent')">
+                <span class="ldp-nav-icon">💳</span> Rent Collection
+                <span class="ldp-badge" id="ldp-badge-rent">—</span>
+              </div>
+              <div class="ldp-nav-item" onclick="ldpNav(this,'ldp-analytics')">
+                <span class="ldp-nav-icon">📊</span> Analytics
+              </div>
+              <div class="ldp-nav-item" onclick="ldpNav(this,'ldp-docs')">
+                <span class="ldp-nav-icon">🧾</span> Documents
+              </div>
+            </div>
           </div>
 
-          <div class="ldp-nav-label">Account</div>
-          <div class="ldp-nav-item" onclick="ldpNav(this,'ldp-settings')">
-            <span class="ldp-nav-icon">⚙️</span> Settings
+          <div class="ldp-nav-group collapsed">
+            <div class="ldp-nav-label" onclick="toggleNavGroup(this)">Management <span class="ldp-nav-chevron">▾</span></div>
+            <div class="ldp-nav-group-items">
+              <div class="ldp-nav-item" onclick="ldpNav(this,'ldp-maintenance')">
+                <span class="ldp-nav-icon">🔧</span> Maintenance
+                <span class="ldp-badge" id="ldp-badge-maint">—</span>
+              </div>
+              <div class="ldp-nav-item" onclick="ldpNav(this,'ldp-messages-v')">
+                <span class="ldp-nav-icon">💬</span> Messages
+              </div>
+            </div>
           </div>
-          <div class="ldp-nav-item" onclick="closeLandlordPortal();SP('list-property')">
-            <span class="ldp-nav-icon">➕</span> List a Property
+
+          <div class="ldp-nav-group collapsed">
+            <div class="ldp-nav-label" onclick="toggleNavGroup(this)">Account <span class="ldp-nav-chevron">▾</span></div>
+            <div class="ldp-nav-group-items">
+              <div class="ldp-nav-item" onclick="ldpNav(this,'ldp-settings')">
+                <span class="ldp-nav-icon">⚙️</span> Settings
+              </div>
+              <div class="ldp-nav-item" onclick="closeLandlordPortal();SP('list-property')">
+                <span class="ldp-nav-icon">➕</span> List a Property
+              </div>
+            </div>
           </div>
         </div>
 

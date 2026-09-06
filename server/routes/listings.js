@@ -79,7 +79,7 @@ router.get('/', async (req, res) => {
     const total = await query.clone().count('l.id as count').first();
     const rows  = await query.clone()
       .orderBy('l.created_at', 'desc').limit(Number(limit)).offset(Number(offset))
-      .select('l.*', 'u.name as agent_name', 'u.phone as agent_phone');
+      .select('l.*', 'u.name as agent_name', 'u.phone as agent_phone', 'u.role as agent_role');
     res.json({ total: total.count, data: rows });
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
@@ -106,7 +106,7 @@ router.get('/:id', async (req, res) => {
 router.post('/', requireAuth, requireRole('agent','landlord','admin'), async (req, res) => {
   try {
     const { title, type, county, town, area, price, price_unit, bedrooms, bathrooms,
-            size, description, features, zoning, nightly_rate, cleaning_fee } = req.body;
+            size, description, features, zoning, nightly_rate, cleaning_fee, deposit_amount } = req.body;
     if (!title || !type || !county || !town || !price) {
       return res.status(400).json({ error: 'title, type, county, town, price required' });
     }
@@ -116,6 +116,7 @@ router.post('/', requireAuth, requireRole('agent','landlord','admin'), async (re
       bedrooms, bathrooms, size, description,
       features: JSON.stringify(features || []),
       zoning, nightly_rate, cleaning_fee,
+      deposit_amount: type === 'rent' ? deposit_amount : null,
       agent_id: req.user.id, status: 'pending',
     }).returning('id');
     res.status(201).json({ id, slug, message: 'Listing submitted for review' });
@@ -131,7 +132,7 @@ router.put('/:id', requireAuth, async (req, res) => {
     if (row.agent_id !== req.user.id && !isAdmin) {
       return res.status(403).json({ error: 'Not your listing' });
     }
-    const allowed = ['title','price','description','features','photos','cover_photo'];
+    const allowed = ['title','price','description','features','photos','cover_photo','deposit_amount'];
     if (isAdmin) allowed.push('status');
     const update  = {};
     allowed.forEach(k => { if (req.body[k] !== undefined) update[k] = req.body[k]; });

@@ -855,11 +855,22 @@ function calcBookRent(){
   var b=_activeBooking; if(!b||b.type!=='rent') return;
   var row=REAL_PROPERTIES_CACHE[b.listingId]; if(!row) return;
   var rent=Number(row.price);
-  var dep=rent*2, af=rent, due=dep+af;
+  // Mirrors the server's own re-derivation in POST /api/bookings exactly
+  // (which is what actually gets charged) -- this is a live preview, not the
+  // source of truth: a landlord's own deposit_amount, or a 2x-rent estimate
+  // for a listing that hasn't set one; the agency fee only applies when the
+  // listing's owner is a real agent, never a self-listing landlord.
+  var dep = row.deposit_amount!=null ? Number(row.deposit_amount) : rent*2;
+  var hasAgent = row.agent_role === 'agent';
+  var af = hasAgent ? rent : 0;
+  var due = dep + af;
   document.getElementById('bkr-l1').textContent='Monthly rent';
   document.getElementById('bkr-l1v').textContent='KES '+rent.toLocaleString();
+  document.getElementById('bkr-dep-label').textContent = row.deposit_amount!=null ? 'Deposit' : 'Deposit (est. 2 months)';
   document.getElementById('bkr-dep').textContent='KES '+dep.toLocaleString();
+  document.getElementById('bkr-af-row').style.display = hasAgent ? '' : 'none';
   document.getElementById('bkr-af').textContent='KES '+af.toLocaleString();
+  document.getElementById('bkr-note').textContent = 'Full lease total is billed monthly after move-in — only the deposit'+(hasAgent?' and agency fee are':' is')+' due now.';
   document.getElementById('bkr-tot').textContent='KES '+due.toLocaleString();
   document.getElementById('bkr-tot').dataset.amt=due;
 }
@@ -1352,9 +1363,14 @@ function SP(id,btn){
     var adRoot = document.getElementById('admin-dashboard');
     var adAlreadyRendered = adRoot && adRoot.dataset.rendered === '1';
     if(typeof renderAdminDashboardPage==='function') renderAdminDashboardPage();
+    // #admin-portal is a fixed full-screen overlay (see main.css) hidden
+    // unless .open is present -- the .page/.act toggle alone doesn't show it.
+    var adminPortal = document.getElementById('admin-portal');
+    if (adminPortal) adminPortal.classList.add('open');
+    document.body.classList.add('admin-mode');
     // renderAdminDashboardPage() only loads real data on its very first call
     // this session (its own dataset.rendered guard) -- every later visit
-    // needs an explicit refresh of whichever section tab is showing, same
+    // needs an explicit refresh of whichever section is showing, same
     // fix shape as the Landlord Portal/Agent CRM force-reloads above. Clear
     // each "loaded once" section's own dataset.loaded flag too, so the next
     // click on any of them (not just the one currently visible) also
@@ -1364,7 +1380,7 @@ function SP(id,btn){
       var adAllSections = adOnceSections.concat('overview','commissions','payouts');
       var activeSection = adAllSections.find(function(s) {
         var el = document.getElementById('ad-section-' + s);
-        return el && el.style.display !== 'none';
+        return el && el.classList.contains('active');
       }) || 'overview';
       adOnceSections.forEach(function(s) {
         var el = document.getElementById('ad-section-' + s);
@@ -1377,6 +1393,11 @@ function SP(id,btn){
     var pdRoot = document.getElementById('provider-dashboard');
     var pdAlreadyRendered = pdRoot && pdRoot.dataset.rendered === '1';
     if(typeof renderProviderDashboardPage==='function') renderProviderDashboardPage();
+    // #provider-portal is a fixed full-screen overlay (see main.css) hidden
+    // unless .open is present -- the .page/.act toggle alone doesn't show it.
+    var providerPortal = document.getElementById('provider-portal');
+    if (providerPortal) providerPortal.classList.add('open');
+    document.body.classList.add('provider-mode');
     // renderProviderDashboardPage() only loads real data on its very first
     // call this session -- every later visit needs an explicit reload, same
     // fix shape as the Landlord Portal/Agent CRM/Admin force-reloads above.
@@ -3573,6 +3594,15 @@ function removePhoto(idx){
 // the form actually collects.
 var LISTING_TYPE_MAP = {'For Sale':'buy','For Rent':'rent','BnB & Stay':'stay','Land / Plot':'land','Commercial':'buy'};
 
+// Deposit only makes sense for a rental -- hidden for every other listing
+// type rather than shown-but-ignored.
+function toggleLpDepositField(){
+  var typeLabel = (document.getElementById('lp-listing-type')||{}).value;
+  var wrap = document.getElementById('lp-deposit-wrap');
+  if (wrap) wrap.style.display = (typeLabel === 'For Rent') ? '' : 'none';
+}
+window.toggleLpDepositField = toggleLpDepositField;
+
 async function submitListing(){
   if(!window.currentUser){ T('Please sign in to list a property'); SP('signin'); return; }
   var typeLabel = (document.getElementById('lp-listing-type')||{}).value;
@@ -3602,6 +3632,10 @@ async function submitListing(){
     size:size, description:description, features:features,
   };
   if(type==='stay') body.nightly_rate = price;
+  if(type==='rent'){
+    var depositRaw = (document.getElementById('lp-deposit')||{}).value;
+    if(depositRaw) body.deposit_amount = parseFloat(depositRaw);
+  }
 
   var btn = document.getElementById('lp-submit-btn');
   if(btn){ btn.disabled = true; btn.textContent = 'Submitting…'; }
@@ -3634,7 +3668,7 @@ async function submitListing(){
     }
     T(successMsg);
 
-    ['lp-title','lp-town','lp-price','lp-size','lp-features','lp-desc'].forEach(function(id){
+    ['lp-title','lp-town','lp-price','lp-size','lp-features','lp-desc','lp-deposit'].forEach(function(id){
       var el = document.getElementById(id); if(el) el.value = '';
     });
   } catch(err){
@@ -4042,7 +4076,7 @@ function ldpPopulateSelects() {
 // Shared by both portals -- toggles whichever one is currently open, since
 // the sidebar/backdrop/drawer CSS (.ldp-*) is generic, not portal-specific.
 function togglePortalSidebar() {
-  const portal = document.querySelector('#landlord-portal.open, #agent-portal.open');
+  const portal = document.querySelector('#landlord-portal.open, #agent-portal.open, #provider-portal.open, #admin-portal.open');
   if (!portal) return;
   portal.querySelector('.ldp-sidebar')?.classList.toggle('mobile-open');
   portal.querySelector('.ldp-sidebar-backdrop')?.classList.toggle('mobile-open');
@@ -4051,6 +4085,20 @@ function closePortalSidebar() {
   document.querySelectorAll('.ldp-sidebar.mobile-open').forEach(el => el.classList.remove('mobile-open'));
   document.querySelectorAll('.ldp-sidebar-backdrop.mobile-open').forEach(el => el.classList.remove('mobile-open'));
 }
+
+// One accordion mechanism shared by all four sidebar portals (Landlord, Agent
+// CRM, Provider, Admin) since they all already share the same .ldp-nav-label/
+// .ldp-nav-item markup -- a group starts collapsed except the one holding the
+// initially-active item (set directly in each portal's own template), and
+// ldpNav()/pdNav()/setCRMTab()/adminSetSection() each expand a section's own
+// group when it becomes active, however that happened (a direct click, or a
+// jump from outside the sidebar), so the highlighted item is never left
+// hidden inside a collapsed group.
+function toggleNavGroup(labelEl) {
+  const group = labelEl.closest('.ldp-nav-group');
+  if (group) group.classList.toggle('collapsed');
+}
+window.toggleNavGroup = toggleNavGroup;
 
 function closeLandlordPortal() {
   document.getElementById('landlord-portal')?.classList.remove('open');
@@ -4068,6 +4116,7 @@ function ldpNav(navEl, viewId) {
   if (navEl) {
     document.querySelectorAll('.ldp-nav-item').forEach(function(n) { n.classList.remove('ldp-active'); });
     navEl.classList.add('ldp-active');
+    var grp = navEl.closest('.ldp-nav-group'); if (grp) grp.classList.remove('collapsed');
   }
   // Switch view
   document.querySelectorAll('.ldp-view').forEach(function(v) { v.classList.remove('active'); });
@@ -5409,6 +5458,7 @@ async function setCRMTab(tab, navEl) {
   if (navEl) {
     document.querySelectorAll('#agent-portal .ldp-nav-item').forEach(t => t.classList.remove('ldp-active'));
     navEl.classList.add('ldp-active');
+    const grp = navEl.closest('.ldp-nav-group'); if (grp) grp.classList.remove('collapsed');
   }
   ['pipeline','leads','viewings','commission','earb','performance','market'].forEach(p => {
     const el = document.getElementById('crm-panel-' + p);
@@ -5453,6 +5503,26 @@ function closeAgentPortal() {
     SP('home');
   }
 }
+
+function closeProviderPortal() {
+  document.getElementById('provider-portal')?.classList.remove('open');
+  document.body.classList.remove('provider-mode');
+  closePortalSidebar();
+  if (document.getElementById('provider-dashboard')?.classList.contains('act')) {
+    SP('home');
+  }
+}
+window.closeProviderPortal = closeProviderPortal;
+
+function closeAdminPortal() {
+  document.getElementById('admin-portal')?.classList.remove('open');
+  document.body.classList.remove('admin-mode');
+  closePortalSidebar();
+  if (document.getElementById('admin-dashboard')?.classList.contains('act')) {
+    SP('home');
+  }
+}
+window.closeAdminPortal = closeAdminPortal;
 
 // ── KANBAN PIPELINE ─────────────────────────────────────────────────────────
 function renderKanban() {
@@ -6236,6 +6306,8 @@ function filterSvcs(el, cat) {
 let _rqProvider = null;
 let _rqBookingId = null;
 let _rqQuotedAmount = null;
+let _rqPickupCoords = null; // {lat,lng} once the customer picks a precise place -- see initServiceRequestAutocomplete/useCurrentLocationForRequest
+let _rqAutocompleteInited = false;
 
 function bookProvider(p) {
   if (!p) return;
@@ -6243,6 +6315,7 @@ function bookProvider(p) {
   _rqProvider = p;
   _rqBookingId = null;
   _rqQuotedAmount = null;
+  _rqPickupCoords = null;
 
   document.getElementById('svcrq-avatar').textContent = (p.name || '?').split(' ').map(w => w[0]).slice(0, 2).join('').toUpperCase();
   document.getElementById('svcrq-provider-name').textContent = p.name;
@@ -6262,8 +6335,72 @@ function bookProvider(p) {
   document.getElementById('svcrq-form').style.display = '';
   document.getElementById('svcrq-result').style.display = 'none';
   OM2('m-request-service');
+  initServiceRequestAutocomplete();
+
+  // If the customer picks a precise place (autocomplete or the location
+  // button) and then manually retypes over it without picking a new
+  // suggestion, the stale coordinates must not silently ride along with
+  // whatever text is now showing -- setting .value programmatically (as both
+  // of those do) never fires 'input', only a real keystroke does, so this
+  // only clears on a genuine manual edit.
+  const locInput = document.getElementById('svcrq-location');
+  if (locInput && !locInput.dataset.rqClearBound) {
+    locInput.addEventListener('input', function () { _rqPickupCoords = null; });
+    locInput.dataset.rqClearBound = '1';
+  }
 }
 window.bookProvider = bookProvider;
+
+// A pure enhancement over the plain text field -- if Places isn't loaded yet
+// (script still downloading, or no VITE_GOOGLE_MAPS_KEY configured at all),
+// the field just stays a normal text input, exactly as it always has been.
+// Attached once and left on the input permanently rather than re-created on
+// every bookProvider() call.
+function initServiceRequestAutocomplete() {
+  if (_rqAutocompleteInited) return;
+  if (typeof google === 'undefined' || !google.maps || !google.maps.places) return;
+  const input = document.getElementById('svcrq-location');
+  if (!input) return;
+  const autocomplete = new google.maps.places.Autocomplete(input, {
+    componentRestrictions: { country: 'ke' },
+    fields: ['geometry', 'formatted_address'],
+  });
+  autocomplete.addListener('place_changed', function () {
+    const place = autocomplete.getPlace();
+    if (place && place.geometry && place.geometry.location) {
+      _rqPickupCoords = { lat: place.geometry.location.lat(), lng: place.geometry.location.lng() };
+    }
+  });
+  _rqAutocompleteInited = true;
+}
+
+// Typing manually and picking nothing from the dropdown still works exactly
+// as before (just no precise pin captured) -- this button is the explicit,
+// opt-in shortcut for "I'm requesting this for right where I'm standing",
+// never assumed automatically, so it can't mis-place a booking made on
+// someone else's behalf or for a different address entirely.
+function useCurrentLocationForRequest() {
+  if (!navigator.geolocation) { T('Your browser does not support location access'); return; }
+  const btn = document.getElementById('svcrq-use-location-btn');
+  if (btn) { btn.disabled = true; btn.textContent = '📍 Locating…'; }
+  navigator.geolocation.getCurrentPosition(function (pos) {
+    _rqPickupCoords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+    const input = document.getElementById('svcrq-location');
+    if (typeof google !== 'undefined' && google.maps && google.maps.Geocoder) {
+      new google.maps.Geocoder().geocode({ location: _rqPickupCoords }, function (results, status) {
+        if (input) input.value = (status === 'OK' && results[0]) ? results[0].formatted_address : (pos.coords.latitude.toFixed(5) + ', ' + pos.coords.longitude.toFixed(5));
+        if (btn) { btn.disabled = false; btn.textContent = '📍 Use my current location'; }
+      });
+    } else {
+      if (input) input.value = pos.coords.latitude.toFixed(5) + ', ' + pos.coords.longitude.toFixed(5);
+      if (btn) { btn.disabled = false; btn.textContent = '📍 Use my current location'; }
+    }
+  }, function () {
+    T('Unable to get your location — check your browser\'s location permission');
+    if (btn) { btn.disabled = false; btn.textContent = '📍 Use my current location'; }
+  }, { enableHighAccuracy: true, timeout: 10000 });
+}
+window.useCurrentLocationForRequest = useCurrentLocationForRequest;
 
 async function submitServiceRequest() {
   const service_category = document.getElementById('svcrq-category')?.value;
@@ -6279,7 +6416,10 @@ async function submitServiceRequest() {
   try {
     const res = await fetch('/api/services/market/bookings', {
       method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + localStorage.getItem('omari_token') },
-      body: JSON.stringify({ provider_id: _rqProvider.id, service_category, description, location, scheduled_at, estimated_hours, emergency }),
+      body: JSON.stringify({
+        provider_id: _rqProvider.id, service_category, description, location, scheduled_at, estimated_hours, emergency,
+        pickup_lat: _rqPickupCoords ? _rqPickupCoords.lat : null, pickup_lng: _rqPickupCoords ? _rqPickupCoords.lng : null,
+      }),
     });
     const data = await res.json();
     if (!res.ok) { T(data.error || 'Unable to send request'); return; }
@@ -6766,6 +6906,7 @@ function renderMyServiceBookings(rows) {
     var canPay = ['pending', 'confirmed', 'in_progress'].includes(b.status) && b.payment_status !== 'paid' && Number(b.quoted_amount) > 0;
     var canCancel = ['pending', 'confirmed'].includes(b.status);
     var canReview = b.status === 'completed' && !b.rating;
+    var canTrack = ['confirmed', 'in_progress'].includes(b.status);
     return '<div style="background:var(--sur);border:1px solid var(--bdr);border-radius:12px;padding:14px;margin-bottom:10px;">'
       + '<div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;">'
         + '<div><div style="font-size:13px;font-weight:600;">' + escapeHtml((b.service_category||'').charAt(0).toUpperCase() + (b.service_category||'').slice(1)) + (b.description ? ' — ' + escapeHtml(b.description) : '') + '</div>'
@@ -6773,7 +6914,8 @@ function renderMyServiceBookings(rows) {
         + '<div style="text-align:right;">' + svcBookingStatusBadge(b.status) + '<div style="font-size:13px;font-weight:700;margin-top:4px;">' + (amount ? 'KES ' + Number(amount).toLocaleString() : 'Awaiting quote') + '</div>'
         + (b.payment_status === 'paid' ? '<div style="font-size:10.5px;color:#2A9D8F;font-weight:600;">✓ Paid</div>' : '') + '</div>'
       + '</div>'
-      + (canPay || canCancel || canReview ? '<div style="display:flex;gap:7px;margin-top:10px;flex-wrap:wrap;">'
+      + (canPay || canCancel || canReview || canTrack ? '<div style="display:flex;gap:7px;margin-top:10px;flex-wrap:wrap;">'
+        + (canTrack ? '<button class="btn bp" style="font-size:11.5px;" onclick="openTracking(' + b.id + ')">📍 Track Provider</button>' : '')
         + (canPay ? '<button class="btn bp" style="font-size:11.5px;" onclick="paySvcBooking(' + b.id + ',' + b.quoted_amount + ',\'' + escapeHtml(b.service_category||'') + '\')">Pay Now</button>' : '')
         + (canCancel ? '<button class="btn bg" style="font-size:11.5px;" onclick="cancelSvcBooking(' + b.id + ')">Cancel</button>' : '')
         + (canReview ? '<button class="btn bg" style="font-size:11.5px;" onclick="reviewSvcBooking(' + b.id + ')">Leave a Review</button>' : '')
@@ -6824,6 +6966,179 @@ async function reviewSvcBooking(id) {
   } catch (err) { console.error(err); T('Unable to reach the server — check your connection'); }
 }
 window.reviewSvcBooking = reviewSvcBooking;
+
+// ── Live Provider Tracking Map ──────────────────────────────────────────────
+// Uber-style: a real socket.io channel streams the assigned provider's GPS
+// position while a job is confirmed/in_progress, rendered as a moving marker
+// with a real driving route + ETA. Separate from the big Nairobi listings map
+// (#gmap/omariMap) elsewhere in this file.
+var _trackMap = null, _trackProviderMarker = null, _trackPickupMarker = null,
+    _trackDirRenderer = null, _trackDirService = null, _lastRouteAt = 0,
+    _trackingBookingId = null, _liveSocket = null;
+
+function initTrackMap(booking) {
+  var el = document.getElementById('track-map');
+  if (!el || typeof google === 'undefined' || !google.maps) {
+    if (el) el.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100%;color:var(--stone);font-size:13px;">Map unavailable</div>';
+    return;
+  }
+  _trackMap = new google.maps.Map(el, { center: { lat: -1.2921, lng: 36.8219 }, zoom: 13, disableDefaultUI: true, zoomControl: true });
+  _trackDirService = new google.maps.DirectionsService();
+  _trackDirRenderer = new google.maps.DirectionsRenderer({
+    map: _trackMap, suppressMarkers: true,
+    polylineOptions: { strokeColor: '#C8A84B', strokeWeight: 4 },
+  });
+
+  // Prefer the real pin captured at request time (Places Autocomplete or
+  // "Use my current location" -- see submitServiceRequest) over geocoding;
+  // only a booking made before that existed, or where the customer skipped
+  // both options, falls back to geocoding the free-text location here, which
+  // only ever resolves to a vague neighborhood centroid, not the actual job site.
+  if (booking.pickup_lat && booking.pickup_lng) {
+    var pos = { lat: Number(booking.pickup_lat), lng: Number(booking.pickup_lng) };
+    _trackPickupMarker = new google.maps.Marker({ position: pos, map: _trackMap, label: { text: '🏠', fontSize: '18px' }, title: 'Job location' });
+    _trackMap.setCenter(pos);
+    if (booking.provider && booking.provider.current_lat && booking.provider.current_lng) {
+      updateProviderMarker(booking.provider.current_lat, booking.provider.current_lng);
+    }
+  } else if (booking.location && google.maps.Geocoder) {
+    new google.maps.Geocoder().geocode({ address: booking.location + ', Kenya' }, function(results, status) {
+      if (status === 'OK' && results[0]) {
+        var pos = results[0].geometry.location;
+        _trackPickupMarker = new google.maps.Marker({ position: pos, map: _trackMap, label: { text: '🏠', fontSize: '18px' }, title: 'Job location' });
+        _trackMap.setCenter(pos);
+        if (booking.provider && booking.provider.current_lat && booking.provider.current_lng) {
+          updateProviderMarker(booking.provider.current_lat, booking.provider.current_lng);
+        }
+      }
+    });
+  }
+  if (booking.provider && booking.provider.current_lat && booking.provider.current_lng) {
+    updateProviderMarker(booking.provider.current_lat, booking.provider.current_lng);
+  }
+}
+
+function updateProviderMarker(lat, lng) {
+  if (!_trackMap) return;
+  var pos = { lat: Number(lat), lng: Number(lng) };
+  if (!_trackProviderMarker) {
+    _trackProviderMarker = new google.maps.Marker({ position: pos, map: _trackMap, label: { text: '🔧', fontSize: '16px' }, title: 'Your provider' });
+  } else {
+    _trackProviderMarker.setPosition(pos);
+  }
+  _trackMap.panTo(pos);
+
+  // Redraw the route + ETA at most every 20s to keep Directions API calls sane.
+  var now = Date.now();
+  if (_trackPickupMarker && _trackDirService && (now - _lastRouteAt > 20000)) {
+    _lastRouteAt = now;
+    _trackDirService.route({
+      origin: pos, destination: _trackPickupMarker.getPosition(), travelMode: google.maps.TravelMode.DRIVING,
+    }, function(result, status) {
+      if (status === 'OK') {
+        _trackDirRenderer.setDirections(result);
+        var etaEl = document.getElementById('tpc-eta');
+        if (etaEl && result.routes[0] && result.routes[0].legs[0]) {
+          etaEl.innerHTML = '<strong>' + result.routes[0].legs[0].duration.text + '</strong>ETA';
+        }
+      }
+    });
+  }
+}
+
+function getLiveSocket() {
+  if (_liveSocket) return _liveSocket;
+  var token = localStorage.getItem('omari_token');
+  if (!token || typeof io === 'undefined') return null;
+  _liveSocket = io({ auth: { token: token } });
+  _liveSocket.on('booking:status', function(data) {
+    if (_trackingBookingId === data.bookingId) applyTrackStatus(data);
+  });
+  _liveSocket.on('provider:location', function(data) {
+    if (_trackingBookingId === data.bookingId) updateProviderMarker(data.lat, data.lng);
+  });
+  return _liveSocket;
+}
+
+// Opens the tracking modal for a booking: joins its socket room, fetches its
+// current state for the map's starting position, then live socket events
+// (booking:status / provider:location) take over from there.
+async function openTracking(bookingId) {
+  _trackingBookingId = bookingId;
+  OM2('m-track');
+  document.getElementById('track-status').innerHTML = trackStatusLabel('pending');
+  document.getElementById('track-provider-card').style.display = 'none';
+
+  var sock = getLiveSocket();
+  if (sock) sock.emit('booking:join', bookingId);
+
+  try {
+    var res = await fetch('/api/services/market/bookings/' + bookingId, { headers: { Authorization: 'Bearer ' + localStorage.getItem('omari_token') } });
+    var b = await res.json();
+    if (res.ok) {
+      applyTrackStatus({ bookingId: bookingId, status: b.status, provider: b.provider });
+      initTrackMap(b);
+    }
+  } catch (err) { console.error('Failed to load booking for tracking:', err); }
+}
+window.openTracking = openTracking;
+
+function closeTracking() {
+  var sock = getLiveSocket();
+  if (sock && _trackingBookingId) sock.emit('booking:leave', _trackingBookingId);
+  _trackingBookingId = null;
+  CM('m-track');
+}
+window.closeTracking = closeTracking;
+
+function trackStatusLabel(status) {
+  return ({
+    pending: 'Waiting for a provider to accept…',
+    confirmed: 'Provider assigned — on the way',
+    in_progress: 'Job in progress',
+    completed: 'Job completed ✓',
+    cancelled: 'Booking cancelled',
+  })[status] || status;
+}
+
+function applyTrackStatus(data) {
+  var el = document.getElementById('track-status');
+  if (el) {
+    var live = ['confirmed', 'in_progress'].indexOf(data.status) !== -1;
+    el.innerHTML = (live ? '<span class="live-dot"></span>' : '') + trackStatusLabel(data.status);
+  }
+  if (data.provider) {
+    var card = document.getElementById('track-provider-card');
+    var initials = (data.provider.name || '?').split(' ').map(function(w) { return w[0]; }).join('').slice(0, 2).toUpperCase();
+    card.innerHTML = '<div class="tpc-av">' + escapeHtml(initials) + '</div>'
+      + '<div><div class="tpc-name">' + escapeHtml(data.provider.name || '') + '</div><div class="tpc-meta">⭐ ' + (data.provider.rating ? Number(data.provider.rating).toFixed(1) : '—') + ' · ' + escapeHtml(data.provider.phone || '') + '</div></div>'
+      + '<div class="tpc-eta" id="tpc-eta"><strong>—</strong>ETA</div>';
+    card.style.display = 'flex';
+    if (data.provider.current_lat && data.provider.current_lng) updateProviderMarker(data.provider.current_lat, data.provider.current_lng);
+  }
+}
+
+// Provider side -- feeds the socket from real GPS. Called by
+// provider-dashboard.js when a job moves to/away from confirmed/in_progress.
+var _watchId = null, _lastLocEmitAt = 0;
+
+function startProviderLocationSharing(bookingId) {
+  if (!navigator.geolocation) return;
+  stopProviderLocationSharing();
+  _watchId = navigator.geolocation.watchPosition(function(pos) {
+    var now = Date.now();
+    if (now - _lastLocEmitAt < 5000) return; // throttle to ~1 update / 5s
+    _lastLocEmitAt = now;
+    var sock = getLiveSocket();
+    if (sock) sock.emit('location:update', { bookingId: bookingId, lat: pos.coords.latitude, lng: pos.coords.longitude });
+  }, function() { /* location denied -- job can still be run manually */ }, { enableHighAccuracy: true, maximumAge: 5000 });
+}
+window.startProviderLocationSharing = startProviderLocationSharing;
+
+function stopProviderLocationSharing() {
+  if (_watchId !== null && navigator.geolocation) { navigator.geolocation.clearWatch(_watchId); _watchId = null; }
+}
+window.stopProviderLocationSharing = stopProviderLocationSharing;
 
 // Render My Bookings when its tab is switched to.
 var _origSetSvcTab = setSvcTab;

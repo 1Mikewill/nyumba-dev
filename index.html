@@ -21,6 +21,9 @@
        silently changes this app's behavior. -->
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/swiper@11.2.10/swiper-bundle.min.css">
   <script src="https://cdn.jsdelivr.net/npm/swiper@11.2.10/swiper-bundle.min.js" defer></script>
+  <!-- Live provider-tracking map (#m-track) -- pinned exact version, matching
+       the server's socket.io package.json version so client/server never drift. -->
+  <script src="https://cdn.jsdelivr.net/npm/socket.io-client@4.8.3/dist/socket.io.min.js" defer></script>
   <script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
 <body>
@@ -181,10 +184,10 @@
     <div class="cb" id="rent-cost">
       <div class="ms" style="margin-bottom:9px;">Cost Breakdown</div>
       <div class="cr"><span id="bkr-l1">Monthly rent</span><span id="bkr-l1v">—</span></div>
-      <div class="cr"><span>Deposit (2 months)</span><span id="bkr-dep">—</span></div>
-      <div class="cr"><span>Agency fee (1 month)</span><span id="bkr-af">—</span></div>
+      <div class="cr"><span id="bkr-dep-label">Deposit</span><span id="bkr-dep">—</span></div>
+      <div class="cr" id="bkr-af-row" style="display:none;"><span>Agency fee (1 month)</span><span id="bkr-af">—</span></div>
       <div class="ctt"><div class="ctl">Due Now</div><div class="cta" id="bkr-tot">—</div></div>
-      <div class="ctn">Full lease total is billed monthly after move-in — only the deposit and agency fee are due now.</div>
+      <div class="ctn" id="bkr-note">Full lease total is billed monthly after move-in — only the deposit is due now.</div>
     </div>
     <button class="btn bp" style="width:100%;justify-content:center;padding:12px;" id="bkr-submit-btn" onclick="startRentBooking()">Pay with M-Pesa</button>
   </div>
@@ -262,7 +265,10 @@
       </div>
       <div class="fg"><label class="fl">Service Needed</label><select class="fs" id="svcrq-category"></select></div>
       <div class="fg"><label class="fl">Describe the job</label><textarea class="ft" id="svcrq-description" style="min-height:65px;" placeholder="What needs to be done?"></textarea></div>
-      <div class="fg"><label class="fl">Address / Location</label><input class="fi" id="svcrq-location" placeholder="Where should the provider go?"></div>
+      <div class="fg"><label class="fl">Address / Location</label>
+        <input class="fi" id="svcrq-location" placeholder="Start typing an address…" autocomplete="off">
+        <button type="button" class="btn bg" style="margin-top:8px;font-size:12px;padding:6px 12px;" id="svcrq-use-location-btn" onclick="useCurrentLocationForRequest()">📍 Use my current location</button>
+      </div>
       <div class="fr">
         <div class="fg"><label class="fl">Date &amp; Time</label><input class="fi" type="datetime-local" id="svcrq-datetime"></div>
         <div class="fg"><label class="fl">Estimated Hours</label><input class="fi" type="number" id="svcrq-hours" min="1" max="12" value="2"></div>
@@ -293,14 +299,16 @@
       <div class="fg"><label class="fl">Phone</label><input class="fi" id="pp-phone" placeholder="07xx xxx xxx"></div>
     </div>
     <div class="fg">
-      <label class="fl">Services You Offer</label>
-      <div id="pp-skills" style="display:flex;flex-wrap:wrap;gap:8px;">
-        <label style="display:flex;align-items:center;gap:6px;font-size:12.5px;padding:7px 12px;border:1px solid var(--bdr);border-radius:20px;cursor:pointer;background:var(--sur2);"><input type="checkbox" value="plumbing" style="margin:0;"> 🔧 Plumbing</label>
-        <label style="display:flex;align-items:center;gap:6px;font-size:12.5px;padding:7px 12px;border:1px solid var(--bdr);border-radius:20px;cursor:pointer;background:var(--sur2);"><input type="checkbox" value="electrical" style="margin:0;"> 💡 Electrical</label>
-        <label style="display:flex;align-items:center;gap:6px;font-size:12.5px;padding:7px 12px;border:1px solid var(--bdr);border-radius:20px;cursor:pointer;background:var(--sur2);"><input type="checkbox" value="cleaning" style="margin:0;"> 🧹 Cleaning</label>
-        <label style="display:flex;align-items:center;gap:6px;font-size:12.5px;padding:7px 12px;border:1px solid var(--bdr);border-radius:20px;cursor:pointer;background:var(--sur2);"><input type="checkbox" value="carpentry" style="margin:0;"> 🔨 Carpentry</label>
-        <label style="display:flex;align-items:center;gap:6px;font-size:12.5px;padding:7px 12px;border:1px solid var(--bdr);border-radius:20px;cursor:pointer;background:var(--sur2);"><input type="checkbox" value="painting" style="margin:0;"> 🎨 Painting</label>
-        <label style="display:flex;align-items:center;gap:6px;font-size:12.5px;padding:7px 12px;border:1px solid var(--bdr);border-radius:20px;cursor:pointer;background:var(--sur2);"><input type="checkbox" value="landscaping" style="margin:0;"> 🌿 Landscaping</label>
+      <label class="fl">Services You Offer (choose up to 2)</label>
+      <div class="fr">
+        <div class="fg">
+          <select class="fs" id="pp-skill-1" onchange="handlePpSkillChange(1)"></select>
+          <input class="fi" id="pp-skill-1-other" placeholder="Describe the service" style="display:none;margin-top:8px;">
+        </div>
+        <div class="fg">
+          <select class="fs" id="pp-skill-2" onchange="handlePpSkillChange(2)"></select>
+          <input class="fi" id="pp-skill-2-other" placeholder="Describe the service" style="display:none;margin-top:8px;">
+        </div>
       </div>
     </div>
     <div class="fr">
@@ -310,6 +318,19 @@
     <div class="fg"><label class="fl">Bio</label><textarea class="ft" id="pp-bio" style="min-height:70px;" placeholder="Tell customers about your experience…"></textarea></div>
     <label style="display:flex;align-items:center;gap:8px;font-size:13px;color:var(--dark);margin-bottom:16px;cursor:pointer;"><input type="checkbox" id="pp-available"> Available for new jobs right now</label>
     <button class="btn bp" style="width:100%;justify-content:center;padding:12px;" id="pp-submit-btn" onclick="submitProviderProfile()">Save Profile</button>
+  </div>
+</div></div>
+
+<!-- Track Provider -- live GPS position of an assigned provider en route to a
+     confirmed/in-progress service booking. Rating a completed job already has
+     a real flow (reviewSvcBooking() on the booking card), so this stays
+     focused on the map/status itself rather than duplicating that. -->
+<div class="mo" id="m-track"><div class="md mdw">
+  <div class="mh"><div class="mt">Track Your Provider</div><button class="mx" onclick="closeTracking()">✕</button></div>
+  <div class="mb">
+    <div id="track-status" class="track-status-banner">Waiting for a provider to accept…</div>
+    <div id="track-map" class="track-map"></div>
+    <div id="track-provider-card" class="track-provider-card" style="display:none;"></div>
   </div>
 </div></div>
 
@@ -932,13 +953,33 @@
       <input class="fi" id="prov-search" placeholder="Search providers…" style="flex:1;min-width:180px;font-size:13px;" oninput="filterProviders(this.value)">
       <select class="fi" id="prov-skill-filter" style="font-size:13px;" onchange="filterProvidersBySkill(this.value)">
         <option value="">All skills</option>
-        <option value="cleaning">Cleaning</option>
         <option value="plumbing">Plumbing</option>
         <option value="electrical">Electrical</option>
+        <option value="cleaning">Cleaning</option>
         <option value="carpentry">Carpentry</option>
-        <option value="landscaping">Landscaping</option>
-        <option value="security">Security</option>
         <option value="painting">Painting</option>
+        <option value="landscaping">Landscaping & Gardening</option>
+        <option value="masonry">Masonry & Concrete</option>
+        <option value="roofing">Roofing</option>
+        <option value="welding">Welding & Metalwork</option>
+        <option value="appliance_repair">Appliance Repair</option>
+        <option value="hvac">HVAC & AC Repair</option>
+        <option value="pest_control">Pest Control & Fumigation</option>
+        <option value="moving">Moving & Relocation</option>
+        <option value="interior_design">Interior Design</option>
+        <option value="tiling">Tiling</option>
+        <option value="plastering">Plastering</option>
+        <option value="solar">Solar Installation</option>
+        <option value="security_cctv">CCTV & Security Installation</option>
+        <option value="locksmith">Locksmith</option>
+        <option value="catering">Catering</option>
+        <option value="event_planning">Event Planning</option>
+        <option value="photography">Photography & Videography</option>
+        <option value="it_support">IT & Computer Repair</option>
+        <option value="mechanic">Vehicle Mechanic</option>
+        <option value="tutoring">Tutoring</option>
+        <option value="babysitting">Babysitting & Nanny Services</option>
+        <option value="pool_maintenance">Pool Maintenance</option>
       </select>
       <label style="display:flex;align-items:center;gap:6px;font-size:12.5px;cursor:pointer;">
         <input type="checkbox" id="top-pro-only" onchange="filterTopPros(this.checked)"> Top Pro only
@@ -1187,7 +1228,7 @@
     <div>
       <div style="font-size:13px;font-weight:700;color:var(--stone);text-transform:uppercase;letter-spacing:.05em;margin-bottom:14px;">Property Details</div>
       <div class="fr">
-        <div class="fg"><label class="fl">Listing Type</label><select class="fs" id="lp-listing-type"><option>For Sale</option><option>For Rent</option><option>BnB &amp; Stay</option><option>Land / Plot</option><option>Commercial</option></select></div>
+        <div class="fg"><label class="fl">Listing Type</label><select class="fs" id="lp-listing-type" onchange="toggleLpDepositField()"><option>For Sale</option><option>For Rent</option><option>BnB &amp; Stay</option><option>Land / Plot</option><option>Commercial</option></select></div>
         <div class="fg"><label class="fl">Property Type</label><select class="fs" id="lp-property-type"><option>Apartment</option><option>Villa / House</option><option>Townhouse</option><option>Maisonette</option><option>Land / Plot</option><option>Commercial</option></select></div>
       </div>
       <div class="fg"><label class="fl">Property Title / Name</label><input class="fi" id="lp-title" placeholder="e.g. Modern 3-Bed Apartment - Westlands"></div>
@@ -1199,6 +1240,7 @@
         <div class="fg"><label class="fl">Price (KES)</label><input class="fi" type="number" id="lp-price" placeholder="e.g. 25,000,000"></div>
         <div class="fg"><label class="fl">Size</label><input class="fi" id="lp-size" placeholder="e.g. 120 m² or 1/8 Acre"></div>
       </div>
+      <div class="fg" id="lp-deposit-wrap" style="display:none;"><label class="fl">Deposit Amount (KES)</label><input class="fi" type="number" id="lp-deposit" placeholder="e.g. 100,000 — leave blank to default to 2 months' rent"></div>
       <div class="fr">
         <div class="fg"><label class="fl">Bedrooms</label><select class="fs" id="lp-beds"><option>Studio / Bedsit</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5+</option><option>N/A (Land)</option></select></div>
         <div class="fg"><label class="fl">Bathrooms</label><select class="fs" id="lp-baths"><option>1</option><option>2</option><option>3</option><option>4+</option><option>N/A</option></select></div>

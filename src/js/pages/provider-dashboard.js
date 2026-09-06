@@ -42,12 +42,114 @@ window.pdWithdraw = pdWithdraw;
 // /providers/:id deliberately doesn't allow changing them.
 let _ppProviderId = null;
 
+// The master service-category list -- shared by the profile modal's two
+// pickers and the public directory's skill filter (loadProviders()) so both
+// stay in sync automatically instead of drifting apart as separate hardcoded
+// lists. The original 6 values are unchanged so an already-saved provider's
+// skills keep matching exactly; everything else is new. 'other' is a
+// catch-all with its own free-text field, never sent as the literal string
+// "other" -- see handlePpSkillChange/submitProviderProfile.
+const PROVIDER_SKILL_OPTIONS = [
+  { value: 'plumbing', label: 'Plumbing', icon: '🔧' },
+  { value: 'electrical', label: 'Electrical', icon: '💡' },
+  { value: 'cleaning', label: 'Cleaning', icon: '🧹' },
+  { value: 'carpentry', label: 'Carpentry', icon: '🔨' },
+  { value: 'painting', label: 'Painting', icon: '🎨' },
+  { value: 'landscaping', label: 'Landscaping & Gardening', icon: '🌿' },
+  { value: 'masonry', label: 'Masonry & Concrete', icon: '🧱' },
+  { value: 'roofing', label: 'Roofing', icon: '🏠' },
+  { value: 'welding', label: 'Welding & Metalwork', icon: '⚡' },
+  { value: 'appliance_repair', label: 'Appliance Repair', icon: '🔌' },
+  { value: 'hvac', label: 'HVAC & AC Repair', icon: '❄️' },
+  { value: 'pest_control', label: 'Pest Control & Fumigation', icon: '🐜' },
+  { value: 'moving', label: 'Moving & Relocation', icon: '📦' },
+  { value: 'interior_design', label: 'Interior Design', icon: '🛋️' },
+  { value: 'tiling', label: 'Tiling', icon: '⬜' },
+  { value: 'plastering', label: 'Plastering', icon: '🏗️' },
+  { value: 'solar', label: 'Solar Installation', icon: '☀️' },
+  { value: 'security_cctv', label: 'CCTV & Security Installation', icon: '📷' },
+  { value: 'locksmith', label: 'Locksmith', icon: '🔑' },
+  { value: 'catering', label: 'Catering', icon: '🍽️' },
+  { value: 'event_planning', label: 'Event Planning', icon: '🎉' },
+  { value: 'photography', label: 'Photography & Videography', icon: '📸' },
+  { value: 'it_support', label: 'IT & Computer Repair', icon: '💻' },
+  { value: 'mechanic', label: 'Vehicle Mechanic', icon: '🚗' },
+  { value: 'tutoring', label: 'Tutoring', icon: '📚' },
+  { value: 'babysitting', label: 'Babysitting & Nanny Services', icon: '🧸' },
+  { value: 'pool_maintenance', label: 'Pool Maintenance', icon: '🏊' },
+];
+window.PROVIDER_SKILL_OPTIONS = PROVIDER_SKILL_OPTIONS;
+
+function ppSkillOptionsHtml() {
+  return '<option value="">Select a service…</option>'
+    + PROVIDER_SKILL_OPTIONS.map(o => `<option value="${o.value}">${o.icon} ${o.label}</option>`).join('')
+    + '<option value="other">✏️ Other (please specify)</option>';
+}
+
+// Two pickers rather than a checkbox list with a counter -- capping at 2 is
+// then just "there are 2 dropdowns" instead of extra JS to enforce a limit.
+// The one behavior that does need enforcing here: the same real category
+// can't be picked in both dropdowns at once.
+function handlePpSkillChange(which) {
+  const sel = document.getElementById('pp-skill-' + which);
+  const other = document.getElementById('pp-skill-' + which + '-other');
+  other.style.display = sel.value === 'other' ? '' : 'none';
+  if (sel.value !== 'other') other.value = '';
+
+  const otherWhich = which === 1 ? 2 : 1;
+  const otherSel = document.getElementById('pp-skill-' + otherWhich);
+  if (sel.value && sel.value !== 'other' && sel.value === otherSel.value) {
+    window.T('You already picked that service in the other slot');
+    sel.value = '';
+    other.style.display = 'none';
+  }
+}
+window.handlePpSkillChange = handlePpSkillChange;
+
+// Reads the two pickers back into a plain skills array for saving/prefilling
+// -- 'other' resolves to whatever free text the provider typed, not the
+// literal word "other".
+function readPpSkills() {
+  const skills = [];
+  [1, 2].forEach(n => {
+    const val = document.getElementById('pp-skill-' + n).value;
+    if (!val) return;
+    if (val === 'other') {
+      const text = document.getElementById('pp-skill-' + n + '-other').value.trim();
+      if (text) skills.push(text);
+    } else {
+      skills.push(val);
+    }
+  });
+  return skills;
+}
+
+// The inverse of readPpSkills() -- given up to 2 saved skill strings, put
+// each into a dropdown slot (as a real category if it matches one, else as
+// a custom "other" entry with its own text filled in).
+function fillPpSkills(skills) {
+  const known = new Set(PROVIDER_SKILL_OPTIONS.map(o => o.value));
+  [1, 2].forEach(n => {
+    const sel = document.getElementById('pp-skill-' + n);
+    const other = document.getElementById('pp-skill-' + n + '-other');
+    const val = skills[n - 1];
+    if (val && known.has(val)) {
+      sel.value = val; other.style.display = 'none'; other.value = '';
+    } else if (val) {
+      sel.value = 'other'; other.style.display = ''; other.value = val;
+    } else {
+      sel.value = ''; other.style.display = 'none'; other.value = '';
+    }
+  });
+}
+
 async function openProviderProfileModal() {
   window.OM2('m-provider-profile');
   const titleEl = document.getElementById('pp-t');
   const statusEl = document.getElementById('pp-status');
   const identityRow = document.getElementById('pp-identity-row');
-  const skillBoxes = document.querySelectorAll('#pp-skills input[type=checkbox]');
+  document.getElementById('pp-skill-1').innerHTML = ppSkillOptionsHtml();
+  document.getElementById('pp-skill-2').innerHTML = ppSkillOptionsHtml();
   try {
     const res = await fetch('/api/services/market/providers/me', { headers: pdAuthHeaders() });
     if (res.ok) {
@@ -63,8 +165,7 @@ async function openProviderProfileModal() {
       document.getElementById('pp-rate').value = Number(p.hourly_rate) > 0 ? p.hourly_rate : '';
       document.getElementById('pp-bio').value = p.bio || '';
       document.getElementById('pp-available').checked = !!p.available;
-      const skills = Array.isArray(p.skills) ? p.skills : [];
-      skillBoxes.forEach(cb => { cb.checked = skills.includes(cb.value); });
+      fillPpSkills(Array.isArray(p.skills) ? p.skills.slice(0, 2) : []);
     } else {
       _ppProviderId = null;
       titleEl.textContent = 'Complete Your Provider Profile';
@@ -76,7 +177,7 @@ async function openProviderProfileModal() {
       document.getElementById('pp-rate').value = '';
       document.getElementById('pp-bio').value = '';
       document.getElementById('pp-available').checked = true;
-      skillBoxes.forEach(cb => { cb.checked = false; });
+      fillPpSkills([]);
     }
   } catch (err) {
     console.error('Failed to load provider profile:', err);
@@ -86,7 +187,7 @@ async function openProviderProfileModal() {
 window.openProviderProfileModal = openProviderProfileModal;
 
 async function submitProviderProfile() {
-  const skills = Array.from(document.querySelectorAll('#pp-skills input[type=checkbox]:checked')).map(cb => cb.value);
+  const skills = readPpSkills();
   if (!skills.length) { window.T('Select at least one service you offer'); return; }
   const location = document.getElementById('pp-location').value.trim();
   const rateStr = document.getElementById('pp-rate').value;
@@ -151,6 +252,15 @@ async function pdUpdateBookingStatus(id, status, extra) {
     });
     const data = await res.json();
     if (!res.ok) { alert(data.error || 'Unable to update booking'); return; }
+    // The customer's tracking map only wants live GPS while a job is
+    // confirmed/in_progress -- share on those transitions, stop otherwise
+    // (completed/cancelled), rather than leaving watchPosition running
+    // indefinitely after a job is no longer trackable.
+    if (['confirmed', 'in_progress'].includes(status)) {
+      if (window.startProviderLocationSharing) window.startProviderLocationSharing(id);
+    } else if (window.stopProviderLocationSharing) {
+      window.stopProviderLocationSharing();
+    }
     loadProviderDashboardData();
   } catch (err) { console.error(err); alert('Unable to reach the server — check your connection'); }
 }
@@ -216,10 +326,16 @@ export async function loadProviderDashboardData() {
 
     const skillsEl = document.getElementById('pd-skills-list');
     if (skillsEl) {
-      const skillIcons = { plumbing: '🔧', electrical: '💡', cleaning: '🧹', carpentry: '🔨', painting: '🎨', landscaping: '🌿' };
+      // A known category gets its real icon + proper multi-word label from
+      // PROVIDER_SKILL_OPTIONS; a custom "other" entry (free text the
+      // provider typed themselves) is shown exactly as they wrote it, not
+      // run through slug-formatting meant for the fixed category list.
       const skills = Array.isArray(provider.skills) ? provider.skills : [];
       skillsEl.innerHTML = skills.length
-        ? skills.map(s => `<div>${skillIcons[s] || '•'} ${escapeHtml(String(s).charAt(0).toUpperCase() + String(s).slice(1))}</div>`).join('')
+        ? skills.map(s => {
+            const known = PROVIDER_SKILL_OPTIONS.find(o => o.value === s);
+            return `<div>${known ? known.icon + ' ' + known.label : '✏️ ' + escapeHtml(s)}</div>`;
+          }).join('')
         : '<div>No skills listed yet</div>';
     }
 
@@ -252,67 +368,149 @@ export async function loadProviderDashboardData() {
   }
 }
 
+// Same full-screen sidebar shell as the Landlord Portal / Agent CRM (see
+// main.css's .ldp-* classes) -- reused here rather than reskinned by hand,
+// since those classes are already generic, not landlord-specific.
 export function renderProviderDashboardPage() {
   const root = document.getElementById('provider-dashboard');
   if (!root || root.dataset.rendered === '1') return;
   root.dataset.rendered = '1';
   root.innerHTML = `
-    <div class="sec">
-      <div style="display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:24px;flex-wrap:wrap;gap:16px;">
-        <div>
-          <div class="st" style="margin-bottom:4px;">Provider <span>Dashboard</span></div>
-          <div class="ssub">Manage bookings, availability, earnings and client requests.</div>
-        </div>
-        <div style="display:flex;gap:9px;flex-wrap:wrap;">
-          <button class="btn bp" style="font-size:12.5px;" onclick="document.getElementById('pd-jobs-card').scrollIntoView({behavior:'smooth',block:'start'})">Browse Leads</button>
-          <button class="btn bg" style="font-size:12.5px;" onclick="openProviderProfileModal()">Update profile</button>
-        </div>
-      </div>
+    <div id="provider-portal">
 
-      <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:24px;">
-        <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:18px;">
-          <div style="font-size:11px;color:var(--stone);text-transform:uppercase;letter-spacing:.08em;margin-bottom:10px;">Upcoming Jobs</div>
-          <div style="font-size:28px;font-weight:700;color:var(--dark);" id="pd-upcoming-jobs">—</div>
-        </div>
-        <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:18px;">
-          <div style="font-size:11px;color:var(--stone);text-transform:uppercase;letter-spacing:.08em;margin-bottom:10px;">Available Balance</div>
-          <div style="font-size:28px;font-weight:700;color:#2A9D8F;" id="pd-earnings-month">—</div>
-          <div style="font-size:11px;color:var(--stone);margin-top:6px;">Pending: <span id="pd-balance-pending">—</span></div>
-          <button class="btn bg" style="font-size:11px;padding:6px 12px;margin-top:8px;" onclick="pdWithdraw()">↗ Withdraw</button>
-        </div>
-        <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:18px;">
-          <div style="font-size:11px;color:var(--stone);text-transform:uppercase;letter-spacing:.08em;margin-bottom:10px;">Active Clients</div>
-          <div style="font-size:28px;font-weight:700;color:var(--dark);" id="pd-active-clients">—</div>
-        </div>
-        <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:18px;">
-          <div style="font-size:11px;color:var(--stone);text-transform:uppercase;letter-spacing:.08em;margin-bottom:10px;">Rating</div>
-          <div style="font-size:28px;font-weight:700;color:#C8A84B;" id="pd-rating">—</div>
-        </div>
-      </div>
+      <div class="ldp-sidebar-backdrop" onclick="togglePortalSidebar()"></div>
 
-      <div style="display:grid;grid-template-columns:1.4fr 0.9fr;gap:20px;">
-        <div>
-          <div id="pd-jobs-card" style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:20px;">
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;"><div><div style="font-size:14px;font-weight:700;">Upcoming Service Requests</div><div style="font-size:12px;color:var(--stone);">Respond quickly to keep your rating high.</div></div></div>
-            <div id="pd-jobs-list" style="display:flex;flex-direction:column;gap:12px;">
-              <div style="color:var(--stone);font-size:13px;padding:20px 0;">Loading…</div>
+      <aside class="ldp-sidebar">
+        <div class="ldp-logo">
+          <img class="ldp-logo-mark" src="/omari-globe.png" alt="OMARI" style="object-fit:cover;">
+          <div>
+            <div class="ldp-logo-text">OMARI</div>
+            <div class="ldp-logo-sub">Provider Dashboard</div>
+          </div>
+          <button class="ldp-exit" onclick="closeProviderPortal()" title="Back to OMARI">✕</button>
+        </div>
+
+        <div class="ldp-nav">
+          <div class="ldp-nav-label">Overview</div>
+          <div class="ldp-nav-item ldp-active" onclick="pdNav(this,'pd-dashboard')">
+            <span class="ldp-nav-icon">⊞</span> Dashboard
+          </div>
+
+          <div class="ldp-nav-label">Business</div>
+          <div class="ldp-nav-item" onclick="pdNav(this,'pd-availability')">
+            <span class="ldp-nav-icon">🔧</span> Availability &amp; Skills
+          </div>
+
+          <div class="ldp-nav-label">Account</div>
+          <div class="ldp-nav-item" onclick="openProviderProfileModal()">
+            <span class="ldp-nav-icon">👤</span> Profile
+          </div>
+        </div>
+
+        <div class="ldp-user">
+          <div class="ldp-avatar" id="pd-user-avatar">—</div>
+          <div>
+            <div class="ldp-user-name" id="pd-user-name">—</div>
+            <div class="ldp-user-role">Provider</div>
+          </div>
+        </div>
+      </aside>
+
+      <div class="ldp-main">
+        <div class="ldp-topbar">
+          <div class="ldp-hamburger" onclick="togglePortalSidebar()">☰</div>
+          <div id="pd-topbar-info">
+            <div class="ldp-topbar-title">Provider Dashboard</div>
+            <div class="ldp-topbar-sub">Manage bookings, availability, earnings and client requests.</div>
+          </div>
+          <div class="ldp-topbar-right">
+            <button class="ldp-btn-outline" onclick="closeProviderPortal()">← Exit Portal</button>
+          </div>
+        </div>
+
+        <div class="ldp-content" id="pd-content-area">
+
+          <!-- ── VIEW: DASHBOARD ── -->
+          <div class="ldp-view active" id="pd-dashboard">
+            <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:24px;">
+              <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:18px;">
+                <div style="font-size:11px;color:var(--stone);text-transform:uppercase;letter-spacing:.08em;margin-bottom:10px;">Upcoming Jobs</div>
+                <div style="font-size:28px;font-weight:700;color:var(--dark);" id="pd-upcoming-jobs">—</div>
+              </div>
+              <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:18px;">
+                <div style="font-size:11px;color:var(--stone);text-transform:uppercase;letter-spacing:.08em;margin-bottom:10px;">Available Balance</div>
+                <div style="font-size:28px;font-weight:700;color:#2A9D8F;" id="pd-earnings-month">—</div>
+                <div style="font-size:11px;color:var(--stone);margin-top:6px;">Pending: <span id="pd-balance-pending">—</span></div>
+                <button class="btn bg" style="font-size:11px;padding:6px 12px;margin-top:8px;" onclick="pdWithdraw()">↗ Withdraw</button>
+              </div>
+              <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:18px;">
+                <div style="font-size:11px;color:var(--stone);text-transform:uppercase;letter-spacing:.08em;margin-bottom:10px;">Active Clients</div>
+                <div style="font-size:28px;font-weight:700;color:var(--dark);" id="pd-active-clients">—</div>
+              </div>
+              <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:18px;">
+                <div style="font-size:11px;color:var(--stone);text-transform:uppercase;letter-spacing:.08em;margin-bottom:10px;">Rating</div>
+                <div style="font-size:28px;font-weight:700;color:#C8A84B;" id="pd-rating">—</div>
+              </div>
+            </div>
+
+            <div id="pd-jobs-card" style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:20px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;"><div><div style="font-size:14px;font-weight:700;">Upcoming Service Requests</div><div style="font-size:12px;color:var(--stone);">Respond quickly to keep your rating high.</div></div></div>
+              <div id="pd-jobs-list" style="display:flex;flex-direction:column;gap:12px;">
+                <div style="color:var(--stone);font-size:13px;padding:20px 0;">Loading…</div>
+              </div>
             </div>
           </div>
-        </div>
-        <div>
-          <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:20px;margin-bottom:20px;">
-            <div style="font-size:14px;font-weight:700;margin-bottom:12px;">Availability</div>
-            <div style="display:flex;gap:10px;flex-wrap:wrap;"><span class="vbdg" style="background:#E8F5EE;color:#2A9D8F;">Available</span><span class="vbdg" style="background:#FBE9E7;color:#C0392B;">Booked today</span></div>
+
+          <!-- ── VIEW: AVAILABILITY & SKILLS ── -->
+          <div class="ldp-view" id="pd-availability">
+            <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:20px;margin-bottom:20px;">
+              <div style="font-size:14px;font-weight:700;margin-bottom:12px;">Availability</div>
+              <div style="display:flex;gap:10px;flex-wrap:wrap;"><span class="vbdg" style="background:#E8F5EE;color:#2A9D8F;">Available</span><span class="vbdg" style="background:#FBE9E7;color:#C0392B;">Booked today</span></div>
+            </div>
+            <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:20px;">
+              <div style="font-size:14px;font-weight:700;margin-bottom:12px;">Top Skills</div>
+              <div style="display:flex;flex-direction:column;gap:8px;font-size:12.5px;color:var(--stone);" id="pd-skills-list">Loading…</div>
+            </div>
           </div>
-          <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:20px;">
-            <div style="font-size:14px;font-weight:700;margin-bottom:12px;">Top Skills</div>
-            <div style="display:flex;flex-direction:column;gap:8px;font-size:12.5px;color:var(--stone);" id="pd-skills-list">Loading…</div>
-          </div>
+
         </div>
       </div>
     </div>
   `;
 
+  var name = (window.currentUser && window.currentUser.name) || 'Provider';
+  var nameEl = document.getElementById('pd-user-name'); if (nameEl) nameEl.textContent = name;
+  var avEl = document.getElementById('pd-user-avatar');
+  if (avEl) avEl.textContent = name.split(' ').map(function(w) { return w[0]; }).join('').slice(0, 2).toUpperCase();
+
   loadProviderDashboardData();
   pdLoadBalance();
 }
+
+// Mirrors ldpNav()'s dispatch shape (see app.js), scoped to #provider-portal
+// specifically so it can never affect another portal's nav-item/view state.
+function pdNav(navEl, viewId) {
+  if (typeof closePortalSidebar === 'function') closePortalSidebar();
+  var portal = document.getElementById('provider-portal');
+  if (!portal) return;
+  if (navEl) {
+    portal.querySelectorAll('.ldp-nav-item').forEach(function(n) { n.classList.remove('ldp-active'); });
+    navEl.classList.add('ldp-active');
+  }
+  portal.querySelectorAll('.ldp-view').forEach(function(v) { v.classList.remove('active'); });
+  var target = document.getElementById(viewId);
+  if (target) target.classList.add('active');
+
+  var titles = {
+    'pd-dashboard': ['Provider Dashboard', 'Manage bookings, availability, earnings and client requests.'],
+    'pd-availability': ['Availability & Skills', 'Control when you show up in the marketplace, and what for.'],
+  };
+  var info = document.getElementById('pd-topbar-info');
+  if (info && titles[viewId]) {
+    info.innerHTML = '<div class="ldp-topbar-title">' + titles[viewId][0] + '</div>'
+      + '<div class="ldp-topbar-sub">' + titles[viewId][1] + '</div>';
+  }
+  var ca = document.getElementById('pd-content-area');
+  if (ca) ca.scrollTop = 0;
+}
+window.pdNav = pdNav;

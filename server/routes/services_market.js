@@ -6,6 +6,14 @@ import { releaseEntriesForSource } from '../ledger.js';
 
 const router = Router();
 
+// Set once at server boot (server/index.js) so a completed HTTP status
+// transition below can also push a live 'booking:status' event to anyone
+// watching this booking's tracking map. Stays null under the test suite
+// (which imports `app` directly and never calls start()/initSockets) --
+// every emit is optional-chained so that's a silent no-op, not a crash.
+let io = null;
+export function setBookingSocketIO(ioInstance) { io = ioInstance; }
+
 function svcRef() {
   return 'SVC-' + Date.now().toString(36).toUpperCase();
 }
@@ -125,10 +133,39 @@ router.get('/bookings/provider', requireAuth, async (req, res) => {
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
+// GET /api/services/market/bookings/:id — one booking + its provider's live
+// position, for the tracking map. Registered after the /bookings/provider
+// literal route above so ':id' can't shadow it.
+router.get('/bookings/:id', requireAuth, async (req, res) => {
+  try {
+    const booking = await db('service_bookings').where({ id: req.params.id }).first();
+    if (!booking) return res.status(404).json({ error: 'Booking not found' });
+
+    const provider = booking.provider_id
+      ? await db('service_providers').where({ id: booking.provider_id }).first()
+      : null;
+    const isAdmin = req.user.role === 'admin';
+    const isCustomer = booking.customer_id === req.user.id;
+    const isProvider = provider?.user_id === req.user.id;
+    if (!isAdmin && !isCustomer && !isProvider) {
+      return res.status(403).json({ error: 'Not your booking' });
+    }
+
+    res.json({
+      ...booking,
+      provider: provider ? {
+        id: provider.id, name: provider.name, phone: provider.phone, rating: provider.rating,
+        current_lat: provider.current_lat, current_lng: provider.current_lng,
+        last_location_update: provider.last_location_update,
+      } : null,
+    });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
 // POST /api/services/market/bookings — customer books a service
 router.post('/bookings', requireAuth, async (req, res) => {
   try {
-    const { provider_id, service_category, description, location,
+    const { provider_id, service_category, description, location, pickup_lat, pickup_lng,
             scheduled_at, estimated_hours = 2, emergency = false } = req.body;
     if (!service_category || !location || !scheduled_at) {
       return res.status(400).json({ error: 'service_category, location, scheduled_at required' });
@@ -147,6 +184,7 @@ router.post('/bookings', requireAuth, async (req, res) => {
     const [{ id }] = await db('service_bookings').insert({
       reference: svcRef(), customer_id: req.user.id,
       provider_id, service_category, description, location,
+      pickup_lat: pickup_lat || null, pickup_lng: pickup_lng || null,
       scheduled_at, estimated_hours, quoted_amount,
       emergency, status: 'pending',
     }).returning('id');
@@ -168,6 +206,7 @@ router.patch('/bookings/:id/status', requireAuth, async (req, res) => {
       return res.status(400).json({ error: 'quoted_amount must be a positive number' });
     }
 
+    let bookingId;
     await db.transaction(async trx => {
       // Lock the record for the entire authorization + transition decision so
       // concurrent requests cannot both complete a job and double-count it.
@@ -247,7 +286,9 @@ router.patch('/bookings/:id/status', requireAuth, async (req, res) => {
       if (status === 'completed') {
         await releaseEntriesForSource(trx, 'service_bookings', booking.id, 'service_payment');
       }
+      bookingId = booking.id;
     });
+    io?.to(`booking:${bookingId}`).emit('booking:status', { bookingId, status });
     res.json({ message: 'Status updated' });
   } catch (err) { res.status(err.status || 500).json({ error: err.message }); }
 });
