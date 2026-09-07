@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { db } from '../db.js';
 import { requireAuth } from '../middleware/auth.js';
+import { createLeadForAgent } from '../leads.js';
 
 const router = Router();
 
@@ -40,14 +41,15 @@ router.post('/', requireAuth, async (req, res) => {
     // listing's owner is a real agent) fresh from the listing here, and freeze
     // both on the booking row so the ledger split at payment time can't drift
     // from what was actually charged.
+    let rentListing = null;
     if (type === 'rent') {
-      const listing = await db('listings').where({ id: listing_id }).first();
-      if (!listing) return res.status(404).json({ error: 'Listing not found' });
-      const deposit_amount = listing.deposit_amount != null ? Number(listing.deposit_amount) : Number(listing.price) * 2;
+      rentListing = await db('listings').where({ id: listing_id }).first();
+      if (!rentListing) return res.status(404).json({ error: 'Listing not found' });
+      const deposit_amount = rentListing.deposit_amount != null ? Number(rentListing.deposit_amount) : Number(rentListing.price) * 2;
       let agency_fee_amount = 0;
-      if (listing.agent_id) {
-        const owner = await db('users').where({ id: listing.agent_id }).select('role').first();
-        if (owner && owner.role === 'agent') agency_fee_amount = Number(listing.price);
+      if (rentListing.agent_id) {
+        const owner = await db('users').where({ id: rentListing.agent_id }).select('role').first();
+        if (owner && owner.role === 'agent') agency_fee_amount = Number(rentListing.price);
       }
       insert.deposit_amount = deposit_amount;
       insert.agency_fee_amount = agency_fee_amount;
@@ -57,6 +59,24 @@ router.post('/', requireAuth, async (req, res) => {
     }
 
     const [{ id }] = await db('bookings').insert(insert).returning('id');
+
+    // An "Enquire" is a real buyer-interest signal for that listing's agent --
+    // file it as a real Pipeline lead (New Inquiry stage) rather than leaving
+    // it as just a booking row only the buyer and admin ever see. Awaited
+    // (not fire-and-forget) so there's no dangling async work left running
+    // past the response -- createLeadForAgent still fails silently on its
+    // own terms (see server/leads.js), this just makes sure that failure (or
+    // success) is fully settled before we respond, not orphaned afterward.
+    if (type === 'rent' && rentListing && rentListing.agent_id) {
+      await createLeadForAgent(db, {
+        agentId: rentListing.agent_id, buyerId: req.user.id, source: 'listing',
+        propertyType: rentListing.property_type, preferredLocation: rentListing.county,
+        budgetMin: Number(rentListing.price), budgetMax: Number(rentListing.price),
+        matchedListingId: rentListing.id,
+        notes: `Enquired about "${rentListing.title}" via the website.`,
+      }).catch(err => console.error('Failed to create lead from rent enquiry:', err.message || err));
+    }
+
     res.status(201).json({ id, reference: (await db('bookings').where({ id }).first()).reference });
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
