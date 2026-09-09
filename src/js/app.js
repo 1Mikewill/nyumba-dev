@@ -38,6 +38,26 @@ let RESET_TOKEN = null;
   else openResetPage();
 })();
 
+// Clicking a real push notification (server/notify.js) opens the app at
+// `?notif=<link>` -- a query param rather than a raw path, since some of
+// notify.js's link values (e.g. 'my-dashboard') are virtual targets
+// navigateNotifLink() resolves specially, not real page ids the general
+// path-router (bootstrapRouteFromUrl below) would find a DOM element for.
+// Needs a signed-in session first for a role-gated target like a dashboard,
+// so this waits on restoreSession() the same way bootstrapRouteFromUrl does.
+(function captureNotifLinkFromUrl(){
+  const params = new URLSearchParams(window.location.search);
+  const link = params.get('notif');
+  if (!link) return;
+  window.history.replaceState({}, '', window.location.pathname);
+  const openNotifTarget = async () => {
+    if (typeof restoreSession === 'function') await restoreSession();
+    navigateNotifLink(link);
+  };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', openNotifTarget);
+  else setTimeout(openNotifTarget, 0); // same defer-past-module-init reasoning as bootstrapRouteFromUrl below
+})();
+
 // Active county filter for the Properties (Buy/Rent) page -- read by setTgl()
 // when building both the URL and the real /api/listings query.
 let PROPERTY_COUNTY_FILTER = null;
@@ -1318,7 +1338,7 @@ function SP(id,btn){
     return;
   }
   if(id==='wishlist')        renderWish();
-  if(id==='alerts')          renderAlerts();
+  if(id==='alerts')          { renderAlerts(); refreshPushUI(); }
   if(id==='bookings')        renderBookings();
   if(id==='home')            renderRecentlyViewed();
   if(id==='land')            loadListingsGrid('g-land', 'land', null, null, 'land parcels');
@@ -1425,6 +1445,7 @@ function SP(id,btn){
   if(id==='account'){
     var as=document.getElementById('acc-saved');
     if(as) as.textContent=wishlist.size;
+    refreshPushUI();
   }
   if(id==='map-search'){
     (function tryResize(n){
@@ -5161,6 +5182,96 @@ async function saveAlert(){
   } catch(err){ console.error('Failed to create alert:', err); T('Unable to create alert — check your connection'); }
   finally{ if(btn){ btn.disabled = false; btn.textContent = '🔔 Save Alert'; } }
 }
+
+// ── Real browser push notifications ─────────────────────────────────────
+// One account-level subscription (not per-alert, not per-notification-type)
+// covers every event server/notify.js already creates an in-app
+// notification for -- alert matches, messages, bookings, and the rest.
+// Every page with a push control shares these same functions/element
+// classes (currently the Account page and the Alerts page), so enabling it
+// from either place updates both.
+
+// The Push API needs the VAPID public key as a raw Uint8Array, not the
+// base64url string the server hands back -- this is the standard, widely-
+// used conversion for it (base64url alphabet: '-'/'_' instead of '+'/'/').
+function urlBase64ToUint8Array(base64String) {
+  var padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+  var base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+  var rawData = atob(base64);
+  var outputArray = new Uint8Array(rawData.length);
+  for (var i = 0; i < rawData.length; i++) outputArray[i] = rawData.charCodeAt(i);
+  return outputArray;
+}
+
+async function refreshPushUI() {
+  var texts = document.querySelectorAll('.push-status-text');
+  var btns = document.querySelectorAll('.push-toggle-btn');
+  if (!texts.length && !btns.length) return;
+
+  if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
+    texts.forEach(function(el){ el.textContent = '🔕 Push notifications aren\'t supported in this browser'; });
+    btns.forEach(function(el){ el.style.display = 'none'; });
+    return;
+  }
+  try {
+    var reg = await navigator.serviceWorker.getRegistration('/sw.js');
+    var sub = reg ? await reg.pushManager.getSubscription() : null;
+    var enabled = !!sub;
+    texts.forEach(function(el){ el.textContent = enabled ? '🔔 Push notifications are on' : '🔕 Push notifications are off'; });
+    btns.forEach(function(el){ el.textContent = enabled ? 'Disable' : 'Enable'; el.disabled = false; });
+  } catch (err) {
+    console.error('Failed to read push subscription state:', err);
+  }
+}
+
+async function togglePushNotifications() {
+  if (!window.currentUser) { T('Please sign in to enable push notifications'); SP('signin'); return; }
+  if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
+    T('Push notifications aren\'t supported in this browser');
+    return;
+  }
+  var btns = document.querySelectorAll('.push-toggle-btn');
+  btns.forEach(function(el){ el.disabled = true; });
+
+  try {
+    var reg = await navigator.serviceWorker.register('/sw.js');
+    var existing = await reg.pushManager.getSubscription();
+
+    if (existing) {
+      await fetch('/api/push/unsubscribe', {
+        method: 'POST', headers: {'Content-Type':'application/json', Authorization:'Bearer '+localStorage.getItem('omari_token')},
+        body: JSON.stringify({ endpoint: existing.endpoint }),
+      });
+      await existing.unsubscribe();
+      T('Push notifications disabled');
+    } else {
+      var permission = await Notification.requestPermission();
+      if (permission !== 'granted') { T('Notification permission was not granted'); return; }
+
+      var keyRes = await fetch('/api/push/vapid-public-key');
+      var keyData = await keyRes.json();
+      if (!keyRes.ok || !keyData.publicKey) { T(keyData.error || 'Push notifications are not available right now'); return; }
+
+      var sub = await reg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: urlBase64ToUint8Array(keyData.publicKey),
+      });
+      var subJson = sub.toJSON();
+      var res = await fetch('/api/push/subscribe', {
+        method: 'POST', headers: {'Content-Type':'application/json', Authorization:'Bearer '+localStorage.getItem('omari_token')},
+        body: JSON.stringify({ endpoint: subJson.endpoint, keys: subJson.keys }),
+      });
+      if (!res.ok) { var data = await res.json(); T(data.error || 'Unable to enable push notifications'); await sub.unsubscribe(); return; }
+      T('Push notifications enabled ✓');
+    }
+  } catch (err) {
+    console.error('Failed to toggle push notifications:', err);
+    T('Unable to update push notifications — check your connection');
+  } finally {
+    await refreshPushUI();
+  }
+}
+window.togglePushNotifications = togglePushNotifications;
 
 // Viewing calendar day/slot selection
 function selectDay(el){

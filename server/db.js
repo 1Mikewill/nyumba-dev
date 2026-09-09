@@ -209,6 +209,20 @@ export async function initDB() {
     t.index(['user_id', 'read']);
   });
 
+  // One row per subscribed browser/device (a user can have several) -- the
+  // three fields the Push API's PushSubscription object always carries.
+  // notifyUser() (server/notify.js) sends a real push to every row here for
+  // that user alongside creating the in-app notification, so this table is
+  // what makes push notifications "just work" for every event that already
+  // creates one, not a separate, parallel preference system.
+  if (!await has('push_subscriptions')) await db.schema.createTable('push_subscriptions', t => {
+    t.increments('id'); t.integer('user_id').notNullable();
+    t.string('endpoint').notNullable().unique();
+    t.string('p256dh').notNullable(); t.string('auth').notNullable();
+    t.timestamps(true, true);
+    t.index(['user_id']);
+  });
+
   console.log('✅ Database ready:', process.env.DATABASE_URL?.split('@')[1]);
 }
 

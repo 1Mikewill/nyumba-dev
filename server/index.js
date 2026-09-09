@@ -31,6 +31,7 @@ import savedPropertiesRoutes from './routes/saved-properties.js';
 import recentlyViewedRoutes  from './routes/recently-viewed.js';
 import requestsRoutes from './routes/requests.js';
 import notificationsRoutes from './routes/notifications.js';
+import pushRoutes from './routes/push.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app  = express();
@@ -110,6 +111,7 @@ app.use('/api/saved-properties', savedPropertiesRoutes);
 app.use('/api/recently-viewed',  recentlyViewedRoutes);
 app.use('/api/requests', requestsRoutes);
 app.use('/api/notifications', notificationsRoutes);
+app.use('/api/push', pushRoutes);
 
 // ── Health check ─────────────────────────────────────────────
 app.get('/api/health', (_req, res) => res.json({

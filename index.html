@@ -1152,6 +1152,10 @@
             <label style="display:flex;align-items:center;gap:7px;cursor:pointer;"><input type="checkbox" checked id="al-notify-email"> Email</label>
           </div>
         </div>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--sur2);border-radius:var(--r);padding:10px 14px;margin-bottom:16px;border:1px solid var(--bdr);">
+          <span class="push-status-text" style="font-size:12.5px;color:var(--stone);">🔕 Push notifications are off</span>
+          <button type="button" class="btn bg push-toggle-btn" style="font-size:11.5px;padding:6px 12px;" onclick="togglePushNotifications()">Enable</button>
+        </div>
         <button class="btn bp" style="width:100%;justify-content:center;" id="al-save-btn" onclick="saveAlert()">🔔 Save Alert</button>
       </div>
     </div>
@@ -1412,6 +1416,14 @@
           <label style="display:flex;align-items:center;justify-content:space-between;font-size:13px;cursor:pointer;"><span>📰 New blog posts &amp; guides</span><input type="checkbox" style="width:15px;height:15px;accent-color:var(--dark);"></label>
         </div>
         <button class="btn bg" style="margin-top:14px;justify-content:center;" onclick="T('Notification preferences saved ✓')">Save Preferences</button>
+      </div>
+      <div style="background:var(--sur);border-radius:var(--rl);padding:20px;border:1px solid var(--bdr);">
+        <div style="font-weight:600;font-size:13.5px;color:var(--dark);margin-bottom:6px;">Push Notifications</div>
+        <div style="font-size:12px;color:var(--stone);margin-bottom:14px;">Get a real browser notification the moment something happens — a price alert match, a new message, a booking update, and more.</div>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
+          <span class="push-status-text" style="font-size:13px;color:var(--dark);">🔕 Push notifications are off</span>
+          <button type="button" class="btn bp push-toggle-btn" style="font-size:12px;padding:7px 14px;" onclick="togglePushNotifications()">Enable</button>
+        </div>
       </div>
     </div>
   </div>

@@ -61,3 +61,13 @@ services:
         sync: false
       - key: VITE_GOOGLE_MAPS_KEY
         sync: false
+      # Web Push (real browser push notifications). Generate once locally with
+      # `npx web-push generate-vapid-keys` and paste both values in here --
+      # push just stays disabled if left unset. Never rotate an existing pair;
+      # that invalidates every subscriber, who would need to re-enable push.
+      - key: VAPID_PUBLIC_KEY
+        sync: false
+      - key: VAPID_PRIVATE_KEY
+        sync: false
+      - key: VAPID_CONTACT_EMAIL
+        sync: false
