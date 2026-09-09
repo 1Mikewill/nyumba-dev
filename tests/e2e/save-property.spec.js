@@ -12,7 +12,7 @@ test('sign up, save a real property, and confirm it persists after reload', asyn
   await page.locator('#su-name').fill('E2E Test User');
   await page.locator('#su-email').fill(email);
   await page.locator('#su-phone').fill('0700000000');
-  await page.locator('#su-password').fill('Passw0rd123!');
+  await page.locator('#su-password').fill('Omari9!Falcon2');
   await page.getByRole('button', { name: 'Create Account' }).click();
 
   // Successful sign-up redirects to the buyer dashboard.

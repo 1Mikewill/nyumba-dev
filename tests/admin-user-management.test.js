@@ -83,7 +83,7 @@ describe('PATCH /api/admin/users/:id/suspend', () => {
     const after = await request(app).get('/api/auth/me').set('Authorization', `Bearer ${target.token}`);
     expect(after.status).toBe(403);
 
-    const login = await request(app).post('/api/auth/login').send({ email: target.user.email, password: 'Passw0rd123!' });
+    const login = await request(app).post('/api/auth/login').send({ email: target.user.email, password: 'Omari9!Falcon2' });
     expect(login.status).toBe(403);
   });
 
@@ -97,7 +97,7 @@ describe('PATCH /api/admin/users/:id/suspend', () => {
       .set('Authorization', `Bearer ${adminToken}`).send({ suspended: false });
     expect(reactivate.status).toBe(200);
 
-    const login = await request(app).post('/api/auth/login').send({ email: target.user.email, password: 'Passw0rd123!' });
+    const login = await request(app).post('/api/auth/login').send({ email: target.user.email, password: 'Omari9!Falcon2' });
     expect(login.status).toBe(200);
   });
 });
@@ -135,7 +135,7 @@ describe('PATCH /api/admin/users/:id/role', () => {
     const staleUse = await request(app).get('/api/auth/me').set('Authorization', `Bearer ${staleToken}`);
     expect(staleUse.status).toBe(401);
 
-    const freshLogin = await request(app).post('/api/auth/login').send({ email: target.user.email, password: 'Passw0rd123!' });
+    const freshLogin = await request(app).post('/api/auth/login').send({ email: target.user.email, password: 'Omari9!Falcon2' });
     expect(freshLogin.body.user.role).toBe('agent');
   });
 });

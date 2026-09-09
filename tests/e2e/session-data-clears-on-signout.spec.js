@@ -18,7 +18,7 @@ test('signing out clears cached landlord data so the AI assistant cannot leak it
 
   const email = `leak_check_${Date.now()}@example.com`;
   const reg = await request.post('/api/auth/register', {
-    data: { name: 'Leak Check Landlord', email, password: 'Passw0rd123!', phone: '0700111222', role: 'landlord' },
+    data: { name: 'Leak Check Landlord', email, password: 'Omari9!Falcon2', phone: '0700111222', role: 'landlord' },
   }).then(r => r.json());
 
   const [{ id: listingId }] = await db('listings').insert({

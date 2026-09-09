@@ -16,7 +16,7 @@ test('an agent hard-navigating directly to List a Property sees the real form, n
   const db = knex({ client: 'pg', connection: process.env.DATABASE_URL });
   const email = `qa_fix_agent_${Date.now()}@example.com`;
   const reg = await request.post('/api/auth/register', {
-    data: { name: 'QA Fix Agent', email, password: 'Passw0rd123!', phone: '0700333222', role: 'agent' },
+    data: { name: 'QA Fix Agent', email, password: 'Omari9!Falcon2', phone: '0700333222', role: 'agent' },
   }).then(r => r.json());
 
   await page.goto('/');
@@ -37,7 +37,7 @@ test('selecting one photo after multiple visits to List a Property queues exactl
   const db = knex({ client: 'pg', connection: process.env.DATABASE_URL });
   const email = `qa_fix_photo_${Date.now()}@example.com`;
   const reg = await request.post('/api/auth/register', {
-    data: { name: 'QA Fix Photo Agent', email, password: 'Passw0rd123!', phone: '0700333444', role: 'agent' },
+    data: { name: 'QA Fix Photo Agent', email, password: 'Omari9!Falcon2', phone: '0700333444', role: 'agent' },
   }).then(r => r.json());
 
   await page.goto('/');

@@ -16,7 +16,7 @@ describe('POST /api/auth/register -- email format validation', () => {
     'no-dot@domain',
   ])('rejects %s with 400 and creates no user', async (email) => {
     const res = await request(app).post('/api/auth/register')
-      .send({ name: 'Test User', email, password: 'Passw0rd123!' });
+      .send({ name: 'Test User', email, password: 'Omari9!Falcon2' });
     expect(res.status).toBe(400);
     const row = await db('users').where({ email }).first();
     expect(row).toBeUndefined();
@@ -28,7 +28,7 @@ describe('POST /api/auth/register -- email format validation', () => {
     'user+tag@example.com',
   ])('accepts a well-formed email like %s', async (email) => {
     const res = await request(app).post('/api/auth/register')
-      .send({ name: 'Test User', email, password: 'Passw0rd123!' });
+      .send({ name: 'Test User', email, password: 'Omari9!Falcon2' });
     expect(res.status).toBe(201);
     expect(res.body.user.email).toBe(email);
   });
@@ -37,7 +37,7 @@ describe('POST /api/auth/register -- email format validation', () => {
 describe('POST /api/auth/register -- credible-email checks', () => {
   it('rejects a disposable/temp-mail domain and creates no user', async () => {
     const res = await request(app).post('/api/auth/register')
-      .send({ name: 'Test User', email: 'someone@mailinator.com', password: 'Passw0rd123!' });
+      .send({ name: 'Test User', email: 'someone@mailinator.com', password: 'Omari9!Falcon2' });
     expect(res.status).toBe(400);
     expect(res.body.error).toMatch(/disposable|temporary/i);
     const row = await db('users').where({ email: 'someone@mailinator.com' }).first();
@@ -46,14 +46,14 @@ describe('POST /api/auth/register -- credible-email checks', () => {
 
   it('rejects a well-formed email whose domain does not exist at all', async () => {
     const res = await request(app).post('/api/auth/register')
-      .send({ name: 'Test User', email: 'someone@this-domain-does-not-exist-omari-test-9182.com', password: 'Passw0rd123!' });
+      .send({ name: 'Test User', email: 'someone@this-domain-does-not-exist-omari-test-9182.com', password: 'Omari9!Falcon2' });
     expect(res.status).toBe(400);
     expect(res.body.error).toMatch(/domain/i);
   }, 10000);
 
   it('still accepts a real, well-formed email', async () => {
     const res = await request(app).post('/api/auth/register')
-      .send({ name: 'Test User', email: 'someone@gmail.com', password: 'Passw0rd123!' });
+      .send({ name: 'Test User', email: 'someone@gmail.com', password: 'Omari9!Falcon2' });
     expect(res.status).toBe(201);
   }, 10000);
 });
@@ -94,13 +94,13 @@ describe('POST /api/auth/register -- password length', () => {
 describe('POST /api/auth/register -- phone format validation', () => {
   it('registers fine with no phone at all (optional for non-provider roles)', async () => {
     const res = await request(app).post('/api/auth/register')
-      .send({ name: 'Test User', email: 'nophone@example.com', password: 'Passw0rd123!' });
+      .send({ name: 'Test User', email: 'nophone@example.com', password: 'Omari9!Falcon2' });
     expect(res.status).toBe(201);
   });
 
   it.each(['asdf', '123', '0812345678'])('rejects an invalid phone (%s) even for a buyer who could have skipped it', async (phone) => {
     const res = await request(app).post('/api/auth/register')
-      .send({ name: 'Test User', email: 'badphone@example.com', phone, password: 'Passw0rd123!' });
+      .send({ name: 'Test User', email: 'badphone@example.com', phone, password: 'Omari9!Falcon2' });
     expect(res.status).toBe(400);
     expect(res.body.error).toMatch(/valid Kenyan phone/);
     const row = await db('users').where({ email: 'badphone@example.com' }).first();
@@ -109,7 +109,7 @@ describe('POST /api/auth/register -- phone format validation', () => {
 
   it('accepts a well-formed local-format phone and stores it', async () => {
     const res = await request(app).post('/api/auth/register')
-      .send({ name: 'Test User', email: 'goodphone@example.com', phone: '0712345678', password: 'Passw0rd123!' });
+      .send({ name: 'Test User', email: 'goodphone@example.com', phone: '0712345678', password: 'Omari9!Falcon2' });
     expect(res.status).toBe(201);
     expect(res.body.user.phone).toBe('0712345678');
   });
@@ -117,7 +117,7 @@ describe('POST /api/auth/register -- phone format validation', () => {
   it('rejects a provider registration with an invalid phone, not just a missing one', async () => {
     const res = await request(app).post('/api/auth/register').send({
       name: 'Test Provider', email: 'badprovider@example.com', phone: 'not-a-phone',
-      password: 'Passw0rd123!', role: 'provider', skills: ['plumbing'],
+      password: 'Omari9!Falcon2', role: 'provider', skills: ['plumbing'],
     });
     expect(res.status).toBe(400);
     expect(res.body.error).toMatch(/valid Kenyan phone/);

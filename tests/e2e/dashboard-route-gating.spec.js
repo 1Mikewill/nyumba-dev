@@ -20,7 +20,7 @@ test.describe('dashboard route gating', () => {
     await page.locator('#su-name').fill('Gating Test User');
     await page.locator('#su-email').fill(email);
     await page.locator('#su-phone').fill('0700000000');
-    await page.locator('#su-password').fill('Passw0rd123!');
+    await page.locator('#su-password').fill('Omari9!Falcon2');
     await page.getByRole('button', { name: 'Create Account' }).click();
     await expect(page.locator('#user-dashboard')).toHaveClass(/act/, { timeout: 10000 });
 
@@ -32,7 +32,7 @@ test.describe('dashboard route gating', () => {
   test('a real admin hard-refreshing /admin-dashboard directly still reaches it -- the race-condition fix does not lock out legitimate access', async ({ page, request }) => {
     const email = `gating_admin_${Date.now()}@example.com`;
     const reg = await request.post('/api/auth/register', {
-      data: { name: 'Gating Admin', email, password: 'Passw0rd123!' },
+      data: { name: 'Gating Admin', email, password: 'Omari9!Falcon2' },
     }).then(r => r.json());
 
     // Promote to admin the same way the manual verification scripts did this

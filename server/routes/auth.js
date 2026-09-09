@@ -42,8 +42,12 @@ router.post('/register', async (req, res) => {
       return res.status(400).json({ error: "That email domain doesn't appear to accept mail — please check for a typo." });
     }
     // Same real strength floor the reset-password flow now enforces too --
-    // length alone let "aaaaaaaa" and "password" through equally.
-    const pwError = passwordStrengthMessage(password);
+    // length alone let "aaaaaaaa" and "password" through equally. Also
+    // checked against the account's own name/email/phone here, since those
+    // are all already in hand from the request body -- a password like
+    // "johndoe123" clears the character-class and breach checks cleanly but
+    // is still trivially guessable by anyone who knows this specific person.
+    const pwError = await passwordStrengthMessage(password, { name, email, phone });
     if (pwError) return res.status(400).json({ error: pwError });
     if (!allowedRoles.includes(role)) {
       return res.status(400).json({ error: 'Invalid role' });
@@ -133,6 +137,16 @@ router.post('/forgot-password', async (req, res) => {
     const { email } = req.body;
     if (!email) return res.status(400).json({ error: 'email is required' });
     if (!EMAIL_RE.test(email)) return res.status(400).json({ error: 'Please enter a valid email address' });
+    // Same credibility checks as registration (see the comment there) --
+    // these run on the input's shape alone, before the user lookup below, so
+    // rejecting here never confirms or denies whether that address actually
+    // has an account (no user-enumeration risk added).
+    if (isDisposableEmailDomain(email)) {
+      return res.status(400).json({ error: 'Disposable or temporary email addresses are not allowed. Please use a real email address.' });
+    }
+    if (!(await hasValidMailDomain(email))) {
+      return res.status(400).json({ error: "That email domain doesn't appear to accept mail — please check for a typo." });
+    }
 
     const genericResponse = { message: 'If an account exists for that email, a reset link has been sent.' };
 
@@ -162,14 +176,21 @@ router.post('/reset-password', async (req, res) => {
   try {
     const { token, password } = req.body;
     if (!token || !password) return res.status(400).json({ error: 'token and password are required' });
-    const pwError = passwordStrengthMessage(password);
-    if (pwError) return res.status(400).json({ error: pwError });
 
+    // The token has to be resolved to a real user before the strength check
+    // can run -- it now also checks the new password against that account's
+    // own name/email/phone (see server/passwordStrength.js), which wasn't
+    // knowable before this lookup. Moved ahead of the strength check rather
+    // than looked up twice.
     const row = await db('password_resets')
       .where({ token_hash: hashToken(token), used: false })
       .where('expires_at', '>', new Date())
       .first();
     if (!row) return res.status(400).json({ error: 'This reset link is invalid or has expired' });
+
+    const user = await db('users').where({ id: row.user_id }).first();
+    const pwError = await passwordStrengthMessage(password, user ? { name: user.name, email: user.email, phone: user.phone } : null);
+    if (pwError) return res.status(400).json({ error: pwError });
 
     const hash = await bcrypt.hash(password, 12);
     await db('users').where({ id: row.user_id }).update({ password_hash: hash, token_version: db.raw('token_version + 1') });

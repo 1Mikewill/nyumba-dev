@@ -11,7 +11,7 @@ let counter = 0;
 export async function makeUser(overrides = {}) {
   counter += 1;
   const email = overrides.email || `test_user_${Date.now()}_${counter}@example.com`;
-  const password_hash = await bcrypt.hash('Passw0rd123!', 4); // low cost factor -- speed, not security, in tests
+  const password_hash = await bcrypt.hash('Omari9!Falcon2', 4); // low cost factor -- speed, not security, in tests
   const [{ id }] = await db('users').insert({
     name: overrides.name || 'Test User',
     email,
