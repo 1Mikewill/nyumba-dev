@@ -5132,12 +5132,13 @@ async function saveAlert(){
   var minBedrooms = (!bedsVal||bedsVal==='Any') ? null : parseInt(bedsVal,10) || null;
   var locVal=(document.getElementById('al-loc')||{}).value;
   var location = locVal==='All Kenya' ? null : locVal;
-  var notifyVia = [];
-  if((document.getElementById('al-notify-email')||{}).checked) notifyVia.push('email');
-  if((document.getElementById('al-notify-sms')||{}).checked) notifyVia.push('sms');
-  if((document.getElementById('al-notify-whatsapp')||{}).checked) notifyVia.push('whatsapp');
-  if((document.getElementById('al-notify-push')||{}).checked) notifyVia.push('push');
-  if(!notifyVia.length) notifyVia = ['email'];
+  // SMS/WhatsApp were never actually wired to real delivery, so the alert is
+  // always saved as email-only rather than showing channel choices that
+  // don't do anything (see notifyMatchingAlerts in server/routes/admin.js).
+  // Push is real now too (see togglePushNotifications() below), but it's an
+  // account-level browser subscription, not a per-alert choice, so it isn't
+  // one of the values stored here.
+  var notifyVia = ['email'];
 
   var btn = document.getElementById('al-save-btn');
   if(btn){ btn.disabled = true; btn.textContent = 'Saving…'; }
@@ -5156,10 +5157,6 @@ async function saveAlert(){
     var maxpEl = document.getElementById('al-maxp'); if(maxpEl) maxpEl.value='';
     var bedsEl = document.getElementById('al-beds'); if(bedsEl) bedsEl.selectedIndex=0;
     var locEl = document.getElementById('al-loc'); if(locEl) locEl.selectedIndex=0;
-    var emailEl = document.getElementById('al-notify-email'); if(emailEl) emailEl.checked=true;
-    var smsEl = document.getElementById('al-notify-sms'); if(smsEl) smsEl.checked=true;
-    var waEl = document.getElementById('al-notify-whatsapp'); if(waEl) waEl.checked=false;
-    var pushEl = document.getElementById('al-notify-push'); if(pushEl) pushEl.checked=false;
     renderAlerts();
   } catch(err){ console.error('Failed to create alert:', err); T('Unable to create alert — check your connection'); }
   finally{ if(btn){ btn.disabled = false; btn.textContent = '🔔 Save Alert'; } }
