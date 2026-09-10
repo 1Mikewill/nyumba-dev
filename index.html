@@ -533,19 +533,72 @@
     </div>
 
     <!-- DIASPORA BANNER on home -->
-    <div class="diaspora-banner" style="margin-top:48px;">
-      <div class="diaspora-flags">🇬🇧🇺🇸🇦🇪🇨🇦</div>
-      <div class="diaspora-body" style="flex:1;">
-        <h3>Investing from the diaspora?</h3>
-        <p>Over 4 million Kenyans abroad trust OMARI for remote property investment. Virtual viewings, USD/GBP pricing, SWIFT payments, and digital title deed verification - all in one place.</p>
-        <div class="diaspora-feats">
-          <span class="diaspora-feat">Virtual Viewings</span>
-          <span class="diaspora-feat">USD/GBP Pricing</span>
-          <span class="diaspora-feat">Title Deed Checks</span>
-          <span class="diaspora-feat">Legal Escrow</span>
+    <div class="diaspora-banner diaspora-banner--split" style="margin-top:48px;">
+      <div class="diaspora-top">
+        <div class="diaspora-flags">🇬🇧🇺🇸🇦🇪🇨🇦</div>
+        <div class="diaspora-body" style="flex:1;">
+          <h3>Investing from the diaspora?</h3>
+          <p>Over 4 million Kenyans abroad trust OMARI for remote property investment. Virtual viewings, USD/GBP pricing, SWIFT payments, and digital title deed verification - all in one place.</p>
+        </div>
+        <div style="flex-shrink:0;"><button class="btn bgo" onclick="SP('market')">Learn More →</button></div>
+      </div>
+      <div class="diaspora-mini-fan">
+        <div class="diaspora-mini-card dmf-1">
+          <div class="diaspora-mini-icon"><i></i><i></i><i></i><i></i></div>
+          <div class="diaspora-mini-title">Virtual Viewings</div>
+          <div class="diaspora-mini-body">Tour any listing remotely before you commit to a trip home.</div>
+        </div>
+        <div class="diaspora-mini-card dmf-2">
+          <div class="diaspora-mini-icon"><i></i><i></i><i></i><i></i></div>
+          <div class="diaspora-mini-title">USD/GBP Pricing</div>
+          <div class="diaspora-mini-body">See listing prices in the currency you actually earn in.</div>
+        </div>
+        <div class="diaspora-mini-card dmf-3">
+          <div class="diaspora-mini-icon"><i></i><i></i><i></i><i></i></div>
+          <div class="diaspora-mini-title">Title Deed Checks</div>
+          <div class="diaspora-mini-body">Every property is verified before it's ever listed.</div>
+        </div>
+        <div class="diaspora-mini-card dmf-4">
+          <div class="diaspora-mini-icon"><i></i><i></i><i></i><i></i></div>
+          <div class="diaspora-mini-title">Legal Escrow</div>
+          <div class="diaspora-mini-body">SWIFT-friendly funds held safely until the deal closes.</div>
         </div>
       </div>
-      <div style="flex-shrink:0;"><button class="btn bgo" onclick="SP('market')">Learn More →</button></div>
+    </div>
+
+    <!-- EXTRA FEATURES FAN -->
+    <div class="xf-wrap">
+      <div class="xf-head">
+        <div class="xf-eyebrow">For Property Seekers &amp; Owners</div>
+        <div class="xf-title">Everything Else You Need to <span>Succeed</span></div>
+      </div>
+      <div class="xf-fan">
+        <div class="xf-card xf-c1">
+          <div class="xf-icon"><i></i><i></i><i></i><i></i></div>
+          <div class="xf-card-title">New Listing Categories</div>
+          <div class="xf-card-body">We're expanding! List rentals, sales, land and short-stay properties, all from one dashboard.</div>
+        </div>
+        <div class="xf-card xf-c2">
+          <div class="xf-icon"><i></i><i></i><i></i><i></i></div>
+          <div class="xf-card-title">Early Payouts &amp; Exports</div>
+          <div class="xf-card-body">Keep your cash flow moving. Access early rent payouts and export detailed financial statements on demand.</div>
+        </div>
+        <div class="xf-card xf-c3">
+          <div class="xf-icon"><i></i><i></i><i></i><i></i></div>
+          <div class="xf-card-title">Multi-Currency Payments</div>
+          <div class="xf-card-body">Host diaspora buyers and accept offers in the currency that works best for your listing.</div>
+        </div>
+        <div class="xf-card xf-c4">
+          <div class="xf-icon"><i></i><i></i><i></i><i></i></div>
+          <div class="xf-card-title">Powerful Promotions</div>
+          <div class="xf-card-body">Boost visibility with featured placements and shareable referral campaigns that drive real inquiries.</div>
+        </div>
+        <div class="xf-card xf-c5">
+          <div class="xf-icon"><i></i><i></i><i></i><i></i></div>
+          <div class="xf-card-title">Verified &amp; Secure</div>
+          <div class="xf-card-body">Every listing's title deed is checked before it goes live, keeping buyers, sellers and agents protected.</div>
+        </div>
+      </div>
     </div>
 
     <!-- CTA BANNER -->
@@ -1559,7 +1612,7 @@
     </div>
     <div>
       <div class="fct">Company</div>
-      <div class="fln" onclick="openAbout()">About OMARI</div>
+      <div class="fln" onclick="SP('about')">About OMARI</div>
       <div class="fln" onclick="openBlogArticle('b5')">Blog</div>
       <div class="fln" onclick="openCareers()">Careers</div>
       <div class="fln" onclick="openAbout()">Press &amp; Media</div>
@@ -1573,6 +1626,81 @@
   </div>
 </footer>
 
+<!-- ═══ ABOUT US ═══ -->
+<div id="about" class="page">
+
+  <!-- Hero -->
+  <div class="abt-hero">
+    <div class="hbg">OMARI</div>
+    <div class="abt-hero-inner">
+      <div class="abt-eyebrow">Built for Kenya's Property Market</div>
+      <div class="abt-hero-text">We started OMARI to fix a broken listing market — fake photos, ghost agents, and no way to check a title deed from your laptop. Today, thousands of Kenyans buy, rent, and manage property through it without ever driving out to see if a listing is even real.<a href="javascript:void(0)" class="abt-scroll-link" onclick="document.getElementById('abt-numbers').scrollIntoView({behavior:'smooth'})">Learn more <em>↓</em></a></div>
+    </div>
+  </div>
+
+  <!-- Overview video -->
+  <div class="abt-video">
+    <video id="abt-video" class="abt-video-el" src="/omari-overview.mp4" poster="/omari-overview-poster.jpg" preload="none" muted loop playsinline></video>
+    <div class="abt-video-scrim"></div>
+    <div class="abt-video-caption">OMARI Platform Overview</div>
+  </div>
+
+  <!-- By the numbers -->
+  <div class="sec" id="abt-numbers">
+    <div class="abt-numbers-head">
+      <div class="abt-numbers-title">By the <em>numbers</em></div>
+      <div class="abt-numbers-sub">The data speaks for itself — thousands of verified listings, agents who stick around, and Kenyans across every county finding a place to call home.</div>
+    </div>
+    <div class="abt-stats-grid">
+      <div class="abt-stat-card"><div class="abt-stat-icon" style="background:#F3DFA0;">🏠</div><div class="abt-stat-num">3,200+</div><div class="abt-stat-lbl">Properties listed</div></div>
+      <div class="abt-stat-card"><div class="abt-stat-icon" style="background:#BFDAD5;">✅</div><div class="abt-stat-num">820+</div><div class="abt-stat-lbl">Verified agents</div></div>
+      <div class="abt-stat-card"><div class="abt-stat-icon" style="background:#9DBBA0;">🗺️</div><div class="abt-stat-num">47</div><div class="abt-stat-lbl">Counties covered</div></div>
+      <div class="abt-stat-card"><div class="abt-stat-icon" style="background:#E2BFB8;">👥</div><div class="abt-stat-num">50K+</div><div class="abt-stat-lbl">Monthly visitors</div></div>
+    </div>
+  </div>
+
+  <!-- CTA band -->
+  <div class="abt-cta">
+    <div class="hbg">KE</div>
+    <div class="abt-cta-inner">
+      <div class="abt-cta-title">Find your next <em>address</em></div>
+      <p class="abt-cta-body">Every listing you've bookmarked, every viewing you've booked, every deposit you've paid safely through M-Pesa — it all starts with a search on OMARI.</p>
+      <button class="btn bgo" onclick="SP('properties')">Browse Properties →</button>
+    </div>
+  </div>
+
+  <!-- Which one are you -->
+  <div class="sec">
+    <div class="abt-split-head">So, <span class="abt-highlight">which one</span> are you?</div>
+    <div class="abt-cols">
+      <div class="abt-col abt-col-dark">
+        <div class="abt-col-head">Selling or renting out?</div>
+        <div class="abt-col-sub">List with OMARI and start reaching buyers today.</div>
+        <div class="abt-col-list">
+          <div class="abt-check"><div class="abt-check-dot">✓</div><div><div class="abt-check-title">No upfront listing fees</div><div class="abt-check-desc">Create your account and list your first property for free.</div></div></div>
+          <div class="abt-check"><div class="abt-check-dot">✓</div><div><div class="abt-check-title">Verified buyer &amp; renter traffic</div><div class="abt-check-desc">Every inquiry comes from a real, signed-in user — not a bot.</div></div></div>
+          <div class="abt-check"><div class="abt-check-dot">✓</div><div><div class="abt-check-title">Fast M-Pesa payouts</div><div class="abt-check-desc">Booking and rent payments settle to your verified number quickly.</div></div></div>
+          <div class="abt-check"><div class="abt-check-dot">✓</div><div><div class="abt-check-title">Title deed verification</div><div class="abt-check-desc">We check ownership documents before a listing goes live.</div></div></div>
+          <div class="abt-check"><div class="abt-check-dot">✓</div><div><div class="abt-check-title">Diaspora reach</div><div class="abt-check-desc">USD/GBP pricing and virtual viewings for buyers abroad.</div></div></div>
+        </div>
+        <button class="btn bgo" onclick="SP('list-property')">List a Property</button>
+      </div>
+      <div class="abt-col abt-col-light">
+        <div class="abt-col-head">Looking for a place?</div>
+        <div class="abt-col-sub">See what's available near you this week.</div>
+        <div class="abt-col-list">
+          <div class="abt-check"><div class="abt-check-dot">✓</div><div><div class="abt-check-title">Verified listings only</div><div class="abt-check-desc">Every property is checked before it's ever shown to you.</div></div></div>
+          <div class="abt-check"><div class="abt-check-dot">✓</div><div><div class="abt-check-title">M-Pesa payments</div><div class="abt-check-desc">Pay deposits and bookings directly, no cash handoffs.</div></div></div>
+          <div class="abt-check"><div class="abt-check-dot">✓</div><div><div class="abt-check-title">Property alerts</div><div class="abt-check-desc">Get notified the moment a new match goes live.</div></div></div>
+          <div class="abt-check"><div class="abt-check-dot">✓</div><div><div class="abt-check-title">Mortgage calculator</div><div class="abt-check-desc">Know what you can afford before you view a single property.</div></div></div>
+          <div class="abt-check"><div class="abt-check-dot">✓</div><div><div class="abt-check-title">Virtual viewings</div><div class="abt-check-desc">Tour a home from anywhere, including from abroad.</div></div></div>
+        </div>
+        <button class="btn bg" onclick="SP('properties')">Browse Properties</button>
+      </div>
+    </div>
+  </div>
+
+</div>
 
 <!-- ═══ INTERIOR DECOR MARKETPLACE ═══ -->
 <div id="decor" class="page"><div class="sec">

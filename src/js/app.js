@@ -1314,6 +1314,14 @@ function SP(id,btn){
   }
   document.querySelectorAll('.page').forEach(function(p){p.classList.remove('act');});
   var el=document.getElementById(id);if(el)el.classList.add('act');
+  // Pause/reset any page video that isn't the one being navigated to, so a
+  // looping background video (e.g. the About page overview clip) doesn't
+  // keep playing invisibly -- and burning CPU/battery -- after the user
+  // navigates away. preload="none" on those videos means this is cheap:
+  // there's nothing to pause until playback was actually started below.
+  document.querySelectorAll('.page:not(.act) video').forEach(function(v){
+    try{ v.pause(); v.currentTime=0; }catch(e){}
+  });
   document.querySelectorAll('.nl').forEach(function(l){l.classList.remove('on');});
   if(btn)btn.classList.add('on');
   else{
@@ -1337,6 +1345,7 @@ function SP(id,btn){
     SP('forgot-password');
     return;
   }
+  if(id==='about'){ var abtV=document.getElementById('abt-video'); if(abtV){ abtV.play().catch(function(){}); } }
   if(id==='wishlist')        renderWish();
   if(id==='alerts')          { renderAlerts(); refreshPushUI(); }
   if(id==='bookings')        renderBookings();
@@ -3923,7 +3932,7 @@ setTimeout(initSearchOverlay, 300);
 // Patch footer About/Careers links
 document.querySelectorAll('.fln').forEach(function(l){
   var t=l.textContent.trim();
-  if(t==='About OMARI'||t==='About')          l.onclick=openAbout;
+  if(t==='About OMARI'||t==='About')          l.onclick=function(){SP('about');};
   if(t==='Careers')                           l.onclick=openCareers;
   if(t==='Blog'||t==='Blog & Insights')       l.onclick=function(){SP('blog');};
   if(t==='+ List a Property'||t==='List a Property') l.onclick=function(){SP('list-property');};
