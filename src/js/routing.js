@@ -17,3 +17,64 @@ export function pathToRoute(pathname){
   if(m){ return {id:'properties', mode:(m[1]==='rent'?'rent':'buy'), county:m[2]?unslugifyCounty(m[2]):null}; }
   return {id:pathname.replace(/^\/|\/$/g,'') || 'home'};
 }
+
+// ── Route metadata & policy ─────────────────────────────────────────────
+// Moved out of app.js so routing.js is the single place that answers "what
+// page is this, what's its title/meta, and who's allowed to see it" --
+// previously the router (SP(), still in app.js) lived in one file while its
+// own policy tables lived in another.
+
+export const PAGE_META = {
+  stays:    {title:'BnB & Stays - OMARI',    desc:'Short-term BnB and stay rentals across Kenya.'},
+  land:     {title:'Land & Plots - OMARI',      desc:'Land and plots for sale across Kenya.'},
+  agents:   {title:'Find an Agent - OMARI',     desc:'Verified real estate agents across Kenya.'},
+  market:   {title:'Market Trends - OMARI',     desc:'Kenya property market trends and price data.'},
+  services: {title:'Home Services - OMARI',     desc:'Trusted home service providers across Kenya.'},
+};
+
+export function updatePageMeta(id, ctx){
+  var title, desc;
+  if(id==='properties'){
+    var modeLabel = (ctx && ctx.mode==='rent') ? 'Rent' : 'Buy';
+    var county = ctx && ctx.county;
+    title = (county ? modeLabel+' Properties in '+county : modeLabel+' Properties') + ' - OMARI';
+    desc = county ? ('Properties to '+(ctx.mode==='rent'?'rent':'buy')+' in '+county+', Kenya.') : 'Browse properties for sale and rent across Kenya.';
+  } else if(id==='home'){
+    title = 'OMARI - Kenya Real Estate';
+    desc = "Kenya's premier real estate platform — buy, rent, stay, or invest across Kenya.";
+  } else if(PAGE_META[id]){
+    title = PAGE_META[id].title;
+    desc = PAGE_META[id].desc;
+  } else {
+    title = 'OMARI - Kenya Real Estate';
+    desc = "Kenya's premier real estate platform.";
+  }
+  document.title = title;
+  var metaDesc = document.getElementById('meta-description');
+  if(metaDesc) metaDesc.setAttribute('content', desc);
+}
+
+// Every role dashboard previously rendered unconditionally regardless of who
+// (or whether anyone) was signed in -- reachable directly via URL/back-button
+// since bootstrapRouteFromUrl/popstate both dispatch through SP() too. The
+// underlying data was always safe (every API route enforces its own
+// auth/role check server-side), but the page shell itself would render and
+// then show a confusing "unable to load" error instead of redirecting.
+export var ROLE_DASHBOARD_PAGES = {
+  'user-dashboard': 'buyer', 'agent-dashboard': 'agent',
+  'landlord-dashboard': 'landlord', 'provider-dashboard': 'provider',
+  'admin-dashboard': 'admin',
+};
+
+// Shows the real form for an agent/landlord/admin, or the "you don't have
+// permission" gate for everyone else. Extracted so it can be re-run once the
+// real session is known, not just once at the moment the page is opened --
+// see the sessionRestorePromise.then(...) call at its call site in app.js.
+export function applyListPropertyRoleGate(){
+  var lpRole = window.currentUser && window.currentUser.role;
+  var lpCanList = lpRole==='agent' || lpRole==='landlord' || lpRole==='admin';
+  var lpGate = document.getElementById('lp-role-gate');
+  var lpFormWrap = document.getElementById('lp-form-wrap');
+  if(lpGate) lpGate.style.display = lpCanList ? 'none' : '';
+  if(lpFormWrap) lpFormWrap.style.display = lpCanList ? 'grid' : 'none';
+}

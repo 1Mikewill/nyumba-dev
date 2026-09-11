@@ -1,0 +1,181 @@
+// Home Services public page — header/trust bar, the four service tabs
+// (Book, Providers, My Bookings, Emergency), category chips, and the
+// "how it works" strip. Extracted verbatim from index.html's static
+// #services markup.
+//
+// Unlike stays, this renders once at BOOT (called from renderAll(), see
+// app.js), not lazily on first visit: renderAll() unconditionally calls
+// loadBookProviders() to populate #g-svc (the Book tab's default grid),
+// and that call has always run at boot regardless of which page is
+// active, so #g-svc must already exist by the time it fires. The
+// Providers tab's own grid (#g-provs) stays genuinely lazy, loadProviders()
+// only runs when the user actually clicks that tab (setSvcTab('providers')),
+// which is unaffected by this extraction since it already worked that way.
+
+export function renderServicesPage() {
+  const root = document.getElementById('services');
+  if (!root) return;
+
+  root.innerHTML = `
+<div class="sec">
+
+  <!-- Header -->
+  <div style="display:flex;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-bottom:8px;">
+    <div>
+      <div class="st" style="margin-bottom:4px;">Home <span>Services</span></div>
+      <div class="ssub">Vetted fundis, cleaners &amp; specialists - book via app or WhatsApp, pay via M-Pesa</div>
+    </div>
+    <button class="btn bgo" style="font-size:12px;" onclick="openJoinAsProvider()">Join as Provider →</button>
+  </div>
+
+  <!-- Trust bar -->
+  <div style="display:flex;gap:16px;flex-wrap:wrap;margin-bottom:24px;">
+    <div style="display:flex;align-items:center;gap:7px;font-size:12.5px;color:var(--stone);">
+      <span style="color:#2A9D8F;font-size:16px;">✓</span> Background-checked providers
+    </div>
+    <div style="display:flex;align-items:center;gap:7px;font-size:12.5px;color:var(--stone);">
+      <span style="color:#2A9D8F;font-size:16px;">✓</span> Fixed-range pricing upfront
+    </div>
+    <div style="display:flex;align-items:center;gap:7px;font-size:12.5px;color:var(--stone);">
+      <span style="color:#2A9D8F;font-size:16px;">✓</span> M-Pesa cashless payments
+    </div>
+    <div style="display:flex;align-items:center;gap:7px;font-size:12.5px;color:var(--stone);">
+      <span style="color:#2A9D8F;font-size:16px;">✓</span> Rated after every job
+    </div>
+  </div>
+
+  <!-- Tabs -->
+  <div class="hscroll-fade" style="display:flex;gap:4px;background:var(--sur2);border-radius:10px;padding:4px;margin-bottom:24px;overflow-x:auto;">
+    <button class="svc-tab active" id="svtab-book" onclick="setSvcTab('book')" style="flex:0 0 auto;min-width:100px;padding:8px 14px;border:none;background:var(--sur);border-radius:7px;font-size:12.5px;font-weight:600;cursor:pointer;color:var(--dark);white-space:nowrap;">🔍 Book a Service</button>
+    <button class="svc-tab" id="svtab-providers" onclick="setSvcTab('providers')" style="flex:0 0 auto;min-width:100px;padding:8px 14px;border:none;background:transparent;border-radius:7px;font-size:12.5px;font-weight:600;cursor:pointer;color:var(--stone);white-space:nowrap;">👷 Providers</button>
+    <button class="svc-tab" id="svtab-mybookings" onclick="setSvcTab('mybookings')" style="flex:0 0 auto;min-width:120px;padding:8px 14px;border:none;background:transparent;border-radius:7px;font-size:12.5px;font-weight:600;cursor:pointer;color:var(--stone);white-space:nowrap;">📋 My Bookings</button>
+    <button class="svc-tab" id="svtab-emergency" onclick="setSvcTab('emergency')" style="flex:0 0 auto;min-width:110px;padding:8px 14px;border:none;background:transparent;border-radius:7px;font-size:12.5px;font-weight:600;cursor:pointer;color:var(--stone);white-space:nowrap;">🚨 Emergency</button>
+  </div>
+
+  <!-- BOOK TAB -->
+  <div id="svc-panel-book">
+    <div style="font-size:12px;font-weight:700;color:var(--stone);text-transform:uppercase;letter-spacing:.06em;margin-bottom:14px;">Service Categories</div>
+    <div class="fb" style="margin-bottom:20px;">
+      <div class="fc on" onclick="filterSvcs(this,'all')">All Services</div>
+      <div class="fc" onclick="filterSvcs(this,'plumbing')">🔧 Plumbing</div>
+      <div class="fc" onclick="filterSvcs(this,'electrical')">⚡ Electrical</div>
+      <div class="fc" onclick="filterSvcs(this,'cleaning')">🧹 Cleaning</div>
+      <div class="fc" onclick="filterSvcs(this,'carpentry')">🔨 Carpentry</div>
+      <div class="fc" onclick="filterSvcs(this,'landscaping')">🌿 Landscaping</div>
+      <div class="fc" onclick="filterSvcs(this,'security')">🔒 Security</div>
+    </div>
+    <div class="sg" id="g-svc"></div>
+
+    <!-- How it works -->
+    <div style="margin-top:36px;background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:24px;">
+      <div style="font-size:14px;font-weight:700;margin-bottom:18px;">How it works</div>
+      <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:16px;">
+        <div style="text-align:center;">
+          <div style="font-size:28px;margin-bottom:8px;">📋</div>
+          <div style="font-weight:600;font-size:12.5px;margin-bottom:4px;">1. Book</div>
+          <div style="font-size:11.5px;color:var(--stone);">Submit request via app or WhatsApp</div>
+        </div>
+        <div style="text-align:center;">
+          <div style="font-size:28px;margin-bottom:8px;">👷</div>
+          <div style="font-weight:600;font-size:12.5px;margin-bottom:4px;">2. Matched</div>
+          <div style="font-size:11.5px;color:var(--stone);">We assign the best nearby provider</div>
+        </div>
+        <div style="text-align:center;">
+          <div style="font-size:28px;margin-bottom:8px;">🔧</div>
+          <div style="font-weight:600;font-size:12.5px;margin-bottom:4px;">3. Job done</div>
+          <div style="font-size:11.5px;color:var(--stone);">Provider arrives and completes the job</div>
+        </div>
+        <div style="text-align:center;">
+          <div style="font-size:28px;margin-bottom:8px;">📱</div>
+          <div style="font-weight:600;font-size:12.5px;margin-bottom:4px;">4. Pay &amp; Rate</div>
+          <div style="font-size:11.5px;color:var(--stone);">Pay via M-Pesa, rate the provider</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- PROVIDERS TAB -->
+  <div id="svc-panel-providers" style="display:none;">
+    <div style="display:flex;gap:10px;margin-bottom:18px;flex-wrap:wrap;">
+      <input class="fi" id="prov-search" placeholder="Search providers…" style="flex:1;min-width:180px;font-size:13px;" oninput="filterProviders(this.value)">
+      <select class="fi" id="prov-skill-filter" style="font-size:13px;" onchange="filterProvidersBySkill(this.value)">
+        <option value="">All skills</option>
+        <option value="plumbing">Plumbing</option>
+        <option value="electrical">Electrical</option>
+        <option value="cleaning">Cleaning</option>
+        <option value="carpentry">Carpentry</option>
+        <option value="painting">Painting</option>
+        <option value="landscaping">Landscaping & Gardening</option>
+        <option value="masonry">Masonry & Concrete</option>
+        <option value="roofing">Roofing</option>
+        <option value="welding">Welding & Metalwork</option>
+        <option value="appliance_repair">Appliance Repair</option>
+        <option value="hvac">HVAC & AC Repair</option>
+        <option value="pest_control">Pest Control & Fumigation</option>
+        <option value="moving">Moving & Relocation</option>
+        <option value="interior_design">Interior Design</option>
+        <option value="tiling">Tiling</option>
+        <option value="plastering">Plastering</option>
+        <option value="solar">Solar Installation</option>
+        <option value="security_cctv">CCTV & Security Installation</option>
+        <option value="locksmith">Locksmith</option>
+        <option value="catering">Catering</option>
+        <option value="event_planning">Event Planning</option>
+        <option value="photography">Photography & Videography</option>
+        <option value="it_support">IT & Computer Repair</option>
+        <option value="mechanic">Vehicle Mechanic</option>
+        <option value="tutoring">Tutoring</option>
+        <option value="babysitting">Babysitting & Nanny Services</option>
+        <option value="pool_maintenance">Pool Maintenance</option>
+      </select>
+      <label style="display:flex;align-items:center;gap:6px;font-size:12.5px;cursor:pointer;">
+        <input type="checkbox" id="top-pro-only" onchange="filterTopPros(this.checked)"> Top Pro only
+      </label>
+    </div>
+    <div id="g-provs" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:16px;"></div>
+  </div>
+
+  <!-- MY BOOKINGS TAB -->
+  <div id="svc-panel-mybookings" style="display:none;">
+    <div id="my-svc-bookings">
+      <div style="text-align:center;padding:48px 20px;">
+        <div style="font-size:40px;margin-bottom:12px;">📋</div>
+        <div style="font-size:15px;font-weight:600;margin-bottom:6px;">No bookings yet</div>
+        <div style="font-size:13px;color:var(--stone);margin-bottom:18px;">Book a service to get started</div>
+        <button class="btn bp" onclick="setSvcTab('book')">Browse Services</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- EMERGENCY TAB -->
+  <div id="svc-panel-emergency" style="display:none;">
+    <div style="background:linear-gradient(135deg,#E63946,#c1121f);color:#fff;border-radius:14px;padding:20px;margin-bottom:24px;">
+      <div style="font-size:16px;font-weight:700;margin-bottom:4px;">🚨 Emergency Service</div>
+      <div style="font-size:13px;opacity:.9;">Same-day or within 2 hours. 50% surge applies. Available 24/7.</div>
+    </div>
+    <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:14px;margin-bottom:28px;">
+      <button class="btn" style="background:#E63946;color:#fff;border:none;padding:20px;border-radius:12px;font-size:14px;font-weight:700;cursor:pointer;flex-direction:column;align-items:center;gap:8px;" onclick="openEmergencyBooking('plumbing')">
+        🔧<br><span style="font-size:12px;">Emergency Plumbing</span>
+      </button>
+      <button class="btn" style="background:#E63946;color:#fff;border:none;padding:20px;border-radius:12px;font-size:14px;font-weight:700;cursor:pointer;flex-direction:column;align-items:center;gap:8px;" onclick="openEmergencyBooking('electrical')">
+        ⚡<br><span style="font-size:12px;">Emergency Electrical</span>
+      </button>
+      <button class="btn" style="background:#E63946;color:#fff;border:none;padding:20px;border-radius:12px;font-size:14px;font-weight:700;cursor:pointer;flex-direction:column;align-items:center;gap:8px;" onclick="openEmergencyBooking('security')">
+        🔒<br><span style="font-size:12px;">Security Issue</span>
+      </button>
+      <button class="btn" style="background:#E63946;color:#fff;border:none;padding:20px;border-radius:12px;font-size:14px;font-weight:700;cursor:pointer;flex-direction:column;align-items:center;gap:8px;" onclick="openEmergencyBooking('pest')">
+        🐛<br><span style="font-size:12px;">Pest Emergency</span>
+      </button>
+    </div>
+    <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:12px;padding:16px;">
+      <div style="font-size:13px;font-weight:600;margin-bottom:6px;">📱 WhatsApp Emergency Hotline</div>
+      <div style="font-size:12.5px;color:var(--stone);margin-bottom:12px;">Message us directly for fastest response - a dispatcher will assign a provider within 30 minutes.</div>
+      <button class="btn" style="background:#25D366;color:#fff;border:none;width:100%;justify-content:center;border-radius:8px;padding:11px;font-size:13px;font-weight:700;cursor:pointer;" onclick="window.open('https://wa.me/254700000000?text=EMERGENCY: I need immediate help with','_blank')">
+        📱 WhatsApp Emergency Line
+      </button>
+    </div>
+  </div>
+
+</div>
+`;
+}
