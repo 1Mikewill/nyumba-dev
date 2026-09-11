@@ -5,18 +5,31 @@ import path from 'path';
 
 // Regression guard for the P1 "unwired backends" report (follow-up to the P0
 // fake-payment report, same pattern at smaller scale): a real, working
-// backend existed for Stays host tools and for Emergency Service, but the
-// frontend showed fabricated data or a fake success toast instead of calling
-// it. Land Enquiry (the report's Finding B) is deliberately NOT covered here
-// -- wiring it turned out to depend on the Buy/Rent/Stay/Land listing grids'
-// pre-existing PROPS/AGENTS mock data problem, which is its own, larger,
-// separately-flagged issue, not yet fixed.
+// backend existed for Stays host tools, Emergency Service, and Land Enquiry,
+// but the frontend showed fabricated data or a fake success toast instead of
+// calling it.
+//
+// Land Enquiry (Finding B) turned out to be bigger than the report scoped:
+// the #m-land modal read from PROPS[id]/AGENTS, a hardcoded mock dataset
+// (fake agent keys like 'agt-jm', not real users.id), not real listings.
+// Wiring "Send Enquiry" straight to createLeadForAgent() as scoped would
+// have submitted a fake agentId. The real fix: the Land page already fetched
+// real listings into #g-land (loadListingsGrid('g-land','land',...)), but
+// realPropCard()'s action-button map had no 'land' entry, so no button ever
+// rendered; server/routes/bookings.js's real "Enquire creates a CRM lead"
+// logic was also rent-only. Both are now real for land too, via a new
+// ORealLand()/submitLandEnquiry() pair that mirrors the existing OBuy/ORent
+// pattern exactly, kept separate from the legacy mock-driven OLand() (still
+// used by the property-detail modal, similar-properties panel, and map
+// markers -- a separate, wider, not-yet-fixed instance of the same PROPS
+// mock-data problem, out of scope here).
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const FILES = {
   'src/js/app.js': readFileSync(path.join(here, '..', 'src', 'js', 'app.js'), 'utf8'),
   'src/js/pages/services.js': readFileSync(path.join(here, '..', 'src', 'js', 'pages', 'services.js'), 'utf8'),
 };
+const BOOKINGS_ROUTE = readFileSync(path.join(here, '..', 'server', 'routes', 'bookings.js'), 'utf8');
 
 describe('Stays "Host" tools stay wired to the real stays_ext.js endpoints', () => {
   const app = FILES['src/js/app.js'];
@@ -59,5 +72,32 @@ describe('Emergency Service stays wired to the real booking flow', () => {
 
   it('never reintroduces the fake WhatsApp hotline number', () => {
     expect(services).not.toMatch(/254700000000/);
+  });
+});
+
+describe('Land Enquiry stays wired to real listings, not the mock PROPS array', () => {
+  const app = FILES['src/js/app.js'];
+
+  it('gives the Land page grid a real, backend-backed enquire action', () => {
+    expect(app).toMatch(/function\s+ORealLand\s*\(/);
+    expect(app).toMatch(/function\s+submitLandEnquiry\s*\(/);
+    expect(app).toMatch(/land:\s*\{label:'Enquire',\s*fn:'ORealLand'\}/);
+  });
+
+  it('reads the real listing (REAL_PROPERTIES_CACHE), not the mock PROPS object', () => {
+    const fnMatch = app.match(/function ORealLand\(id\)\{([\s\S]*?)\n\}/);
+    expect(fnMatch, 'ORealLand() should exist').toBeTruthy();
+    const body = fnMatch[1];
+    expect(body).toMatch(/REAL_PROPERTIES_CACHE\[id\]/);
+    expect(body).not.toMatch(/\bPROPS\[id\]/);
+  });
+
+  it('never reintroduces the fake "Enquiry sent!" toast with no real request', () => {
+    expect(app).not.toMatch(/CM\('m-land'\);T\('Enquiry sent! Agent will contact you within 24 hrs/);
+  });
+
+  it('files a real CRM lead for a land enquiry, the same way rent enquiries already do', () => {
+    expect(BOOKINGS_ROUTE).toMatch(/type === 'rent' \|\| type === 'land'/);
+    expect(BOOKINGS_ROUTE).toMatch(/createLeadForAgent/);
   });
 });

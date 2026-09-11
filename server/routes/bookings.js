@@ -42,6 +42,12 @@ router.post('/', requireAuth, async (req, res) => {
     // both on the booking row so the ledger split at payment time can't drift
     // from what was actually charged.
     let rentListing = null;
+    // Fetched for any type that should file a real CRM lead below (rent
+    // already did; land joins it as part of wiring the real Land Enquiry
+    // flow -- see the P1 report's Finding B). Kept as a separate variable
+    // from rentListing rather than reusing it, since land has no deposit/
+    // agency-fee pricing math and shouldn't run through that block at all.
+    let leadListing = null;
     if (type === 'rent') {
       rentListing = await db('listings').where({ id: listing_id }).first();
       if (!rentListing) return res.status(404).json({ error: 'Listing not found' });
@@ -54,8 +60,13 @@ router.post('/', requireAuth, async (req, res) => {
       insert.deposit_amount = deposit_amount;
       insert.agency_fee_amount = agency_fee_amount;
       insert.total_amount = deposit_amount + agency_fee_amount;
+      leadListing = rentListing;
     } else {
       insert.total_amount = total_amount;
+      if (type === 'land') {
+        leadListing = await db('listings').where({ id: listing_id }).first();
+        if (!leadListing) return res.status(404).json({ error: 'Listing not found' });
+      }
     }
 
     const [{ id }] = await db('bookings').insert(insert).returning('id');
@@ -67,14 +78,18 @@ router.post('/', requireAuth, async (req, res) => {
     // past the response -- createLeadForAgent still fails silently on its
     // own terms (see server/leads.js), this just makes sure that failure (or
     // success) is fully settled before we respond, not orphaned afterward.
-    if (type === 'rent' && rentListing && rentListing.agent_id) {
+    // Originally rent-only; extended to land the same way once Land Enquiry
+    // got wired to real listings instead of the mock PROPS array.
+    if ((type === 'rent' || type === 'land') && leadListing && leadListing.agent_id) {
       await createLeadForAgent(db, {
-        agentId: rentListing.agent_id, buyerId: req.user.id, source: 'listing',
-        propertyType: rentListing.property_type, preferredLocation: rentListing.county,
-        budgetMin: Number(rentListing.price), budgetMax: Number(rentListing.price),
-        matchedListingId: rentListing.id,
-        notes: `Enquired about "${rentListing.title}" via the website.`,
-      }).catch(err => console.error('Failed to create lead from rent enquiry:', err.message || err));
+        agentId: leadListing.agent_id, buyerId: req.user.id, source: 'listing',
+        propertyType: leadListing.property_type, preferredLocation: leadListing.county,
+        budgetMin: Number(leadListing.price), budgetMax: Number(leadListing.price),
+        matchedListingId: leadListing.id,
+        notes: type === 'land'
+          ? `Land enquiry about "${leadListing.title}" via the website.${notes ? ' Notes: ' + notes : ''}`
+          : `Enquired about "${leadListing.title}" via the website.`,
+      }).catch(err => console.error(`Failed to create lead from ${type} enquiry:`, err.message || err));
     }
 
     res.status(201).json({ id, reference: (await db('bookings').where({ id }).first()).reference });

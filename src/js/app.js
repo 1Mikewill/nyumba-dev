@@ -477,7 +477,7 @@ function realPropCard(row){
   var waDigits = normalizeKenyanPhone(row.agent_phone);
   var badgeText = row.type==='rent' ? 'For Rent' : row.type==='land' ? 'Land' : row.type==='stay' ? 'BnB & Stays' : 'For Sale';
   var badgeClass = row.type==='rent' ? 'bbr' : row.type==='land' ? 'bbl' : row.type==='stay' ? 'bby' : 'bbs';
-  var realActMap = {stay:{label:'Book', fn:'OS_stay'}, rent:{label:'Enquire', fn:'ORent'}, buy:{label:'Schedule Viewing', fn:'OBuy'}};
+  var realActMap = {stay:{label:'Book', fn:'OS_stay'}, rent:{label:'Enquire', fn:'ORent'}, buy:{label:'Schedule Viewing', fn:'OBuy'}, land:{label:'Enquire', fn:'ORealLand'}};
   var realAction = realActMap[row.type];
   var actionBtn = realAction ? '<button class="pcta" onclick="event.stopPropagation();'+realAction.fn+'('+row.id+')">'+realAction.label+'</button>' : '';
   return '<div class="pc" data-pid="'+row.id+'" onclick="showRealListingQuickView('+row.id+')">'
@@ -557,7 +557,7 @@ function showRealListingQuickView(id){
     agentEl.innerHTML = '';
   }
 
-  var realActMap = {stay:{label:'📅 Book Now', fn:OS_stay}, rent:{label:'💬 Enquire', fn:ORent}, buy:{label:'📅 Schedule Viewing', fn:OBuy}};
+  var realActMap = {stay:{label:'📅 Book Now', fn:OS_stay}, rent:{label:'💬 Enquire', fn:ORent}, buy:{label:'📅 Schedule Viewing', fn:OBuy}, land:{label:'💬 Enquire', fn:ORealLand}};
   var act = realActMap[row.type];
   var actionBtn = document.getElementById('rv-action-btn');
   if(act){
@@ -853,6 +853,68 @@ async function startBuyBooking(){
   finally{ if(btn){ btn.disabled=false; btn.textContent='Request Viewing'; } }
 }
 window.startBuyBooking=startBuyBooking;
+
+// Real Land Enquiry -- P1 report Finding B. The Land page (SP('land')) has
+// fetched real listings into #g-land via loadListingsGrid()/realPropCard()
+// for a while, but realActMap had no 'land' entry so no action button ever
+// rendered, and the legacy OLand(id) below (kept as-is, still used by the
+// older PROPS-mock call sites -- property-detail modal, similar-properties,
+// map markers) reads from the mock PROPS object, not REAL_PROPERTIES_CACHE,
+// so it can't be reused here. Mirrors OBuy/ORent exactly: real listing,
+// real _activeBooking, real POST /api/bookings, real CRM lead (see
+// server/routes/bookings.js, extended to fire on type:'land' too).
+function ORealLand(id){
+  const row=REAL_PROPERTIES_CACHE[id];if(!row)return;
+  if(!window.currentUser){ T('Please sign in to enquire'); SP('signin'); return; }
+  _activeBooking={type:'land',listingId:id};
+  document.getElementById('la-t').textContent='Land Enquiry';
+  document.getElementById('la-nm').textContent=row.title;
+  document.getElementById('la-lc').textContent='📍 '+(row.town||row.area||'')+', '+row.county+(row.size?' · '+escapeHtml(row.size):'');
+  document.getElementById('la-name').value=(window.currentUser&&window.currentUser.name)||'';
+  document.getElementById('la-ph').value=(window.currentUser&&window.currentUser.phone)||'';
+  document.getElementById('la-purpose').selectedIndex=0;
+  document.getElementById('la-budget').selectedIndex=0;
+  document.getElementById('la-msg').value='';
+  const price=Number(row.price)||0;
+  if(price){
+    const sd=row.zoning==='Commercial'?price*.04:price*.02;
+    const lf=price*.01, ac=price*.03;
+    document.getElementById('la-pv').textContent='KES '+price.toLocaleString();
+    document.getElementById('la-sd').textContent=fmt(sd)+(row.zoning==='Commercial'?' (4% commercial)':' (2% residential)');
+    document.getElementById('la-lf').textContent=fmt(lf);
+    document.getElementById('la-ac').textContent=fmt(ac);
+    document.getElementById('la-tot').textContent=fmt(price+sd+lf+ac);
+  }
+  OM2('m-land');
+}
+window.ORealLand=ORealLand;
+
+async function submitLandEnquiry(){
+  if(!window.currentUser){ T('Please sign in to enquire'); SP('signin'); return; }
+  var b=_activeBooking; if(!b||b.type!=='land') return;
+  var name=(document.getElementById('la-name')||{}).value.trim();
+  var phone=(document.getElementById('la-ph')||{}).value.trim();
+  var purpose=(document.getElementById('la-purpose')||{}).value;
+  var budget=(document.getElementById('la-budget')||{}).value;
+  var message=(document.getElementById('la-msg')||{}).value.trim();
+  if(!name||!phone){ T('Please enter your name and phone number'); return; }
+  var btn=document.getElementById('la-submit-btn');
+  if(btn){ btn.disabled=true; btn.textContent='Sending…'; }
+  try{
+    var res=await fetch('/api/bookings',{
+      method:'POST', headers:{'Content-Type':'application/json', Authorization:'Bearer '+localStorage.getItem('omari_token')},
+      body: JSON.stringify({ listing_id:b.listingId, type:'land',
+        notes:'Purpose: '+purpose+' · Budget: '+budget+(message?'\n'+message:'') }),
+    });
+    var data=await res.json();
+    if(!res.ok){ T(data.error||'Unable to send enquiry'); return; }
+    CM('m-land');
+    T('Enquiry sent! Agent will contact you within 24 hrs ✓');
+    if(typeof renderBookings==='function') renderBookings();
+  } catch(err){ console.error('Failed to send land enquiry:',err); T('Unable to submit — check your connection'); }
+  finally{ if(btn){ btn.disabled=false; btn.textContent='Send Enquiry'; } }
+}
+window.submitLandEnquiry=submitLandEnquiry;
 
 function ORent(id){
   const row=REAL_PROPERTIES_CACHE[id];if(!row)return;

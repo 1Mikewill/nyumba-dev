@@ -61,6 +61,38 @@ describe('POST /api/bookings -- "Enquire" creates a real Pipeline lead for the l
     const lead = await db('leads').where({ agent_id: agent.id }).first();
     expect(lead).toBeFalsy();
   });
+
+  // Land Enquiry (P1 report Finding B): the frontend used to read from a mock
+  // PROPS/AGENTS object and never call the server at all. Now real, wired
+  // through the same POST /api/bookings path as Rent Enquire -- the
+  // lead-creation gate below used to be rent-only, widened to include land.
+  it('creates a new_inquiry lead for the agent when a buyer enquires about a land listing', async () => {
+    const { user: agent } = await makeAuthedUser({ role: 'agent' });
+    const { token: buyerToken, user: buyer } = await makeAuthedUser({ role: 'buyer', name: 'Land Buyer', phone: '0733112233' });
+    const [{ id: listingId }] = await db('listings').insert({
+      slug: 'lead-land-listing', title: 'Lead Test Plot', type: 'land', county: 'Kiambu', town: 'Ruaka',
+      price: 8000000, agent_id: agent.id, status: 'live',
+    }).returning('id');
+
+    const res = await request(app).post('/api/bookings').set('Authorization', `Bearer ${buyerToken}`)
+      .send({ listing_id: listingId, type: 'land', notes: 'Purpose: Residential development · Budget: 5M-10M' });
+    expect(res.status).toBe(201);
+
+    const lead = await db('leads').where({ agent_id: agent.id }).first();
+    expect(lead).toBeTruthy();
+    expect(lead.stage).toBe('new_inquiry');
+    expect(lead.source).toBe('listing');
+    expect(lead.phone).toBe(buyer.phone);
+    expect(lead.name).toBe(buyer.name);
+    expect(lead.matched_listing_id).toBe(listingId);
+  });
+
+  it('returns 404 for a land enquiry against a listing that does not exist', async () => {
+    const { token: buyerToken } = await makeAuthedUser({ role: 'buyer', phone: '0733112244' });
+    const res = await request(app).post('/api/bookings').set('Authorization', `Bearer ${buyerToken}`)
+      .send({ listing_id: 999999999, type: 'land' });
+    expect(res.status).toBe(404);
+  });
 });
 
 describe('POST /api/alerts -- creating a price alert generates leads for agents with a real matching listing', () => {
