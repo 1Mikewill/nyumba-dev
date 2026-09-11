@@ -962,6 +962,7 @@ function adminSetSection(section, el) {
     ledger: ['Ledger', 'Real double-entry account balances, reconciled against posted transactions.'],
     users: ['Users', 'Search, manage roles, and suspend/reactivate any account.'],
     audit: ['Audit Log', 'Every moderation action taken through this dashboard, and which admin took it.'],
+    ops: ['Ops Board', "Internal tracker for OMARI's own build — visible to admins only."],
   };
   var info = document.getElementById('ad-topbar-info');
   if (info && titles[section]) {
@@ -1632,6 +1633,15 @@ export function renderAdminDashboardPage() {
               </div>
             </div>
           </div>
+
+          <div class="ldp-nav-group collapsed">
+            <div class="ldp-nav-label" onclick="toggleNavGroup(this)">System <span class="ldp-nav-chevron">▾</span></div>
+            <div class="ldp-nav-group-items">
+              <div class="ldp-nav-item" onclick="adminSetSection('ops', this); renderOps();">
+                <span class="ldp-nav-icon">🗺</span> Ops Board
+              </div>
+            </div>
+          </div>
         </div>
 
         <div class="ldp-user">
@@ -1891,6 +1901,54 @@ export function renderAdminDashboardPage() {
           <button class="btn bg" id="ad-audit-prev" style="font-size:12px;" onclick="adminAuditPage(-1)">← Prev</button>
           <span id="ad-audit-page-info" style="font-size:12px;color:var(--stone);">0–0 of 0</span>
           <button class="btn bg" id="ad-audit-next" style="font-size:12px;" onclick="adminAuditPage(1)">Next →</button>
+        </div>
+      </div>
+
+      <!-- Ops Board: an in-place portal section like every other item above,
+           not a separate top-level page reached by leaving the dashboard --
+           see the (removed) goToOps()/closeAdminPortal() bridge this replaced.
+           Its own view-state (Board/Map toggle, filters, live socket join) is
+           all keyed off child element ids and untouched by living here instead
+           of inside its own #ops .page wrapper. -->
+      <div id="ad-section-ops" class="ldp-view">
+        <div class="shdr ops-header" style="align-items:center;margin-bottom:20px;">
+          <div>
+            <div class="st" style="margin-bottom:4px;">Ops <span>board</span></div>
+            <div class="ssub">Internal tracker for OMARI's own build — visible to admins only</div>
+          </div>
+          <div class="ops-header-actions">
+            <div class="ops-view-tabs">
+              <button id="ops-tab-board" class="ops-view-tab act" onclick="opsSetView('board')">Board</button>
+              <button id="ops-tab-map" class="ops-view-tab" onclick="opsSetView('map')">Map</button>
+            </div>
+            <button class="btn bg" onclick="opsToggleForm()">+ New work item</button>
+          </div>
+        </div>
+
+        <div id="ops-form" class="ops-form" style="display:none;">
+          <input id="ops-f-title" class="ops-input" placeholder="Work item title" />
+          <select id="ops-f-zone" class="ops-input"></select>
+          <select id="ops-f-kind" class="ops-input">
+            <option value="feature">Feature</option>
+            <option value="bug">Bug</option>
+            <option value="chore">Chore</option>
+          </select>
+          <input id="ops-f-owner" class="ops-input" placeholder="Owner (optional)" />
+          <button class="btn bp" onclick="opsCreateItem()">Add</button>
+        </div>
+
+        <div id="ops-filters" class="ops-filters"></div>
+        <div id="ops-board" class="ops-board">Loading…</div>
+
+        <div id="ops-map" class="ops-map" style="display:none;" onclick="opsCloseBotPopover()">
+          <div id="ops-iso-stage" class="ops-iso-stage"></div>
+          <div id="ops-bot-popover" class="ops-bot-popover" style="display:none;" onclick="event.stopPropagation()"></div>
+          <div class="ops-map-legend">
+            <span><i class="ops-legend-dot ops-dot-backlog"></i>Backlog</span>
+            <span><i class="ops-legend-dot ops-dot-progress"></i>In progress</span>
+            <span><i class="ops-legend-dot ops-dot-blocked"></i>Blocked</span>
+            <span><i class="ops-legend-dot ops-dot-done"></i>Done</span>
+          </div>
         </div>
       </div>
 

@@ -223,6 +223,66 @@ export async function initDB() {
     t.index(['user_id']);
   });
 
+  // ── Ops dashboard (internal project/task tracker, not customer-facing) ──
+  // Modeled after an isometric "bot crossing"-style board: a zone is a real
+  // OMARI module (Properties, Payments, Agents, Marketplace, Stays,
+  // Services), a work_item is a task/bug/feature moving through it, and
+  // work_item_events is the append-only trail that turns "current status"
+  // into an actual timeline ("Working, just now") -- without it you can
+  // only ever see where a thing stands, never how it got there. Lives in
+  // initDB() rather than initExtendedDB() because it's core infrastructure
+  // for running the project itself, not part of the CRM/Marketplace/Stays
+  // product surface that function is scoped to.
+  if (!await has('zones')) await db.schema.createTable('zones', t => {
+    t.increments('id');
+    t.string('name').notNullable();
+    t.string('slug').notNullable().unique(); // e.g. 'properties', 'payments' -- stable key, safe to reference from external_ref/UI without depending on display name
+    t.timestamps(true, true);
+  });
+
+  if (!await has('work_items')) await db.schema.createTable('work_items', t => {
+    t.increments('id');
+    t.integer('zone_id').notNullable().references('id').inTable('zones');
+    t.string('title').notNullable();
+    t.string('status').notNullable().defaultTo('backlog'); // backlog | in_progress | blocked | done
+    t.string('kind').notNullable().defaultTo('feature'); // feature | bug | chore
+    t.string('owner'); // users.id as a string, or a free-text agent tag (e.g. 'claude') -- deliberately not a users FK since agent-driven work has no user row
+    t.timestamp('started_at');
+    t.timestamp('completed_at');
+    t.string('source'); // how it was created: 'manual' | 'git' | 'claude', etc.
+    t.string('external_ref'); // commit SHA, PR URL, or Claude session id -- the audit trail back to the actual work
+    t.timestamps(true, true);
+    t.index(['zone_id', 'status']);
+  });
+
+  // Append-only: never updated or deleted after insert, so it can be trusted
+  // as a real history even if work_items.status is later edited by hand.
+  if (!await has('work_item_events')) await db.schema.createTable('work_item_events', t => {
+    t.increments('id');
+    t.integer('work_item_id').notNullable().references('id').inTable('work_items');
+    t.string('type').notNullable(); // status_change | comment | commit
+    t.jsonb('payload'); // shape depends on type, e.g. {from,to} for status_change
+    t.timestamp('created_at').defaultTo(db.fn.now());
+    t.index(['work_item_id']);
+  });
+
+  // Seed the real OMARI modules exactly once, idempotently -- these are
+  // fixed categories, not user-creatable, so there's no admin UI for adding
+  // a zone; add another row here if OMARI grows a new module.
+  const opsZones = [
+    ['Properties', 'properties'], ['Payments', 'payments'], ['Agents', 'agents'],
+    ['Marketplace', 'marketplace'], ['Stays', 'stays'], ['Services', 'services'],
+    // Internal tooling/infrastructure work -- the admin dashboard, the ops
+    // board itself, dev tooling -- doesn't belong to any single product
+    // surface above. Without this, that work had nowhere accurate to file
+    // against and would get mistagged under whichever product zone happened
+    // to be convenient.
+    ['Platform', 'platform'],
+  ];
+  for (const [name, slug] of opsZones) {
+    if (!await db('zones').where({ slug }).first()) await db('zones').insert({ name, slug });
+  }
+
   console.log('✅ Database ready:', process.env.DATABASE_URL?.split('@')[1]);
 }
 
