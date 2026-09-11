@@ -4,7 +4,10 @@ import { renderAgentDashboardPage } from './pages/agent-dashboard.js';
 import { renderProviderDashboardPage, loadProviderDashboardData, pdLoadBalance } from './pages/provider-dashboard.js';
 import { renderLandlordDashboardPage } from './pages/landlord-dashboard.js';
 import { renderAdminDashboardPage } from './pages/admin-dashboard.js';
-import { slugifyCounty, unslugifyCounty, pageToPath, pathToRoute } from './routing.js';
+import { renderHomePage } from './pages/home.js';
+import { renderStaysPage } from './pages/stays.js';
+import { renderServicesPage } from './pages/services.js';
+import { slugifyCounty, unslugifyCounty, pageToPath, pathToRoute, PAGE_META, updatePageMeta, ROLE_DASHBOARD_PAGES, applyListPropertyRoleGate } from './routing.js';
 import { escapeHtml, safeAssetUrl, safeInteger, escapeInlineHandlerValue } from './rendering.js';
 
 // Kenyan phone normalization -- turns 0712 345 678 / +254712345678 / bare
@@ -61,6 +64,12 @@ let RESET_TOKEN = null;
 // Active county filter for the Properties (Buy/Rent) page -- read by setTgl()
 // when building both the URL and the real /api/listings query.
 let PROPERTY_COUNTY_FILTER = null;
+
+// Services landing-grid category filter, read by loadBookProviders() --
+// declared here (not down near its other Services-page code) because
+// renderAll() calls loadBookProviders() during initial page load, well
+// before execution would otherwise reach the later declaration.
+let SVC_BOOK_FILTERS = { skill: '' };
 
 // A deep link (e.g. /for-sale/kiambu) lands on a fresh tab with no app state,
 // so the path has to be parsed and dispatched before anything else runs --
@@ -250,28 +259,13 @@ const AGENTS={
   'agt-dk':{i:'DK',n:'David Kiplagat',tx:'Land & Agricultural Consultant',loc:'Nakuru',avbg:'#E76F51',cov:'ac6',sales:53,r:'4.8',exp:'12 yrs',tags:['Nakuru','Eldoret','Farmland'],phone:'+254 766 789 012'}
 };
 
-const SVCS=[
-  {id:'s1',icon:'🔧',col:'sb',n:'Plumbing',desc:'Installations, repairs, pipe works and emergency call-outs.',provs:'John Kipchoge Plumbing',price:'From KES 2,500',r:'4.8',pct:'120+',hr:1500,tr:500},
-  {id:'s2',icon:'⚡',col:'sam',n:'Electrical',desc:'Wiring, fault detection, installations and safety audits.',provs:'Nairobi Power Solutions',price:'From KES 3,000',r:'4.7',pct:'85+',hr:1800,tr:500},
-  {id:'s3',icon:'🧹',col:'sg2',n:'Cleaning',desc:'Move-in/out cleans, deep cleans and regular housekeeping.',provs:'CleanPro Kenya',price:'From KES 2,000',r:'4.9',pct:'200+',hr:800,tr:300},
-  {id:'s4',icon:'🎨',col:'sp2',n:'Interior Design',desc:'Space planning, furniture sourcing and full fitouts.',provs:'Design Studio Kenya',price:'From KES 8,000',r:'4.8',pct:'40+',hr:3500,tr:0},
-  {id:'s5',icon:'🔒',col:'srd',n:'Security',desc:'CCTV, alarm systems, boom gates and access control.',provs:'SecureHome Kenya',price:'From KES 15,000',r:'4.7',pct:'55+',hr:2500,tr:800},
-  {id:'s6',icon:'🌿',col:'stl',n:'Landscaping',desc:'Garden design, lawn care and outdoor maintenance.',provs:'GreenScape Nairobi',price:'From KES 3,500',r:'4.6',pct:'70+',hr:1200,tr:400},
-  {id:'s7',icon:'🔨',col:'sam',n:'Carpentry & Joinery',desc:'Custom furniture, fitted wardrobes, doors and repairs.',provs:'Nairobi Woodcraft',price:'From KES 4,000',r:'4.7',pct:'35+',hr:2000,tr:600},
-  {id:'s8',icon:'🏊',col:'sb',n:'Pool Maintenance',desc:'Pool cleaning, chemical balancing and pump servicing.',provs:'AquaCare Kenya',price:'From KES 3,500',r:'4.8',pct:'28+',hr:1800,tr:500},
-  {id:'s9',icon:'🐛',col:'sg2',n:'Pest Control',desc:'Termites, rodents, bed bugs and full property fumigation.',provs:'SafePest Kenya',price:'From KES 2,800',r:'4.7',pct:'60+',hr:2200,tr:400}
-];
+// SVCS (mock category array) and PROVS (mock provider array powering the
+// old "Contact Provider" fake tel-call toast) were retired as part of the
+// P0 fake-payment fix -- see loadBookProviders()/renderProviders() and
+// contactProvider(), which use the real /api/services/market/providers
+// data everywhere a mock used to stand in for it.
 
-const PROVS=[
-  {i:'JK',n:'John Kipchoge',sp:'Plumbing Specialist',jobs:214,r:'4.8',bg:'#2A9D8F',phone:'+254 722 111 222'},
-  {i:'DS',n:'Design Studio Kenya',sp:'Interior Design',jobs:89,r:'4.9',bg:'#6A4C93',phone:'+254 733 222 333'},
-  {i:'CP',n:'CleanPro Kenya',sp:'Cleaning & Housekeeping',jobs:520,r:'4.9',bg:'#C8A84B',phone:'+254 744 333 444'},
-  {i:'NP',n:'Nairobi Power Solutions',sp:'Electrical Contractor',jobs:178,r:'4.7',bg:'#E76F51',phone:'+254 755 444 555'},
-  {i:'SH',n:'SecureHome Kenya',sp:'Security Systems',jobs:103,r:'4.7',bg:'#354052',phone:'+254 766 555 666'},
-  {i:'GS',n:'GreenScape Nairobi',sp:'Landscaping & Gardens',jobs:147,r:'4.6',bg:'#1B4332',phone:'+254 777 666 777'}
-];
-
-let wishlist=new Set(), _mpType='', _stayId=null, _rentId=null, _curSvc=null, _svcHrs=2;
+let wishlist=new Set(), _mpType='', _stayId=null, _rentId=null;
 let _activeBooking=null, _cancelBookingId=null;
 
 function avH(ag,sz){sz=sz||26;if(ag.avbg)return`<div style="width:${sz}px;height:${sz}px;border-radius:50%;background:${ag.avbg};display:flex;align-items:center;justify-content:center;font-size:${Math.round(sz*.38)}px;font-weight:700;color:#fff;">${ag.i}</div>`;return`<div class="av ${ag.avc}" style="width:${sz}px;height:${sz}px;font-size:${Math.round(sz*.38)}px;">${ag.i}</div>`;}
@@ -346,22 +340,24 @@ function pCard(id){
 function rg(ids,el){const e=document.getElementById(el);if(e){e.innerHTML=ids.map(pCard).join('');if(typeof applyCurrencyToPrices==='function')applyCurrencyToPrices();}}
 
 function renderAll(){
+  renderHomePage();
+  renderServicesPage();
   if(typeof PROPS==='undefined'||typeof AGENTS==='undefined')return;
   loadListingsGrid('g-home', 'buy', null, {limit:3}, 'listings');
   loadListingsGrid('g-home-stays', 'stay', null, {limit:3}, 'stays');
   // g-props/g-stays/g-land are intentionally NOT boot-populated here --
   // they're loaded on demand the moment their page is actually shown, by
   // setTgl() (Properties) and the SP() page-show hooks (Land, Stays).
-  renderSvcs(); renderProvs(); renderAgents();
+  loadBookProviders(); renderAgents();
   renderHomeAgents(); renderWish(); renderRecentlyViewed();
   renderDecor(); renderRequests(); renderMsgThreads();
 }
 
-function renderSvcs(){
-  if(typeof SVCS==='undefined'||!SVCS.length)return;document.getElementById('g-svc').innerHTML=SVCS.map(s=>`<div class="sc"><div class="sic ${s.col}">${s.icon}</div><div class="sn">${s.n}</div><div class="sds">${s.desc}</div><div class="spv">👤 ${s.provs}</div><div class="spr">${s.price}</div><div class="srt">⭐ ${s.r} · ${s.pct} providers</div><button class="sbt" onclick='OS(${JSON.stringify(s)})'>Book Now</button></div>`).join('');}
-
-function renderProvs(){
-  if(typeof PROVS==='undefined'||!PROVS.length)return;const el=document.getElementById('g-provs');if(!el)return;el.innerHTML=PROVS.map(p=>`<div class="prvc"><div class="prva" style="background:${p.bg};">${p.i}</div><div style="flex:1;"><div class="prvn">${p.n}</div><div class="prvs">${p.sp}</div><div class="prvt"><span><strong>${p.r}</strong> ⭐</span><span><strong>${p.jobs}</strong> jobs</span></div><button class="sbt" style="margin-top:9px;" onclick="T('Calling ${p.n}… ${p.phone}')">Contact Provider</button></div></div>`).join('');}
+// renderSvcs()/renderProvs() (mock SVCS/PROVS arrays, fake "Contact
+// Provider" toast, fake M-Pesa PIN modal) retired -- the "Book a Service"
+// tab now renders real providers via loadBookProviders() below, using the
+// same /api/services/market/providers data and the same real
+// bookProvider()/startStkPayment() flow the "Providers" tab already used.
 
 function renderAgentCard(agent, compact){
   const rawName = agent.name || agent.n || 'Agent';
@@ -1131,29 +1127,13 @@ async function resumeStkPayment(bookingId){
 }
 window.resumeStkPayment=resumeStkPayment;
 
-function OS(s){
-  _curSvc=s;_svcHrs=2;
-  document.getElementById('sv-t').textContent='Book '+s.n;
-  const cm={'sb':'#EAF3FD','sam':'#FDF5E6','sg2':'#E8F5EE','sp2':'#F0EBF9','srd':'#FDF0ED','stl':'#E5F5F4'};
-  const ic=document.getElementById('sv-ic');ic.style.background=cm[s.col]||'#F0F0F0';ic.textContent=s.icon;
-  document.getElementById('sv-nm').textContent=s.n;
-  document.getElementById('sv-inf').textContent=s.price+' · ⭐ '+s.r+' · '+s.provs;
-  document.getElementById('sv-hrs').textContent=_svcHrs;
-  document.getElementById('sv-dt').value=new Date().toISOString().split('T')[0];
-  document.getElementById('sv-ph').value='';
-  calcSvc();OM2('m-svc');
-}
-function adjH(d){_svcHrs=Math.max(1,Math.min(12,_svcHrs+d));document.getElementById('sv-hrs').textContent=_svcHrs;calcSvc();}
-function calcSvc(){
-  if(!_curSvc)return;
-  const hr=_curSvc.hr||1500,tr=_curSvc.tr||500,sf=hr*_svcHrs,pl=Math.round((sf+tr)*.05),tot=sf+tr+pl;
-  document.getElementById('sv-l1').textContent=`${_curSvc.n} (${_svcHrs} hr${_svcHrs>1?'s':''} × ${fmt(hr)})`;
-  document.getElementById('sv-l1v').textContent=fmt(sf);
-  document.getElementById('sv-l2v').textContent=fmt(tr);
-  document.getElementById('sv-l3v').textContent=fmt(pl);
-  document.getElementById('sv-tot').textContent=fmt(tot);
-  document.getElementById('sv-tot').dataset.amt=tot;
-}
+// OS()/adjH()/calcSvc() (the fake category quick-book modal, #m-svc) and
+// goMpesa()/pf()/doPayComplete() (the fake M-Pesa PIN pad, #m-mpesa) were
+// deleted as the P0 fix -- see CLAUDE.md / omari-ops-dashboard-roadmap.md
+// zone "payments". Every "Book Now" in the app now goes through the real
+// bookProvider() -> submitServiceRequest() -> payForServiceRequest() ->
+// startStkPayment() chain, which already existed and already had full
+// backend support (server/routes/mpesa.js AMOUNT_SOURCES).
 
 function OAgent(agent){
   const ag = typeof agent === 'string' ? AGENTS[agent] : agent;
@@ -1208,29 +1188,6 @@ function openRev(n,d){
   OM2('m-review');
 }
 
-function goMpesa(type){
-  _mpType=type;
-  let phone='',amt='',desc='';
-  if(type==='stay'){phone=document.getElementById('st-ph').value.trim();if(!phone){T('Please enter your M-Pesa phone number');return;}amt=document.getElementById('st-tot').textContent;const p=PROPS[_stayId];desc=p?p.n:'BnB & Stay';CM('m-stay');}
-  else if(type==='rent'){phone=document.getElementById('re-ph').value.trim();if(!phone){T('Please enter your M-Pesa phone number');return;}amt=document.getElementById('re-tot').textContent;const p=PROPS[_rentId];desc=p?p.n+' Deposit':'Rental Deposit';CM('m-rent');}
-  else{phone=document.getElementById('sv-ph').value.trim();if(!phone){T('Please enter your M-Pesa phone number');return;}amt=document.getElementById('sv-tot').textContent;desc=_curSvc?_curSvc.n:'Service';CM('m-svc');}
-  document.getElementById('mp-am').textContent=amt;
-  document.getElementById('mp-to').textContent=desc+' · Paybill 522522';
-  document.getElementById('mp-ph').textContent=phone;
-  ['p1','p2','p3','p4'].forEach(id=>{document.getElementById(id).value='';});
-  OM2('m-mpesa');
-}
-function pf(n){if(n<4){const nx=document.getElementById('p'+(n+1));if(nx)nx.focus();}}
-function doPayComplete(){
-  const pins=['p1','p2','p3','p4'].map(id=>document.getElementById(id).value);
-  if(pins.some(v=>!v)){T('Please enter all 4 PIN digits');return;}
-  CM('m-mpesa');
-  const amtEl=_mpType==='stay'?document.getElementById('st-tot'):_mpType==='rent'?document.getElementById('re-tot'):document.getElementById('sv-tot');
-  const raw=parseInt(amtEl?.dataset.amt||0);
-  document.getElementById('succ-m').textContent=`Payment of ${raw?fmt(raw):''} confirmed. Your booking is confirmed!`;
-  OM2('m-success');
-}
-
 function calcMortg(){
   const price=parseFloat(document.getElementById('mg-price')?.value||25000000);
   const dp=parseFloat(document.getElementById('mg-dp')?.value||20)/100;
@@ -1246,65 +1203,16 @@ function calcMortg(){
 }
 
 // ── URL routing ──────────────────────────────────────────────────────────
-// Every page gets a real address automatically (falls back to "/"+id), with
-// a couple of specially-shaped, SEO-style paths for Properties.
-// slugifyCounty/unslugifyCounty/pageToPath/pathToRoute now live in ./routing.js
-// (extracted so they can be unit-tested without importing this whole file).
-
-const PAGE_META = {
-  stays:    {title:'BnB & Stays - OMARI',    desc:'Short-term BnB and stay rentals across Kenya.'},
-  land:     {title:'Land & Plots - OMARI',      desc:'Land and plots for sale across Kenya.'},
-  agents:   {title:'Find an Agent - OMARI',     desc:'Verified real estate agents across Kenya.'},
-  market:   {title:'Market Trends - OMARI',     desc:'Kenya property market trends and price data.'},
-  services: {title:'Home Services - OMARI',     desc:'Trusted home service providers across Kenya.'},
-};
-
-function updatePageMeta(id, ctx){
-  var title, desc;
-  if(id==='properties'){
-    var modeLabel = (ctx && ctx.mode==='rent') ? 'Rent' : 'Buy';
-    var county = ctx && ctx.county;
-    title = (county ? modeLabel+' Properties in '+county : modeLabel+' Properties') + ' - OMARI';
-    desc = county ? ('Properties to '+(ctx.mode==='rent'?'rent':'buy')+' in '+county+', Kenya.') : 'Browse properties for sale and rent across Kenya.';
-  } else if(id==='home'){
-    title = 'OMARI - Kenya Real Estate';
-    desc = "Kenya's premier real estate platform — buy, rent, stay, or invest across Kenya.";
-  } else if(PAGE_META[id]){
-    title = PAGE_META[id].title;
-    desc = PAGE_META[id].desc;
-  } else {
-    title = 'OMARI - Kenya Real Estate';
-    desc = "Kenya's premier real estate platform.";
-  }
-  document.title = title;
-  var metaDesc = document.getElementById('meta-description');
-  if(metaDesc) metaDesc.setAttribute('content', desc);
-}
-
-// Every role dashboard previously rendered unconditionally regardless of who
-// (or whether anyone) was signed in -- reachable directly via URL/back-button
-// since bootstrapRouteFromUrl/popstate both dispatch through SP() too. The
-// underlying data was always safe (every API route enforces its own
-// auth/role check server-side), but the page shell itself would render and
-// then show a confusing "unable to load" error instead of redirecting.
-var ROLE_DASHBOARD_PAGES = {
-  'user-dashboard': 'buyer', 'agent-dashboard': 'agent',
-  'landlord-dashboard': 'landlord', 'provider-dashboard': 'provider',
-  'admin-dashboard': 'admin',
-};
-
-// Shows the real form for an agent/landlord/admin, or the "you don't have
-// permission" gate for everyone else. Extracted so it can be re-run once the
-// real session is known, not just once at the moment the page is opened --
-// see the sessionRestorePromise.then(...) call at its call site below.
-function applyListPropertyRoleGate(){
-  var lpRole = window.currentUser && window.currentUser.role;
-  var lpCanList = lpRole==='agent' || lpRole==='landlord' || lpRole==='admin';
-  var lpGate = document.getElementById('lp-role-gate');
-  var lpFormWrap = document.getElementById('lp-form-wrap');
-  if(lpGate) lpGate.style.display = lpCanList ? 'none' : '';
-  if(lpFormWrap) lpFormWrap.style.display = lpCanList ? 'grid' : 'none';
-}
+// Route metadata and policy (PAGE_META, updatePageMeta, ROLE_DASHBOARD_PAGES,
+// applyListPropertyRoleGate) now live in ./routing.js alongside
+// slugifyCounty/unslugifyCounty/pageToPath/pathToRoute -- routing.js is the
+// single source of truth for "what page is this, what's it called, and who's
+// allowed to see it." SP() itself (the orchestrator, below) stays here since
+// it directly calls this file's own render functions (loadListingsGrid,
+// restoreSession, renderWish, etc.) -- moving it too would need those
+// extracted into their own modules first, or a circular import back into this
+// file, so it's deferred to that follow-on pass rather than done half-safely
+// here.
 
 function SP(id,btn){
   var requiredRole = ROLE_DASHBOARD_PAGES[id];
@@ -1436,6 +1344,7 @@ function SP(id,btn){
     }
   }
   if(id==='stays') {
+    renderStaysPage();
     // Ensure browse tab is active by default
     setTimeout(function(){
       var bt = document.getElementById('stab-browse');
@@ -2466,13 +2375,17 @@ function renderAgentDashboard(){
 // ══════════════════════════════════════════════════
 // INTERIOR DECOR MARKETPLACE DATA + RENDER
 // ══════════════════════════════════════════════════
+// skill: the real /api/services/market/providers skill value this decor
+// category maps onto (see #prov-skill-filter). '' means no clean 1:1 skill
+// exists for that category (Renovation, Smart Home) -- shows all providers
+// rather than guessing wrong, same reasoning as SVC_CATEGORY_SKILL above.
 var DECOR_SERVICES=[
-  {icon:'🎨',col:'sp2',n:'Full Interior Design',desc:'Complete space planning, material selection, and project management for your home or office.',provs:'Studio Nia Kenya',price:'From KES 45,000',r:'4.9',pct:'28+',hr:8000,tr:0},
-  {icon:'🛋️',col:'sam',n:'Furniture & Fitout',desc:'Custom furniture sourcing, wardrobes, fitted kitchens and bespoke joinery.',provs:'Nairobi Woodcraft',price:'From KES 25,000',r:'4.8',pct:'42+',hr:5000,tr:500},
-  {icon:'🖼️',col:'sb',n:'Design Consultation',desc:'2-hour expert session covering colour palettes, layout, and materials for any room.',provs:'Décor Experts Kenya',price:'From KES 8,000',r:'4.9',pct:'65+',hr:4000,tr:0},
-  {icon:'🏗️',col:'srd',n:'Renovation & Remodelling',desc:'Kitchen and bathroom renovations, room conversions, and structural alterations.',provs:'BuildRight Kenya',price:'From KES 60,000',r:'4.7',pct:'19+',hr:10000,tr:1000},
-  {icon:'🌱',col:'sg2',n:'Outdoor & Landscaping',desc:'Garden design, patios, outdoor kitchens, pergolas and water features.',provs:'GreenScape Nairobi',price:'From KES 30,000',r:'4.8',pct:'35+',hr:3500,tr:400},
-  {icon:'💡',col:'stl',n:'Smart Home Setup',desc:'Automated lighting, climate control, security systems and home entertainment integration.',provs:'SmartHome Kenya',price:'From KES 55,000',r:'4.7',pct:'22+',hr:7000,tr:800},
+  {icon:'🎨',col:'sp2',n:'Full Interior Design',desc:'Complete space planning, material selection, and project management for your home or office.',provs:'Studio Nia Kenya',price:'From KES 45,000',r:'4.9',pct:'28+',skill:'interior_design'},
+  {icon:'🛋️',col:'sam',n:'Furniture & Fitout',desc:'Custom furniture sourcing, wardrobes, fitted kitchens and bespoke joinery.',provs:'Nairobi Woodcraft',price:'From KES 25,000',r:'4.8',pct:'42+',skill:'carpentry'},
+  {icon:'🖼️',col:'sb',n:'Design Consultation',desc:'2-hour expert session covering colour palettes, layout, and materials for any room.',provs:'Décor Experts Kenya',price:'From KES 8,000',r:'4.9',pct:'65+',skill:'interior_design'},
+  {icon:'🏗️',col:'srd',n:'Renovation & Remodelling',desc:'Kitchen and bathroom renovations, room conversions, and structural alterations.',provs:'BuildRight Kenya',price:'From KES 60,000',r:'4.7',pct:'19+',skill:''},
+  {icon:'🌱',col:'sg2',n:'Outdoor & Landscaping',desc:'Garden design, patios, outdoor kitchens, pergolas and water features.',provs:'GreenScape Nairobi',price:'From KES 30,000',r:'4.8',pct:'35+',skill:'landscaping'},
+  {icon:'💡',col:'stl',n:'Smart Home Setup',desc:'Automated lighting, climate control, security systems and home entertainment integration.',provs:'SmartHome Kenya',price:'From KES 55,000',r:'4.7',pct:'22+',skill:''},
 ];
 
 function renderDecor(){
@@ -2484,9 +2397,22 @@ function renderDecor(){
       +'<div class="spv">👤 '+s.provs+'</div>'
       +'<div class="spr">'+s.price+'</div>'
       +'<div class="srt">⭐ '+s.r+' · '+s.pct+' designers</div>'
-      +'<button class="sbt" onclick="OS('+JSON.stringify(s)+')">Book Consultation</button></div>';
+      +'<button class="sbt" onclick="openDecorBooking('+JSON.stringify(s.skill)+')">Book Consultation</button></div>';
   }).join('');
 }
+
+// Second surface of the same P0 fake-payment issue (this used to call the
+// now-deleted OS(), same fake #m-mpesa PIN pad). Routes into the real
+// provider marketplace instead -- same booking + STK payment path the
+// Services page uses, pre-filtered to the closest matching real skill.
+function openDecorBooking(skill){
+  SP('services');
+  setSvcTab('providers');
+  var sel=document.getElementById('prov-skill-filter');
+  if(sel) sel.value=skill||'';
+  filterProvidersBySkill(skill||'');
+}
+window.openDecorBooking=openDecorBooking;
 
 // ══════════════════════════════════════════════════
 // MESSAGING SYSTEM
@@ -5386,7 +5312,6 @@ window.OBuy=OBuy;
 window.ORent=ORent;
 window.OLand=OLand;
 window.OS_stay=OS_stay;
-window.OS=OS;
 window.OAgent=OAgent;
 window.T=T;
 window.setF=setF;
@@ -5432,10 +5357,7 @@ window.openBlogArticle=openBlogArticle;
 window.openPriceHistory=openPriceHistory;
 window.qCalc=qCalc;
 window.calcMortg=calcMortg;
-window.pf=pf;
-window.doPayComplete=doPayComplete;
 window.openRev=openRev;
-window.goMpesa=goMpesa;
 window.CM=CM;
 window.OM2=OM2;
 window.rg=rg;
@@ -6357,15 +6279,47 @@ async function loadProviders() {
     if (PROV_FILTERS.top_pro) qs.set('top_pro', 'true');
     const res = await fetch('/api/services/market/providers?' + qs.toString());
     const providers = res.ok ? await res.json() : [];
-    renderProviders(providers);
+    renderProviders(providers, 'g-provs');
   } catch (err) {
     console.error('Failed to load providers:', err);
     el.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:40px;color:var(--stone);">Unable to load providers — check your connection.</div>';
   }
 }
 
-function renderProviders(providers) {
-  const el = document.getElementById('g-provs');
+// Formerly the "Providers" tab's fake mock counterpart (SVCS/PROVS, the P0
+// fake-payment flow) rendered the "Book a Service" tab's #g-svc grid.
+// loadBookProviders() replaces that: it hits the same real endpoint as
+// loadProviders() above and renders through the same renderProviders(),
+// just into #g-svc, filtered by the category chips via SVC_BOOK_FILTERS
+// (declared near the top of this file, before renderAll()'s first call).
+// Best-effort mapping from the Book tab's category chips onto the real
+// skill values the provider marketplace already filters on (see the
+// #prov-skill-filter <select> on the Providers tab) -- 'all' and any
+// category with no clean 1:1 skill match falls back to no filter (show
+// everyone) rather than guessing a wrong category.
+const SVC_CATEGORY_SKILL = {
+  all: '', plumbing: 'plumbing', electrical: 'electrical', cleaning: 'cleaning',
+  carpentry: 'carpentry', landscaping: 'landscaping', security: 'security_cctv',
+};
+async function loadBookProviders() {
+  const el = document.getElementById('g-svc');
+  if (!el) return;
+  el.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:40px;color:var(--stone);">Loading…</div>';
+  try {
+    const qs = new URLSearchParams();
+    if (SVC_BOOK_FILTERS.skill) qs.set('skill', SVC_BOOK_FILTERS.skill);
+    const res = await fetch('/api/services/market/providers?' + qs.toString());
+    const providers = res.ok ? await res.json() : [];
+    renderProviders(providers, 'g-svc');
+  } catch (err) {
+    console.error('Failed to load providers:', err);
+    el.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:40px;color:var(--stone);">Unable to load providers — check your connection.</div>';
+  }
+}
+window.loadBookProviders = loadBookProviders;
+
+function renderProviders(providers, targetId) {
+  const el = document.getElementById(targetId || 'g-provs');
   if (!el) return;
   if (!providers.length) {
     el.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:40px;color:var(--stone);">No providers match yet.</div>';
@@ -6418,6 +6372,8 @@ function filterTopPros(checked) {
 function filterSvcs(el, cat) {
   document.querySelectorAll('#svc-panel-book .fb .fc').forEach(f => f.classList.remove('on'));
   el.classList.add('on');
+  SVC_BOOK_FILTERS.skill = SVC_CATEGORY_SKILL[cat] || '';
+  loadBookProviders();
 }
 // ── Real service request flow (creates an actual service_bookings row) ──
 let _rqProvider = null;
@@ -6606,7 +6562,6 @@ window.togglePortalSidebar  = togglePortalSidebar;
 window.closeAgentPortal     = closeAgentPortal;
 window.agpSearchLeads       = agpSearchLeads;
 window.openLandlordPortalFromHome = openLandlordPortalFromHome;
-window.adjH                 = adjH;
 window.scheduleViewing      = scheduleViewing;
 window.recordCommission     = recordCommission;
 window.markViewingStatus    = markViewingStatus;
@@ -6784,10 +6739,9 @@ function getAIReplyFull(q) {
 
   // ── SERVICES / PROVIDERS ────────────────────────────────────
   if (ql.includes('service') || ql.includes('provider') || ql.includes('book') || ql.includes('plumber') || ql.includes('cleaner') || ql.includes('electrician') || ql.includes('carpenter') || ql.includes('pest') || ql.includes('landscap')) {
-    var svcList = SVCS.map(function(s) { return '• ' + s.icon + ' ' + s.n + ' — ' + s.price + ' (⭐ ' + s.r + ')'; }).join('<br>');
-    return '🛠️ <strong>Available Services (' + SVCS.length + ' categories):</strong><br>'
-      + svcList + '<br><br>'
-      + 'See verified, top-rated providers under the <strong>Providers</strong> tab in Services — book via the <strong>Services</strong> tab or let the system auto-assign from a maintenance request.';
+    return '🛠️ <strong>Home Services:</strong><br>'
+      + 'Plumbing, electrical, cleaning, carpentry, landscaping, security and more — real, verified providers with live pricing and ratings.<br><br>'
+      + 'See them under the <strong>Providers</strong> tab in Services — book via the <strong>Services</strong> tab or let the system auto-assign from a maintenance request.';
   }
 
   // ── CRM / LEADS ────────────────────────────────────────────
@@ -6922,7 +6876,6 @@ function getAIReplyFull(q) {
     return '🏡 <strong>OMARI Platform Overview:</strong><br>'
       + '• <strong>' + Object.keys(PROPS).length + ' properties</strong> — buy, rent, stay, land<br>'
       + '• <strong>' + Object.keys(AGENTS).length + ' verified agents</strong> across Kenya<br>'
-      + '• <strong>' + SVCS.length + ' service categories</strong><br>'
       + '• <strong>' + LDP_TENANTS.length + ' tenants</strong> in landlord portfolio<br>'
       + '• <strong>' + CRM_LEADS.length + ' CRM leads</strong> — ' + CRM_LEADS.filter(function(l){return l.stage==='closed';}).length + ' closed deals<br>'
       + '• <strong>KES ' + LDP_OVERVIEW.monthly_income.toLocaleString() + '</strong> monthly rental income<br><br>'
@@ -7174,7 +7127,22 @@ function getLiveSocket() {
   _liveSocket.on('provider:location', function(data) {
     if (_trackingBookingId === data.bookingId) updateProviderMarker(data.lat, data.lng);
   });
+  // Ops board real-time refresh (see routes/ops.js / sockets/index.js
+  // 'ops' room). A full re-render is cheap here -- the board is a handful
+  // of admin-only work items, not a high-volume feed -- so there's no need
+  // for the kind of targeted DOM patching the map/tracking code above does.
+  _liveSocket.on('workitem:update', function(){ if (opsPageActive()) renderOps(); });
+  _liveSocket.on('workitem:event',  function(){ if (opsPageActive()) renderOps(); });
   return _liveSocket;
+}
+
+function opsPageActive() {
+  // Ops Board is now an in-place admin-portal section (#ad-section-ops), not
+  // its own top-level .page -- active only means something while the portal
+  // itself is open, otherwise a stale .active class from a previous visit
+  // would report "active" even with the whole dashboard closed.
+  var el = document.getElementById('ad-section-ops');
+  return !!(document.body.classList.contains('admin-mode') && el && el.classList.contains('active'));
 }
 
 // Opens the tracking modal for a booking: joins its socket room, fetches its
@@ -7275,3 +7243,291 @@ window.setSvcTab = setSvcTabFixed;
 window.openLandlordPortal = openLandlordPortal;
 
 console.log('[OmariKE] All fixes applied: buttons, AI agent, smart provider routing, My Bookings tab.');
+
+// ══════════════════════════════════════════════════════════════
+// OPS BOARD — internal project/task tracker for OMARI itself.
+// See omari-ops-dashboard-roadmap.md. This is step 3 (flat dashboard): a
+// plain kanban-by-status view per zone, backed by /api/ops/*. Step 4
+// (real-time) is wired above, inside getLiveSocket().
+// ══════════════════════════════════════════════════════════════
+var OPS_STATUSES = [
+  { id: 'backlog', label: 'Backlog' },
+  { id: 'in_progress', label: 'In progress' },
+  { id: 'blocked', label: 'Blocked' },
+  { id: 'done', label: 'Done' },
+];
+var _opsZones = null;
+var _opsFilterZone = null;
+var _opsJoined = false;
+var _opsView = 'board'; // 'board' | 'map'
+var _opsLastItems = [];
+var _opsLastZones = [];
+// Fixed iso-grid position for each zone slug, matching the reference
+// "bot crossing" board's layout -- stable regardless of API return order.
+// 'platform' (internal tooling/infra work) sits on its own row below the
+// six product zones so it reads as a distinct category, not a seventh peer
+// crowded into the 2x3 product grid.
+var OPS_ZONE_GRID = {
+  properties: [0, 0], payments: [1, 0], agents: [2, 0],
+  marketplace: [0, 1], stays: [1, 1], services: [2, 1],
+  platform: [1, 2],
+};
+
+function opsEsc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, function(c) {
+    return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c];
+  });
+}
+
+async function opsLoadZones() {
+  if (_opsZones) return _opsZones;
+  try {
+    var res = await fetch('/api/ops/zones', { headers: { Authorization: 'Bearer ' + localStorage.getItem('omari_token') } });
+    if (res.ok) _opsZones = await res.json();
+  } catch (err) { console.error('Failed to load ops zones:', err); }
+  return _opsZones || [];
+}
+
+async function renderOps() {
+  var board = document.getElementById('ops-board');
+  if (!board) return;
+  var token = localStorage.getItem('omari_token');
+  if (!token) { board.innerHTML = '<div class="ops-empty">Sign in as an admin to view the ops board.</div>'; return; }
+
+  // Join the shared 'ops' broadcast room once per session so later
+  // workitem:update/workitem:event pushes (see getLiveSocket() above)
+  // trigger a re-render without polling.
+  var sock = getLiveSocket();
+  if (sock && !_opsJoined) { sock.emit('ops:join'); _opsJoined = true; }
+
+  var zones = await opsLoadZones();
+  opsRenderFormZoneOptions(zones);
+  opsRenderFilters(zones);
+
+  var items = [];
+  try {
+    var url = '/api/ops/work-items' + (_opsFilterZone ? ('?zone=' + encodeURIComponent(_opsFilterZone)) : '');
+    var res = await fetch(url, { headers: { Authorization: 'Bearer ' + token } });
+    if (res.status === 403) { board.innerHTML = '<div class="ops-empty">Admins only.</div>'; return; }
+    if (res.ok) items = await res.json();
+  } catch (err) { console.error('Failed to load work items:', err); }
+
+  board.innerHTML = OPS_STATUSES.map(function(col) {
+    var colItems = items.filter(function(it) { return it.status === col.id; });
+    var cards = colItems.length ? colItems.map(opsCardHtml).join('') : '<div class="ops-empty">Nothing here</div>';
+    return '<div class="ops-col">'
+      + '<div class="ops-col-head"><span>' + col.label + '</span><span class="ops-col-count">' + colItems.length + '</span></div>'
+      + cards
+      + '</div>';
+  }).join('');
+
+  // Cache the last fetch so switching to the Map view (or a live socket
+  // re-render while already on it) doesn't need a second round trip.
+  _opsLastItems = items;
+  _opsLastZones = zones;
+  opsSyncViewUI();
+  if (_opsView === 'map') renderOpsMap(items, zones);
+}
+window.renderOps = renderOps;
+
+// ── Ops isometric map view ──────────────────────────────────────────────
+function opsSyncViewUI() {
+  var boardTab = document.getElementById('ops-tab-board');
+  var mapTab = document.getElementById('ops-tab-map');
+  var boardEl = document.getElementById('ops-board');
+  var mapEl = document.getElementById('ops-map');
+  if (boardTab) boardTab.classList.toggle('act', _opsView === 'board');
+  if (mapTab) mapTab.classList.toggle('act', _opsView === 'map');
+  if (boardEl) boardEl.style.display = _opsView === 'board' ? '' : 'none';
+  if (mapEl) mapEl.style.display = _opsView === 'map' ? '' : 'none';
+}
+
+function opsSetView(view) {
+  _opsView = view;
+  opsSyncViewUI();
+  opsCloseBotPopover();
+  if (view === 'map') renderOpsMap(_opsLastItems, _opsLastZones);
+}
+window.opsSetView = opsSetView;
+
+function opsStatusEmoji(status) {
+  return { backlog: '💤', in_progress: '🚶', blocked: '⛔', done: '✅' }[status] || '•';
+}
+
+// Renders each zone as an isometric floor tile (2D projection, no 3D
+// transforms) and each work item as a small "bot" standing on its zone's
+// tile -- an in_progress item bounces via the ops-bot-in_progress CSS
+// animation, echoing the "walking sprite = active work" idea from the
+// reference video without a rendering engine.
+function renderOpsMap(items, zones) {
+  var stage = document.getElementById('ops-iso-stage');
+  if (!stage) return;
+  if (!zones || !zones.length) { stage.innerHTML = ''; return; }
+
+  var small = window.innerWidth <= 700;
+  var tileW = small ? 130 : 180;
+  var tileH = small ? 76 : 104;
+  // The grid step is deliberately wider than a seamless iso floor (which
+  // would use exactly tileW/2, tileH/2 and butt tiles edge-to-edge) --
+  // seamless tiling looked correct mathematically but left no room for a
+  // zone's label or its bots without spilling into the next tile. GAP > 1
+  // opens visible breathing room between diamonds while keeping the same
+  // overall diamond-shaped board layout.
+  var GAP = 1.55;
+  var cellW = (tileW / 2) * GAP;
+  var cellH = (tileH / 2) * GAP;
+  var botStripH = small ? 60 : 76; // reserved space under each tile for its bots
+
+  var bySlug = {};
+  (items || []).forEach(function(it) {
+    var z = zones.find(function(zz) { return zz.id === it.zone_id; });
+    if (!z) return;
+    (bySlug[z.slug] = bySlug[z.slug] || []).push(it);
+  });
+
+  var maxColRow = 0, minX = 0;
+  zones.forEach(function(z) {
+    var pos = OPS_ZONE_GRID[z.slug];
+    if (!pos) return;
+    maxColRow = Math.max(maxColRow, pos[0] + pos[1]);
+    minX = Math.min(minX, (pos[0] - pos[1]) * cellW);
+  });
+  var offsetX = -minX + 20;
+  var offsetY = 10;
+  stage.style.width = ((maxColRow + 1) * cellW + tileW + offsetX + 20) + 'px';
+  stage.style.height = ((maxColRow + 1) * cellH + tileH + botStripH + offsetY + 30) + 'px';
+
+  var html = '';
+  zones.forEach(function(z) {
+    var pos = OPS_ZONE_GRID[z.slug];
+    if (!pos) return; // a zone with no known layout position is skipped, not crashed on
+    var x = (pos[0] - pos[1]) * cellW + offsetX;
+    var y = (pos[0] + pos[1]) * cellH + offsetY;
+    var zoneItems = bySlug[z.slug] || [];
+    html += '<div class="ops-iso-tile" style="left:' + x + 'px;top:' + y + 'px;width:' + tileW + 'px;height:' + tileH + 'px;">'
+      + '<div class="ops-iso-tile-label">' + opsEsc(z.name) + '</div>'
+      + '<div class="ops-iso-tile-sub">' + zoneItems.length + ' item' + (zoneItems.length === 1 ? '' : 's') + '</div>'
+      + '</div>';
+
+    // Bots sit in a strip just below the diamond's bottom point (x+tileW/2,
+    // y+tileH), never on top of the tile itself, so they never obscure the
+    // zone label or bleed into a neighboring tile above them.
+    var perRow = 4;
+    zoneItems.forEach(function(it, i) {
+      var rowLen = Math.min(zoneItems.length - Math.floor(i / perRow) * perRow, perRow);
+      var bx = x + tileW / 2 - 17 + (i % perRow - (rowLen - 1) / 2) * 28;
+      var by = y + tileH + 8 + Math.floor(i / perRow) * 26;
+      html += '<div class="ops-bot ops-bot-' + it.status + '" style="left:' + bx + 'px;top:' + by + 'px;" '
+        + 'title="' + opsEsc(it.title) + '" onclick="opsShowBotPopover(' + it.id + ', event)">'
+        + opsStatusEmoji(it.status)
+        + '</div>';
+    });
+  });
+  stage.innerHTML = html;
+}
+
+function opsShowBotPopover(id, evt) {
+  if (evt) evt.stopPropagation();
+  var pop = document.getElementById('ops-bot-popover');
+  var mapWrap = document.getElementById('ops-map');
+  if (!pop || !mapWrap) return;
+  var it = _opsLastItems.find(function(x) { return x.id === id; });
+  if (!it) return;
+  var opts = OPS_STATUSES.map(function(s) {
+    return '<option value="' + s.id + '"' + (s.id === it.status ? ' selected' : '') + '>' + s.label + '</option>';
+  }).join('');
+  pop.innerHTML = '<span class="ops-bot-popover-close" onclick="opsCloseBotPopover()">✕</span>'
+    + '<div class="ops-bot-popover-title">' + opsEsc(it.title) + '</div>'
+    + '<div class="ops-bot-popover-meta">' + opsEsc(it.zone_name || '') + ' · ' + opsEsc(it.kind) + (it.owner ? ' · ' + opsEsc(it.owner) : '') + '</div>'
+    + '<select onchange="opsUpdateStatus(' + it.id + ', this.value); opsCloseBotPopover();">' + opts + '</select>';
+
+  var mapRect = mapWrap.getBoundingClientRect();
+  var target = evt && evt.currentTarget ? evt.currentTarget.getBoundingClientRect() : null;
+  var left = target ? (target.left - mapRect.left + mapWrap.scrollLeft + 40) : 40;
+  var top = target ? (target.top - mapRect.top + mapWrap.scrollTop - 10) : 40;
+  pop.style.left = left + 'px';
+  pop.style.top = top + 'px';
+  pop.style.display = 'block';
+}
+window.opsShowBotPopover = opsShowBotPopover;
+
+function opsCloseBotPopover() {
+  var pop = document.getElementById('ops-bot-popover');
+  if (pop) pop.style.display = 'none';
+}
+window.opsCloseBotPopover = opsCloseBotPopover;
+
+function opsCardHtml(it) {
+  var opts = OPS_STATUSES.map(function(s) {
+    return '<option value="' + s.id + '"' + (s.id === it.status ? ' selected' : '') + '>' + s.label + '</option>';
+  }).join('');
+  return '<div class="ops-card">'
+    + '<div class="ops-card-zone">' + opsEsc(it.zone_name) + '</div>'
+    + '<div class="ops-card-title">' + opsEsc(it.title) + '</div>'
+    + '<div class="ops-card-meta">'
+      + '<span class="ops-card-kind">' + opsEsc(it.kind) + '</span>'
+      + '<span>' + (it.owner ? opsEsc(it.owner) : '—') + '</span>'
+    + '</div>'
+    + '<select onchange="opsUpdateStatus(' + it.id + ', this.value)">' + opts + '</select>'
+  + '</div>';
+}
+
+function opsRenderFormZoneOptions(zones) {
+  var sel = document.getElementById('ops-f-zone');
+  if (!sel || sel.dataset.filled === '1') return;
+  sel.innerHTML = zones.map(function(z) { return '<option value="' + z.slug + '">' + opsEsc(z.name) + '</option>'; }).join('');
+  sel.dataset.filled = '1';
+}
+
+function opsRenderFilters(zones) {
+  var wrap = document.getElementById('ops-filters');
+  if (!wrap) return;
+  var chips = ['<span class="ops-filter-chip' + (!_opsFilterZone ? ' act' : '') + '" onclick="opsSetFilter(null)">All zones</span>']
+    .concat(zones.map(function(z) {
+      return '<span class="ops-filter-chip' + (_opsFilterZone === z.slug ? ' act' : '') + '" onclick="opsSetFilter(\'' + z.slug + '\')">' + opsEsc(z.name) + '</span>';
+    }));
+  wrap.innerHTML = chips.join('');
+}
+
+function opsSetFilter(slug) { _opsFilterZone = slug; renderOps(); }
+window.opsSetFilter = opsSetFilter;
+
+function opsToggleForm() {
+  var f = document.getElementById('ops-form');
+  if (f) f.style.display = (f.style.display === 'none' || !f.style.display) ? 'flex' : 'none';
+}
+window.opsToggleForm = opsToggleForm;
+
+async function opsCreateItem() {
+  var title = document.getElementById('ops-f-title').value.trim();
+  var zone = document.getElementById('ops-f-zone').value;
+  var kind = document.getElementById('ops-f-kind').value;
+  var owner = document.getElementById('ops-f-owner').value.trim();
+  if (!title || !zone) { T('Title and zone are required'); return; }
+  try {
+    var res = await fetch('/api/ops/work-items', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + localStorage.getItem('omari_token') },
+      body: JSON.stringify({ title: title, zone: zone, kind: kind, owner: owner || undefined }),
+    });
+    var data = await res.json();
+    if (!res.ok) { T(data.error || 'Unable to create work item'); return; }
+    document.getElementById('ops-f-title').value = '';
+    document.getElementById('ops-f-owner').value = '';
+    opsToggleForm();
+    renderOps();
+  } catch (err) { T('Unable to create work item — check your connection'); }
+}
+window.opsCreateItem = opsCreateItem;
+
+async function opsUpdateStatus(id, status) {
+  try {
+    var res = await fetch('/api/ops/work-items/' + id, {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + localStorage.getItem('omari_token') },
+      body: JSON.stringify({ status: status }),
+    });
+    var data = await res.json();
+    if (!res.ok) { T(data.error || 'Unable to update status'); return; }
+    renderOps();
+  } catch (err) { T('Unable to update status — check your connection'); }
+}
+window.opsUpdateStatus = opsUpdateStatus;
