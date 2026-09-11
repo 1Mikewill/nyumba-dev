@@ -73,6 +73,18 @@ describe('Emergency Service stays wired to the real booking flow', () => {
   it('never reintroduces the fake WhatsApp hotline number', () => {
     expect(services).not.toMatch(/254700000000/);
   });
+
+  // Found by manual trace, not by the original implementation: the pending-
+  // emergency flag is set before switching to the Providers tab and only
+  // consumed by the next bookProvider() call. Without a reset on tab switch,
+  // clicking an emergency category, then leaving without booking, then
+  // opening a completely unrelated provider later would silently pre-check
+  // that unrelated booking as an emergency too.
+  it('clears the pending-emergency flag on every tab switch, not just when consumed', () => {
+    const fnMatch = app.match(/function setSvcTab\(tab\) \{([\s\S]*?)\n\}/);
+    expect(fnMatch, 'setSvcTab() should exist').toBeTruthy();
+    expect(fnMatch[1]).toMatch(/_pendingEmergencyBooking = false;/);
+  });
 });
 
 describe('Land Enquiry stays wired to real listings, not the mock PROPS array', () => {

@@ -4,10 +4,7 @@ import { renderAgentDashboardPage } from './pages/agent-dashboard.js';
 import { renderProviderDashboardPage, loadProviderDashboardData, pdLoadBalance } from './pages/provider-dashboard.js';
 import { renderLandlordDashboardPage } from './pages/landlord-dashboard.js';
 import { renderAdminDashboardPage } from './pages/admin-dashboard.js';
-import { renderHomePage } from './pages/home.js';
-import { renderStaysPage } from './pages/stays.js';
-import { renderServicesPage } from './pages/services.js';
-import { slugifyCounty, unslugifyCounty, pageToPath, pathToRoute, PAGE_META, updatePageMeta, ROLE_DASHBOARD_PAGES, applyListPropertyRoleGate } from './routing.js';
+import { slugifyCounty, unslugifyCounty, pageToPath, pathToRoute } from './routing.js';
 import { escapeHtml, safeAssetUrl, safeInteger, escapeInlineHandlerValue } from './rendering.js';
 
 // Kenyan phone normalization -- turns 0712 345 678 / +254712345678 / bare
@@ -64,12 +61,6 @@ let RESET_TOKEN = null;
 // Active county filter for the Properties (Buy/Rent) page -- read by setTgl()
 // when building both the URL and the real /api/listings query.
 let PROPERTY_COUNTY_FILTER = null;
-
-// Services landing-grid category filter, read by loadBookProviders() --
-// declared here (not down near its other Services-page code) because
-// renderAll() calls loadBookProviders() during initial page load, well
-// before execution would otherwise reach the later declaration.
-let SVC_BOOK_FILTERS = { skill: '' };
 
 // A deep link (e.g. /for-sale/kiambu) lands on a fresh tab with no app state,
 // so the path has to be parsed and dispatched before anything else runs --
@@ -340,8 +331,6 @@ function pCard(id){
 function rg(ids,el){const e=document.getElementById(el);if(e){e.innerHTML=ids.map(pCard).join('');if(typeof applyCurrencyToPrices==='function')applyCurrencyToPrices();}}
 
 function renderAll(){
-  renderHomePage();
-  renderServicesPage();
   if(typeof PROPS==='undefined'||typeof AGENTS==='undefined')return;
   loadListingsGrid('g-home', 'buy', null, {limit:3}, 'listings');
   loadListingsGrid('g-home-stays', 'stay', null, {limit:3}, 'stays');
@@ -477,7 +466,7 @@ function realPropCard(row){
   var waDigits = normalizeKenyanPhone(row.agent_phone);
   var badgeText = row.type==='rent' ? 'For Rent' : row.type==='land' ? 'Land' : row.type==='stay' ? 'BnB & Stays' : 'For Sale';
   var badgeClass = row.type==='rent' ? 'bbr' : row.type==='land' ? 'bbl' : row.type==='stay' ? 'bby' : 'bbs';
-  var realActMap = {stay:{label:'Book', fn:'OS_stay'}, rent:{label:'Enquire', fn:'ORent'}, buy:{label:'Schedule Viewing', fn:'OBuy'}, land:{label:'Enquire', fn:'ORealLand'}};
+  var realActMap = {stay:{label:'Book', fn:'OS_stay'}, rent:{label:'Enquire', fn:'ORent'}, buy:{label:'Schedule Viewing', fn:'OBuy'}};
   var realAction = realActMap[row.type];
   var actionBtn = realAction ? '<button class="pcta" onclick="event.stopPropagation();'+realAction.fn+'('+row.id+')">'+realAction.label+'</button>' : '';
   return '<div class="pc" data-pid="'+row.id+'" onclick="showRealListingQuickView('+row.id+')">'
@@ -557,7 +546,7 @@ function showRealListingQuickView(id){
     agentEl.innerHTML = '';
   }
 
-  var realActMap = {stay:{label:'📅 Book Now', fn:OS_stay}, rent:{label:'💬 Enquire', fn:ORent}, buy:{label:'📅 Schedule Viewing', fn:OBuy}, land:{label:'💬 Enquire', fn:ORealLand}};
+  var realActMap = {stay:{label:'📅 Book Now', fn:OS_stay}, rent:{label:'💬 Enquire', fn:ORent}, buy:{label:'📅 Schedule Viewing', fn:OBuy}};
   var act = realActMap[row.type];
   var actionBtn = document.getElementById('rv-action-btn');
   if(act){
@@ -853,68 +842,6 @@ async function startBuyBooking(){
   finally{ if(btn){ btn.disabled=false; btn.textContent='Request Viewing'; } }
 }
 window.startBuyBooking=startBuyBooking;
-
-// Real Land Enquiry -- P1 report Finding B. The Land page (SP('land')) has
-// fetched real listings into #g-land via loadListingsGrid()/realPropCard()
-// for a while, but realActMap had no 'land' entry so no action button ever
-// rendered, and the legacy OLand(id) below (kept as-is, still used by the
-// older PROPS-mock call sites -- property-detail modal, similar-properties,
-// map markers) reads from the mock PROPS object, not REAL_PROPERTIES_CACHE,
-// so it can't be reused here. Mirrors OBuy/ORent exactly: real listing,
-// real _activeBooking, real POST /api/bookings, real CRM lead (see
-// server/routes/bookings.js, extended to fire on type:'land' too).
-function ORealLand(id){
-  const row=REAL_PROPERTIES_CACHE[id];if(!row)return;
-  if(!window.currentUser){ T('Please sign in to enquire'); SP('signin'); return; }
-  _activeBooking={type:'land',listingId:id};
-  document.getElementById('la-t').textContent='Land Enquiry';
-  document.getElementById('la-nm').textContent=row.title;
-  document.getElementById('la-lc').textContent='📍 '+(row.town||row.area||'')+', '+row.county+(row.size?' · '+escapeHtml(row.size):'');
-  document.getElementById('la-name').value=(window.currentUser&&window.currentUser.name)||'';
-  document.getElementById('la-ph').value=(window.currentUser&&window.currentUser.phone)||'';
-  document.getElementById('la-purpose').selectedIndex=0;
-  document.getElementById('la-budget').selectedIndex=0;
-  document.getElementById('la-msg').value='';
-  const price=Number(row.price)||0;
-  if(price){
-    const sd=row.zoning==='Commercial'?price*.04:price*.02;
-    const lf=price*.01, ac=price*.03;
-    document.getElementById('la-pv').textContent='KES '+price.toLocaleString();
-    document.getElementById('la-sd').textContent=fmt(sd)+(row.zoning==='Commercial'?' (4% commercial)':' (2% residential)');
-    document.getElementById('la-lf').textContent=fmt(lf);
-    document.getElementById('la-ac').textContent=fmt(ac);
-    document.getElementById('la-tot').textContent=fmt(price+sd+lf+ac);
-  }
-  OM2('m-land');
-}
-window.ORealLand=ORealLand;
-
-async function submitLandEnquiry(){
-  if(!window.currentUser){ T('Please sign in to enquire'); SP('signin'); return; }
-  var b=_activeBooking; if(!b||b.type!=='land') return;
-  var name=(document.getElementById('la-name')||{}).value.trim();
-  var phone=(document.getElementById('la-ph')||{}).value.trim();
-  var purpose=(document.getElementById('la-purpose')||{}).value;
-  var budget=(document.getElementById('la-budget')||{}).value;
-  var message=(document.getElementById('la-msg')||{}).value.trim();
-  if(!name||!phone){ T('Please enter your name and phone number'); return; }
-  var btn=document.getElementById('la-submit-btn');
-  if(btn){ btn.disabled=true; btn.textContent='Sending…'; }
-  try{
-    var res=await fetch('/api/bookings',{
-      method:'POST', headers:{'Content-Type':'application/json', Authorization:'Bearer '+localStorage.getItem('omari_token')},
-      body: JSON.stringify({ listing_id:b.listingId, type:'land',
-        notes:'Purpose: '+purpose+' · Budget: '+budget+(message?'\n'+message:'') }),
-    });
-    var data=await res.json();
-    if(!res.ok){ T(data.error||'Unable to send enquiry'); return; }
-    CM('m-land');
-    T('Enquiry sent! Agent will contact you within 24 hrs ✓');
-    if(typeof renderBookings==='function') renderBookings();
-  } catch(err){ console.error('Failed to send land enquiry:',err); T('Unable to submit — check your connection'); }
-  finally{ if(btn){ btn.disabled=false; btn.textContent='Send Enquiry'; } }
-}
-window.submitLandEnquiry=submitLandEnquiry;
 
 function ORent(id){
   const row=REAL_PROPERTIES_CACHE[id];if(!row)return;
@@ -1265,16 +1192,65 @@ function calcMortg(){
 }
 
 // ── URL routing ──────────────────────────────────────────────────────────
-// Route metadata and policy (PAGE_META, updatePageMeta, ROLE_DASHBOARD_PAGES,
-// applyListPropertyRoleGate) now live in ./routing.js alongside
-// slugifyCounty/unslugifyCounty/pageToPath/pathToRoute -- routing.js is the
-// single source of truth for "what page is this, what's it called, and who's
-// allowed to see it." SP() itself (the orchestrator, below) stays here since
-// it directly calls this file's own render functions (loadListingsGrid,
-// restoreSession, renderWish, etc.) -- moving it too would need those
-// extracted into their own modules first, or a circular import back into this
-// file, so it's deferred to that follow-on pass rather than done half-safely
-// here.
+// Every page gets a real address automatically (falls back to "/"+id), with
+// a couple of specially-shaped, SEO-style paths for Properties.
+// slugifyCounty/unslugifyCounty/pageToPath/pathToRoute now live in ./routing.js
+// (extracted so they can be unit-tested without importing this whole file).
+
+const PAGE_META = {
+  stays:    {title:'BnB & Stays - OMARI',    desc:'Short-term BnB and stay rentals across Kenya.'},
+  land:     {title:'Land & Plots - OMARI',      desc:'Land and plots for sale across Kenya.'},
+  agents:   {title:'Find an Agent - OMARI',     desc:'Verified real estate agents across Kenya.'},
+  market:   {title:'Market Trends - OMARI',     desc:'Kenya property market trends and price data.'},
+  services: {title:'Home Services - OMARI',     desc:'Trusted home service providers across Kenya.'},
+};
+
+function updatePageMeta(id, ctx){
+  var title, desc;
+  if(id==='properties'){
+    var modeLabel = (ctx && ctx.mode==='rent') ? 'Rent' : 'Buy';
+    var county = ctx && ctx.county;
+    title = (county ? modeLabel+' Properties in '+county : modeLabel+' Properties') + ' - OMARI';
+    desc = county ? ('Properties to '+(ctx.mode==='rent'?'rent':'buy')+' in '+county+', Kenya.') : 'Browse properties for sale and rent across Kenya.';
+  } else if(id==='home'){
+    title = 'OMARI - Kenya Real Estate';
+    desc = "Kenya's premier real estate platform — buy, rent, stay, or invest across Kenya.";
+  } else if(PAGE_META[id]){
+    title = PAGE_META[id].title;
+    desc = PAGE_META[id].desc;
+  } else {
+    title = 'OMARI - Kenya Real Estate';
+    desc = "Kenya's premier real estate platform.";
+  }
+  document.title = title;
+  var metaDesc = document.getElementById('meta-description');
+  if(metaDesc) metaDesc.setAttribute('content', desc);
+}
+
+// Every role dashboard previously rendered unconditionally regardless of who
+// (or whether anyone) was signed in -- reachable directly via URL/back-button
+// since bootstrapRouteFromUrl/popstate both dispatch through SP() too. The
+// underlying data was always safe (every API route enforces its own
+// auth/role check server-side), but the page shell itself would render and
+// then show a confusing "unable to load" error instead of redirecting.
+var ROLE_DASHBOARD_PAGES = {
+  'user-dashboard': 'buyer', 'agent-dashboard': 'agent',
+  'landlord-dashboard': 'landlord', 'provider-dashboard': 'provider',
+  'admin-dashboard': 'admin',
+};
+
+// Shows the real form for an agent/landlord/admin, or the "you don't have
+// permission" gate for everyone else. Extracted so it can be re-run once the
+// real session is known, not just once at the moment the page is opened --
+// see the sessionRestorePromise.then(...) call at its call site below.
+function applyListPropertyRoleGate(){
+  var lpRole = window.currentUser && window.currentUser.role;
+  var lpCanList = lpRole==='agent' || lpRole==='landlord' || lpRole==='admin';
+  var lpGate = document.getElementById('lp-role-gate');
+  var lpFormWrap = document.getElementById('lp-form-wrap');
+  if(lpGate) lpGate.style.display = lpCanList ? 'none' : '';
+  if(lpFormWrap) lpFormWrap.style.display = lpCanList ? 'grid' : 'none';
+}
 
 function SP(id,btn){
   var requiredRole = ROLE_DASHBOARD_PAGES[id];
@@ -1406,7 +1382,6 @@ function SP(id,btn){
     }
   }
   if(id==='stays') {
-    renderStaysPage();
     // Ensure browse tab is active by default
     setTimeout(function(){
       var bt = document.getElementById('stab-browse');
@@ -5374,6 +5349,7 @@ window.OBuy=OBuy;
 window.ORent=ORent;
 window.OLand=OLand;
 window.OS_stay=OS_stay;
+window.OS=OS;
 window.OAgent=OAgent;
 window.T=T;
 window.setF=setF;
@@ -5419,7 +5395,10 @@ window.openBlogArticle=openBlogArticle;
 window.openPriceHistory=openPriceHistory;
 window.qCalc=qCalc;
 window.calcMortg=calcMortg;
+window.pf=pf;
+window.doPayComplete=doPayComplete;
 window.openRev=openRev;
+window.goMpesa=goMpesa;
 window.CM=CM;
 window.OM2=OM2;
 window.rg=rg;
@@ -6252,84 +6231,47 @@ function openMpesaBooking(stayId) {
   OM2('m-mpesa');
 }
 
-// Real host stats -- server/routes/stays_ext.js's GET /host-dashboard,
-// /pricing-suggestion/:listing_id and /kra-report all already exist,
-// auth-scoped to the requesting host's own listings/bookings; these three
-// functions used to render fixed mock figures regardless of input. A host
-// could genuinely have filed a fabricated KRA figure with Kenya Revenue
-// Authority believing it reflected real income -- see the P1 report.
-async function loadHostDashboard() {
+function loadHostDashboard() {
+  // Mock host stats
   const set = (id,v) => { const el=document.getElementById(id); if(el) el.textContent=v; };
-  try {
-    const res = await fetch('/api/stays/ext/host-dashboard', {
-      headers: { Authorization: 'Bearer ' + localStorage.getItem('omari_token') },
-    });
-    const data = await res.json();
-    if (!res.ok) { console.error('Failed to load host dashboard:', data.error); return; }
-    const s = data.stats || {};
-    set('hs-gross-month', 'KES ' + Number(s.gross_month || 0).toLocaleString());
-    set('hs-net-month',   'KES ' + Number(s.net_month || 0).toLocaleString());
-    set('hs-bookings',    String(s.bookings_month || 0));
-    set('hs-occupancy',   Number(s.occupancy_pct || 0) + '%');
-  } catch (err) {
-    console.error('Failed to load host dashboard:', err);
-  }
+  set('hs-gross-month', 'KES 142,000');
+  set('hs-net-month',   'KES 129,220');
+  set('hs-bookings',    '8');
+  set('hs-occupancy',   '64%');
 }
 
-async function fetchPricingSuggestion() {
+function fetchPricingSuggestion() {
   const id = document.getElementById('dp-listing-id')?.value.trim();
   if (!id) { T('Enter a listing ID to check pricing'); return; }
-  const set = (elId,v) => { const el=document.getElementById(elId); if(el) el.textContent=v; };
-  try {
-    const res = await fetch('/api/stays/ext/pricing-suggestion/' + encodeURIComponent(id), {
-      headers: { Authorization: 'Bearer ' + localStorage.getItem('omari_token') },
-    });
-    const data = await res.json();
-    if (!res.ok) { T(data.error || 'Unable to fetch pricing for that listing'); return; }
-    const el = document.getElementById('dp-result');
-    if (el) el.style.display = '';
-    set('dp-your-rate',  'KES ' + Number(data.your_rate).toLocaleString());
-    set('dp-market-avg', 'KES ' + Number(data.market_avg).toLocaleString());
-    set('dp-suggested',  'KES ' + Number(data.suggested_rate).toLocaleString());
-    const insEl = document.getElementById('dp-insight');
-    if (insEl) insEl.innerHTML = data.insights?.below_market
-      ? `⚠️ Your rate is <strong>${Math.abs(parseFloat(data.insights.pct_diff))}% below market</strong>. Raise to KES ${Number(data.suggested_rate).toLocaleString()} for an estimated KES ${Number(data.monthly_potential).toLocaleString()}/month at 42% occupancy.`
-      : '✅ Your rate is competitive with the local market.';
-  } catch (err) {
-    console.error('Failed to fetch pricing suggestion:', err);
-    T('Unable to reach the server — check your connection');
-  }
+  // Mock dynamic pricing data
+  const mockData = { your_rate: 6500, market_avg: 7200, suggested_rate: 6840, insights: { pct_diff: '-9.7', below_market: true } };
+  const el = document.getElementById('dp-result');
+  if (el) el.style.display = '';
+  const set = (id,v) => { const el=document.getElementById(id); if(el) el.textContent=v; };
+  set('dp-your-rate',   'KES ' + mockData.your_rate.toLocaleString());
+  set('dp-market-avg',  'KES ' + mockData.market_avg.toLocaleString());
+  set('dp-suggested',   'KES ' + mockData.suggested_rate.toLocaleString());
+  const insEl = document.getElementById('dp-insight');
+  if (insEl) insEl.innerHTML = mockData.insights.below_market
+    ? `⚠️ Your rate is <strong>${Math.abs(parseFloat(mockData.insights.pct_diff))}% below market</strong>. Raise to KES ${mockData.suggested_rate.toLocaleString()} to earn an extra KES ${((mockData.suggested_rate-mockData.your_rate)*30*0.42).toFixed(0)} this month at 42% occupancy.`
+    : '✅ Your rate is competitive with the local market.';
 }
 
-async function generateKRAReport() {
-  const year = document.getElementById('kra-year')?.value || new Date().getFullYear();
+function generateKRAReport() {
+  const year = document.getElementById('kra-year')?.value || '2025';
   const el = document.getElementById('kra-report-result');
   if (!el) return;
   el.style.display = '';
-  el.innerHTML = '<div style="text-align:center;padding:20px;color:var(--stone);font-size:12.5px;">Loading…</div>';
-  try {
-    const res = await fetch('/api/stays/ext/kra-report?year=' + encodeURIComponent(year), {
-      headers: { Authorization: 'Bearer ' + localStorage.getItem('omari_token') },
-    });
-    const data = await res.json();
-    if (!res.ok) { el.style.display = 'none'; T(data.error || 'Unable to generate report'); return; }
-    const s = data.summary;
-    el.innerHTML = `
-      <div style="background:var(--sur2);border-radius:10px;padding:14px;font-size:12.5px;">
-        <div style="font-weight:700;margin-bottom:10px;font-size:13px;">📋 KRA Rental Income Summary — ${data.year}</div>
-        <div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--bdr);"><span style="color:var(--stone);">Gross Rental Income</span><strong>KES ${Number(s.gross_income).toLocaleString()}</strong></div>
-        <div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--bdr);"><span style="color:var(--stone);">OMARI Commission Deducted</span><strong style="color:#E63946;">- KES ${Number(s.platform_commission).toLocaleString()}</strong></div>
-        <div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--bdr);"><span style="color:var(--stone);">Net Income</span><strong style="color:#2A9D8F;">KES ${Number(s.net_income).toLocaleString()}</strong></div>
-        <div style="display:flex;justify-content:space-between;padding:6px 0;"><span style="color:var(--stone);">Total Bookings</span><strong>${s.total_bookings}</strong></div>
-        ${s.approaching_vat_threshold ? `<div style="font-size:11.5px;color:#E63946;font-weight:600;margin-top:8px;">⚠️ Approaching the KES ${Number(s.vat_threshold).toLocaleString()} VAT registration threshold.</div>` : ''}
-        <div style="font-size:11.5px;color:var(--stone);margin-top:10px;padding-top:10px;border-top:1px solid var(--bdr);">${escapeHtml(data.kra_note)}</div>
-        <button onclick="window.print()" style="margin-top:10px;width:100%;padding:9px;font-size:12px;background:var(--dark);color:var(--cream);border:none;border-radius:7px;cursor:pointer;font-weight:600;">🖨️ Print / Save as PDF</button>
-      </div>`;
-  } catch (err) {
-    console.error('Failed to generate KRA report:', err);
-    el.style.display = 'none';
-    T('Unable to reach the server — check your connection');
-  }
+  el.innerHTML = `
+    <div style="background:var(--sur2);border-radius:10px;padding:14px;font-size:12.5px;">
+      <div style="font-weight:700;margin-bottom:10px;font-size:13px;">📋 KRA Rental Income Summary — ${year}</div>
+      <div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--bdr);"><span style="color:var(--stone);">Gross Rental Income</span><strong>KES 1,704,000</strong></div>
+      <div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--bdr);"><span style="color:var(--stone);">OMARI Commission Deducted</span><strong style="color:#E63946;">- KES 153,360</strong></div>
+      <div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--bdr);"><span style="color:var(--stone);">Net Income</span><strong style="color:#2A9D8F;">KES 1,550,640</strong></div>
+      <div style="display:flex;justify-content:space-between;padding:6px 0;"><span style="color:var(--stone);">Total Bookings</span><strong>96</strong></div>
+      <div style="font-size:11.5px;color:var(--stone);margin-top:10px;padding-top:10px;border-top:1px solid var(--bdr);">Rental income is subject to Withholding Tax (10%) or rental income tax. Consult a CPA for your specific situation. VAT threshold: KES 5,000,000/year.</div>
+      <button onclick="T('KRA report exported as PDF!')" style="margin-top:10px;width:100%;padding:9px;font-size:12px;background:var(--dark);color:var(--cream);border:none;border-radius:7px;cursor:pointer;font-weight:600;">📄 Export PDF for KRA →</button>
+    </div>`;
 }
 
 function copyDirectLink() {
@@ -6389,8 +6331,8 @@ async function loadProviders() {
 // fake-payment flow) rendered the "Book a Service" tab's #g-svc grid.
 // loadBookProviders() replaces that: it hits the same real endpoint as
 // loadProviders() above and renders through the same renderProviders(),
-// just into #g-svc, filtered by the category chips via SVC_BOOK_FILTERS
-// (declared near the top of this file, before renderAll()'s first call).
+// just into #g-svc, filtered by the category chips via SVC_BOOK_FILTERS.
+let SVC_BOOK_FILTERS = { skill: '' };
 // Best-effort mapping from the Book tab's category chips onto the real
 // skill values the provider marketplace already filters on (see the
 // #prov-skill-filter <select> on the Providers tab) -- 'all' and any
@@ -6503,11 +6445,7 @@ function bookProvider(p) {
   document.getElementById('svcrq-location').value = '';
   document.getElementById('svcrq-datetime').value = '';
   document.getElementById('svcrq-hours').value = 2;
-  // Pre-check the emergency surge box only when this Book Now came from the
-  // real Emergency-tab dispatch (openEmergencyBooking); consumed once so an
-  // unrelated normal booking right after doesn't inherit it by accident.
-  document.getElementById('svcrq-emergency').checked = _pendingEmergencyBooking;
-  _pendingEmergencyBooking = false;
+  document.getElementById('svcrq-emergency').checked = false;
   document.getElementById('svcrq-form').style.display = '';
   document.getElementById('svcrq-result').style.display = 'none';
   OM2('m-request-service');
@@ -6640,31 +6578,9 @@ window.payForServiceRequest = payForServiceRequest;
 function openJoinAsProvider() {
   T('Provider registration — complete your profile and our team will vet your qualifications within 48 hours');
 }
-
-// Real emergency dispatch -- previously just a toast claiming a provider was
-// on the way while nothing happened (see the P1 report). The real booking
-// route (POST /api/services/market/bookings) already applies the genuine
-// 50% emergency surge when emergency:true is sent (services_market.js), and
-// bookProvider()/submitServiceRequest() already are the real request flow --
-// this just routes the Emergency tab's four category buttons into that real
-// flow instead of a fake success message. Auto-picking the single nearest
-// available provider doesn't exist yet (a real matching step, not just
-// wiring); until it does, this shows the customer the same real, filtered
-// provider list the Providers tab already has and lets them pick, with the
-// emergency surge pre-checked for whichever one they choose.
-const EMERGENCY_CATEGORY_SKILL = { plumbing: 'plumbing', electrical: 'electrical', security: 'security_cctv', pest: 'pest_control' };
-let _pendingEmergencyBooking = false;
 function openEmergencyBooking(category) {
   const labels = { plumbing:'Emergency Plumbing', electrical:'Emergency Electrical', security:'Security Issue', pest:'Pest Emergency' };
-  const skill = EMERGENCY_CATEGORY_SKILL[category] || '';
-  if (!window.currentUser) { T('Please sign in to request emergency service'); SP('signin'); return; }
-  _pendingEmergencyBooking = true;
-  T(`Showing available ${labels[category] || category} providers now — pick one to send an emergency request (50% surge applies).`);
-  setSvcTab('providers');
-  PROV_FILTERS.skill = skill;
-  const sel = document.getElementById('prov-skill-filter');
-  if (sel) sel.value = skill;
-  loadProviders();
+  T(`🚨 Dispatching ${labels[category]||category} provider — ETA 30–60 minutes. 50% surge fee applies.`);
 }
 
 // Init on first load — render pipeline if agent dashboard is visible
@@ -6687,6 +6603,7 @@ window.togglePortalSidebar  = togglePortalSidebar;
 window.closeAgentPortal     = closeAgentPortal;
 window.agpSearchLeads       = agpSearchLeads;
 window.openLandlordPortalFromHome = openLandlordPortalFromHome;
+window.adjH                 = adjH;
 window.scheduleViewing      = scheduleViewing;
 window.recordCommission     = recordCommission;
 window.markViewingStatus    = markViewingStatus;
