@@ -167,12 +167,16 @@ export function renderServicesPage() {
         🐛<br><span style="font-size:12px;">Pest Emergency</span>
       </button>
     </div>
+    <!-- Real staffed WhatsApp emergency line not set up yet -- removed the
+         fake button (it pointed at an all-zeros placeholder number nobody
+         owns) rather than leave a hotline that looks staffed but isn't.
+         Tapping a
+         category above now shows real available providers for that skill,
+         pre-filtered and pre-flagged emergency, through the same request
+         flow as a normal booking. -->
     <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:12px;padding:16px;">
-      <div style="font-size:13px;font-weight:600;margin-bottom:6px;">📱 WhatsApp Emergency Hotline</div>
-      <div style="font-size:12.5px;color:var(--stone);margin-bottom:12px;">Message us directly for fastest response - a dispatcher will assign a provider within 30 minutes.</div>
-      <button class="btn" style="background:#25D366;color:#fff;border:none;width:100%;justify-content:center;border-radius:8px;padding:11px;font-size:13px;font-weight:700;cursor:pointer;" onclick="window.open('https://wa.me/254700000000?text=EMERGENCY: I need immediate help with','_blank')">
-        📱 WhatsApp Emergency Line
-      </button>
+      <div style="font-size:13px;font-weight:600;margin-bottom:6px;">📱 Fastest way to get help</div>
+      <div style="font-size:12.5px;color:var(--stone);">Tap a category above to see real available providers now. For a life-threatening emergency, contact the relevant Kenyan emergency services directly.</div>
     </div>
   </div>
 

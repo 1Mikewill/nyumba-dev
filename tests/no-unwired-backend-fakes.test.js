@@ -1,0 +1,63 @@
+import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'fs';
+import { fileURLToPath } from 'url';
+import path from 'path';
+
+// Regression guard for the P1 "unwired backends" report (follow-up to the P0
+// fake-payment report, same pattern at smaller scale): a real, working
+// backend existed for Stays host tools and for Emergency Service, but the
+// frontend showed fabricated data or a fake success toast instead of calling
+// it. Land Enquiry (the report's Finding B) is deliberately NOT covered here
+// -- wiring it turned out to depend on the Buy/Rent/Stay/Land listing grids'
+// pre-existing PROPS/AGENTS mock data problem, which is its own, larger,
+// separately-flagged issue, not yet fixed.
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const FILES = {
+  'src/js/app.js': readFileSync(path.join(here, '..', 'src', 'js', 'app.js'), 'utf8'),
+  'src/js/pages/services.js': readFileSync(path.join(here, '..', 'src', 'js', 'pages', 'services.js'), 'utf8'),
+};
+
+describe('Stays "Host" tools stay wired to the real stays_ext.js endpoints', () => {
+  const app = FILES['src/js/app.js'];
+
+  it('calls the real pricing-suggestion, kra-report and host-dashboard endpoints', () => {
+    expect(app).toMatch(/\/api\/stays\/ext\/pricing-suggestion\//);
+    expect(app).toMatch(/\/api\/stays\/ext\/kra-report/);
+    expect(app).toMatch(/\/api\/stays\/ext\/host-dashboard/);
+  });
+
+  it('never reintroduces the fabricated pricing/KRA figures', () => {
+    // These exact fake numbers were hard-coded regardless of listing or year
+    // selected -- their return would mean the mock took over again.
+    expect(app).not.toMatch(/142,000/);
+    expect(app).not.toMatch(/1,704,000/);
+    expect(app).not.toMatch(/153,360/);
+    expect(app).not.toMatch(/const mockData/);
+  });
+
+  it('never reintroduces the false "exported as PDF" claim with no real export', () => {
+    expect(app).not.toMatch(/KRA report exported as PDF/);
+  });
+});
+
+describe('Emergency Service stays wired to the real booking flow', () => {
+  const app = FILES['src/js/app.js'];
+  const services = FILES['src/js/pages/services.js'];
+
+  it('never reintroduces the fake "Dispatching..." toast with no real request', () => {
+    expect(app).not.toMatch(/🚨 Dispatching \$\{labels/);
+  });
+
+  it('routes emergency category buttons through the real provider flow', () => {
+    expect(app).toMatch(/EMERGENCY_CATEGORY_SKILL/);
+    expect(app).toMatch(/_pendingEmergencyBooking/);
+    expect(app).toMatch(/function\s+openEmergencyBooking\s*\(/);
+    expect(app).toMatch(/function\s+bookProvider\s*\(/);
+    expect(app).toMatch(/function\s+submitServiceRequest\s*\(/);
+  });
+
+  it('never reintroduces the fake WhatsApp hotline number', () => {
+    expect(services).not.toMatch(/254700000000/);
+  });
+});

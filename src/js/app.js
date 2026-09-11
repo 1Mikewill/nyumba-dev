@@ -6190,47 +6190,84 @@ function openMpesaBooking(stayId) {
   OM2('m-mpesa');
 }
 
-function loadHostDashboard() {
-  // Mock host stats
+// Real host stats -- server/routes/stays_ext.js's GET /host-dashboard,
+// /pricing-suggestion/:listing_id and /kra-report all already exist,
+// auth-scoped to the requesting host's own listings/bookings; these three
+// functions used to render fixed mock figures regardless of input. A host
+// could genuinely have filed a fabricated KRA figure with Kenya Revenue
+// Authority believing it reflected real income -- see the P1 report.
+async function loadHostDashboard() {
   const set = (id,v) => { const el=document.getElementById(id); if(el) el.textContent=v; };
-  set('hs-gross-month', 'KES 142,000');
-  set('hs-net-month',   'KES 129,220');
-  set('hs-bookings',    '8');
-  set('hs-occupancy',   '64%');
+  try {
+    const res = await fetch('/api/stays/ext/host-dashboard', {
+      headers: { Authorization: 'Bearer ' + localStorage.getItem('omari_token') },
+    });
+    const data = await res.json();
+    if (!res.ok) { console.error('Failed to load host dashboard:', data.error); return; }
+    const s = data.stats || {};
+    set('hs-gross-month', 'KES ' + Number(s.gross_month || 0).toLocaleString());
+    set('hs-net-month',   'KES ' + Number(s.net_month || 0).toLocaleString());
+    set('hs-bookings',    String(s.bookings_month || 0));
+    set('hs-occupancy',   Number(s.occupancy_pct || 0) + '%');
+  } catch (err) {
+    console.error('Failed to load host dashboard:', err);
+  }
 }
 
-function fetchPricingSuggestion() {
+async function fetchPricingSuggestion() {
   const id = document.getElementById('dp-listing-id')?.value.trim();
   if (!id) { T('Enter a listing ID to check pricing'); return; }
-  // Mock dynamic pricing data
-  const mockData = { your_rate: 6500, market_avg: 7200, suggested_rate: 6840, insights: { pct_diff: '-9.7', below_market: true } };
-  const el = document.getElementById('dp-result');
-  if (el) el.style.display = '';
-  const set = (id,v) => { const el=document.getElementById(id); if(el) el.textContent=v; };
-  set('dp-your-rate',   'KES ' + mockData.your_rate.toLocaleString());
-  set('dp-market-avg',  'KES ' + mockData.market_avg.toLocaleString());
-  set('dp-suggested',   'KES ' + mockData.suggested_rate.toLocaleString());
-  const insEl = document.getElementById('dp-insight');
-  if (insEl) insEl.innerHTML = mockData.insights.below_market
-    ? `⚠️ Your rate is <strong>${Math.abs(parseFloat(mockData.insights.pct_diff))}% below market</strong>. Raise to KES ${mockData.suggested_rate.toLocaleString()} to earn an extra KES ${((mockData.suggested_rate-mockData.your_rate)*30*0.42).toFixed(0)} this month at 42% occupancy.`
-    : '✅ Your rate is competitive with the local market.';
+  const set = (elId,v) => { const el=document.getElementById(elId); if(el) el.textContent=v; };
+  try {
+    const res = await fetch('/api/stays/ext/pricing-suggestion/' + encodeURIComponent(id), {
+      headers: { Authorization: 'Bearer ' + localStorage.getItem('omari_token') },
+    });
+    const data = await res.json();
+    if (!res.ok) { T(data.error || 'Unable to fetch pricing for that listing'); return; }
+    const el = document.getElementById('dp-result');
+    if (el) el.style.display = '';
+    set('dp-your-rate',  'KES ' + Number(data.your_rate).toLocaleString());
+    set('dp-market-avg', 'KES ' + Number(data.market_avg).toLocaleString());
+    set('dp-suggested',  'KES ' + Number(data.suggested_rate).toLocaleString());
+    const insEl = document.getElementById('dp-insight');
+    if (insEl) insEl.innerHTML = data.insights?.below_market
+      ? `⚠️ Your rate is <strong>${Math.abs(parseFloat(data.insights.pct_diff))}% below market</strong>. Raise to KES ${Number(data.suggested_rate).toLocaleString()} for an estimated KES ${Number(data.monthly_potential).toLocaleString()}/month at 42% occupancy.`
+      : '✅ Your rate is competitive with the local market.';
+  } catch (err) {
+    console.error('Failed to fetch pricing suggestion:', err);
+    T('Unable to reach the server — check your connection');
+  }
 }
 
-function generateKRAReport() {
-  const year = document.getElementById('kra-year')?.value || '2025';
+async function generateKRAReport() {
+  const year = document.getElementById('kra-year')?.value || new Date().getFullYear();
   const el = document.getElementById('kra-report-result');
   if (!el) return;
   el.style.display = '';
-  el.innerHTML = `
-    <div style="background:var(--sur2);border-radius:10px;padding:14px;font-size:12.5px;">
-      <div style="font-weight:700;margin-bottom:10px;font-size:13px;">📋 KRA Rental Income Summary — ${year}</div>
-      <div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--bdr);"><span style="color:var(--stone);">Gross Rental Income</span><strong>KES 1,704,000</strong></div>
-      <div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--bdr);"><span style="color:var(--stone);">OMARI Commission Deducted</span><strong style="color:#E63946;">- KES 153,360</strong></div>
-      <div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--bdr);"><span style="color:var(--stone);">Net Income</span><strong style="color:#2A9D8F;">KES 1,550,640</strong></div>
-      <div style="display:flex;justify-content:space-between;padding:6px 0;"><span style="color:var(--stone);">Total Bookings</span><strong>96</strong></div>
-      <div style="font-size:11.5px;color:var(--stone);margin-top:10px;padding-top:10px;border-top:1px solid var(--bdr);">Rental income is subject to Withholding Tax (10%) or rental income tax. Consult a CPA for your specific situation. VAT threshold: KES 5,000,000/year.</div>
-      <button onclick="T('KRA report exported as PDF!')" style="margin-top:10px;width:100%;padding:9px;font-size:12px;background:var(--dark);color:var(--cream);border:none;border-radius:7px;cursor:pointer;font-weight:600;">📄 Export PDF for KRA →</button>
-    </div>`;
+  el.innerHTML = '<div style="text-align:center;padding:20px;color:var(--stone);font-size:12.5px;">Loading…</div>';
+  try {
+    const res = await fetch('/api/stays/ext/kra-report?year=' + encodeURIComponent(year), {
+      headers: { Authorization: 'Bearer ' + localStorage.getItem('omari_token') },
+    });
+    const data = await res.json();
+    if (!res.ok) { el.style.display = 'none'; T(data.error || 'Unable to generate report'); return; }
+    const s = data.summary;
+    el.innerHTML = `
+      <div style="background:var(--sur2);border-radius:10px;padding:14px;font-size:12.5px;">
+        <div style="font-weight:700;margin-bottom:10px;font-size:13px;">📋 KRA Rental Income Summary — ${data.year}</div>
+        <div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--bdr);"><span style="color:var(--stone);">Gross Rental Income</span><strong>KES ${Number(s.gross_income).toLocaleString()}</strong></div>
+        <div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--bdr);"><span style="color:var(--stone);">OMARI Commission Deducted</span><strong style="color:#E63946;">- KES ${Number(s.platform_commission).toLocaleString()}</strong></div>
+        <div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--bdr);"><span style="color:var(--stone);">Net Income</span><strong style="color:#2A9D8F;">KES ${Number(s.net_income).toLocaleString()}</strong></div>
+        <div style="display:flex;justify-content:space-between;padding:6px 0;"><span style="color:var(--stone);">Total Bookings</span><strong>${s.total_bookings}</strong></div>
+        ${s.approaching_vat_threshold ? `<div style="font-size:11.5px;color:#E63946;font-weight:600;margin-top:8px;">⚠️ Approaching the KES ${Number(s.vat_threshold).toLocaleString()} VAT registration threshold.</div>` : ''}
+        <div style="font-size:11.5px;color:var(--stone);margin-top:10px;padding-top:10px;border-top:1px solid var(--bdr);">${escapeHtml(data.kra_note)}</div>
+        <button onclick="window.print()" style="margin-top:10px;width:100%;padding:9px;font-size:12px;background:var(--dark);color:var(--cream);border:none;border-radius:7px;cursor:pointer;font-weight:600;">🖨️ Print / Save as PDF</button>
+      </div>`;
+  } catch (err) {
+    console.error('Failed to generate KRA report:', err);
+    el.style.display = 'none';
+    T('Unable to reach the server — check your connection');
+  }
 }
 
 function copyDirectLink() {
@@ -6404,7 +6441,11 @@ function bookProvider(p) {
   document.getElementById('svcrq-location').value = '';
   document.getElementById('svcrq-datetime').value = '';
   document.getElementById('svcrq-hours').value = 2;
-  document.getElementById('svcrq-emergency').checked = false;
+  // Pre-check the emergency surge box only when this Book Now came from the
+  // real Emergency-tab dispatch (openEmergencyBooking); consumed once so an
+  // unrelated normal booking right after doesn't inherit it by accident.
+  document.getElementById('svcrq-emergency').checked = _pendingEmergencyBooking;
+  _pendingEmergencyBooking = false;
   document.getElementById('svcrq-form').style.display = '';
   document.getElementById('svcrq-result').style.display = 'none';
   OM2('m-request-service');
@@ -6537,9 +6578,31 @@ window.payForServiceRequest = payForServiceRequest;
 function openJoinAsProvider() {
   T('Provider registration — complete your profile and our team will vet your qualifications within 48 hours');
 }
+
+// Real emergency dispatch -- previously just a toast claiming a provider was
+// on the way while nothing happened (see the P1 report). The real booking
+// route (POST /api/services/market/bookings) already applies the genuine
+// 50% emergency surge when emergency:true is sent (services_market.js), and
+// bookProvider()/submitServiceRequest() already are the real request flow --
+// this just routes the Emergency tab's four category buttons into that real
+// flow instead of a fake success message. Auto-picking the single nearest
+// available provider doesn't exist yet (a real matching step, not just
+// wiring); until it does, this shows the customer the same real, filtered
+// provider list the Providers tab already has and lets them pick, with the
+// emergency surge pre-checked for whichever one they choose.
+const EMERGENCY_CATEGORY_SKILL = { plumbing: 'plumbing', electrical: 'electrical', security: 'security_cctv', pest: 'pest_control' };
+let _pendingEmergencyBooking = false;
 function openEmergencyBooking(category) {
   const labels = { plumbing:'Emergency Plumbing', electrical:'Emergency Electrical', security:'Security Issue', pest:'Pest Emergency' };
-  T(`🚨 Dispatching ${labels[category]||category} provider — ETA 30–60 minutes. 50% surge fee applies.`);
+  const skill = EMERGENCY_CATEGORY_SKILL[category] || '';
+  if (!window.currentUser) { T('Please sign in to request emergency service'); SP('signin'); return; }
+  _pendingEmergencyBooking = true;
+  T(`Showing available ${labels[category] || category} providers now — pick one to send an emergency request (50% surge applies).`);
+  setSvcTab('providers');
+  PROV_FILTERS.skill = skill;
+  const sel = document.getElementById('prov-skill-filter');
+  if (sel) sel.value = skill;
+  loadProviders();
 }
 
 // Init on first load — render pipeline if agent dashboard is visible
