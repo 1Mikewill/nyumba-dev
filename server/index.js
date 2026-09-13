@@ -22,6 +22,7 @@ import messagesRoutes    from './routes/messages.js';
 import maintenanceRoutes from './routes/maintenance.js';
 import crmRoutes        from './routes/crm.js';
 import svcMktRoutes, { setBookingSocketIO } from './routes/services_market.js';
+import opsRoutes, { setOpsSocketIO } from './routes/ops.js';
 import staysRoutes      from './routes/stays_ext.js';
 import mpesaRoutes       from './routes/mpesa.js';
 import payoutsRoutes     from './routes/payouts.js';
@@ -112,6 +113,7 @@ app.use('/api/recently-viewed',  recentlyViewedRoutes);
 app.use('/api/requests', requestsRoutes);
 app.use('/api/notifications', notificationsRoutes);
 app.use('/api/push', pushRoutes);
+app.use('/api/ops', opsRoutes);
 
 // ── Health check ─────────────────────────────────────────────
 app.get('/api/health', (_req, res) => res.json({
@@ -155,7 +157,9 @@ async function start() {
     console.log(`   Health      →  http://localhost:${PORT}/api/health`);
     console.log(`   M-Pesa STK  →  POST http://localhost:${PORT}/api/mpesa/stk\n`);
   });
-  setBookingSocketIO(initSockets(server));
+  const socketIO = initSockets(server);
+  setBookingSocketIO(socketIO);
+  setOpsSocketIO(socketIO);
 
   // Releases rent_payment (net_t_plus_1) and booking_payment (check_in) holds
   // once their maturity condition arrives. Hold periods here are measured in

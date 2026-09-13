@@ -60,6 +60,19 @@ export function initSockets(httpServer) {
       socket.leave(`booking:${bookingId}`);
     });
 
+    // Ops dashboard: one shared room, admin-only (it's an internal project
+    // tracker, not per-user data like the booking rooms above), so routes/ops.js
+    // can broadcast work-item changes with a single io.to('ops').emit(...).
+    socket.on('ops:join', (_arg, ack) => {
+      if (socket.user.role !== 'admin') return ack?.({ ok: false, error: 'Admins only' });
+      socket.join('ops');
+      ack?.({ ok: true });
+    });
+
+    socket.on('ops:leave', () => {
+      socket.leave('ops');
+    });
+
     socket.on('location:update', async ({ bookingId, lat, lng }, ack) => {
       try {
         if (socket.user.role !== 'provider') return ack?.({ ok: false, error: 'Providers only' });

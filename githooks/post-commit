@@ -1,0 +1,60 @@
+#!/usr/bin/env node
+// OMARI ops board — post-commit hook (roadmap step 2, ingestion V2).
+//
+// One-time setup per clone:
+//   git config core.hooksPath githooks
+// And set two environment variables wherever this shell reads its env from
+// (e.g. ~/.bashrc, or a machine-wide env var on Windows) -- NOT in the
+// repo's own .env, since that file is for the server process, not your
+// interactive shell:
+//   OMARI_OPS_API_URL   e.g. http://localhost:3001 (defaults to that)
+//   OPS_INGEST_SECRET   must match the server's OPS_INGEST_SECRET exactly
+//
+// Convention: reference an existing work item's id anywhere in the commit
+// message as WI-<id> (e.g. "WI-7: fix Stripe webhook retry"), and this logs
+// a 'commit' event on that item's timeline with the commit SHA and message.
+// A commit with no WI-<id> is a silent no-op -- most commits won't reference
+// a tracked item, and that's fine, this only augments items that exist.
+//
+// Deliberately does not create work items or change status: a commit is
+// evidence of activity, not a reliable signal for "this is now done" (a
+// WIP commit, a partial fix, a revert all reference the item too). Status
+// stays a deliberate action in the dashboard or PATCH /work-items/:id.
+//
+// Never fails the commit: this runs post-commit, so the commit already
+// exists by the time this script runs -- every error here is caught and
+// logged, never thrown, and the exit code stays 0 either way.
+
+import { execSync } from 'node:child_process';
+
+const API_URL = process.env.OMARI_OPS_API_URL || 'http://localhost:3001';
+const SECRET = process.env.OPS_INGEST_SECRET;
+
+async function main() {
+  if (!SECRET) return; // not configured on this machine -- silent no-op, not an error
+
+  const sha = execSync('git rev-parse HEAD').toString().trim();
+  const message = execSync('git log -1 --pretty=%B').toString().trim();
+
+  const ids = Array.from(new Set(Array.from(message.matchAll(/WI-(\d+)/gi)).map((m) => m[1])));
+  if (ids.length === 0) return;
+
+  for (const id of ids) {
+    try {
+      const res = await fetch(`${API_URL}/api/ops/work-items/${id}/events`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Ops-Token': SECRET },
+        body: JSON.stringify({ type: 'commit', payload: { sha, message } }),
+      });
+      if (!res.ok) {
+        console.error(`[ops hook] WI-${id}: server returned ${res.status} ${await res.text()}`);
+      } else {
+        console.log(`[ops hook] logged commit ${sha.slice(0, 7)} against WI-${id}`);
+      }
+    } catch (err) {
+      console.error(`[ops hook] could not reach ${API_URL} for WI-${id}:`, err.message);
+    }
+  }
+}
+
+main().catch((err) => console.error('[ops hook] unexpected error (commit unaffected):', err.message));
