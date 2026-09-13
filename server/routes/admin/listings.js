@@ -218,4 +218,24 @@ router.patch('/listings/:id/status', async (req, res) => {
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
+// PATCH /api/admin/listings/:id/featured — toggle homepage/search "Featured"
+// placement. `listings.featured` (default false) has existed since the
+// schema was first written and is already read by GET /api/listings'
+// ?featured=true filter, the stays sort order, and the user dashboard's
+// featured strip -- but nothing ever set it to true. Not a bug in any of
+// those readers; the write side was simply never built.
+router.patch('/listings/:id/featured', async (req, res) => {
+  try {
+    const { featured } = req.body;
+    if (typeof featured !== 'boolean') {
+      return res.status(400).json({ error: 'featured must be a boolean' });
+    }
+    const listing = await db('listings').where({ id: req.params.id }).first();
+    if (!listing) return res.status(404).json({ error: 'Listing not found' });
+    await db('listings').where({ id: req.params.id }).update({ featured, updated_at: new Date() });
+    await logAdminAction(db, req.user.id, 'listing.featured', 'listing', listing.id, { from: listing.featured, to: featured });
+    res.json({ message: featured ? 'Listing marked featured' : 'Listing removed from featured' });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
 export default router;
