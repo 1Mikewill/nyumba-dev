@@ -104,7 +104,7 @@ export function renderHomePage() {
       <div class="shdr" style="margin-bottom:14px;"><div><div class="st" style="font-size:22px;">Recently <span>Viewed</span></div></div><button class="btn bg" style="font-size:12px;" onclick="clearRecentlyViewed()">Clear</button></div>
       <div class="rv-strip" id="rv-strip"></div>
     </div>
-    <div class="shdr"><div><div class="st">Featured <span>listings</span></div><div class="ssub">Handpicked properties this week</div></div><button class="btn bg" onclick="SP('properties')">View all →</button></div>
+    <div class="shdr"><div><div class="st">Featured <span>listings</span></div><div class="ssub">Handpicked properties this week</div></div><button class="btn bg" onclick="SP('properties');setTgl('buy')">View all →</button></div>
     <div class="pg" id="g-home"></div>
     <div class="shdr" style="margin-top:48px;"><div><div class="st">BnB &amp; <span>Stays</span></div><div class="ssub">Short-term rentals - book by the night</div></div><button class="btn bg" onclick="SP('stays')">View all →</button></div>
     <div class="pg" id="g-home-stays"></div>

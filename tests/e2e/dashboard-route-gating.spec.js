@@ -50,6 +50,9 @@ test.describe('dashboard route gating', () => {
     await page.goto('/admin-dashboard');
 
     await expect(page.locator('#admin-dashboard')).toHaveClass(/act/, { timeout: 10000 });
-    await expect(page.getByText('Platform Overview')).toBeVisible();
+    // exact: true -- the About page's video caption ("OMARI Platform
+    // Overview") also lives in the DOM regardless of which page is active
+    // in this single-document SPA, and a substring match resolves to both.
+    await expect(page.getByText('Platform Overview', { exact: true })).toBeVisible();
   });
 });

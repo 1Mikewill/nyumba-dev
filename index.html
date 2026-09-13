@@ -68,7 +68,7 @@
 </nav>
 <div class="mmn" id="mm">
   <div class="mnl" onclick="SP('home');this.closest('#mm').classList.remove('op')">🏠 Home</div>
-  <div class="mnl" onclick="SP('properties');this.closest('#mm').classList.remove('op')">🏢 Properties</div>
+  <div class="mnl" onclick="SP('properties');setTgl('buy');this.closest('#mm').classList.remove('op')">🏢 Properties</div>
   <div class="mnl" onclick="SP('map-search');this.closest('#mm').classList.remove('op')">🗺️ Map Search</div>
   <div class="mnl" onclick="SP('stays');this.closest('#mm').classList.remove('op')">🌴 Stays</div>
   <div class="mnl" onclick="SP('land');this.closest('#mm').classList.remove('op')">📐 Land &amp; Plots</div>
@@ -464,7 +464,7 @@
   <div class="st" style="margin-bottom:4px;">♡ Saved <span>Properties</span></div>
   <div class="ssub" style="margin-bottom:24px;">Properties you've saved for later</div>
   <div class="pg" id="g-wish"></div>
-  <div class="wle" id="wl-emp" style="display:none;"><div class="icon">♡</div><div style="font-family:'Playfair Display',serif;font-size:21px;font-weight:600;margin-bottom:7px;">No saved properties yet</div><div style="font-size:13.5px;color:var(--stone);margin-bottom:22px;">Tap the heart on any property to save it here</div><button class="btn bp" onclick="SP('properties')">Browse Properties</button></div>
+  <div class="wle" id="wl-emp" style="display:none;"><div class="icon">♡</div><div style="font-family:'Playfair Display',serif;font-size:21px;font-weight:600;margin-bottom:7px;">No saved properties yet</div><div style="font-size:13.5px;color:var(--stone);margin-bottom:22px;">Tap the heart on any property to save it here</div><button class="btn bp" onclick="SP('properties');setTgl('buy')">Browse Properties</button></div>
 </div></div>
 
 <!-- BOOKINGS -->
@@ -472,7 +472,7 @@
   <div class="st" style="margin-bottom:4px;">My <span>Bookings</span></div>
   <div class="ssub" style="margin-bottom:32px;">Manage all your reservations and enquiries</div>
   <div id="bk-list"></div>
-  <div class="wle" id="bk-emp" style="display:none;"><div class="icon">📋</div><div style="font-family:'Playfair Display',serif;font-size:21px;font-weight:600;margin-bottom:7px;">No bookings yet</div><div style="font-size:13.5px;color:var(--stone);margin-bottom:22px;">Browse Stays, Buy, or Rent listings to get started</div><button class="btn bp" onclick="SP('properties')">Browse Properties</button></div>
+  <div class="wle" id="bk-emp" style="display:none;"><div class="icon">📋</div><div style="font-family:'Playfair Display',serif;font-size:21px;font-weight:600;margin-bottom:7px;">No bookings yet</div><div style="font-size:13.5px;color:var(--stone);margin-bottom:22px;">Browse Stays, Buy, or Rent listings to get started</div><button class="btn bp" onclick="SP('properties');setTgl('buy')">Browse Properties</button></div>
 </div></div>
 
 <!-- MAP SEARCH -->
@@ -1024,7 +1024,7 @@
     <div class="abt-cta-inner">
       <div class="abt-cta-title">Find your next <em>address</em></div>
       <p class="abt-cta-body">Every listing you've bookmarked, every viewing you've booked, every deposit you've paid safely through M-Pesa — it all starts with a search on OMARI.</p>
-      <button class="btn bgo" onclick="SP('properties')">Browse Properties →</button>
+      <button class="btn bgo" onclick="SP('properties');setTgl('buy')">Browse Properties →</button>
     </div>
   </div>
 
@@ -1054,7 +1054,7 @@
           <div class="abt-check"><div class="abt-check-dot">✓</div><div><div class="abt-check-title">Mortgage calculator</div><div class="abt-check-desc">Know what you can afford before you view a single property.</div></div></div>
           <div class="abt-check"><div class="abt-check-dot">✓</div><div><div class="abt-check-title">Virtual viewings</div><div class="abt-check-desc">Tour a home from anywhere, including from abroad.</div></div></div>
         </div>
-        <button class="btn bg" onclick="SP('properties')">Browse Properties</button>
+        <button class="btn bg" onclick="SP('properties');setTgl('buy')">Browse Properties</button>
       </div>
     </div>
   </div>
