@@ -47,7 +47,7 @@ export function renderStaysPage() {
   </div>
 
   <!-- Tabs -->
-  <div class="hscroll-fade" style="display:flex;gap:4px;background:var(--sur2);border-radius:10px;padding:4px;margin-bottom:24px;overflow-x:auto;">
+  <div class="hscroll-fade stays-tab-row" style="display:flex;gap:4px;background:var(--sur2);border-radius:10px;padding:4px;margin-bottom:24px;overflow-x:auto;">
     <button class="stays-tab active" id="stab-browse" onclick="setStaysTab('browse')" style="flex:0 0 auto;min-width:90px;padding:8px 14px;border:none;background:var(--sur);border-radius:7px;font-size:12.5px;font-weight:600;cursor:pointer;color:var(--dark);transition:all .2s;white-space:nowrap;">🔍 Browse Stays</button>
     <button class="stays-tab" id="stab-medium" onclick="setStaysTab('medium')" style="flex:0 0 auto;min-width:110px;padding:8px 14px;border:none;background:transparent;border-radius:7px;font-size:12.5px;font-weight:600;cursor:pointer;color:var(--stone);transition:all .2s;white-space:nowrap;">📅 Monthly Stays</button>
     <button class="stays-tab" id="stab-destinations" onclick="setStaysTab('destinations')" style="flex:0 0 auto;min-width:120px;padding:8px 14px;border:none;background:transparent;border-radius:7px;font-size:12.5px;font-weight:600;cursor:pointer;color:var(--stone);transition:all .2s;white-space:nowrap;">🗺️ Destinations</button>

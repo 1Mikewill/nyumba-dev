@@ -210,6 +210,23 @@ nav{position:fixed;top:0;left:0;right:0;z-index:300;background:rgba(245,240,232,
 .calcres-item span{font-size:15px;font-weight:700;font-family:'Playfair Display',serif;}
 .toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%) translateY(16px);background:var(--dark);color:var(--cream);padding:12px 20px;border-radius:100px;font-size:13px;font-weight:500;z-index:999;opacity:0;transition:all .3s;pointer-events:none;white-space:nowrap;max-width:90vw;text-align:center;}
 .toast.show{opacity:1;transform:translateX(-50%) translateY(0);}
+
+/* AI chat FAB (app.js creates this via aiBtn.className, not inline style, so
+   this mobile override actually has somewhere to attach -- an inline style
+   would beat it the same way index.html's inline flex:1 beat the map-search
+   mobile rule). Every corner of a .pc card's image already carries its own
+   overlay badge (.pfv wishlist top-left, .pbdg type pill top-right, .plbl
+   location label bottom-left, .pgal photo count bottom-right), so no corner
+   is fully free -- moving the fab doesn't avoid overlap, it just trades one
+   badge for another. Shrinking it is the part that actually helps: roughly
+   halves the footprint that can coincide with any given badge on scroll.
+   .mmn's z-index is raised above this below so the open mobile nav (which
+   spans full width, so left/right placement wouldn't matter for it anyway)
+   still wins visually over the fab instead of sitting under it. */
+.ai-chat-fab{position:fixed;bottom:28px;right:28px;width:52px;height:52px;border-radius:50%;background:var(--dark);color:var(--cream);border:none;font-size:22px;cursor:pointer;box-shadow:0 4px 20px rgba(15,15,13,.25);z-index:350;transition:all .2s;display:flex;align-items:center;justify-content:center;}
+@media(max-width:700px) {
+  .ai-chat-fab{ width:44px; height:44px; font-size:18px; bottom:16px; right:14px; }
+}
 footer{background:var(--dark);color:var(--cream);padding:48px 36px 26px;margin-top:32px;}
 .fi2{max-width:1160px;margin:0 auto;display:grid;grid-template-columns:2fr 1fr 1fr 1fr;gap:40px;margin-bottom:32px;}
 .flo{font-family:'Playfair Display',serif;font-size:21px;font-weight:700;color:var(--cream);margin-bottom:9px;display:flex;align-items:center;gap:9px;}
@@ -234,7 +251,7 @@ footer{background:var(--dark);color:var(--cream);padding:48px 36px 26px;margin-t
 .fbdg{font-size:11px;color:var(--gold);font-weight:600;background:rgba(200,168,75,.12);padding:5px 12px;border-radius:20px;border:1px solid rgba(200,168,75,.2);}
 .hbg2{display:none;flex-direction:column;gap:5px;cursor:pointer;padding:6px;}
 .hbg2 span{width:21px;height:2px;background:var(--dark);border-radius:2px;}
-.mmn{display:none;position:fixed;top:64px;left:0;right:0;background:rgba(245,240,232,.97);backdrop-filter:blur(16px);padding:13px 20px 20px;z-index:99;border-bottom:1px solid var(--bdr);flex-direction:column;gap:3px;max-height:calc(100vh - 64px);overflow-y:auto;}
+.mmn{display:none;position:fixed;top:64px;left:0;right:0;background:rgba(245,240,232,.97);backdrop-filter:blur(16px);padding:13px 20px 20px;z-index:355;border-bottom:1px solid var(--bdr);flex-direction:column;gap:3px;max-height:calc(100vh - 64px);overflow-y:auto;}
 .mmn.op{display:flex;}
 .mnl{font-size:14px;font-weight:500;color:var(--dark);padding:10px 12px;border-radius:8px;cursor:pointer;transition:background .15s;}
 .mnl:hover{background:rgba(15,15,13,.06);}
@@ -895,6 +912,40 @@ body.admin-mode #ft { display: none !important; }
   mask-image: linear-gradient(to right, transparent, black 18px, black calc(100% - 18px), transparent);
 }
 
+/* Stays category tabs: the shared .hscroll-fade mask above does technically
+   fade this row's edges, but its background (--sur2, #F8F4EE) sits so close
+   in tone to the page background it fades into that the effect is real yet
+   imperceptible in practice (confirmed by sampling actual rendered pixels;
+   a magnified/high-contrast test proved the mask mechanism itself works
+   fine -- this is purely a lack of contrast at this specific fade's
+   endpoint, not a broken mask). Rather than change the shared class's
+   colors -- it's also used for kanban/table strips elsewhere with their own
+   backgrounds -- layer a small right-edge shadow overlay scoped to just
+   this row, so the "Host" tab sitting just off the edge gets a visible
+   "more this way" cue independent of the surrounding hue. Absolutely
+   positioned within the scrolling row itself, so it stays pinned to the
+   visible edge (not the scrolled content) and never adds scrollable width;
+   pointer-events:none keeps the Host tab underneath fully clickable. */
+.stays-tab-row { position: relative; }
+.stays-tab-row::after {
+  content: '';
+  position: absolute;
+  top: 0; right: 0; bottom: 0;
+  width: 26px;
+  border-radius: 0 10px 10px 0;
+  background: linear-gradient(to right, transparent, rgba(15,15,13,.12));
+  pointer-events: none;
+}
+
+/* .map-gmap-wrap base layout -- was an inline style="flex:1;position:relative"
+   on the element itself, which (being inline) beat the max-width:700px
+   override below of equal-or-lower specificity, no matter what that rule
+   said. Moved here as a plain class rule so the mobile override's more
+   specific ".map-search-body .map-gmap-wrap" selector actually wins on
+   mobile as intended, instead of the map collapsing to 0 height under a
+   flex:1 with no parent height to grow into. */
+.map-gmap-wrap { flex: 1; position: relative; }
+
 /* ── Map Search: map/list toggle below 700px ──
    The map and side-list panes sit side by side on wide screens, but a phone
    has no width to spare for both -- squeezing them in leaves the map an
@@ -1274,6 +1325,7 @@ body.admin-mode #ft { display: none !important; }
 }
 .top-pro-badge {
   background: linear-gradient(90deg, #C8A84B 25%, #FFE08A 50%, #C8A84B 75%);
+}
 
 /* ═══════════════════════════════════════════════════════════
    RESPONSIVE DESIGN — Mobile First Approach
@@ -1719,6 +1771,7 @@ body.admin-mode #ft { display: none !important; }
   .mb { padding:12px 14px 14px; }
   footer { padding:20px 10px 12px; }
 }
+.top-pro-badge {
   background-size: 200% auto;
   animation: shimmer 2.4s linear infinite;
   color: #fff;

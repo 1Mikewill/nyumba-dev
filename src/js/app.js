@@ -1878,7 +1878,11 @@ function requestCallback(agentKey){
 
 // ═══ AI CHAT BUTTON (floating) ═══
 const aiBtn=document.createElement('button');
-aiBtn.style.cssText='position:fixed;bottom:28px;right:28px;width:52px;height:52px;border-radius:50%;background:var(--dark);color:var(--cream);border:none;font-size:22px;cursor:pointer;box-shadow:0 4px 20px rgba(15,15,13,.25);z-index:350;transition:all .2s;display:flex;align-items:center;justify-content:center;';
+// Positioned via the .ai-chat-fab class (main.css) rather than inline style
+// so the max-width:700px override there can actually win on mobile -- an
+// inline style here would beat that media query the same way index.html's
+// old inline flex:1 beat the map-search mobile rule.
+aiBtn.className='ai-chat-fab';
 aiBtn.innerHTML='🤖';
 aiBtn.title='AI Property Assistant';
 aiBtn.onmouseenter=function(){this.style.transform='scale(1.1)';this.style.background='#2a2a26';};
