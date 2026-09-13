@@ -242,10 +242,13 @@ describe('POST /api/mpesa/stk -- service_bookings and rent_payments money safety
   });
 
   it('rejects an STK request against a service booking that is already paid', async () => {
+    // customer_id must match the caller -- otherwise the new ownership check
+    // (added alongside requireAuth in WI-16) would correctly reject this as
+    // 403 before ever reaching the already-paid check this test is about.
+    const { user, token } = await makeAuthedUser();
     const [{ id: serviceBookingId }] = await db('service_bookings').insert({
-      reference: 'SVC-TEST-2', service_category: 'plumbing', quoted_amount: 4000, payment_status: 'paid',
+      reference: 'SVC-TEST-2', customer_id: user.id, service_category: 'plumbing', quoted_amount: 4000, payment_status: 'paid',
     }).returning('id');
-    const { token } = await makeAuthedUser();
     const res = await request(app).post('/api/mpesa/stk')
       .set('Authorization', `Bearer ${token}`)
       .send({ phone: '254708374149', amount: 4000, source_table: 'service_bookings', source_id: serviceBookingId });
@@ -443,7 +446,7 @@ describe('POST /api/mpesa/callback -- service_bookings and rent_payments ledger 
 
 describe('POST /api/mpesa/query -- generalized across source tables', () => {
   it('marks a resolved service booking paid and posts its ledger transaction, using the amount stored at STK time', async () => {
-    const { user: provider } = await makeAuthedUser();
+    const { user: provider, token } = await makeAuthedUser();
     const [{ id: providerId }] = await db('service_providers').insert({
       user_id: provider.id, name: 'Test Provider', phone: '0712345678', skills: JSON.stringify(['plumbing']),
     }).returning('id');
@@ -456,7 +459,11 @@ describe('POST /api/mpesa/query -- generalized across source tables', () => {
     });
     axios.post.mockImplementationOnce(async () => ({ data: { ResultCode: '0', ResultDesc: 'The service request is processed successfully.' } }));
 
-    const res = await request(app).post('/api/mpesa/query').send({ checkout_request_id: 'SVC_QUERY_1' });
+    // /query now requires auth + ownership (WI-16) -- the provider on this
+    // job is a legitimate owner of the payment, same as the customer would be.
+    const res = await request(app).post('/api/mpesa/query')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ checkout_request_id: 'SVC_QUERY_1' });
     expect(res.status).toBe(200);
 
     const booking = await db('service_bookings').where({ id: serviceBookingId }).first();
@@ -467,7 +474,7 @@ describe('POST /api/mpesa/query -- generalized across source tables', () => {
   });
 
   it('resets a failed rent payment back to pending without touching the ledger', async () => {
-    const { user: landlord } = await makeAuthedUser({ role: 'landlord' });
+    const { user: landlord, token } = await makeAuthedUser({ role: 'landlord' });
     const [{ id: listingId }] = await db('listings').insert({
       slug: 'test-rent-q-listing', title: 'Test Rent Query Listing', type: 'rent', county: 'Nairobi', town: 'Kilimani', price: 20000, agent_id: landlord.id, status: 'live',
     }).returning('id');
@@ -483,7 +490,11 @@ describe('POST /api/mpesa/query -- generalized across source tables', () => {
     });
     axios.post.mockImplementationOnce(async () => ({ data: { ResultCode: '1032', ResultDesc: 'Request cancelled by user.' } }));
 
-    const res = await request(app).post('/api/mpesa/query').send({ checkout_request_id: 'RENT_QUERY_FAIL' });
+    // /query now requires auth + ownership (WI-16) -- the landlord who
+    // requested this rent collection is the legitimate owner of the payment.
+    const res = await request(app).post('/api/mpesa/query')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ checkout_request_id: 'RENT_QUERY_FAIL' });
     expect(res.status).toBe(200);
 
     const rent = await db('rent_payments').where({ id: rentPaymentId }).first();

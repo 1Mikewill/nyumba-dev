@@ -205,7 +205,7 @@ describe('landlord subscription callback -- ledger posting and rollover', () => 
   });
 
   it('marks a failed subscription charge as failed via /query without touching the ledger', async () => {
-    const { user: landlord } = await makeAuthedUser({ role: 'landlord' });
+    const { user: landlord, token } = await makeAuthedUser({ role: 'landlord' });
     const [{ id: subId }] = await db('landlord_subscriptions').insert({
       landlord_id: landlord.id, amount: 500, status: 'active', next_charge_at: db.raw("now() - interval '1 hour'"),
     }).returning('id');
@@ -218,7 +218,11 @@ describe('landlord subscription callback -- ledger posting and rollover', () => 
     });
     axios.post.mockImplementationOnce(async () => ({ data: { ResultCode: '1032', ResultDesc: 'Request cancelled by user.' } }));
 
-    const res = await request(app).post('/api/mpesa/query').send({ checkout_request_id: 'SUB_Q_FAIL' });
+    // /query now requires auth + ownership (WI-16) -- the landlord who owns
+    // this subscription is the legitimate owner of the payment.
+    const res = await request(app).post('/api/mpesa/query')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ checkout_request_id: 'SUB_Q_FAIL' });
     expect(res.status).toBe(200);
 
     const charge = await db('landlord_subscription_charges').where({ id: chargeId }).first();

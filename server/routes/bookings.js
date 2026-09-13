@@ -25,7 +25,9 @@ router.get('/', requireAuth, async (req, res) => {
 // POST /api/bookings
 router.post('/', requireAuth, async (req, res) => {
   try {
-    const { listing_id, type, check_in, check_out, guests, total_amount, notes } = req.body;
+    // `total_amount` is deliberately never read from req.body here -- every
+    // type below re-derives it server-side (see the big comment further down).
+    const { listing_id, type, check_in, check_out, guests, notes } = req.body;
     if (!listing_id || !type) return res.status(400).json({ error: 'listing_id and type required' });
 
     const insert = {
@@ -34,13 +36,15 @@ router.post('/', requireAuth, async (req, res) => {
       guests, notes, status: 'pending',
     };
 
-    // A rent booking's amount is money -- never trust the client for it, the
-    // same principle /api/mpesa/stk already applies. Re-derive the deposit
-    // (the listing's own landlord-set amount, or a 2x-rent estimate for a
-    // listing that hasn't set one) and the agency fee (1 month, only when the
-    // listing's owner is a real agent) fresh from the listing here, and freeze
-    // both on the booking row so the ledger split at payment time can't drift
-    // from what was actually charged.
+    // A booking's amount is money -- never trust the client for it, for ANY
+    // type, the same principle /api/mpesa/stk already applies to whatever it
+    // finds sitting in this column (it re-derives from a listing/tenant
+    // record for some sources, but for bookings it just trusts total_amount
+    // outright -- so this column has to be trustworthy the moment it's
+    // written, not just at STK time). Every branch below re-derives the real
+    // figure server-side from the listing (and, for stay, the requested
+    // dates) and freezes it on the booking row; `total_amount` from the
+    // client is never assigned to anything.
     let rentListing = null;
     // Fetched for any type that should file a real CRM lead below (rent
     // already did; land joins it as part of wiring the real Land Enquiry
@@ -61,12 +65,36 @@ router.post('/', requireAuth, async (req, res) => {
       insert.agency_fee_amount = agency_fee_amount;
       insert.total_amount = deposit_amount + agency_fee_amount;
       leadListing = rentListing;
+    } else if (type === 'stay') {
+      // Mirrors calcBookStay() in src/js/app.js exactly (the live price
+      // preview the client shows before submitting): nightly_rate (falling
+      // back to the listing's own price for a stay listing that hasn't set
+      // one) times nights, plus an optional cleaning fee, plus an 8% service
+      // fee on that subtotal. Never the client's own arithmetic on the same
+      // inputs -- a client can misreport the total even if it reports
+      // genuine check_in/check_out dates.
+      const listing = await db('listings').where({ id: listing_id }).first();
+      if (!listing) return res.status(404).json({ error: 'Listing not found' });
+      if (!check_in || !check_out) return res.status(400).json({ error: 'check_in and check_out are required for a stay booking' });
+      const nights = Math.max(1, Math.round((new Date(check_out) - new Date(check_in)) / 86400000));
+      if (!Number.isFinite(nights)) return res.status(400).json({ error: 'Invalid check_in/check_out dates' });
+      const nightlyRate = Number(listing.nightly_rate || listing.price);
+      const cleaningFee = Number(listing.cleaning_fee || 0);
+      const serviceFee = Math.round((nightlyRate * nights + cleaningFee) * 0.08);
+      insert.total_amount = nightlyRate * nights + cleaningFee + serviceFee;
+    } else if (type === 'land') {
+      // Land has no separate deposit/agency-fee concept the way rent does --
+      // the listing's own asking price is the only trustworthy figure.
+      leadListing = await db('listings').where({ id: listing_id }).first();
+      if (!leadListing) return res.status(404).json({ error: 'Listing not found' });
+      insert.total_amount = Number(leadListing.price);
     } else {
-      insert.total_amount = total_amount;
-      if (type === 'land') {
-        leadListing = await db('listings').where({ id: listing_id }).first();
-        if (!leadListing) return res.status(404).json({ error: 'Listing not found' });
-      }
+      // 'buy' (a viewing/reservation booking) and any other type not
+      // otherwise handled above: same principle -- the listing's own asking
+      // price, never a client-supplied figure.
+      const listing = await db('listings').where({ id: listing_id }).first();
+      if (!listing) return res.status(404).json({ error: 'Listing not found' });
+      insert.total_amount = Number(listing.price);
     }
 
     const [{ id }] = await db('bookings').insert(insert).returning('id');

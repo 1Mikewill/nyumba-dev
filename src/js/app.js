@@ -1142,7 +1142,7 @@ function pollStkStatus(checkoutId, bookingId, attempt){
   _stkPollHandle = setTimeout(async function(){
     try{
       var res=await fetch('/api/mpesa/query',{
-        method:'POST', headers:{'Content-Type':'application/json'},
+        method:'POST', headers:{'Content-Type':'application/json', Authorization:'Bearer '+localStorage.getItem('omari_token')},
         body: JSON.stringify({ checkout_request_id: checkoutId }),
       });
       if(!res.ok){
