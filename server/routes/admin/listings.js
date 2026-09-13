@@ -3,6 +3,7 @@ import { db } from '../../db.js';
 import { sendMail } from '../../mailer.js';
 import { slugifyCounty } from '../../seo.js';
 import { notifyUser } from '../../notify.js';
+import { createLeadForAgent } from '../../leads.js';
 import { computeListSummary, logAdminAction } from './helpers.js';
 
 const router = Router();
@@ -25,7 +26,7 @@ async function notifyMatchingAlerts(listing, siteOrigin) {
     .where(function () { this.whereNull('a.max_price').orWhere('a.max_price', '>=', listing.price); })
     .where(function () { this.whereNull('a.min_bedrooms').orWhere('a.min_bedrooms', '<=', listing.bedrooms || 0); })
     .where(function () { this.whereNull('a.location').orWhereRaw('a.location ILIKE ?', [listing.county]); })
-    .select('a.id', 'a.user_id', 'a.name', 'a.notify_via', 'u.email', 'u.name as user_name');
+    .select('a.id', 'a.user_id', 'a.name', 'a.notify_via', 'a.min_price', 'a.max_price', 'a.location', 'u.email', 'u.name as user_name');
 
   if (!alerts.length) return;
 
@@ -41,6 +42,22 @@ async function notifyMatchingAlerts(listing, siteOrigin) {
       userId: alert.user_id, type: 'alert_match', link: 'alerts',
       text: `New match for your alert "${alert.name}": ${listing.title}`,
     }).catch(err => console.error(`Failed to create alert-match notification for alert ${alert.id}:`, err.message || err));
+
+    // The mirror image of createLeadsForMatchingListings in routes/alerts.js
+    // (which checks a new ALERT against every already-live LISTING) -- this
+    // is the other direction, a new LISTING going live against every already
+    // -saved ALERT, so the agent gets a real Pipeline lead here too instead
+    // of only the buyer ever finding out. createLeadForAgent already handles
+    // the safety rules (no lead without a phone on file, no duplicate open
+    // lead for the same agent+buyer, no self-lead) so this needs no extra
+    // guards of its own.
+    await createLeadForAgent(db, {
+      agentId: listing.agent_id, buyerId: alert.user_id, source: 'alert',
+      propertyType: listing.property_type, preferredLocation: alert.location || listing.county,
+      budgetMin: alert.min_price, budgetMax: alert.max_price,
+      matchedListingId: listing.id,
+      notes: `Saved an alert "${alert.name}" matching your new listing "${listing.title}".`,
+    }).catch(err => console.error(`Failed to create lead for agent ${listing.agent_id} from alert match:`, err.message || err));
 
     // notify_via is a real Postgres json column -- the pg driver already
     // hands it back as a parsed array, not a string (learned the hard way
