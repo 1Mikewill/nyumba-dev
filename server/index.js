@@ -27,7 +27,7 @@ import staysRoutes      from './routes/stays_ext.js';
 import mpesaRoutes       from './routes/mpesa.js';
 import payoutsRoutes     from './routes/payouts.js';
 import landlordRoutes    from './routes/landlord.js';
-import adminRoutes       from './routes/admin.js';
+import adminRoutes       from './routes/admin/index.js';
 import savedPropertiesRoutes from './routes/saved-properties.js';
 import recentlyViewedRoutes  from './routes/recently-viewed.js';
 import requestsRoutes from './routes/requests.js';

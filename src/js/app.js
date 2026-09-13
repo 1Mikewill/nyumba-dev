@@ -5156,7 +5156,7 @@ async function saveAlert(){
   var location = locVal==='All Kenya' ? null : locVal;
   // SMS/WhatsApp were never actually wired to real delivery, so the alert is
   // always saved as email-only rather than showing channel choices that
-  // don't do anything (see notifyMatchingAlerts in server/routes/admin.js).
+  // don't do anything (see notifyMatchingAlerts in server/routes/admin/listings.js).
   // Push is real now too (see togglePushNotifications() below), but it's an
   // account-level browser subscription, not a per-alert choice, so it isn't
   // one of the values stored here.

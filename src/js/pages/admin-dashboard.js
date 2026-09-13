@@ -342,7 +342,7 @@ async function loadAdminListings(status) {
 }
 function adminListingsPage(direction) { ADMIN_LISTINGS_OFFSET = Math.max(0, ADMIN_LISTINGS_OFFSET + direction * ADMIN_LISTINGS_LIMIT); loadAdminListings(); }
 
-// Fraud/plausibility signals (server/routes/admin.js, computed fresh per
+// Fraud/plausibility signals (server/routes/admin/listings.js, computed fresh per
 // request, never persisted) -- rendered as a warning strip so an admin sees
 // the concrete numbers before clicking Approve, not just a bare "suspicious".
 function renderListingFlagsStrip(flags) {
