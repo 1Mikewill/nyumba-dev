@@ -342,7 +342,7 @@ async function loadAdminListings(status) {
 }
 function adminListingsPage(direction) { ADMIN_LISTINGS_OFFSET = Math.max(0, ADMIN_LISTINGS_OFFSET + direction * ADMIN_LISTINGS_LIMIT); loadAdminListings(); }
 
-// Fraud/plausibility signals (server/routes/admin.js, computed fresh per
+// Fraud/plausibility signals (server/routes/admin/listings.js, computed fresh per
 // request, never persisted) -- rendered as a warning strip so an admin sees
 // the concrete numbers before clicking Approve, not just a bare "suspicious".
 function renderListingFlagsStrip(flags) {
@@ -400,11 +400,27 @@ function renderAdminListings() {
         ${ADMIN_STATUS_FILTER !== 'live' ? `<button class="btn bp" style="font-size:12px;" onclick="adminSetListingStatus(${l.id},'live')">Approve</button>` : ''}
         ${ADMIN_STATUS_FILTER !== 'rejected' ? `<button class="btn bg" style="font-size:12px;" onclick="adminSetListingStatus(${l.id},'rejected')">Reject</button>` : ''}
         ${ADMIN_STATUS_FILTER !== 'pending' ? `<button class="btn bg" style="font-size:12px;" onclick="adminSetListingStatus(${l.id},'pending')">Reset</button>` : ''}
+        ${ADMIN_STATUS_FILTER === 'live' ? `<button class="btn ${l.featured ? 'bda' : 'bg'}" style="font-size:12px;" onclick="adminSetListingFeatured(${l.id},${!l.featured})">${l.featured ? '★ Unfeature' : '☆ Feature'}</button>` : ''}
       </div>`,
     ]),
   });
   el.innerHTML = summaryHtml + tableHtml;
 }
+
+async function adminSetListingFeatured(id, featured) {
+  try {
+    const res = await fetch(`/api/admin/listings/${id}/featured`, {
+      method: 'PATCH', headers: adAuthHeaders(), body: JSON.stringify({ featured }),
+    });
+    const data = await res.json();
+    if (!res.ok) { if (typeof window.T === 'function') window.T(data.error || 'Failed to update'); return; }
+    if (typeof window.T === 'function') window.T(data.message);
+    await loadAdminListings();
+  } catch (err) {
+    console.error(err);
+  }
+}
+window.adminSetListingFeatured = adminSetListingFeatured;
 
 async function adminSetListingStatus(id, status) {
   try {

@@ -5,6 +5,7 @@ import { normalizeKenyanPhone } from '../phone.js';
 import { postLedgerTransaction } from '../ledger.js';
 import { getMpesaToken, MPESA_BASE } from '../mpesaAuth.js';
 import { notifyUser } from '../notify.js';
+import { requireAuth } from '../middleware/auth.js';
 
 const router = Router();
 
@@ -177,6 +178,39 @@ const AMOUNT_SOURCES = {
   rent_payments:    { table: 'rent_payments',    amountCol: 'amount',        isPaid: r => r.status === 'paid' },
 };
 
+// Who's legitimately allowed to see or act on the payment behind a given
+// source record -- the same ownership model /stk itself enforces at
+// initiation time (below), re-applied here for /status and /query since both
+// expose or re-trigger the same underlying payment after the fact. An admin
+// can always see/act; everyone else needs a real, direct stake in the money.
+async function userOwnsSource(user, sourceTable, sourceId) {
+  if (!user) return false;
+  if (user.role === 'admin') return true;
+  if (!sourceTable || !sourceId) return false; // nothing to check ownership against (e.g. an orphaned legacy row)
+
+  if (sourceTable === 'bookings') {
+    const row = await db('bookings').where({ id: sourceId }).first();
+    return !!row && row.user_id === user.id;
+  }
+  if (sourceTable === 'service_bookings') {
+    const row = await db('service_bookings').where({ id: sourceId }).first();
+    if (!row) return false;
+    if (row.customer_id === user.id) return true;
+    if (!row.provider_id) return false;
+    const provider = await db('service_providers').where({ id: row.provider_id }).first();
+    return provider?.user_id === user.id;
+  }
+  if (sourceTable === 'rent_payments') {
+    const row = await db('rent_payments').where({ id: sourceId }).first();
+    return !!row && row.landlord_id === user.id;
+  }
+  if (sourceTable === 'landlord_subscription_charges') {
+    const row = await db('landlord_subscription_charges').where({ id: sourceId }).first();
+    return !!row && row.landlord_id === user.id;
+  }
+  return false;
+}
+
 // Shared by /callback and /query -- only one of those two paths ever actually
 // runs for a given payment depending on environment (see /query's own
 // comment below), but both need to do the same thing on success: mark the
@@ -231,37 +265,76 @@ function buildPassword() {
 }
 
 // POST /api/mpesa/stk — initiate STK Push
-router.post('/stk', async (req, res) => {
+//
+// requireAuth + an ownership check are both mandatory here: this route fires
+// a *real* M-Pesa STK push (a live payment prompt to a real Kenyan phone).
+// There used to be a second code path that accepted a bare {phone, amount}
+// with no source_table/booking_id at all -- no booking reference, no
+// ownership, nothing -- letting anyone on the internet spam arbitrary phone
+// numbers with real payment prompts for any amount. A full grep of every
+// frontend call site (src/js/app.js) confirmed nothing legitimate ever sends
+// that bare shape -- every real caller always supplies either a booking_id
+// (the legacy alias for source_table:'bookings') or an explicit source_table
+// -- so that path is removed outright rather than given a fake ownership
+// model with no real resource to check against.
+router.post('/stk', requireAuth, async (req, res) => {
   try {
-    let { phone, amount, description, booking_id, source_table, source_id } = req.body;
+    // `amount` is deliberately never read from req.body here -- the only
+    // surviving code path always re-derives it server-side below.
+    let { phone, description, booking_id, source_table, source_id } = req.body;
     // booking_id is the legacy shape (still fully supported) -- a plain alias
     // for source_table:'bookings'.
     if (booking_id && !source_table) { source_table = 'bookings'; source_id = booking_id; }
 
-    let payAmount = amount !== undefined ? Number(amount) : null;
+    if (!source_table) {
+      return res.status(400).json({ error: 'source_table (or booking_id) is required' });
+    }
+    if (!AMOUNT_SOURCES[source_table]) return res.status(400).json({ error: 'Unknown source_table' });
+    const src = AMOUNT_SOURCES[source_table];
+    const row = await db(src.table).where({ id: source_id }).first();
+    if (!row) return res.status(404).json({ error: `${src.table} record not found` });
 
-    if (source_table) {
-      if (!AMOUNT_SOURCES[source_table]) return res.status(400).json({ error: 'Unknown source_table' });
-      const src = AMOUNT_SOURCES[source_table];
-      const row = await db(src.table).where({ id: source_id }).first();
-      if (!row) return res.status(404).json({ error: `${src.table} record not found` });
-      if (src.isPaid(row)) return res.status(409).json({ error: 'Already paid' });
-      const rowAmount = row[src.amountCol];
-      if (!rowAmount) return res.status(400).json({ error: 'Nothing due on this record' });
-      // The stored record's amount is the only trustworthy figure -- never
-      // charge whatever the client claims, for any source type.
-      payAmount = Number(rowAmount);
-      booking_id = source_table === 'bookings' ? source_id : null; // legacy column, only meaningful for bookings
-
-      // Rent is requested by the landlord FROM the tenant -- the tenant's own
-      // phone (not whatever the caller supplies) is who actually needs to
-      // approve the STK prompt, so it's derived server-side, same principle
-      // as never trusting a client-supplied amount.
-      if (source_table === 'rent_payments') {
-        const tenant = await db('tenants').where({ id: row.tenant_id }).first();
-        if (!tenant) return res.status(404).json({ error: 'Tenant not found for this rent record' });
-        phone = tenant.phone;
+    // Ownership: who's actually allowed to trigger a real STK push against
+    // this record. An admin can always act; otherwise it depends on the
+    // source type -- the buyer/renter/guest for a booking, the customer or
+    // the provider for a service job (same isCustomer/isProvider model
+    // services_market.js already uses), or the landlord for a rent
+    // collection request (it's the landlord requesting payment FROM the
+    // tenant, not the tenant themselves -- see server/routes/landlord.js for
+    // the same landlord-owns-this-tenant pattern).
+    const isAdmin = req.user.role === 'admin';
+    let authorized = isAdmin;
+    if (!authorized && source_table === 'bookings') {
+      authorized = row.user_id === req.user.id;
+    } else if (!authorized && source_table === 'service_bookings') {
+      authorized = row.customer_id === req.user.id;
+      if (!authorized && row.provider_id) {
+        const provider = await db('service_providers').where({ id: row.provider_id }).first();
+        authorized = provider?.user_id === req.user.id;
       }
+    } else if (!authorized && source_table === 'rent_payments') {
+      authorized = row.landlord_id === req.user.id;
+    }
+    if (!authorized) {
+      return res.status(403).json({ error: 'Not authorized to initiate payment for this record' });
+    }
+
+    if (src.isPaid(row)) return res.status(409).json({ error: 'Already paid' });
+    const rowAmount = row[src.amountCol];
+    if (!rowAmount) return res.status(400).json({ error: 'Nothing due on this record' });
+    // The stored record's amount is the only trustworthy figure -- never
+    // charge whatever the client claims, for any source type.
+    let payAmount = Number(rowAmount);
+    booking_id = source_table === 'bookings' ? source_id : null; // legacy column, only meaningful for bookings
+
+    // Rent is requested by the landlord FROM the tenant -- the tenant's own
+    // phone (not whatever the caller supplies) is who actually needs to
+    // approve the STK prompt, so it's derived server-side, same principle
+    // as never trusting a client-supplied amount.
+    if (source_table === 'rent_payments') {
+      const tenant = await db('tenants').where({ id: row.tenant_id }).first();
+      if (!tenant) return res.status(404).json({ error: 'Tenant not found for this rent record' });
+      phone = tenant.phone;
     }
 
     if (!phone || !payAmount) {
@@ -379,12 +452,23 @@ router.post('/callback', async (req, res) => {
 });
 
 // GET /api/mpesa/status/:checkoutId — poll payment status
-router.get('/status/:checkoutId', async (req, res) => {
+//
+// Previously wide open: this returns the phone number, amount, and
+// description of any checkout_request_id to anyone who asks, with no auth at
+// all. checkout_request_id is a Safaricom-issued opaque string, not a secret
+// token, so requireAuth + the same ownership model /stk enforces at
+// initiation time is the real fix, not just "add a login wall".
+router.get('/status/:checkoutId', requireAuth, async (req, res) => {
   try {
     const txn = await db('mpesa_transactions')
       .where({ checkout_request_id: req.params.checkoutId })
       .first();
     if (!txn) return res.status(404).json({ error: 'Transaction not found' });
+    const sourceTable = txn.source_table || (txn.booking_id ? 'bookings' : null);
+    const sourceId = txn.source_id || txn.booking_id;
+    if (!(await userOwnsSource(req.user, sourceTable, sourceId))) {
+      return res.status(403).json({ error: 'Not authorized to view this transaction' });
+    }
     res.json({
       status:       txn.status,
       receipt:      txn.mpesa_receipt,
@@ -400,10 +484,23 @@ router.get('/status/:checkoutId', async (req, res) => {
 });
 
 // POST /api/mpesa/query — query STK Push status directly from Safaricom
-router.post('/query', async (req, res) => {
+//
+// Previously wide open: this triggers a real Safaricom API call and updates
+// local records for any checkout_request_id, with no auth at all. Same
+// ownership model as /status, checked before the real Safaricom call is made
+// (an unauthorized caller shouldn't even be able to trigger that side effect).
+router.post('/query', requireAuth, async (req, res) => {
   try {
     const { checkout_request_id } = req.body;
     if (!checkout_request_id) return res.status(400).json({ error: 'checkout_request_id required' });
+
+    const existing = await db('mpesa_transactions').where({ checkout_request_id }).first();
+    if (!existing) return res.status(404).json({ error: 'Transaction not found' });
+    const existingSourceTable = existing.source_table || (existing.booking_id ? 'bookings' : null);
+    const existingSourceId = existing.source_id || existing.booking_id;
+    if (!(await userOwnsSource(req.user, existingSourceTable, existingSourceId))) {
+      return res.status(403).json({ error: 'Not authorized to query this transaction' });
+    }
 
     const token       = await getToken();
     const { ts, pwd } = buildPassword();

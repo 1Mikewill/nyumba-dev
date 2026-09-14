@@ -1142,7 +1142,7 @@ function pollStkStatus(checkoutId, bookingId, attempt){
   _stkPollHandle = setTimeout(async function(){
     try{
       var res=await fetch('/api/mpesa/query',{
-        method:'POST', headers:{'Content-Type':'application/json'},
+        method:'POST', headers:{'Content-Type':'application/json', Authorization:'Bearer '+localStorage.getItem('omari_token')},
         body: JSON.stringify({ checkout_request_id: checkoutId }),
       });
       if(!res.ok){
@@ -1341,7 +1341,7 @@ function SP(id,btn){
     // panel is passed, so re-running it for the currently-visible panel (or
     // 'pipeline' as the default, first-load panel) covers every CRM tab.
     if (typeof setCRMTab === 'function') {
-      var crmPanels = ['pipeline','leads','viewings','commission','earb','performance','market'];
+      var crmPanels = ['pipeline','leads','viewings','commission','earb','performance','market','listings'];
       var activePanel = crmPanels.find(function(p) {
         var el = document.getElementById('crm-panel-' + p);
         return el && el.style.display !== 'none';
@@ -1512,7 +1512,7 @@ function resetSessionScopedCaches(){
   LDP_TENANTS = []; LDP_DOCS = []; LDP_RENT = []; LDP_MAINTENANCE = []; LDP_PROPERTIES = [];
   LDP_OVERVIEW = { total_properties: 0, occupied_units: 0, monthly_income: 0, outstanding: 0, income_trend: [] };
   LDP_MESSAGES = []; LDP_LOADED = false;
-  CRM_LEADS = []; CRM_VIEWINGS = []; CRM_COMMISSIONS = []; CRM_LOADED = false;
+  CRM_LEADS = []; CRM_VIEWINGS = []; CRM_COMMISSIONS = []; CRM_LISTINGS = []; CRM_LOADED = false;
 }
 
 function handleSignOut(){
@@ -1878,7 +1878,11 @@ function requestCallback(agentKey){
 
 // ═══ AI CHAT BUTTON (floating) ═══
 const aiBtn=document.createElement('button');
-aiBtn.style.cssText='position:fixed;bottom:28px;right:28px;width:52px;height:52px;border-radius:50%;background:var(--dark);color:var(--cream);border:none;font-size:22px;cursor:pointer;box-shadow:0 4px 20px rgba(15,15,13,.25);z-index:350;transition:all .2s;display:flex;align-items:center;justify-content:center;';
+// Positioned via the .ai-chat-fab class (main.css) rather than inline style
+// so the max-width:700px override there can actually win on mobile -- an
+// inline style here would beat that media query the same way index.html's
+// old inline flex:1 beat the map-search mobile rule.
+aiBtn.className='ai-chat-fab';
 aiBtn.innerHTML='🤖';
 aiBtn.title='AI Property Assistant';
 aiBtn.onmouseenter=function(){this.style.transform='scale(1.1)';this.style.background='#2a2a26';};
@@ -5152,7 +5156,7 @@ async function saveAlert(){
   var location = locVal==='All Kenya' ? null : locVal;
   // SMS/WhatsApp were never actually wired to real delivery, so the alert is
   // always saved as email-only rather than showing channel choices that
-  // don't do anything (see notifyMatchingAlerts in server/routes/admin.js).
+  // don't do anything (see notifyMatchingAlerts in server/routes/admin/listings.js).
   // Push is real now too (see togglePushNotifications() below), but it's an
   // account-level browser subscription, not a per-alert choice, so it isn't
   // one of the values stored here.
@@ -5523,6 +5527,7 @@ const NEXT_ACTION = {
 let CRM_LEADS = [];
 let CRM_VIEWINGS = [];
 let CRM_COMMISSIONS = [];
+let CRM_LISTINGS = [];
 let CRM_LOADED = false;
 
 function crmAuthHeaders() {
@@ -5535,15 +5540,17 @@ function crmAuthHeaders() {
 async function loadCRMData(force) {
   if (CRM_LOADED && !force) return;
   try {
-    const [leadsRes, viewingsRes, commRes] = await Promise.all([
+    const [leadsRes, viewingsRes, commRes, listingsRes] = await Promise.all([
       fetch('/api/crm/leads', { headers: crmAuthHeaders() }),
       fetch('/api/crm/viewings', { headers: crmAuthHeaders() }),
       fetch('/api/crm/commissions', { headers: crmAuthHeaders() }),
+      fetch('/api/listings/mine', { headers: crmAuthHeaders() }),
     ]);
     CRM_LEADS = leadsRes.ok ? await leadsRes.json() : [];
     CRM_VIEWINGS = viewingsRes.ok ? await viewingsRes.json() : [];
     const commData = commRes.ok ? await commRes.json() : { commissions: [] };
     CRM_COMMISSIONS = commData.commissions || [];
+    CRM_LISTINGS = listingsRes.ok ? await listingsRes.json() : [];
     CRM_LOADED = true;
   } catch (err) {
     console.error('Failed to load CRM data:', err);
@@ -5561,7 +5568,7 @@ async function setCRMTab(tab, navEl) {
     navEl.classList.add('ldp-active');
     const grp = navEl.closest('.ldp-nav-group'); if (grp) grp.classList.remove('collapsed');
   }
-  ['pipeline','leads','viewings','commission','earb','performance','market'].forEach(p => {
+  ['pipeline','leads','viewings','commission','earb','performance','market','listings'].forEach(p => {
     const el = document.getElementById('crm-panel-' + p);
     if (el) el.style.display = p === tab ? '' : 'none';
   });
@@ -5577,6 +5584,39 @@ async function setCRMTab(tab, navEl) {
   if (tab === 'commission')  { renderCommissions(); commLoadBalance(); }
   if (tab === 'performance') renderPerformance();
   if (tab === 'earb')        loadEARBStatus();
+  if (tab === 'listings')    renderMyListings();
+}
+
+// Status pill colors mirror the ones already used for booking/verification
+// statuses elsewhere in the CRM -- gold for pending review, green for live,
+// red for rejected, matching the platform's own moderation vocabulary
+// (server/routes/admin/listings.js: pending/live/rejected).
+var LISTING_STATUS_STYLE = {
+  pending:  { bg: '#FFF3CD', color: '#7A5B00', label: 'Pending Review' },
+  live:     { bg: '#E3F5EE', color: '#1D7A5F', label: 'Live' },
+  rejected: { bg: '#FBE3E3', color: '#A32020', label: 'Rejected' },
+};
+
+function renderMyListings() {
+  var list = document.getElementById('agp-listings-list');
+  if (!list) return;
+  if (!CRM_LISTINGS.length) {
+    list.innerHTML = '<div style="background:var(--sur2);border-radius:var(--r);padding:16px;border:1px solid var(--bdr);font-size:13px;color:var(--stone);">You haven\'t listed any properties yet.</div>';
+    return;
+  }
+  list.innerHTML = CRM_LISTINGS.map(function (row) {
+    var st = LISTING_STATUS_STYLE[row.status] || { bg: 'var(--sur2)', color: 'var(--stone)', label: row.status };
+    var priceLabel = 'KES ' + Number(row.price).toLocaleString() + (row.type === 'rent' ? '/mo' : row.type === 'stay' ? '/night' : '');
+    var cover = row.cover_photo ? '<img src="' + row.cover_photo + '" style="width:64px;height:52px;object-fit:cover;border-radius:8px;flex-shrink:0;">' : '<div style="width:64px;height:52px;border-radius:8px;background:var(--sur2);display:flex;align-items:center;justify-content:center;font-size:20px;flex-shrink:0;">🏠</div>';
+    return '<div style="display:flex;align-items:center;gap:14px;background:var(--sur);border:1px solid var(--bdr);border-radius:12px;padding:12px 14px;margin-bottom:10px;">'
+      + cover
+      + '<div style="flex:1;min-width:0;">'
+        + '<div style="font-size:13.5px;font-weight:700;color:var(--dark);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + escapeHtml(row.title) + '</div>'
+        + '<div style="font-size:12px;color:var(--stone);margin-top:2px;">' + escapeHtml(row.town || row.area || '') + (row.county ? ', ' + escapeHtml(row.county) : '') + ' · ' + priceLabel + '</div>'
+      + '</div>'
+      + '<div style="font-size:11px;font-weight:700;padding:4px 10px;border-radius:20px;background:' + st.bg + ';color:' + st.color + ';white-space:nowrap;">' + st.label + '</div>'
+    + '</div>';
+  }).join('');
 }
 
 function agpUpdateBadges() {

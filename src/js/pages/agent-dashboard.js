@@ -80,6 +80,9 @@ export function renderAgentDashboardPage() {
           <div class="ldp-nav-group collapsed">
             <div class="ldp-nav-label" onclick="toggleNavGroup(this)">Account <span class="ldp-nav-chevron">▾</span></div>
             <div class="ldp-nav-group-items">
+              <div class="ldp-nav-item" onclick="setCRMTab('listings',this)">
+                <span class="ldp-nav-icon">🏠</span> My Listings
+              </div>
               <div class="ldp-nav-item" onclick="closeAgentPortal();SP('list-property')">
                 <span class="ldp-nav-icon">➕</span> List a Property
               </div>
@@ -188,6 +191,14 @@ export function renderAgentDashboardPage() {
                 </div>
               </div>
             </div>
+          </div>
+
+          <div id="crm-panel-listings" style="display:none;">
+            <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;">
+              <div style="font-size:12px;font-weight:700;color:var(--stone);text-transform:uppercase;letter-spacing:.06em;">My Listings</div>
+              <button class="btn bp" style="font-size:12px;padding:7px 14px;" onclick="closeAgentPortal();SP('list-property')">+ New Listing</button>
+            </div>
+            <div id="agp-listings-list"></div>
           </div>
 
           <div id="crm-panel-commission" style="display:none;">

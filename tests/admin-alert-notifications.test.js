@@ -133,3 +133,87 @@ describe('alert-match email notifications', () => {
     expect(sendMail).not.toHaveBeenCalled();
   });
 });
+
+describe('alert-match lead generation', () => {
+  it('creates a real Pipeline lead for the agent when an approved listing matches an active alert', async () => {
+    const admin = await makeAuthedUser({ role: 'admin' });
+    const agent = await makeAuthedUser({ role: 'agent' });
+    const buyer = await makeAuthedUser({ role: 'buyer', phone: '0722000111' });
+    await makeAlert(buyer.user.id, { name: 'Lead Test Alert', location: 'Nairobi', min_price: 5000000, max_price: 15000000, min_bedrooms: 2 });
+    const [{ id: listingId }] = await db('listings').insert({
+      slug: 'lead-alert-test-' + Date.now(), title: 'Lead Alert Listing',
+      type: 'buy', property_type: 'Apartment', county: 'Nairobi', town: 'Kilimani',
+      price: 10000000, bedrooms: 3, agent_id: agent.user.id, status: 'pending',
+    }).returning('id');
+
+    const res = await request(app).patch(`/api/admin/listings/${listingId}/status`)
+      .set('Authorization', `Bearer ${admin.token}`).send({ status: 'live' });
+    expect(res.status).toBe(200);
+    await settleFireAndForget();
+
+    const lead = await db('leads').where({ agent_id: agent.user.id, phone: '0722000111' }).first();
+    expect(lead).toBeTruthy();
+    expect(lead.source).toBe('alert');
+    expect(lead.stage).toBe('new_inquiry');
+    expect(lead.matched_listing_id).toBe(listingId);
+    expect(lead.preferred_location).toBe('Nairobi');
+    expect(Number(lead.budget_min)).toBe(5000000);
+    expect(Number(lead.budget_max)).toBe(15000000);
+  });
+
+  it('does not create a lead when the buyer has no phone on file', async () => {
+    const admin = await makeAuthedUser({ role: 'admin' });
+    const agent = await makeAuthedUser({ role: 'agent' });
+    const buyer = await makeAuthedUser({ role: 'buyer' });
+    // makeAuthedUser's own `phone: overrides.phone || '0700000000'` default
+    // means there's no way to ask it for a phone-less user directly -- force
+    // it null afterward instead.
+    await db('users').where({ id: buyer.user.id }).update({ phone: null });
+    await makeAlert(buyer.user.id);
+    const listingId = await makeAgentAndPendingListing({ agent_id: agent.user.id });
+
+    await request(app).patch(`/api/admin/listings/${listingId}/status`)
+      .set('Authorization', `Bearer ${admin.token}`).send({ status: 'live' });
+    await settleFireAndForget();
+
+    const lead = await db('leads').where({ agent_id: agent.user.id }).first();
+    expect(lead).toBeFalsy();
+  });
+
+  it('does not create a self-lead when an agent has an alert matching their own listing', async () => {
+    const admin = await makeAuthedUser({ role: 'admin' });
+    const agent = await makeAuthedUser({ role: 'agent', phone: '0733000222' });
+    await makeAlert(agent.user.id);
+    const listingId = await makeAgentAndPendingListing({ agent_id: agent.user.id });
+
+    await request(app).patch(`/api/admin/listings/${listingId}/status`)
+      .set('Authorization', `Bearer ${admin.token}`).send({ status: 'live' });
+    await settleFireAndForget();
+
+    const lead = await db('leads').where({ agent_id: agent.user.id }).first();
+    expect(lead).toBeFalsy();
+    // The buyer-side notification still fires even for a self-match --
+    // only lead creation has the self-lead guard.
+    expect(sendMail).toHaveBeenCalledTimes(1);
+  });
+
+  it('reuses an existing open lead instead of creating a duplicate', async () => {
+    const admin = await makeAuthedUser({ role: 'admin' });
+    const agent = await makeAuthedUser({ role: 'agent' });
+    const buyer = await makeAuthedUser({ role: 'buyer', phone: '0744000333' });
+    await db('leads').insert({
+      agent_id: agent.user.id, name: buyer.user.name, phone: '0744000333', email: buyer.user.email,
+      source: 'enquiry', stage: 'qualified', archived: false,
+    });
+    await makeAlert(buyer.user.id);
+    const listingId = await makeAgentAndPendingListing({ agent_id: agent.user.id });
+
+    await request(app).patch(`/api/admin/listings/${listingId}/status`)
+      .set('Authorization', `Bearer ${admin.token}`).send({ status: 'live' });
+    await settleFireAndForget();
+
+    const leads = await db('leads').where({ agent_id: agent.user.id, phone: '0744000333' });
+    expect(leads.length).toBe(1);
+    expect(leads[0].stage).toBe('qualified'); // untouched, not reset back to new_inquiry
+  });
+});

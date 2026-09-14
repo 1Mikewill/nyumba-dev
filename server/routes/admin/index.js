@@ -1,0 +1,45 @@
+import { Router } from 'express';
+import { requireAuth, requireRole } from '../../middleware/auth.js';
+import auditRoutes from './audit.js';
+import overviewRoutes from './overview.js';
+import listingsRoutes from './listings.js';
+import commissionsRoutes from './commissions.js';
+import licencesRoutes from './licences.js';
+import verificationsRoutes from './verifications.js';
+import bookingsRoutes from './bookings.js';
+import mpesaRoutes from './mpesa.js';
+import providersRoutes from './providers.js';
+import landlordsRoutes from './landlords.js';
+import payoutsRoutes from './payouts.js';
+import ledgerRoutes from './ledger.js';
+import usersRoutes from './users.js';
+
+// The entire admin surface used to live in one 930-line server/routes/admin.js
+// -- split here into one file per resource (see the user's own audit: that
+// concentration is exactly the shape of risk that let a fake-payment flow and
+// an ops-auth gap both hide in this codebase before). Pure extraction: same
+// URLs, same middleware, same registration order as the original file, just
+// spread across files so a bug's blast radius is legible again. Each
+// section file below exports a bare Router() with its own fully-qualified
+// paths (e.g. '/listings', '/agent-licences/:id/status') -- mounting them
+// with router.use(...) and no path prefix merges them at this router's root,
+// identical to how they all lived directly on one router before.
+const router = Router();
+
+router.use(requireAuth, requireRole('admin'));
+
+router.use(auditRoutes);
+router.use(overviewRoutes);
+router.use(listingsRoutes);
+router.use(commissionsRoutes);
+router.use(licencesRoutes);
+router.use(verificationsRoutes);
+router.use(bookingsRoutes);
+router.use(mpesaRoutes);
+router.use(providersRoutes);
+router.use(landlordsRoutes);
+router.use(payoutsRoutes);
+router.use(ledgerRoutes);
+router.use(usersRoutes);
+
+export default router;

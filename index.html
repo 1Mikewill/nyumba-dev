@@ -514,7 +514,7 @@
   <!-- Map + Side panel -->
   <div style="display:flex;height:calc(100vh - 130px);min-height:500px;" class="map-search-body" id="map-search-body">
     <!-- Google Map -->
-    <div style="flex:1;position:relative;" class="map-gmap-wrap">
+    <div class="map-gmap-wrap">
   <div id="gmap" style="width:100%;height:100%;"></div>
   <!-- Loading overlay - hidden once map loads -->
   <div id="map-loading" style="position:absolute;inset:0;background:var(--sur2);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;z-index:10;">
@@ -792,7 +792,7 @@
         <div class="mnl" style="border-bottom:0.5px solid var(--bdr);padding:11px 16px;" onclick="SP('bookings')">📅 My Bookings</div>
         <div class="mnl" style="border-bottom:0.5px solid var(--bdr);padding:11px 16px;" onclick="SP('wishlist')">♡ Saved Properties</div>
         <div class="mnl" style="border-bottom:0.5px solid var(--bdr);padding:11px 16px;" onclick="SP('alerts')">🔔 Property Alerts</div>
-        <div class="mnl" style="border-bottom:0.5px solid var(--bdr);padding:11px 16px;" onclick="SP('list-property')">📋 My Listings</div>
+        <div class="mnl" style="border-bottom:0.5px solid var(--bdr);padding:11px 16px;" onclick="SP('agent-dashboard');setCRMTab('listings')">📋 My Listings</div>
         <div class="mnl" style="padding:11px 16px;" onclick="handleSignOut()">🚪 Sign Out</div>
       </div>
     </div>

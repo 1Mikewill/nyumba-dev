@@ -27,7 +27,7 @@ import staysRoutes      from './routes/stays_ext.js';
 import mpesaRoutes       from './routes/mpesa.js';
 import payoutsRoutes     from './routes/payouts.js';
 import landlordRoutes    from './routes/landlord.js';
-import adminRoutes       from './routes/admin.js';
+import adminRoutes       from './routes/admin/index.js';
 import savedPropertiesRoutes from './routes/saved-properties.js';
 import recentlyViewedRoutes  from './routes/recently-viewed.js';
 import requestsRoutes from './routes/requests.js';
@@ -67,7 +67,16 @@ if (PROD && !process.env.ALLOWED_ORIGIN) {
   throw new Error('ALLOWED_ORIGIN must be set in production (refusing to fall back to an open CORS policy).');
 }
 app.set('trust proxy', PROD ? 1 : false); // rate limiting keys on req.ip -- wrong without this behind any real reverse proxy/load balancer
-app.use(helmet({ contentSecurityPolicy: false }));
+// crossOriginOpenerPolicy: helmet defaults to 'same-origin', which severs the
+// popup-to-opener link Google Identity Services needs for its Sign-In-With-Google
+// handshake -- breaks the button with a misleading "origin not allowed" log line
+// even when the origin is correctly configured. 'same-origin-allow-popups' is
+// Google's own documented recommendation: keeps the cross-window attack
+// protection, just permits this one opener relationship.
+app.use(helmet({
+  contentSecurityPolicy: false,
+  crossOriginOpenerPolicy: { policy: 'same-origin-allow-popups' },
+}));
 app.use(cors({ origin: PROD ? process.env.ALLOWED_ORIGIN : '*' }));
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));

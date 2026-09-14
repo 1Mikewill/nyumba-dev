@@ -29,6 +29,37 @@ jobs:
       JWT_SECRET: ci-test-jwt-secret
       DATABASE_URL: postgresql://omari:omari@localhost:5432/omari_test
       TEST_DATABASE_URL: postgresql://omari:omari@localhost:5432/omari_test
+      # Both limiters default low (20 / 300 per 15 min) for real production
+      # traffic, but the full suite legitimately exercises the same handful
+      # of auth/API routes far more than any real user would in that window
+      # -- these overrides exist specifically for that, matching the pattern
+      # already documented in server/index.js's own comments. Not a security
+      # relaxation of anything real: production is untouched, since these
+      # env vars are only ever set here and in local dev.
+      AUTH_RATE_LIMIT_MAX: 2000
+      API_RATE_LIMIT_MAX: 2000
+      # A throwaway VAPID key pair generated solely for CI so the push-
+      # notification routes exercise their real "configured" path instead
+      # of always taking the "not configured" branch -- these are not used
+      # anywhere real, never reused from local/production, and safe to
+      # commit here for that reason.
+      VAPID_PUBLIC_KEY: BIhk0bL9ECW5n8GFNOKHl23Jx068VKAT_aeW7EQauasM4U7SDK8vQFbN6peZe2-x61wt1KrxHSTn77kMjBZtFtw
+      VAPID_PRIVATE_KEY: 5rNpiGgcnhFvsZfqnxZO4KCc1NvV6KYq4LffhdcstpQ
+      # Real Safaricom sandbox credentials, stored as encrypted repo secrets
+      # (Settings -> Secrets and variables -> Actions) -- unlike the VAPID
+      # pair above, these are the user's own real sandbox account
+      # credentials, not safe to hardcode in a committed file even for a
+      # sandbox environment. Needed by real-service-booking-flow.spec.js,
+      # the only test that performs a real STK push end to end.
+      MPESA_CONSUMER_KEY: ${{ secrets.MPESA_CONSUMER_KEY }}
+      MPESA_CONSUMER_SECRET: ${{ secrets.MPESA_CONSUMER_SECRET }}
+      MPESA_SHORTCODE: ${{ secrets.MPESA_SHORTCODE }}
+      MPESA_PASSKEY: ${{ secrets.MPESA_PASSKEY }}
+      MPESA_ENV: sandbox
+      # Never actually hit -- the test only proves the initiation round-trip
+      # (a real checkout_request_id comes back), not a completed payment, so
+      # this just needs to be a well-formed URL, not a genuinely reachable one.
+      MPESA_CALLBACK_URL: https://ci.omariplatform.co.ke/api/mpesa/callback
 
     steps:
       - uses: actions/checkout@v4
