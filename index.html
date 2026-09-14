@@ -782,9 +782,9 @@
   <div class="account-grid" style="display:grid;grid-template-columns:240px 1fr;gap:22px;align-items:start;">
     <div>
       <div style="background:var(--sur);border-radius:var(--rl);padding:22px;border:1px solid var(--bdr);text-align:center;margin-bottom:12px;">
-        <div style="width:68px;height:68px;border-radius:50%;background:var(--dark);display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:700;color:var(--gold);margin:0 auto 11px;" id="prof-initials">JD</div>
-        <div style="font-weight:700;font-size:15px;color:var(--dark);margin-bottom:2px;" id="prof-name">John Doe</div>
-        <div style="font-size:12px;color:var(--stone);margin-bottom:11px;" id="prof-email"><a href="/cdn-cgi/l/email-protection" class="__cf_email__" data-cfemail="ea80858284c48e858faa8f878b8386c4898587">[email&#160;protected]</a></div>
+        <div style="width:68px;height:68px;border-radius:50%;background:var(--dark);display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:700;color:var(--gold);margin:0 auto 11px;" id="prof-initials"></div>
+        <div style="font-weight:700;font-size:15px;color:var(--dark);margin-bottom:2px;" id="prof-name"></div>
+        <div style="font-size:12px;color:var(--stone);margin-bottom:11px;" id="prof-email"></div>
         <div class="vbdg" style="margin-bottom:11px;">✓ Verified Account</div>
         <button class="btn bg" style="width:100%;justify-content:center;font-size:12px;" onclick="T('Edit profile form opening…')">Edit Profile</button>
       </div>
@@ -945,9 +945,18 @@
         <span style="background:rgba(200,168,75,.15);color:var(--gl);font-size:11px;padding:4px 11px;border-radius:20px;border:1px solid rgba(200,168,75,.2);">📱 M-Pesa</span>
         <span style="background:rgba(200,168,75,.15);color:var(--gl);font-size:11px;padding:4px 11px;border-radius:20px;border:1px solid rgba(200,168,75,.2);">🌍 Diaspora</span>
       </div>
-      <div style="margin-top:14px;font-size:12px;color:var(--stone);">📞 +254 700 123 456</div>
-      <div style="margin-top:4px;font-size:12px;color:var(--stone);">✉ <a href="/cdn-cgi/l/email-protection" class="__cf_email__" data-cfemail="6008050c0c0f200e19150d02014e030f4e0b05">[email&#160;protected]</a></div>
+      <div style="margin-top:14px;font-size:12px;color:var(--stone);">📞 <a href="tel:+254797330662" style="color:inherit;text-decoration:none;">+254 797 330 662</a></div>
+      <div style="margin-top:4px;font-size:12px;color:var(--stone);">💬 <a href="https://wa.me/254797330662" target="_blank" rel="noopener" style="color:inherit;text-decoration:none;">WhatsApp Us</a></div>
+      <div style="margin-top:4px;font-size:12px;color:var(--stone);">✉ <a href="#" id="footer-email-link">contact us</a></div>
       <div style="margin-top:4px;font-size:12px;color:var(--stone);">📍 Westlands, Nairobi</div>
+      <div style="display:flex;gap:8px;margin-top:16px;">
+        <a href="#" onclick="openSocialComingSoon('Instagram');return false;" title="Instagram" style="width:30px;height:30px;border-radius:50%;background:rgba(200,168,75,.15);border:1px solid rgba(200,168,75,.2);color:var(--gl);display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;text-decoration:none;">IG</a>
+        <a href="#" onclick="openSocialComingSoon('X');return false;" title="X" style="width:30px;height:30px;border-radius:50%;background:rgba(200,168,75,.15);border:1px solid rgba(200,168,75,.2);color:var(--gl);display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;text-decoration:none;">X</a>
+        <a href="#" onclick="openSocialComingSoon('Facebook');return false;" title="Facebook" style="width:30px;height:30px;border-radius:50%;background:rgba(200,168,75,.15);border:1px solid rgba(200,168,75,.2);color:var(--gl);display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;text-decoration:none;">f</a>
+        <a href="#" onclick="openSocialComingSoon('TikTok');return false;" title="TikTok" style="width:30px;height:30px;border-radius:50%;background:rgba(200,168,75,.15);border:1px solid rgba(200,168,75,.2);color:var(--gl);display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;text-decoration:none;">TT</a>
+        <a href="#" onclick="openSocialComingSoon('LinkedIn');return false;" title="LinkedIn" style="width:30px;height:30px;border-radius:50%;background:rgba(200,168,75,.15);border:1px solid rgba(200,168,75,.2);color:var(--gl);display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;text-decoration:none;">in</a>
+        <a href="#" onclick="openSocialComingSoon('YouTube');return false;" title="YouTube" style="width:30px;height:30px;border-radius:50%;background:rgba(200,168,75,.15);border:1px solid rgba(200,168,75,.2);color:var(--gl);display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;text-decoration:none;">YT</a>
+      </div>
     </div>
     <div>
       <div class="fct">Properties</div>
@@ -964,17 +973,12 @@
       <div class="fln" onclick="SP('agents')">Find an Agent</div>
       <div class="fln" onclick="SP('services')">Home Services</div>
       <div class="fln" onclick="SP('decor')">🎨 Interior Decor</div>
-      <div class="fln" onclick="SP('messages')">💬 Messages</div>
       <div class="fln" onclick="SP('requests')">🏘️ Property Requests</div>
-      <div class="fln" onclick="SP('bookings')">My Bookings</div>
-      <div class="fln" onclick="SP('wishlist')">♡ Saved Properties</div>
     </div>
     <div>
       <div class="fct">Company</div>
       <div class="fln" onclick="SP('about')">About OMARI</div>
       <div class="fln" onclick="openBlogArticle('b5')">Blog</div>
-      <div class="fln" onclick="openCareers()">Careers</div>
-      <div class="fln" onclick="openAbout()">Press &amp; Media</div>
       <div class="fln" onclick="openPrivacyPolicy()">Privacy Policy</div>
       <div class="fln" onclick="openTermsOfService()">Terms of Service</div>
     </div>

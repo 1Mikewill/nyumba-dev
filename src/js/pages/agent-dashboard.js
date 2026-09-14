@@ -128,7 +128,7 @@ export function renderAgentDashboardPage() {
 
           <div id="crm-panel-pipeline">
             <div style="font-size:12px;color:var(--stone);margin-bottom:16px;">Tap → Next on a lead card to advance it through each stage. Swipe to see every stage — OMARI suggests the next action at each one.</div>
-            <div class="hscroll-fade" style="display:grid;grid-template-columns:repeat(7,minmax(150px,1fr));gap:10px;overflow-x:auto;padding-bottom:8px;" id="kanban-board"></div>
+            <div class="hscroll-fade" id="kanban-board"></div>
           </div>
 
           <div id="crm-panel-leads" style="display:none;">

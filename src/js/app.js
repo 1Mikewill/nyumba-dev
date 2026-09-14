@@ -182,6 +182,28 @@ if(document.readyState === 'loading') {
   syncFooterVisibility();
 }
 
+// The footer email used to rely on Cloudflare's email-obfuscation feature
+// (a data-cfemail attribute Cloudflare's edge decodes via an injected
+// script) -- that only works when a site is actually proxied through
+// Cloudflare. This deployment is served directly from Render, so the
+// decoder script never loads and every visitor saw the literal broken
+// text "[email protected]" instead of a working address. Reconstructing
+// the address from reversed halves client-side works regardless of
+// hosting/CDN, at the same lightweight anti-scraping cost (a plain-text
+// fetch of the page never sees the real address either way).
+function renderFooterEmail(){
+  var localPart = 'ofni'.split('').reverse().join('');
+  var domain = 'ek.oc.mroftalpiramo'.split('').reverse().join('');
+  var email = localPart + '@' + domain;
+  var el = document.getElementById('footer-email-link');
+  if (el) { el.href = 'mailto:' + email; el.textContent = email; }
+}
+if(document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', renderFooterEmail);
+} else {
+  renderFooterEmail();
+}
+
 /*
 
 // ── Neighbourhood data (keyed by property ID) ────────────────
@@ -1652,7 +1674,7 @@ function updateProfileDisplay(){
   
   if(profInit) profInit.textContent = initials;
   if(profName) profName.textContent = u.name || 'User';
-  if(profEmail) profEmail.textContent = u.email || '[email protected]';
+  if(profEmail) profEmail.textContent = u.email || '';
   if(profFname) profFname.value = fname;
   if(profLname) profLname.value = lname;
   if(profEmailInput) profEmailInput.value = u.email || '';
@@ -2106,15 +2128,15 @@ var _sharePropId=null, _shareTab='short', _shareIsReal=false;
 
 var AD_COPY={
   short:function(p,ag){
-    return '🏠 *'+p.n+'*\n📍 '+p.l+'\n💰 '+p.p+(p.s||'')+'\n'+(p.beds?'🛏 '+p.beds+' Beds   ':'')+( p.baths?'🚿 '+p.baths+' Baths   ':'')+'📐 '+p.sz+'\n\n👤 '+ag.n+' · '+(ag.phone||'+254 700 123 456')+'\n🔗 '+APP_URL+'/listing\n\n_OMARI — Kenya\'s Trusted Real Estate Platform_';
+    return '🏠 *'+p.n+'*\n📍 '+p.l+'\n💰 '+p.p+(p.s||'')+'\n'+(p.beds?'🛏 '+p.beds+' Beds   ':'')+( p.baths?'🚿 '+p.baths+' Baths   ':'')+'📐 '+p.sz+'\n\n👤 '+ag.n+' · '+(ag.phone||'+254 797 330 662')+'\n🔗 '+APP_URL+'/listing\n\n_OMARI — Kenya\'s Trusted Real Estate Platform_';
   },
   full:function(p,ag){
     var feats=(p.feat||[]).slice(0,5).map(function(f){return '• '+f;}).join('\n');
-    return '🏠 *PROPERTY FOR '+(p.t==='rent'?'RENT':p.t==='stay'?'BNB & STAY':'SALE')+' — '+p.l.toUpperCase()+'*\n\n*'+p.n+'*\n📍 '+p.l+'\n💰 *'+p.p+(p.s||'')+'*\n\n'+(p.beds?'🛏 '+p.beds+' Bedrooms\n':'')+(p.baths?'🚿 '+p.baths+' Bathrooms\n':'')+'📐 Size: '+p.sz+'\n\n✨ *Key Features:*\n'+feats+'\n\n✅ Verified Listing\n\n👤 *Agent:* '+ag.n+'\n📞 '+(ag.phone||'+254 700 123 456')+'\n\n🔗 Full details: '+APP_URL+'/listing\n📲 Book viewing: '+APP_URL+'\n\n_OMARI · omari.co.ke · M-Pesa Accepted_';
+    return '🏠 *PROPERTY FOR '+(p.t==='rent'?'RENT':p.t==='stay'?'BNB & STAY':'SALE')+' — '+p.l.toUpperCase()+'*\n\n*'+p.n+'*\n📍 '+p.l+'\n💰 *'+p.p+(p.s||'')+'*\n\n'+(p.beds?'🛏 '+p.beds+' Bedrooms\n':'')+(p.baths?'🚿 '+p.baths+' Bathrooms\n':'')+'📐 Size: '+p.sz+'\n\n✨ *Key Features:*\n'+feats+'\n\n✅ Verified Listing\n\n👤 *Agent:* '+ag.n+'\n📞 '+(ag.phone||'+254 797 330 662')+'\n\n🔗 Full details: '+APP_URL+'/listing\n📲 Book viewing: '+APP_URL+'\n\n_OMARI · omari.co.ke · M-Pesa Accepted_';
   },
   diaspora:function(p,ag){
     var usd=p.raw?'(approx. USD '+Math.round(p.raw/130).toLocaleString()+')':'';
-    return '🇰🇪 *Investing in Kenya from Abroad?*\n\n*'+p.n+'*\n📍 '+p.l+'\n💰 '+p.p+(p.s||'')+' '+usd+'\n\n🏠 '+(p.beds?p.beds+' Bed · ':'')+( p.baths?p.baths+' Bath · ':'')+p.sz+'\n\n✅ Verified listing · Title deed confirmed\n📹 Virtual tour available — explore remotely\n📅 Live video call with agent available\n💳 USD/GBP/SWIFT payments accepted\n📜 Legal escrow & conveyancing support\n\n👤 *Agent:* '+ag.n+'\n📞 '+(ag.phone||'+254 700 123 456')+'\n\n🔗 '+APP_URL+'/listing\n\n_OMARI — Trusted by the Kenyan Diaspora_';
+    return '🇰🇪 *Investing in Kenya from Abroad?*\n\n*'+p.n+'*\n📍 '+p.l+'\n💰 '+p.p+(p.s||'')+' '+usd+'\n\n🏠 '+(p.beds?p.beds+' Bed · ':'')+( p.baths?p.baths+' Bath · ':'')+p.sz+'\n\n✅ Verified listing · Title deed confirmed\n📹 Virtual tour available — explore remotely\n📅 Live video call with agent available\n💳 USD/GBP/SWIFT payments accepted\n📜 Legal escrow & conveyancing support\n\n👤 *Agent:* '+ag.n+'\n📞 '+(ag.phone||'+254 797 330 662')+'\n\n🔗 '+APP_URL+'/listing\n\n_OMARI — Trusted by the Kenyan Diaspora_';
   }
 };
 
@@ -2182,7 +2204,7 @@ function openShareModal(propId){
   av.textContent=ag.i; av.className='sab-av '+(ag.avbg?'':ag.avc);
   if(ag.avbg)av.style.background=ag.avbg; else av.style.background='';
   document.getElementById('sh-ag-name').textContent=ag.n+' · '+ag.tx;
-  document.getElementById('sh-ag-info').textContent='OMARI Verified Agent · '+(ag.phone||'+254 700 123 456');
+  document.getElementById('sh-ag-info').textContent='OMARI Verified Agent · '+(ag.phone||'+254 797 330 662');
   // Reset tabs
   document.querySelectorAll('.stab').forEach(function(t){t.classList.remove('on');});
   var firstTab=document.querySelector('.stab');if(firstTab)firstTab.classList.add('on');
@@ -2267,7 +2289,7 @@ function shareToSMS(){
   }
   var p=PROPS[_sharePropId];if(!p)return;
   var ag=AGENTS[p.ag];
-  sms=p.n+' - '+p.l+' - '+p.p+(p.s||'')+'. Contact '+ag.n+': '+(ag.phone||'+254 700 123 456')+'. OMARI: '+APP_URL;
+  sms=p.n+' - '+p.l+' - '+p.p+(p.s||'')+'. Contact '+ag.n+': '+(ag.phone||'+254 797 330 662')+'. OMARI: '+APP_URL;
   window.location.href='sms:?body='+encodeURIComponent(sms);
   T('Opening SMS…');
 }
@@ -2982,7 +3004,7 @@ function showMapInfoWindow(marker, id) {
     + '<button class="map-iw-btn map-iw-secondary" onclick="omariInfoWindow.close();openVirtualTour2(\'' + id + '\')">🏠 Tour</button>'
     + '<button class="map-iw-btn map-iw-secondary" onclick="omariInfoWindow.close();openShareModal(\'' + id + '\')">📤</button>'
     + '</div>'
-    + '<div style="margin-top:8px;font-size:11px;color:#8A8070;">Agent: ' + ag.n + ' · ' + (ag.phone||'+254 700 123 456') + '</div>'
+    + '<div style="margin-top:8px;font-size:11px;color:#8A8070;">Agent: ' + ag.n + ' · ' + (ag.phone||'+254 797 330 662') + '</div>'
     + '</div>';
 
   omariInfoWindow.setContent(content);
@@ -3818,7 +3840,7 @@ function openAbout(){
         +'</div>'
         +'<div style="font-size:13px;color:var(--stone);line-height:1.8;">'
           +'<strong style="color:var(--dark);">Our Mission:</strong> To make property transactions in Kenya transparent, secure, and accessible — from the diaspora to the village.<br><br>'
-          +'<strong style="color:var(--dark);">Contact:</strong> hello@omari.co.ke · +254 700 123 456 · Westlands, Nairobi'
+          +'<strong style="color:var(--dark);">Contact:</strong> info@omariplatform.co.ke · +254 797 330 662 · Westlands, Nairobi'
         +'</div>'
         +'<div style="display:flex;gap:8px;margin-top:18px;">'
           +'<button class="btn bp" style="flex:1;justify-content:center;" onclick="SP(\'list-property\');CM(\'m-about\')">List a Property</button>'
@@ -3832,9 +3854,32 @@ function openAbout(){
   OM2('m-about');
 }
 
-function openCareers(){
-  T('OMARI is hiring! Send your CV to careers@omari.co.ke — we\'re building the team in Nairobi 🚀');
+// Footer social icons -- no real OMARI accounts exist on any of these
+// platforms yet. Rather than link out to a fake/nonexistent external URL or
+// a dead "#" link, each icon opens this one shared, real, on-brand modal.
+// Swap this for a direct external link the moment a real account exists for
+// that platform -- this is meant to be replaced piecemeal, not all at once.
+function openSocialComingSoon(platform){
+  var existing = document.getElementById('m-social-soon');
+  if(!existing){
+    existing = document.createElement('div');
+    existing.id = 'm-social-soon';
+    existing.className = 'mo';
+    existing.addEventListener('click', function(e){ if(e.target===existing) CM('m-social-soon'); });
+    document.body.appendChild(existing);
+  }
+  existing.innerHTML = '<div class="md" style="max-width:400px;">'
+    +'<div class="mh"><div class="mt" id="social-soon-title">' + escapeHtml(platform) + '</div><button class="mx" onclick="CM(\'m-social-soon\')">✕</button></div>'
+    +'<div class="mb" style="text-align:center;padding:8px 4px 4px;">'
+      +'<div style="font-size:36px;margin-bottom:10px;">🚧</div>'
+      +'<div style="font-family:\'Playfair Display\',serif;font-size:17px;font-weight:700;color:var(--dark);margin-bottom:8px;">Coming soon</div>'
+      +'<p style="font-size:13px;color:var(--stone);line-height:1.7;margin-bottom:20px;">We\'re not on ' + escapeHtml(platform) + ' yet, but we\'re building a real presence there. Check back soon.</p>'
+      +'<button class="btn bg" style="width:100%;justify-content:center;" onclick="CM(\'m-social-soon\')">Close</button>'
+    +'</div>'
+  +'</div>';
+  OM2('m-social-soon');
 }
+window.openSocialComingSoon = openSocialComingSoon;
 
 // Shared renderer for the two legal-document modals below: turns a plain-text
 // block into real HTML, treating a line starting with "## " as a heading and
@@ -3900,7 +3945,7 @@ function openPrivacyPolicy(){
     '## 9. Changes to This Policy',
     'We will update the effective date above whenever this policy changes, and post the updated version here. Material changes will also be announced on the platform.',
     '## 10. Contact Us',
-    'OMARI Platform Ltd · Westlands, Nairobi, Kenya · hello@omari.co.ke · +254 700 123 456',
+    'OMARI Platform Ltd · Westlands, Nairobi, Kenya · info@omariplatform.co.ke · +254 797 330 662',
   ].join('\n');
   existing.innerHTML = '<div class="md mdw" style="max-width:640px;">'
     +'<div class="mh"><div class="mt">Privacy Policy</div><button class="mx" onclick="CM(\'m-privacy\')">✕</button></div>'
@@ -3928,7 +3973,7 @@ function openTermsOfService(){
     '## 2. Accounts and Roles',
     'OMARI offers five account types — buyer, agent, landlord, service provider, and admin — each with role-specific capabilities. You are responsible for keeping your password confidential and for all activity under your account. Agents must submit a real EARB licence for verification before receiving a Verified badge; service providers remain hidden from the public marketplace until an administrator verifies their profile.',
     '## 3. Listings and Verification',
-    'Agents and landlords are solely responsible for the accuracy of the listings they create, including price, description, and legal status of the property. OMARI\'s listing verification (an automated price/duplicate-content check, plus human review of submitted ownership documents) is a fraud-reduction measure, not a guarantee of legal title, and does not make OMARI a party to any resulting sale or lease. Report suspected fraudulent listings to hello@omari.co.ke.',
+    'Agents and landlords are solely responsible for the accuracy of the listings they create, including price, description, and legal status of the property. OMARI\'s listing verification (an automated price/duplicate-content check, plus human review of submitted ownership documents) is a fraud-reduction measure, not a guarantee of legal title, and does not make OMARI a party to any resulting sale or lease. Report suspected fraudulent listings to info@omariplatform.co.ke.',
     '## 4. Payments',
     'Bookings, rent, and service jobs are paid via M-Pesa directly through the platform. OMARI records every payment in a real, auditable ledger and takes a commission on stay bookings and, where configured, service jobs — never on rent payments, which are passed to the landlord in full. Landlords may separately subscribe to a recurring monthly premium for the rent-collection feature.',
     'Held funds (for example, a stay booking\'s payment) are released to the payee\'s available balance according to the type of transaction — at check-in for a stay, on job completion for a service job, or after a short holding window for rent — and can then be withdrawn to the recipient\'s own verified M-Pesa number. Withdrawals above a threshold set by OMARI require administrator approval before they are sent, as a fraud-prevention measure. Payout functionality may be unavailable at OMARI\'s discretion while it is being rolled out.',
@@ -3949,7 +3994,7 @@ function openTermsOfService(){
     '## 10. Changes to These Terms',
     'We will update the effective date above whenever these Terms change, and post the updated version here. Continued use of OMARI after a change constitutes acceptance of the updated Terms.',
     '## 11. Contact Us',
-    'OMARI Platform Ltd · Westlands, Nairobi, Kenya · hello@omari.co.ke · +254 700 123 456',
+    'OMARI Platform Ltd · Westlands, Nairobi, Kenya · info@omariplatform.co.ke · +254 797 330 662',
   ].join('\n');
   existing.innerHTML = '<div class="md mdw" style="max-width:640px;">'
     +'<div class="mh"><div class="mt">Terms of Service</div><button class="mx" onclick="CM(\'m-terms\')">✕</button></div>'
@@ -3972,15 +4017,12 @@ setTimeout(initSearchOverlay, 300);
 document.querySelectorAll('.fln').forEach(function(l){
   var t=l.textContent.trim();
   if(t==='About OMARI'||t==='About')          l.onclick=function(){SP('about');};
-  if(t==='Careers')                           l.onclick=openCareers;
   if(t==='Blog'||t==='Blog & Insights')       l.onclick=function(){SP('blog');};
   if(t==='+ List a Property'||t==='List a Property') l.onclick=function(){SP('list-property');};
   if(t==='Market Trends')                     l.onclick=function(){SP('market');};
   if(t==='🗺️ Map Search')                    l.onclick=function(){SP('map-search');};
   if(t==='🔔 Property Alerts')                l.onclick=function(){SP('alerts');};
-  if(t==='♡ Saved Properties')               l.onclick=function(){SP('wishlist');};
   if(t==='🎨 Interior Decor')               l.onclick=function(){SP('decor');};
-  if(t==='💬 Messages')                      l.onclick=function(){SP('messages');};
 });
 
 // ══════════════════════════════════════════════════════════════
@@ -6799,7 +6841,6 @@ window.openNotifications    = openNotifications;
 window.clearAllNotifs       = clearAllNotifs;
 window.handleNotif          = handleNotif;
 window.openAbout            = openAbout;
-window.openCareers          = openCareers;
 window.renderDestinations   = renderDestinations;
 window.fetchPricingSuggestion = fetchPricingSuggestion;
 window.generateKRAReport    = generateKRAReport;
