@@ -21,10 +21,40 @@ import { sendPushToUser } from './webPush.js';
 // Awaited, not fire-and-forget: an un-awaited background call here already
 // caused real test-suite hangs once this session (see server/leads.js) by
 // outliving the request that started it.
+//
+// RETURN VALUE: undefined when the push has already been sent (the plain-`db`
+// case), or a `sendPush()` function the caller MUST await after its
+// transaction commits (the `trx` case). See the block comment below for why
+// the push cannot be sent inline from inside a transaction.
 export async function notifyUser(dbOrTrx, { userId, type, text, link = null }) {
   if (!userId) return;
   await dbOrTrx('notifications').insert({ user_id: userId, type, text, link });
   const origin = process.env.ALLOWED_ORIGIN || 'http://localhost:5173';
-  await sendPushToUser(userId, { title: 'OMARI', body: text, url: link ? `${origin}/?notif=${link}` : origin })
-    .catch(err => console.error(`Push notification failed for user ${userId}:`, err.message || err));
+  const sendPush = () =>
+    sendPushToUser(userId, { title: 'OMARI', body: text, url: link ? `${origin}/?notif=${link}` : origin })
+      .catch(err => console.error(`Push notification failed for user ${userId}:`, err.message || err));
+
+  // Inside a caller's transaction the push must NOT be sent here, for three
+  // separate reasons -- the first of which is a live production-stability bug:
+  //
+  //  1. Pool self-deadlock. sendPushToUser() reads push_subscriptions off the
+  //     shared `db` (server/webPush.js), i.e. it asks the pool for a SECOND
+  //     connection while this transaction is still holding its first. The pool
+  //     is max 10 (server/db.js), so 10 concurrent admin approvals -- each
+  //     holding one connection and each blocking on a second that can never be
+  //     freed -- deadlock until knex's 60s acquire timeout fires. That starves
+  //     the ENTIRE API, not just the approval routes, since it's one shared pool.
+  //  2. Row locks held across third-party network I/O. webpush.sendNotification()
+  //     is an HTTPS call to FCM/Mozilla; awaiting it inline pinned the open
+  //     transaction (and its locks on agents/listings/ledger_accounts) for the
+  //     duration of an uncontrolled external request.
+  //  3. Pushing before commit. A transaction that rolled back after this point
+  //     had already told the user the thing happened.
+  //
+  // So hand the send back to the caller to run once the transaction has
+  // committed. Forgetting to call it merely drops the push (fail-safe); it can
+  // never reintroduce the deadlock.
+  if (dbOrTrx.isTransaction) return sendPush;
+
+  await sendPush();
 }

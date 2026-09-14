@@ -15,11 +15,35 @@ const { sendMail } = await import('../server/mailer.js');
 beforeAll(async () => { await ensureTestSchema(); });
 beforeEach(async () => { await truncateAll(); sendMail.mockClear(); });
 
-// The route fires the notification without awaiting it (deliberately, so an
-// admin's approve-click doesn't wait on N SMTP round trips) -- give the
-// fire-and-forget chain a moment to actually run before asserting on it.
+// The route fires alert-matching without awaiting it (deliberately -- see
+// server/routes/admin/listings.js: an admin's approve-click must not block on
+// N SMTP round trips), so these tests have to wait for background work.
+//
+// waitFor polls for the thing to actually happen instead of guessing how long
+// it takes. The previous fixed 150ms sleep was load-sensitive and produced
+// real intermittent failures in full-suite runs while passing in isolation --
+// it assumed the work finishes in 150ms, which stops being true under load.
+async function waitFor(check, { timeoutMs = 5000, intervalMs = 25 } = {}) {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    const result = await check();
+    if (result) return result;
+    if (Date.now() > deadline) throw new Error(`waitFor: condition not met within ${timeoutMs}ms`);
+    await new Promise(resolve => setTimeout(resolve, intervalMs));
+  }
+}
+
+const emailWasSent = () => sendMail.mock.calls.length >= 1;
+
+// Only for asserting something did NOT happen where no matching alert exists,
+// so there is no event to wait on at all. Worth being precise about what this
+// can and cannot do: asserting too early yields a false PASS, never a false
+// failure -- so unlike the positive assertions, these can't flake the suite.
+// Every negative assertion that CAN be anchored to a real signal uses waitFor
+// on that signal instead (see the opted-out-of-email case below, which waits
+// for the in-app notification the same run always writes).
 async function settleFireAndForget() {
-  await new Promise(resolve => setTimeout(resolve, 150));
+  await new Promise(resolve => setTimeout(resolve, 300));
 }
 
 async function makeAgentAndPendingListing(overrides = {}) {
@@ -50,7 +74,7 @@ describe('alert-match email notifications', () => {
       .set('Authorization', `Bearer ${admin.token}`).send({ status: 'live' });
     expect(res.status).toBe(200);
 
-    await settleFireAndForget();
+    await waitFor(emailWasSent);
     expect(sendMail).toHaveBeenCalledTimes(1);
     const call = sendMail.mock.calls[0][0];
     expect(call.to).toBe(buyer.user.email);
@@ -104,7 +128,10 @@ describe('alert-match email notifications', () => {
 
     await request(app).patch(`/api/admin/listings/${listingId}/status`)
       .set('Authorization', `Bearer ${admin.token}`).send({ status: 'live' });
-    await settleFireAndForget();
+    // The wrong-county alert is excluded by the SQL query itself, so it is
+    // never processed -- waiting for the one legitimate email is sufficient
+    // and cannot race against a second, later send.
+    await waitFor(emailWasSent);
     expect(sendMail).toHaveBeenCalledTimes(1);
     expect(sendMail.mock.calls[0][0].to).toBe(anyCounty.user.email);
   });
@@ -129,7 +156,11 @@ describe('alert-match email notifications', () => {
 
     await request(app).patch(`/api/admin/listings/${listingId}/status`)
       .set('Authorization', `Bearer ${admin.token}`).send({ status: 'live' });
-    await settleFireAndForget();
+    // This alert DOES match -- the in-app notification is still written, only
+    // the email is skipped. Waiting for that notification anchors the negative
+    // assertion to a real signal, so it proves the email was skipped rather
+    // than merely that we looked before the work had run.
+    await waitFor(() => db('notifications').where({ user_id: buyer.user.id, type: 'alert_match' }).first());
     expect(sendMail).not.toHaveBeenCalled();
   });
 });
@@ -149,9 +180,8 @@ describe('alert-match lead generation', () => {
     const res = await request(app).patch(`/api/admin/listings/${listingId}/status`)
       .set('Authorization', `Bearer ${admin.token}`).send({ status: 'live' });
     expect(res.status).toBe(200);
-    await settleFireAndForget();
 
-    const lead = await db('leads').where({ agent_id: agent.user.id, phone: '0722000111' }).first();
+    const lead = await waitFor(() => db('leads').where({ agent_id: agent.user.id, phone: '0722000111' }).first());
     expect(lead).toBeTruthy();
     expect(lead.source).toBe('alert');
     expect(lead.stage).toBe('new_inquiry');
@@ -174,7 +204,9 @@ describe('alert-match lead generation', () => {
 
     await request(app).patch(`/api/admin/listings/${listingId}/status`)
       .set('Authorization', `Bearer ${admin.token}`).send({ status: 'live' });
-    await settleFireAndForget();
+    // The alert still matches, so the email fires -- use it as the signal that
+    // the background run finished, then assert no lead came out of it.
+    await waitFor(emailWasSent);
 
     const lead = await db('leads').where({ agent_id: agent.user.id }).first();
     expect(lead).toBeFalsy();
@@ -188,7 +220,7 @@ describe('alert-match lead generation', () => {
 
     await request(app).patch(`/api/admin/listings/${listingId}/status`)
       .set('Authorization', `Bearer ${admin.token}`).send({ status: 'live' });
-    await settleFireAndForget();
+    await waitFor(emailWasSent);
 
     const lead = await db('leads').where({ agent_id: agent.user.id }).first();
     expect(lead).toBeFalsy();
@@ -210,7 +242,9 @@ describe('alert-match lead generation', () => {
 
     await request(app).patch(`/api/admin/listings/${listingId}/status`)
       .set('Authorization', `Bearer ${admin.token}`).send({ status: 'live' });
-    await settleFireAndForget();
+    // A lead already exists here, so "a lead exists" proves nothing -- wait on
+    // the email instead as the signal that the matching run has finished.
+    await waitFor(emailWasSent);
 
     const leads = await db('leads').where({ agent_id: agent.user.id, phone: '0744000333' });
     expect(leads.length).toBe(1);

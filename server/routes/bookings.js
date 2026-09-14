@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { db } from '../db.js';
 import { requireAuth } from '../middleware/auth.js';
 import { createLeadForAgent } from '../leads.js';
+import { reverseLedgerTransaction } from '../ledger.js';
 
 const router = Router();
 
@@ -125,14 +126,52 @@ router.post('/', requireAuth, async (req, res) => {
 });
 
 // PATCH /api/bookings/:id/cancel
+//
+// Cancelling a PAID booking has to unwind its ledger transaction, not just
+// flip a status column (H8 in the backend architecture audit). Previously it
+// did only the latter, which left the agent credited for a booking that never
+// happened -- and worse, releaseMaturedHolds() (server/ledger.js) had no
+// status filter, so once check_in arrived those held earnings were released
+// into available_balance and became withdrawable via a real B2C payout.
+//
+// The reversal unwinds the collection: the agent's held credit goes away and
+// mpesa_suspense returns to where it stood before the booking was paid.
+//
+// NOTE: it deliberately does not *send* the guest's money back, and it does
+// not by itself record that the platform owes it -- after the reversal every
+// account is square again while the cash is still sitting at Safaricom. The
+// guest's claim and the actual M-Pesa B2C refund are raised explicitly by
+// POST /api/payouts/refunds (see the long comment there), which is gated by
+// REFUNDS_ENABLED and runs through the same approval threshold as an agent
+// withdrawal. Cancelling is therefore still not, on its own, a refund.
 router.patch('/:id/cancel', requireAuth, async (req, res) => {
   try {
-    const row = await db('bookings').where({ id: req.params.id, user_id: req.user.id }).first();
-    if (!row) return res.status(404).json({ error: 'Booking not found' });
-    if (row.status === 'completed') return res.status(400).json({ error: 'Cannot cancel completed booking' });
-    await db('bookings').where({ id: req.params.id }).update({ status: 'cancelled' });
-    res.json({ message: 'Booking cancelled' });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+    let reversed = false;
+    await db.transaction(async trx => {
+      // Locked for the whole decision so two concurrent cancels can't both
+      // see 'paid' and post two reversals against the same transaction.
+      const row = await trx('bookings').where({ id: req.params.id, user_id: req.user.id }).forUpdate().first();
+      if (!row) { const e = new Error('Booking not found'); e.status = 404; throw e; }
+      if (row.status === 'completed') { const e = new Error('Cannot cancel completed booking'); e.status = 400; throw e; }
+      if (row.status === 'cancelled') return; // already cancelled -- idempotent no-op, never a second reversal
+
+      await trx('bookings').where({ id: row.id }).update({ status: 'cancelled', updated_at: new Date() });
+
+      if (row.payment_status === 'paid') {
+        const txn = await trx('ledger_transactions')
+          .where({ source_table: 'bookings', source_id: row.id, type: 'booking_payment', status: 'posted' })
+          .first();
+        if (txn) {
+          await reverseLedgerTransaction(trx, txn.id, {
+            createdBy: req.user.id,
+            notes: `Booking ${row.reference} cancelled by guest`,
+          });
+          reversed = true;
+        }
+      }
+    });
+    res.json({ message: 'Booking cancelled', ledger_reversed: reversed });
+  } catch (err) { res.status(err.status || 500).json({ error: err.message }); }
 });
 
 export default router;

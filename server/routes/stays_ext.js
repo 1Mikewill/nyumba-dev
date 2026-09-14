@@ -1,6 +1,10 @@
 import { Router } from 'express';
 import { db } from '../db.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
+import {
+  DEFAULT_STAY_COMMISSION_RATE, AIRBNB_BENCHMARK_RATE,
+  commissionRateByBooking, totalCommission,
+} from '../commissionRates.js';
 
 const router = Router();
 
@@ -109,7 +113,17 @@ router.get('/pricing-suggestion/:listing_id', requireAuth, async (req, res) => {
       : your_rate;
 
     const monthly_potential = suggested_rate * 30 * 0.42; // 42% avg occupancy
-    const savings_vs_airbnb_annual = monthly_potential * 12 * 0.08; // 8% saved vs Airbnb 18%
+
+    // "What you save versus Airbnb" is by definition (Airbnb's rate - OMARI's
+    // rate), so it has to use THIS listing's real rate. It previously hardcoded
+    // 0.08, implying OMARI takes 10% -- a fourth number disagreeing with the
+    // 3% the ledger actually charges (M6). Quoting a saving the host does not
+    // actually receive is the one version of this bug that is a promise.
+    const staysRow = await db('stays_listings').where({ listing_id: listing.id }).first();
+    const omariRate = staysRow?.direct_booking_rate != null
+      ? Number(staysRow.direct_booking_rate)
+      : DEFAULT_STAY_COMMISSION_RATE;
+    const savings_vs_airbnb_annual = monthly_potential * 12 * Math.max(0, AIRBNB_BENCHMARK_RATE - omariRate);
 
     res.json({
       your_rate,
@@ -251,6 +265,22 @@ router.get('/destinations', async (_req, res) => {
 
 // ── KRA TAX REPORT ─────────────────────────────────────────────────────────
 
+// 'YYYY-MM' for a bookings.check_in value, which node-postgres hands back as a
+// JS Date (a DATE column), not a string. The old code called .substring(0, 7)
+// on it directly, so this route threw "b.check_in.substring is not a function"
+// and returned a 500 for ANY caller who actually had matching bookings -- the
+// report was not merely reporting the wrong user's rows (H5), it could not
+// render at all once it found any.
+//
+// Uses the LOCAL date getters on purpose: pg builds a DATE as local midnight,
+// so in any timezone ahead of UTC (Kenya is UTC+3) the UTC getters would read
+// back the previous day and file, say, 1 March's income under February.
+function yearMonth(value) {
+  if (!value) return null;
+  if (typeof value === 'string') return value.slice(0, 7);
+  return `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, '0')}`;
+}
+
 // GET /api/stays/ext/kra-report — host annual tax export
 router.get('/kra-report', requireAuth, async (req, res) => {
   try {
@@ -258,13 +288,33 @@ router.get('/kra-report', requireAuth, async (req, res) => {
     const start = `${year}-01-01`;
     const end   = `${year}-12-31`;
 
-    const bookings = await db('bookings')
-      .where({ user_id: req.user.id, type: 'stay', payment_status: 'paid' })
-      .whereBetween('check_in', [start, end])
-      .orderBy('check_in', 'asc');
+    // H5 (backend architecture audit): this used to filter bookings.user_id,
+    // which is the GUEST who made the booking -- so a host opening their own
+    // annual tax export got a report of their personal travel SPENDING
+    // presented as rental INCOME. The host is the listing's owner
+    // (listings.agent_id), exactly as the host-dashboard route below already
+    // had it right.
+    //
+    // Deliberately NOT filtered to status 'live' (unlike the host dashboard,
+    // which is about current inventory): income earned this tax year from a
+    // listing since delisted, paused or sold is still income the host has to
+    // declare. Scoping a tax report to currently-live listings would quietly
+    // under-report it.
+    const listingIds = await db('listings').where({ agent_id: req.user.id }).pluck('id');
+    const bookings = listingIds.length
+      ? await db('bookings')
+        .whereIn('listing_id', listingIds)
+        .where({ type: 'stay', payment_status: 'paid' })
+        .whereBetween('check_in', [start, end])
+        .orderBy('check_in', 'asc')
+      : [];
 
+    // Derived from what the ledger actually charged each booking, not a
+    // hardcoded "avg 9%" that never matched the real 3% split. This figure
+    // goes onto a tax filing -- see server/commissionRates.js (M6).
+    const rates = await commissionRateByBooking(db, bookings);
     const gross_income = bookings.reduce((s, b) => s + Number(b.total_amount || 0), 0);
-    const platform_commission = gross_income * 0.09; // avg 9%
+    const platform_commission = totalCommission(bookings, rates);
     const net_income = gross_income - platform_commission;
 
     // Simple monthly breakdown
@@ -275,11 +325,12 @@ router.get('/kra-report', requireAuth, async (req, res) => {
     }
     bookings.forEach(b => {
       if (!b.check_in) return;
-      const key = b.check_in.substring(0, 7);
+      const key = yearMonth(b.check_in);
       if (monthly[key]) {
+        const rate = rates.get(b.id) ?? DEFAULT_STAY_COMMISSION_RATE;
         monthly[key].bookings++;
         monthly[key].gross += Number(b.total_amount || 0);
-        monthly[key].net   += Number(b.total_amount || 0) * 0.91;
+        monthly[key].net   += Number(b.total_amount || 0) * (1 - rate);
       }
     });
 
@@ -338,6 +389,15 @@ router.get('/host-dashboard', requireAuth, async (req, res) => {
     const gross_month = monthBookings.reduce((s, b) => s + Number(b.total_amount || 0), 0);
     const gross_ytd   = ytdBookings.reduce((s, b) => s + Number(b.total_amount || 0), 0);
 
+    // Same real-rate derivation as the KRA report -- these two surfaces used
+    // to share a hardcoded 0.91 that disagreed with the ledger (M6).
+    const [monthRates, ytdRates] = await Promise.all([
+      commissionRateByBooking(db, monthBookings),
+      commissionRateByBooking(db, ytdBookings),
+    ]);
+    const net_month = gross_month - totalCommission(monthBookings, monthRates);
+    const net_ytd   = gross_ytd - totalCommission(ytdBookings, ytdRates);
+
     // Nights booked this month / total nights available
     const nights_booked = monthBookings.reduce((s, b) => {
       if (!b.check_in || !b.check_out) return s;
@@ -354,8 +414,8 @@ router.get('/host-dashboard', requireAuth, async (req, res) => {
       stats: {
         gross_month: Math.round(gross_month),
         gross_ytd:   Math.round(gross_ytd),
-        net_month:   Math.round(gross_month * 0.91),
-        net_ytd:     Math.round(gross_ytd * 0.91),
+        net_month:   Math.round(net_month),
+        net_ytd:     Math.round(net_ytd),
         bookings_month: monthBookings.length,
         nights_booked:  Math.round(nights_booked),
         occupancy_pct,

@@ -102,9 +102,19 @@ router.get('/matches', requireAuth, requireRole('agent', 'admin'), async (req, r
       .where({ agent_id: req.user.id, archived: false })
       .whereNotIn('stage', ['closed', 'lost']);
 
+    // node-postgres returns DECIMAL columns as STRINGS (to avoid silent
+    // precision loss), so listings.price and leads.budget_min/max all arrive
+    // here as strings. Comparing them with >= / <= directly compared them
+    // LEXICOGRAPHICALLY: "10000000.00" >= "5000000.00" is false because "1"
+    // sorts before "5", while "10000000.00" <= "2000000.00" is true. The
+    // budget filter was therefore close to inverted -- it hid leads who could
+    // afford the property and surfaced leads who could not. Coerce first.
+    const price = Number(listing.price);
     const matches = leads.filter(lead => {
-      const inBudget = (!lead.budget_min || listing.price >= lead.budget_min) &&
-                       (!lead.budget_max || listing.price <= lead.budget_max);
+      const budgetMin = lead.budget_min == null ? null : Number(lead.budget_min);
+      const budgetMax = lead.budget_max == null ? null : Number(lead.budget_max);
+      const inBudget = (!budgetMin || price >= budgetMin) &&
+                       (!budgetMax || price <= budgetMax);
       const locationMatch = !lead.preferred_location ||
         listing.town?.toLowerCase().includes(lead.preferred_location.toLowerCase()) ||
         listing.area?.toLowerCase().includes(lead.preferred_location.toLowerCase());
@@ -208,6 +218,18 @@ router.post('/commissions', requireAuth, requireRole('agent', 'admin'), async (r
             commission_rate, expected_date, notes } = req.body;
     if (!property_price || !commission_rate) {
       return res.status(400).json({ error: 'property_price and commission_rate required' });
+    }
+    // Truthiness alone lets a negative property_price/commission_rate through
+    // (a negative number is truthy) -- this value becomes a real ledger
+    // credit once an admin verifies it, so it needs real bounds, not just a
+    // presence check. Bounds are deliberately generous (not a business-rule
+    // guess at real commission norms) -- this exists to catch fat-finger and
+    // malformed-input cases, not to enforce a specific rate policy.
+    if (!(property_price > 0) || property_price > 1e11) {
+      return res.status(400).json({ error: 'property_price must be a positive, realistic amount' });
+    }
+    if (!(commission_rate > 0) || commission_rate > 1) {
+      return res.status(400).json({ error: 'commission_rate must be a positive fraction between 0 and 1 (e.g. 0.03 for 3%)' });
     }
     const commission_amount = property_price * commission_rate;
     const [{ id }] = await db('commissions').insert({

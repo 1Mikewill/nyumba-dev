@@ -160,9 +160,15 @@ export async function releaseMaturedHolds() {
     .where('created_at', '<=', db.raw("now() - interval '1 day'"));
   for (const t of maturedRent) await releaseEntriesForSource(db, t.source_table, t.source_id, t.type);
 
+  // A cancelled booking must never mature: its ledger transaction has been
+  // reversed (server/routes/bookings.js) and releasing it anyway would move
+  // the agent's held credit into available_balance, where a real B2C payout
+  // could withdraw money for a booking that never happened. Without this
+  // filter the reversal alone was not enough -- the sweep raced it.
   const maturedStays = await db('ledger_transactions as lt')
     .join('bookings as b', 'lt.source_id', 'b.id')
     .where({ 'lt.type': 'booking_payment', 'lt.status': 'posted' })
+    .whereNot('b.status', 'cancelled')
     .where('b.check_in', '<=', db.raw('CURRENT_DATE'))
     .select('lt.*');
   for (const t of maturedStays) await releaseEntriesForSource(db, t.source_table, t.source_id, t.type);

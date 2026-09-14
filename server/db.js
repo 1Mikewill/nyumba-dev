@@ -1,4 +1,5 @@
 import knex from 'knex';
+import { DEFAULT_STAY_COMMISSION_RATE } from './commissionRates.js';
 
 const DATABASE_URL = process.env.DATABASE_URL;
 if (!DATABASE_URL) {
@@ -174,17 +175,9 @@ export async function initDB() {
     });
   }
 
-  // Live GPS position for the Uber-style provider tracking map -- a provider
-  // shares these while a job is in progress so the customer's map can render
-  // a moving marker and a real ETA; not a permanent address, just their most
-  // recent reported position.
-  if (await has('service_providers') && !await db.schema.hasColumn('service_providers', 'current_lat')) {
-    await db.schema.alterTable('service_providers', t => {
-      t.decimal('current_lat', 10, 7);
-      t.decimal('current_lng', 10, 7);
-      t.timestamp('last_location_update');
-    });
-  }
+  // NOTE: the service_providers location-tracking columns used to be added
+  // here. They now live in initExtendedDB(), immediately after the table is
+  // created -- see the comment there (H3).
 
   // Records who did what in the admin dashboard -- e.g. "which admin approved
   // this listing" was previously unanswerable even though req.user.id was
@@ -417,6 +410,33 @@ export async function initExtendedDB() {
     t.timestamps(true, true);
   });
 
+  // Live GPS position for the Uber-style provider tracking map -- a provider
+  // shares these while a job is in progress so the customer's map can render
+  // a moving marker and a real ETA; not a permanent address, just their most
+  // recent reported position.
+  //
+  // H3 (backend architecture audit): this guarded ALTER used to sit in
+  // initDB(), which server/index.js runs BEFORE initExtendedDB(). On a fresh
+  // database service_providers did not exist yet at that point, so the
+  // hasTable() guard was false, the ALTER was skipped, and the createTable
+  // above then made the table without these three columns -- permanently,
+  // since the guard never fires again on a later boot either. Provider
+  // location tracking was therefore dead on arrival in every NEW environment
+  // (staging, a DB rebuild, CI, a fresh clone), while production kept working
+  // purely because its table predates the ALTER and got the columns once.
+  //
+  // Kept as an ALTER immediately after the createTable, rather than folded
+  // into it, so there is exactly ONE definition of these columns serving both
+  // cases: a fresh database (create, then alter) and an existing one (guard
+  // passes, alter applies). Two definitions could silently drift apart.
+  if (await has('service_providers') && !await db.schema.hasColumn('service_providers', 'current_lat')) {
+    await db.schema.alterTable('service_providers', t => {
+      t.decimal('current_lat', 10, 7);
+      t.decimal('current_lng', 10, 7);
+      t.timestamp('last_location_update');
+    });
+  }
+
   // Services bookings
   if (!await has('service_bookings')) await db.schema.createTable('service_bookings', t => {
     t.increments('id');
@@ -466,7 +486,9 @@ export async function initExtendedDB() {
     t.boolean('no_cleaning_fee_monthly').defaultTo(true);
     t.string('verification_tier').defaultTo('listed'); // listed, verified, select
     t.string('direct_booking_link');
-    t.decimal('direct_booking_rate', 5, 3).defaultTo(0.03); // 3% commission
+    // Default lives in server/commissionRates.js so the column default and
+    // every place that reports a commission can never drift apart (M6).
+    t.decimal('direct_booking_rate', 5, 3).defaultTo(DEFAULT_STAY_COMMISSION_RATE);
     t.timestamps(true, true);
   });
 
