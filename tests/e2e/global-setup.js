@@ -1,0 +1,37 @@
+import knex from 'knex';
+
+// CI's Playwright run points the real dev server at the same fresh,
+// schema-only omari_test database Vitest uses (see .github/workflows/ci.yml's
+// DATABASE_URL) -- unlike a human's local dev database, which accumulates
+// real listings from ordinary manual testing over time, this starts with
+// zero rows. A handful of specs (save-property.spec.js, and indirectly
+// anything that browses /for-sale or /for-rent) silently assumed *some*
+// live listing already exists, which was never true on a genuinely fresh
+// database -- this just never surfaced until CI actually got far enough to
+// run the Playwright suite at all. One real, live, minimal listing is
+// inserted directly (bypassing signup/admin-approval, since that flow is
+// covered by its own tests elsewhere) so those specs have something real to
+// find regardless of execution order.
+export default async function globalSetup() {
+  const db = knex({ client: 'pg', connection: process.env.DATABASE_URL });
+  try {
+    const existing = await db('listings').where({ status: 'live' }).first();
+    if (existing) return; // already seeded (e.g. a human's local dev DB) -- don't add a second one
+
+    const [{ id: agentId }] = await db('users').insert({
+      name: 'E2E Seed Agent', email: `e2e_seed_agent_${Date.now()}@example.com`,
+      phone: '0700111222', password_hash: '$2a$04$SZMY8sr0qi1z19m1AfR0Mu1X63P2xbVJVp.wWpFX43vrzC1Oruyge', role: 'agent',
+    }).returning('id');
+
+    await db('listings').insert({
+      slug: 'e2e-seed-listing-' + Date.now(), title: 'E2E Seed Listing - Kilimani',
+      type: 'buy', property_type: 'Apartment', county: 'Nairobi', town: 'Kilimani',
+      price: 8500000, price_unit: 'KES', bedrooms: 2, bathrooms: 2, size: '95 m²',
+      description: 'Seeded once by tests/e2e/global-setup.js so specs that browse the public listings grid have real data to find on a fresh database.',
+      features: JSON.stringify(['Backup Water', 'Generator']),
+      agent_id: agentId, status: 'live', featured: false,
+    });
+  } finally {
+    await db.destroy();
+  }
+}

@@ -65,7 +65,18 @@ test('selecting one photo after multiple visits to List a Property queues exactl
 test('Map Search\'s primary action button on a sample card gives clear feedback instead of doing nothing', async ({ page }) => {
   test.setTimeout(60000);
   await page.goto('/map-search');
-  await page.waitForTimeout(1500); // real Google Maps script + marker render
+  // The panel list is pure client-side demo data (renderMapPanel() over the
+  // hardcoded PROPS/PROP_COORDS objects, no API call at all) but it's only
+  // populated from inside initOmariMap()'s callback, which only fires once
+  // Google's real Maps JS API script has finished loading over the network --
+  // a fixed sleep here previously guessed at that timing, which is exactly
+  // the kind of assumption a slower, cold CI browser can blow past. Poll for
+  // the actual DOM state instead so this passes as soon as it's really ready,
+  // however long that takes, rather than an arbitrary guessed window.
+  await page.waitForFunction(
+    () => document.querySelectorAll('#map-list .map-panel-card').length > 0,
+    { timeout: 20000 }
+  );
 
   const card = page.locator('#map-list .map-panel-card').first();
   await expect(card).toBeVisible({ timeout: 10000 });
