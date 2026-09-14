@@ -1175,7 +1175,12 @@ async function retryStkQuery(){
 }
 window.retryStkQuery=retryStkQuery;
 
-async function resumeStkPayment(bookingId){
+// `onSuccess` is optional and exists so a caller outside the Bookings page can
+// refresh its own view once the payment actually confirms. stkFinish() already
+// re-renders the Bookings page itself on success, but the buyer dashboard's
+// "Your Bookings" panel is a second live surface showing the same rows, and it
+// would otherwise keep showing "Amount due" on a booking that just got paid.
+async function resumeStkPayment(bookingId, onSuccess){
   if(!window.currentUser){ T('Please sign in'); SP('signin'); return; }
   try{
     var res=await fetch('/api/bookings',{headers:{Authorization:'Bearer '+localStorage.getItem('omari_token')}});
@@ -1184,7 +1189,16 @@ async function resumeStkPayment(bookingId){
     if(!row){ T('Booking not found'); return; }
     var phone=prompt('Enter your M-Pesa phone number to complete payment:');
     if(!phone) return;
-    startStkPayment(bookingId, phone.trim(), row.total_amount, row.listing_title||'Booking payment');
+    // Object form of startStkPayment() -- identical request body to the
+    // positional form it replaces (no source_table, so it still posts
+    // booking_id/amount), just with somewhere to hang onSuccess.
+    startStkPayment({
+      bookingId: bookingId,
+      phone: phone.trim(),
+      amount: row.total_amount,
+      description: row.listing_title||'Booking payment',
+      onSuccess: typeof onSuccess==='function' ? onSuccess : null,
+    });
   } catch(err){ T('Unable to resume payment — check your connection'); }
 }
 window.resumeStkPayment=resumeStkPayment;
@@ -3478,18 +3492,30 @@ async function loadRealRecentlyViewed(){
   } catch(err){ console.error('Failed to load recently viewed:', err); }
 }
 
+// Renders every Recently Viewed strip currently in the document, not just one.
+// The home page and the buyer dashboard each render their own strip, and this
+// used to find them with getElementById('rv-section'/'rv-strip') -- ids that
+// BOTH pages emit. index.html keeps every page in the DOM at once and #home is
+// rendered first (renderAll -> renderHomePage), so the lookup always resolved
+// to home's copy and the dashboard's strip was never filled for anyone, while
+// its own header stayed visible above the gap. Keyed off classes now, so each
+// section owns the strip inside it.
+//
+// A section may also contain a [data-rv-empty] block: if it does, that block is
+// shown in place of the strip when there's nothing to list (the buyer
+// dashboard, where the panel has a visible header that would otherwise sit over
+// nothing). A section without one is hidden wholesale when empty, which is what
+// the home page still wants.
 async function renderRecentlyViewed(){
-  var sec=document.getElementById('rv-section');
-  var strip=document.getElementById('rv-strip');
-  if(!sec||!strip)return;
+  var sections=document.querySelectorAll('.rv-section');
+  if(!sections.length)return;
   await loadRealRecentlyViewed();
   REAL_RECENTLY_VIEWED_CACHE.forEach(function(r){ REAL_PROPERTIES_CACHE[r.id]=r; });
   var slotsLeft = Math.max(0, 8 - REAL_RECENTLY_VIEWED_CACHE.length);
   var mockIds = recentlyViewed.slice(0, slotsLeft);
   var dashCount = document.getElementById('user-dashboard-rv-count');
   if(dashCount) dashCount.textContent = String(REAL_RECENTLY_VIEWED_CACHE.length + mockIds.length);
-  if(REAL_RECENTLY_VIEWED_CACHE.length===0 && mockIds.length===0){sec.style.display='none';return;}
-  sec.style.display='block';
+  var isEmpty = REAL_RECENTLY_VIEWED_CACHE.length===0 && mockIds.length===0;
   var realChips = REAL_RECENTLY_VIEWED_CACHE.map(function(r){
     var id = safeInteger(r.id);
     if(id === null) return '';
@@ -3508,7 +3534,28 @@ async function renderRecentlyViewed(){
       +'<div style="min-width:0;"><div class="rv-chip-name">'+p.n+'</div><div class="rv-chip-price">'+p.p+(p.s||'')+'</div></div>'
     +'</div>';
   }).join('');
-  strip.innerHTML = realChips + mockChips;
+  sections.forEach(function(sec){
+    var strip=sec.querySelector('.rv-strip');
+    if(!strip)return;
+    var emptyState=sec.querySelector('[data-rv-empty]');
+    // Chrome/filter controls ("History", "Clear") that only make sense once
+    // there's actually something listed.
+    var filledOnly=sec.querySelectorAll('[data-rv-filled]');
+    if(isEmpty){
+      strip.innerHTML='';
+      if(!emptyState){ sec.style.display='none'; return; }
+      sec.style.display='block';
+      strip.style.display='none';
+      emptyState.style.display='';
+      filledOnly.forEach(function(el){ el.style.display='none'; });
+      return;
+    }
+    sec.style.display='block';
+    strip.style.display='';
+    if(emptyState) emptyState.style.display='none';
+    filledOnly.forEach(function(el){ el.style.display=''; });
+    strip.innerHTML = realChips + mockChips;
+  });
 }
 
 function clearRecentlyViewed(){

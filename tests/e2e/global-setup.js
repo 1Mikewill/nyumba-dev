@@ -1,3 +1,10 @@
+// Every spec in this directory already does this; global-setup.js was the one
+// file that didn't, so DATABASE_URL was undefined here on a local run (where
+// it lives in .env rather than the real environment) and setup died with
+// "Unable to acquire a connection" before any spec ran. dotenv does not
+// override variables that are already set, so CI -- which passes a real
+// DATABASE_URL in the environment -- is unaffected.
+import 'dotenv/config';
 import knex from 'knex';
 
 // CI's Playwright run points the real dev server at the same fresh,

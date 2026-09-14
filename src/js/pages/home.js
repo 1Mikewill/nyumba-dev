@@ -100,7 +100,7 @@ export function renderHomePage() {
     </div>
 
     <!-- Recently Viewed strip (populated by JS) -->
-    <div id="rv-section" style="display:none;margin-bottom:32px;">
+    <div id="rv-section" class="rv-section" style="display:none;margin-bottom:32px;">
       <div class="shdr" style="margin-bottom:14px;"><div><div class="st" style="font-size:22px;">Recently <span>Viewed</span></div></div><button class="btn bg" style="font-size:12px;" onclick="clearRecentlyViewed()">Clear</button></div>
       <div class="rv-strip" id="rv-strip"></div>
     </div>
