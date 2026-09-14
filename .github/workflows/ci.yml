@@ -87,3 +87,20 @@ jobs:
           name: playwright-report
           path: test-results/
           retention-days: 7
+
+      # Render's own Auto-Deploy triggers on every push to main, with no
+      # regard for whether the tests above actually passed -- this is what
+      # let several not-yet-validated commits reach production during one
+      # CI-fixing session before this existed. Branch protection would be
+      # the more conventional way to gate this, but GitHub restricts both
+      # its branch-protection systems (classic and Rulesets) to paid Team/
+      # Enterprise plans on private repos, which this one isn't on. Gating
+      # the actual deploy trigger instead achieves the same real goal for
+      # free: this step is physically unreachable unless every step above
+      # it -- Vitest, Playwright, all of it -- already succeeded, since a
+      # job stops at the first failing step by default. Scoped to a real
+      # push to main only, never a PR run or a feature-branch push, so this
+      # never fires speculatively.
+      - name: Deploy to Render (main only, after all tests pass)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: curl -fsS -X POST "${{ secrets.RENDER_DEPLOY_HOOK_URL }}"
