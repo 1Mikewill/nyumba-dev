@@ -372,14 +372,12 @@ The repository includes Vitest/Supertest coverage for authentication (including 
 The current verification run completed successfully:
 
 ```text
-Vitest: 27 test files passed, 255 tests passed
+Vitest: 39 test files passed, 364 tests passed
 Playwright: 19 of 19 e2e tests passed
 Vite production build: passed
 ```
 
 `render.yaml` defines a Render web service. It installs development dependencies for the Vite build, runs `npm run build`, starts with `npm start`, probes `/api/health`, and declares the required production secrets. Set `ALLOWED_ORIGIN` to the assigned public Render URL and provide the PostgreSQL, M-Pesa, Cloudinary, and optional email/Google values in Render's secret environment configuration.
-
-A free-tier beta instance is live at `https://nyumba-zvio.onrender.com`, seeded with sample listings, for early real-user testing while the remaining work below continues. It's on Render's free plan (cold-starts after ~15 minutes idle) with sandbox M-Pesa credentials — no real payments are possible against it.
 
 ## Suggested next milestones
 

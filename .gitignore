@@ -6,6 +6,10 @@ data/uploads/
 public/images/uploads/
 *.log
 .DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
 *.bak
 *.bak[0-9]
 /test-results/
