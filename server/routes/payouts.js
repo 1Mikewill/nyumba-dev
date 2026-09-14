@@ -15,8 +15,20 @@ const router = Router();
 const PAYOUTS_ENABLED = process.env.PAYOUTS_ENABLED === 'true';
 const APPROVAL_THRESHOLD = Number(process.env.LEDGER_PAYOUT_APPROVAL_THRESHOLD_KES || 10000);
 
+// Guest refunds get their own flag rather than riding on PAYOUTS_ENABLED.
+// They are a brand-new *direction* for money to leave the platform (to a
+// guest who may have transacted exactly once, rather than to an agent with an
+// earnings history), so they need their own sandbox-proven rollout and their
+// own kill switch -- turning refunds off must not also strand every agent's
+// withdrawals, and vice versa.
+const REFUNDS_ENABLED = process.env.REFUNDS_ENABLED === 'true';
+
 function reference(prefix) {
   return `${prefix}-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+}
+
+function fail(status, message) {
+  return Object.assign(new Error(message), { status });
 }
 
 // GET /api/payouts/balance — the caller's own ledger balance. Always
@@ -91,6 +103,168 @@ router.post('/', requireAuth, async (req, res) => {
     }
 
     res.status(201).json({ id: payoutId, status: requiresApproval ? 'pending_approval' : 'processing' });
+  } catch (err) { res.status(err.status || 500).json({ error: err.message }); }
+});
+
+// GET /api/payouts/refunds — the caller's own refund requests, so a guest can
+// see where their money is without asking support. Readable regardless of the
+// flag; it only ever reports rows that already exist.
+router.get('/refunds', requireAuth, async (req, res) => {
+  try {
+    const rows = await db('payout_requests as p')
+      .leftJoin('bookings as b', 'p.booking_id', 'b.id')
+      .where({ 'p.kind': 'refund', 'p.requested_by': req.user.id })
+      .orderBy('p.created_at', 'desc')
+      .select('p.id', 'p.reference', 'p.amount', 'p.status', 'p.requires_approval',
+        'p.failure_reason', 'p.completed_at', 'p.created_at',
+        'p.booking_id', 'b.reference as booking_reference');
+    res.json(rows);
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+// POST /api/payouts/refunds — request the M-Pesa refund owed on a cancelled,
+// already-paid booking. { booking_id }.
+//
+// Why this exists: PATCH /api/bookings/:id/cancel reverses the booking's
+// ledger transaction, which stops the agent being credited for a booking that
+// never happened -- but it does NOT send the guest their money back. Worse,
+// after the reversal every account is square again (mpesa_suspense goes from
+// -gross back to 0) while the cash is still sitting at Safaricom, so the
+// ledger understates both the platform's real cash and what it owes the
+// guest. This route is what closes that.
+//
+// Deliberately an explicit request rather than firing automatically inside the
+// cancel handler: this is the first time money has ever moved in this
+// direction, and a cancellation silently pushing real cash out is not a
+// property to hand a brand-new, never-sandbox-tested code path.
+//
+// Security properties inherited from POST / above, deliberately, not by
+// accident:
+//   - destination_phone is the *booking owner's* own verified users.phone,
+//     read server-side. Never req.body -- a compromised session cannot
+//     redirect a refund to an attacker's handset.
+//   - the amount is re-derived from the reversed booking_payment transaction's
+//     own recorded amount. Never req.body, same rule as booking totals.
+//   - funds are reserved in the ledger before Safaricom is ever called.
+//   - the same LEDGER_PAYOUT_APPROVAL_THRESHOLD_KES gate applies. A refund
+//     goes to someone who may have transacted exactly once, so it earns at
+//     least as much scrutiny as an agent withdrawal, not less.
+router.post('/refunds', requireAuth, async (req, res) => {
+  try {
+    if (!REFUNDS_ENABLED) return res.status(503).json({ error: 'Refunds are not yet enabled' });
+    const bookingId = Number(req.body?.booking_id);
+    if (!Number.isInteger(bookingId) || bookingId <= 0) {
+      return res.status(400).json({ error: 'booking_id must be a positive integer' });
+    }
+
+    const user = await db('users').where({ id: req.user.id }).first();
+    if (!user?.phone) return res.status(400).json({ error: 'No verified phone on file' });
+    const destinationPhone = normalizeKenyanPhone(user.phone);
+
+    let refundId, transactionId, amount, requiresApproval;
+    await db.transaction(async trx => {
+      // Locked for the whole decision, exactly as the cancel handler does, so
+      // two concurrent refund requests for one booking can't both pass the
+      // "no refund in flight" check below and issue two B2C payments.
+      const booking = await trx('bookings').where({ id: bookingId, user_id: req.user.id }).forUpdate().first();
+      if (!booking) throw fail(404, 'Booking not found');
+      if (booking.status !== 'cancelled') throw fail(409, 'Only a cancelled booking can be refunded');
+      if (booking.payment_status !== 'paid') throw fail(409, 'This booking was never paid');
+
+      // The reversal is the proof a refund is genuinely owed, and its recorded
+      // amount is the only trustworthy figure for how much.
+      const original = await trx('ledger_transactions')
+        .where({ source_table: 'bookings', source_id: booking.id, type: 'booking_payment' }).first();
+      if (!original) throw fail(409, 'This booking has no payment ledger transaction to refund');
+      if (original.status !== 'reversed') throw fail(409, 'This booking payment has not been reversed');
+      amount = Number(original.amount);
+      if (!(amount > 0)) throw fail(409, 'Nothing to refund on this booking');
+
+      // A failed or rejected attempt may be retried; anything else means a
+      // refund is already in flight or already paid.
+      const inFlight = await trx('payout_requests')
+        .where({ kind: 'refund', booking_id: booking.id })
+        .whereNotIn('status', ['failed', 'rejected']).first();
+      if (inFlight) throw fail(409, `A refund for this booking is already ${inFlight.status}`);
+
+      requiresApproval = amount >= APPROVAL_THRESHOLD;
+      const account = await getOrCreateAccount(trx, 'user', req.user.id);
+
+      const [{ id }] = await trx('payout_requests').insert({
+        reference: reference('RF'), kind: 'refund', booking_id: booking.id,
+        account_id: account.id, requested_by: req.user.id, amount,
+        destination_phone: destinationPhone,
+        status: requiresApproval ? 'pending_approval' : 'processing',
+        requires_approval: requiresApproval,
+      }).returning('id');
+      refundId = id;
+
+      // Leg 1 -- the guest's claim. Keyed on the BOOKING, not on this refund
+      // request, which makes it post at most once per booking for all time
+      // via ledger_transactions' unique(source_table, source_id, type): a
+      // retry after a failed send finds it already posted and credits nothing
+      // a second time. The type must be 'refund_payable' rather than 'refund'
+      // because reverseLedgerTransaction already burned ('bookings', id,
+      // 'refund') on the cancellation -- reusing it would silently no-op
+      // (postLedgerTransaction returns alreadyPosted) and we would fire a real
+      // B2C payment backed by no ledger entry at all.
+      await postLedgerTransaction(trx, {
+        type: 'refund_payable', sourceTable: 'bookings', sourceId: booking.id, amount,
+        createdBy: req.user.id, notes: `Refund owed to guest on cancelled booking ${booking.reference}`,
+        entries: [
+          { ownerType: 'mpesa_suspense', ownerId: null, direction: 'debit', amount },
+          { ownerType: 'user', ownerId: req.user.id, direction: 'credit', amount },
+        ],
+      });
+
+      // Because leg 1 is once-per-booking, a retry does NOT re-credit -- so
+      // the claim must still be there to spend. It won't be if the guest
+      // already withdrew it through POST /api/payouts after an earlier refund
+      // attempt failed. Without this check leg 2 would drive the account
+      // negative and pay them the same money twice. The account row is held
+      // under our own forUpdate lock, so this reads our own writes and no one
+      // can spend it between here and leg 2.
+      const funded = await trx('ledger_accounts').where({ id: account.id }).first();
+      if (Number(funded.available_balance) < amount) {
+        throw fail(409, 'The refund balance for this booking is no longer available');
+      }
+
+      // Leg 2 -- the send. Identical in shape to an ordinary payout and keyed
+      // on this request, so PATCH /api/admin/payouts/:id/approve|reject and
+      // both B2C callbacks below operate on a refund with no changes at all.
+      const posted = await postLedgerTransaction(trx, {
+        type: 'payout', sourceTable: 'payout_requests', sourceId: refundId, amount,
+        createdBy: req.user.id, notes: `Refund of booking ${booking.reference}`,
+        entries: [
+          { ownerType: 'user', ownerId: req.user.id, direction: 'debit', amount },
+          { ownerType: 'mpesa_suspense', ownerId: null, direction: 'credit', amount },
+        ],
+      });
+      transactionId = posted.transactionId;
+      await trx('payout_requests').where({ id: refundId }).update({ ledger_transaction_id: transactionId });
+    });
+
+    if (!requiresApproval) {
+      try {
+        const result = await initiateB2C({ amount, phone: destinationPhone, remarks: 'OMARI refund', occasionRef: `REFUND-${refundId}` });
+        await db('payout_requests').where({ id: refundId }).update({
+          mpesa_conversation_id: result.ConversationID, mpesa_originator_conversation_id: result.OriginatorConversationID,
+        });
+      } catch (err) {
+        // Only leg 2 is reversed. The guest's claim (leg 1) deliberately
+        // survives -- they are still owed the money, and leaving the claim
+        // standing is what makes a retry safe and keeps the liability visible
+        // in the admin ledger views instead of vanishing on a failed send.
+        await reverseLedgerTransaction(db, transactionId, { notes: 'B2C refund initiation failed synchronously' });
+        await db('payout_requests').where({ id: refundId }).update({ status: 'failed', failure_reason: err.message });
+        return res.status(502).json({ error: 'Failed to initiate refund', details: err.message });
+      }
+    }
+
+    res.status(201).json({
+      id: refundId, kind: 'refund', amount,
+      status: requiresApproval ? 'pending_approval' : 'processing',
+    });
   } catch (err) { res.status(err.status || 500).json({ error: err.message }); }
 });
 

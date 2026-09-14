@@ -598,7 +598,7 @@ export async function initExtendedDB() {
   if (!await has('ledger_transactions')) await db.schema.createTable('ledger_transactions', t => {
     t.increments('id');
     t.string('reference').unique().notNullable();
-    t.string('type').notNullable(); // booking_payment | service_payment | rent_payment | landlord_subscription | commission | payout | refund
+    t.string('type').notNullable(); // booking_payment | service_payment | rent_payment | landlord_subscription | commission | payout | refund | refund_payable
     t.string('source_table');
     t.integer('source_id');
     t.decimal('amount', 14, 2).notNullable();
@@ -650,6 +650,22 @@ export async function initExtendedDB() {
     t.index(['status']);
     t.index(['account_id']);
   });
+
+  // A guest refund on a cancelled booking is the same real-world event as a
+  // withdrawal -- money leaving the platform over M-Pesa B2C -- so it reuses
+  // this table and its approval threshold rather than getting a second,
+  // parallel payout system. `kind` tells the two apart; `booking_id` is the
+  // cancelled booking being refunded (null for an ordinary payout). Added by
+  // ALTER rather than in the CREATE above so databases that already shipped
+  // payout_requests pick the columns up too.
+  if (await has('payout_requests') && !await db.schema.hasColumn('payout_requests', 'kind')) {
+    await db.schema.alterTable('payout_requests', t => {
+      t.string('kind').notNullable().defaultTo('payout'); // payout | refund
+      t.integer('booking_id').references('id').inTable('bookings');
+      t.index(['kind']);
+      t.index(['booking_id']);
+    });
+  }
 
   // Landlords pay OMARI a recurring monthly premium for the rent-collection
   // feature rather than a per-payment commission -- rent itself is never cut.

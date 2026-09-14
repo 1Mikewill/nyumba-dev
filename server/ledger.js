@@ -15,6 +15,12 @@ export const HOLD_POLICY = {
   commission:           'immediate',
   payout:               'immediate',
   refund:               'immediate',
+  // The guest's claim on a cancelled-and-reversed booking: money the platform
+  // is holding at Safaricom and owes back. 'immediate' because it is not
+  // earnings waiting on a maturity event -- it is already owed the moment the
+  // cancellation reversal lands, and the refund payout leg has to be able to
+  // spend it in the same request. See POST /api/payouts/refunds.
+  refund_payable:       'immediate',
 };
 
 function reference(prefix) {
