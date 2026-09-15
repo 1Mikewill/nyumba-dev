@@ -1012,13 +1012,22 @@
   <div class="sec" id="abt-numbers">
     <div class="abt-numbers-head">
       <div class="abt-numbers-title">By the <em>numbers</em></div>
-      <div class="abt-numbers-sub">The data speaks for itself — thousands of verified listings, agents who stick around, and Kenyans across every county finding a place to call home.</div>
+      <div class="abt-numbers-sub">Live counts, read straight off the platform — every listing currently browsable, and the agents verified to publish them.</div>
     </div>
+    <!--
+      WI-22: these were hardcoded marketing figures that no code ever produced,
+      sitting under a heading claiming the data spoke for itself. They now come
+      from GET /api/platform/stats (see loadPlatformStats() in src/js/app.js)
+      and show an em dash until it answers.
+
+      A fourth card counting monthly visitors is gone rather than corrected:
+      OMARI has no analytics or pageview table, so there is no real number to
+      put there, and a different invented one would be no better.
+    -->
     <div class="abt-stats-grid">
-      <div class="abt-stat-card"><div class="abt-stat-icon" style="background:#F3DFA0;">🏠</div><div class="abt-stat-num">3,200+</div><div class="abt-stat-lbl">Properties listed</div></div>
-      <div class="abt-stat-card"><div class="abt-stat-icon" style="background:#BFDAD5;">✅</div><div class="abt-stat-num">820+</div><div class="abt-stat-lbl">Verified agents</div></div>
-      <div class="abt-stat-card"><div class="abt-stat-icon" style="background:#9DBBA0;">🗺️</div><div class="abt-stat-num">47</div><div class="abt-stat-lbl">Counties covered</div></div>
-      <div class="abt-stat-card"><div class="abt-stat-icon" style="background:#E2BFB8;">👥</div><div class="abt-stat-num">50K+</div><div class="abt-stat-lbl">Monthly visitors</div></div>
+      <div class="abt-stat-card"><div class="abt-stat-icon" style="background:#F3DFA0;">🏠</div><div class="abt-stat-num" data-platform-stat="listings_total">—</div><div class="abt-stat-lbl">Properties listed</div></div>
+      <div class="abt-stat-card"><div class="abt-stat-icon" style="background:#BFDAD5;">✅</div><div class="abt-stat-num" data-platform-stat="verified_agents">—</div><div class="abt-stat-lbl">Verified agents</div></div>
+      <div class="abt-stat-card"><div class="abt-stat-icon" style="background:#9DBBA0;">🗺️</div><div class="abt-stat-num" data-platform-stat="counties_covered">—</div><div class="abt-stat-lbl">Counties covered</div></div>
     </div>
   </div>
 

@@ -33,6 +33,7 @@ import recentlyViewedRoutes  from './routes/recently-viewed.js';
 import requestsRoutes from './routes/requests.js';
 import notificationsRoutes from './routes/notifications.js';
 import pushRoutes from './routes/push.js';
+import platformRoutes from './routes/platform.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app  = express();
@@ -131,6 +132,7 @@ app.use('/api/requests', requestsRoutes);
 app.use('/api/notifications', notificationsRoutes);
 app.use('/api/push', pushRoutes);
 app.use('/api/ops', opsRoutes);
+app.use('/api/platform', platformRoutes);
 
 // ── Health check ─────────────────────────────────────────────
 app.get('/api/health', (_req, res) => res.json({

@@ -374,6 +374,55 @@ function renderAll(){
   loadBookProviders(); renderAgents();
   renderHomeAgents(); renderWish(); renderRecentlyViewed();
   renderDecor(); renderRequests(); renderMsgThreads();
+  loadPlatformStats();
+}
+
+// WI-22. Fills the homepage hero tiles, the browse-by-category counts and the
+// About page's "By the numbers" cards from GET /api/platform/stats.
+//
+// All of these were previously hardcoded marketing figures that no code
+// produced -- "3,200+ Properties Listed", "820+ Verified agents", per-category
+// counts of 1,240/980/340/640 -- sitting under headings that presented them as
+// measured ("The data speaks for itself").
+//
+// On failure the placeholders stay as "—" rather than falling back to a
+// number. A dash reads as "not loaded"; a wrong number reads as fact, and the
+// whole point of this work item is that a user cannot tell the difference.
+//
+// Targets are marked with data-platform-stat="<key>" rather than ids, because
+// the same figures appear in more than one place (the About *page* in
+// index.html and the About *modal* built by openAbout()) and ids have to be
+// unique. The last response is cached so a lazily-created modal can be filled
+// the moment it's built, without refetching.
+let PLATFORM_STATS = null;
+
+function applyPlatformStats(){
+  if(!PLATFORM_STATS) return;
+  var byType = PLATFORM_STATS.listings_by_type || {};
+  var values = {
+    listings_total:   PLATFORM_STATS.listings_total,
+    verified_agents:  PLATFORM_STATS.verified_agents,
+    counties_covered: PLATFORM_STATS.counties_covered,
+    buy:  byType.buy,
+    rent: byType.rent,
+    stay: byType.stay,
+    land: byType.land,
+  };
+  document.querySelectorAll('[data-platform-stat]').forEach(function(el){
+    var v = values[el.dataset.platformStat];
+    if (v != null) el.textContent = Number(v).toLocaleString();
+  });
+}
+
+async function loadPlatformStats(){
+  try {
+    var res = await fetch('/api/platform/stats');
+    if(!res.ok) return;
+    PLATFORM_STATS = await res.json();
+    applyPlatformStats();
+  } catch(err){
+    console.error('Failed to load platform stats:', err);
+  }
 }
 
 // renderSvcs()/renderProvs() (mock SVCS/PROVS arrays, fake "Contact
@@ -387,7 +436,14 @@ function renderAgentCard(agent, compact){
   const name = escapeHtml(rawName);
   const title = escapeHtml(agent.title || agent.tx || agent.agency_name || 'Real Estate Agent');
   const location = escapeHtml(agent.location || agent.loc || 'Kenya');
-  const rating = escapeHtml(agent.rating || agent.r || '4.8');
+  // WI-22: this used to fall back to '4.8' when an agent had no rating. The
+  // agents.rating column defaults to 0, so `agent.rating || '4.8'` gave every
+  // newly-verified real agent a fabricated 4.8-star score on their public
+  // card. A real agent with no ratings yet now shows no star block at all --
+  // "unrated" is a true and perfectly readable state, and inventing a flattering
+  // score misleads the buyer who is choosing between agents on exactly that number.
+  const ratingNum = Number(agent.rating != null ? agent.rating : agent.r);
+  const rating = Number.isFinite(ratingNum) && ratingNum > 0 ? escapeHtml(String(ratingNum)) : null;
   const sales = agent.sales || agent.listings_count || '—';
   const experience = agent.years_experience || agent.exp || 'Verified';
   let specialties = Array.isArray(agent.specialties)
@@ -399,7 +455,7 @@ function renderAgentCard(agent, compact){
   const compactButtons = compact
     ? `<div style="display:flex;gap:6px;padding:6px 14px 12px;margin-top:-4px;"><button class="btn bg" style="flex:1;justify-content:center;font-size:11px;padding:5px 0;" onclick="event.stopPropagation();openVirtualTour2('${name}')">🏠 Tour</button><button class="btn bg" style="flex:1;justify-content:center;font-size:11px;padding:5px 0;" onclick="event.stopPropagation();openShareModal('${name}')">📤 Share</button></div>`
     : '';
-  return `<div class="agc"><div class="agcv" style="background:linear-gradient(135deg,#C8A84B,#0F0F0D);"></div><div class="agb"><div style="width:58px;height:58px;border-radius:50%;background:var(--dark);display:flex;align-items:center;justify-content:center;font-size:19px;font-weight:700;color:#fff;border:3px solid var(--sur);position:absolute;top:-29px;left:16px;">${initials}</div><div class="agi"><div class="agn2">${name}</div><div class="agt">${title} · ${location}</div><div class="agm"><div class="agmi"><strong>${sales}</strong> Sales</div><div class="agmi"><strong>⭐ ${rating}</strong></div><div class="agmi"><strong>${experience}</strong></div></div>${specialties.length ? `<div class="agtgs">${specialties.slice(0,4).map(t=>`<span class="atg">${t}</span>`).join('')}</div>` : ''}${phone ? `<div style="font-size:12px;color:var(--stone);margin-top:8px;">${phone}</div>` : ''}<button class="btn bp" style="width:100%;justify-content:center;font-size:12px;padding:8px;margin-top:10px;" onclick="OAgent(${JSON.stringify(agent).replace(/\"/g,'&quot;')})">Contact Agent</button>${compactButtons}</div></div></div>`;
+  return `<div class="agc"><div class="agcv" style="background:linear-gradient(135deg,#C8A84B,#0F0F0D);"></div><div class="agb"><div style="width:58px;height:58px;border-radius:50%;background:var(--dark);display:flex;align-items:center;justify-content:center;font-size:19px;font-weight:700;color:#fff;border:3px solid var(--sur);position:absolute;top:-29px;left:16px;">${initials}</div><div class="agi"><div class="agn2">${name}</div><div class="agt">${title} · ${location}</div><div class="agm"><div class="agmi"><strong>${sales}</strong> Sales</div>${rating ? `<div class="agmi"><strong>⭐ ${rating}</strong></div>` : `<div class="agmi" style="color:var(--stone);">Not yet rated</div>`}<div class="agmi"><strong>${experience}</strong></div></div>${specialties.length ? `<div class="agtgs">${specialties.slice(0,4).map(t=>`<span class="atg">${t}</span>`).join('')}</div>` : ''}${phone ? `<div style="font-size:12px;color:var(--stone);margin-top:8px;">${phone}</div>` : ''}<button class="btn bp" style="width:100%;justify-content:center;font-size:12px;padding:8px;margin-top:10px;" onclick="OAgent(${JSON.stringify(agent).replace(/\"/g,'&quot;')})">Contact Agent</button>${compactButtons}</div></div></div>`;
 }
 
 // Real verified agents from /api/agents, kept so the AI assistant can name
@@ -3838,10 +3894,15 @@ function openAbout(){
           +'<div style="font-size:13px;color:var(--stone);">Nairobi, Kenya · Est. 2024 · Reg. PVT-2024-KE-08812</div></div>'
         +'</div>'
         +'<p style="font-size:13.5px;color:var(--stone);line-height:1.8;margin-bottom:14px;">OMARI is Kenya\'s most trusted real estate platform — connecting buyers, renters, investors, and agents with verified properties across all 47 counties. Built by Kenyans, for Kenya.</p>'
+        // WI-22: a second copy of the About page's fabricated stat cards lived
+        // here (3,200+ / 820+ / 50K+), so the same invented figures appeared in
+        // two places. Now fed by the same loadPlatformStats() call as the About
+        // page, reusing its element ids -- and the monthly-visitors card is
+        // gone, since no analytics source exists to replace it with.
         +'<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:18px;">'
-          +'<div style="background:var(--sur2);border-radius:var(--r);padding:14px;text-align:center;border:1px solid var(--bdr);"><div style="font-family:\'Playfair Display\',serif;font-size:22px;font-weight:700;color:var(--dark);">3,200+</div><div style="font-size:11.5px;color:var(--stone);">Properties Listed</div></div>'
-          +'<div style="background:var(--sur2);border-radius:var(--r);padding:14px;text-align:center;border:1px solid var(--bdr);"><div style="font-family:\'Playfair Display\',serif;font-size:22px;font-weight:700;color:var(--dark);">820+</div><div style="font-size:11.5px;color:var(--stone);">Verified Agents</div></div>'
-          +'<div style="background:var(--sur2);border-radius:var(--r);padding:14px;text-align:center;border:1px solid var(--bdr);"><div style="font-family:\'Playfair Display\',serif;font-size:22px;font-weight:700;color:var(--dark);">50K+</div><div style="font-size:11.5px;color:var(--stone);">Monthly Visitors</div></div>'
+          +'<div style="background:var(--sur2);border-radius:var(--r);padding:14px;text-align:center;border:1px solid var(--bdr);"><div data-platform-stat="listings_total" style="font-family:\'Playfair Display\',serif;font-size:22px;font-weight:700;color:var(--dark);">—</div><div style="font-size:11.5px;color:var(--stone);">Properties Listed</div></div>'
+          +'<div style="background:var(--sur2);border-radius:var(--r);padding:14px;text-align:center;border:1px solid var(--bdr);"><div data-platform-stat="verified_agents" style="font-family:\'Playfair Display\',serif;font-size:22px;font-weight:700;color:var(--dark);">—</div><div style="font-size:11.5px;color:var(--stone);">Verified Agents</div></div>'
+          +'<div style="background:var(--sur2);border-radius:var(--r);padding:14px;text-align:center;border:1px solid var(--bdr);"><div data-platform-stat="counties_covered" style="font-family:\'Playfair Display\',serif;font-size:22px;font-weight:700;color:var(--dark);">—</div><div style="font-size:11.5px;color:var(--stone);">Counties Covered</div></div>'
         +'</div>'
         +'<div style="font-size:13px;color:var(--stone);line-height:1.8;">'
           +'<strong style="color:var(--dark);">Our Mission:</strong> To make property transactions in Kenya transparent, secure, and accessible — from the diaspora to the village.<br><br>'
@@ -3856,6 +3917,10 @@ function openAbout(){
     +'</div>';
     document.body.appendChild(existing);
   }
+  // This modal is built lazily, long after loadPlatformStats() ran at boot, so
+  // its stat cards would otherwise sit at "—" forever. Re-apply the cached
+  // response (and fetch it if boot's attempt failed or hasn't landed yet).
+  if (PLATFORM_STATS) applyPlatformStats(); else loadPlatformStats();
   OM2('m-about');
 }
 

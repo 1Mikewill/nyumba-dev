@@ -45,9 +45,9 @@ export function renderHomePage() {
         </div>
       </div>
       <div class="hsts">
-        <div><div class="hsv">3,200+</div><div class="hsl">Properties Listed</div></div>
+        <div><div class="hsv" data-platform-stat="listings_total">—</div><div class="hsl">Properties Listed</div></div>
         <div><div class="hsv">Verified</div><div class="hsl">Agents</div></div>
-        <div><div class="hsv">47</div><div class="hsl">Counties Covered</div></div>
+        <div><div class="hsv" data-platform-stat="counties_covered">—</div><div class="hsl">Counties Covered</div></div>
         <div><div class="hsv">M-Pesa</div><div class="hsl">Payments Accepted</div></div>
       </div>
     </div>
@@ -55,10 +55,10 @@ export function renderHomePage() {
   <div class="sec">
     <div class="shdr"><div><div class="st">Browse by <span>category</span></div><div class="ssub">Everything you need in one platform</div></div></div>
     <div class="cg">
-      <div class="cc" onclick="SP('properties');setTgl('buy')"><div class="ci">🏠</div><div class="cn">Buy Property</div><div class="cct">1,240 listings</div></div>
-      <div class="cc" onclick="SP('properties');setTgl('rent')"><div class="ci">🔑</div><div class="cn">Rent Property</div><div class="cct">980 listings</div></div>
-      <div class="cc" onclick="SP('stays')"><div class="ci">🌴</div><div class="cn">BnB &amp; Stays</div><div class="cct">340 listings</div></div>
-      <div class="cc" onclick="SP('land')"><div class="ci">📐</div><div class="cn">Land &amp; Plots</div><div class="cct">640 listings</div></div>
+      <div class="cc" onclick="SP('properties');setTgl('buy')"><div class="ci">🏠</div><div class="cn">Buy Property</div><div class="cct"><span data-platform-stat="buy">—</span> listings</div></div>
+      <div class="cc" onclick="SP('properties');setTgl('rent')"><div class="ci">🔑</div><div class="cn">Rent Property</div><div class="cct"><span data-platform-stat="rent">—</span> listings</div></div>
+      <div class="cc" onclick="SP('stays')"><div class="ci">🌴</div><div class="cn">BnB &amp; Stays</div><div class="cct"><span data-platform-stat="stay">—</span> listings</div></div>
+      <div class="cc" onclick="SP('land')"><div class="ci">📐</div><div class="cn">Land &amp; Plots</div><div class="cct"><span data-platform-stat="land">—</span> listings</div></div>
       <div class="cc" onclick="SP('map-search')"><div class="ci">🗺️</div><div class="cn">Map Search</div><div class="cct">Search by location</div></div>
       <div class="cc" onclick="SP('alerts')"><div class="ci">🔔</div><div class="cn">Property Alerts</div><div class="cct">Get notified first</div></div>
       <div class="cc" onclick="SP('market')"><div class="ci">📊</div><div class="cn">Market Trends</div><div class="cct">Q1 2026 index</div></div>
