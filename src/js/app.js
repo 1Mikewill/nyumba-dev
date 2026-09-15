@@ -10,6 +10,7 @@ import { renderServicesPage } from './pages/services.js';
 import { slugifyCounty, unslugifyCounty, pageToPath, pathToRoute, PAGE_META, updatePageMeta, ROLE_DASHBOARD_PAGES, applyListPropertyRoleGate } from './routing.js';
 import { escapeHtml, safeAssetUrl, safeInteger, escapeInlineHandlerValue } from './rendering.js';
 import { getAIReply as buildAIReply } from './ai-assistant.js';
+import { subscriptionBanner, topbarFor } from './landlord-portal.js';
 
 // Kenyan phone normalization -- turns 0712 345 678 / +254712345678 / bare
 // 712345678 into the 2547XXXXXXXX shape wa.me/sms:/tel: links need. Mirrors
@@ -4172,6 +4173,16 @@ function ldpUpdateSummaries() {
   set('ldp-user-name', name);
   set('ldp-user-avatar', ldpTenantInitials(name));
 
+  // WI-22: the portal opens straight onto #ldp-dashboard without going through
+  // ldpNav(), so the topbar kept whatever the static markup said until the
+  // landlord clicked a nav item. Paint it here from the real session instead.
+  ldpApplyTopbar('ldp-dashboard');
+
+  // Same defect, separate element: the Messages view's own header hardcoded
+  // "Inbox · 2 unread" for everyone.
+  var unread = ldpThreads().filter(function(t) { return t.unread; }).length;
+  set('ldp-msgs-inbox-sub', 'Inbox · ' + unread + ' unread');
+
   set('ldp-stat-props', o.total_properties);
   set('ldp-stat-occupied', o.occupied_units + ' / ' + o.total_properties);
   set('ldp-stat-income', 'KES ' + o.monthly_income.toLocaleString());
@@ -4294,6 +4305,29 @@ function closeLandlordPortal() {
 }
 
 // ── Navigation ────────────────────────────────────────────────
+
+// Topbar title/subtitle for each portal view. Extracted from ldpNav() (WI-22)
+// because the portal's *initial* view never went through ldpNav at all:
+// openLandlordPortal() switches nothing, so whatever was in the static markup
+// stayed on screen until the landlord happened to click a nav item. That markup
+// read "Good morning, James · April 2026" -- someone else's first name and a
+// hardcoded month -- so every landlord was greeted as James until they
+// navigated. Now both the initial render (ldpUpdateSummaries) and every
+// subsequent nav read from this one place, so they cannot disagree.
+function ldpApplyTopbar(viewId) {
+  var info = document.getElementById('ldp-topbar-info');
+  var t = topbarFor(viewId, {
+    userName: window.currentUser && window.currentUser.name,
+    overview: LDP_OVERVIEW,
+    tenants: LDP_TENANTS,
+    maintenance: LDP_MAINTENANCE,
+    unreadMessages: ldpThreads().filter(function(t) { return t.unread; }).length,
+  });
+  if (!info || !t) return;
+  info.innerHTML = '<div class="ldp-topbar-title">'+escapeHtml(t.title)+'</div>'
+    +'<div class="ldp-topbar-sub">'+escapeHtml(t.sub)+'</div>';
+}
+
 function ldpNav(navEl, viewId) {
   closePortalSidebar(); // tapping a nav item closes the mobile drawer
   // Update sidebar active state
@@ -4306,32 +4340,8 @@ function ldpNav(navEl, viewId) {
   document.querySelectorAll('.ldp-view').forEach(function(v) { v.classList.remove('active'); });
   var target = document.getElementById(viewId);
   if (target) target.classList.add('active');
-  // Update topbar title
-  var titles = {
-    'ldp-dashboard':'Landlord Dashboard','ldp-properties':'My Properties',
-    'ldp-tenants':'Tenants','ldp-rent':'Rent Collection',
-    'ldp-analytics':'Analytics','ldp-maintenance':'Maintenance Requests',
-    'ldp-messages-v':'Messages','ldp-docs':'Documents','ldp-settings':'Settings'
-  };
-  var openMaint = LDP_MAINTENANCE.filter(function(m) { return m.status !== 'completed' && m.status !== 'done'; }).length;
-  var unreadMsgs = ldpThreads().filter(function(t) { return t.unread; }).length;
-  var firstName = ((window.currentUser && window.currentUser.name) || 'there').split(' ')[0];
-  var subs = {
-    'ldp-dashboard': 'Good day, ' + firstName + ' · ' + new Date().toLocaleDateString('en-KE', { month: 'long', year: 'numeric' }),
-    'ldp-properties': LDP_OVERVIEW.total_properties + ' propert' + (LDP_OVERVIEW.total_properties === 1 ? 'y' : 'ies') + ' listed',
-    'ldp-tenants': LDP_TENANTS.filter(function(t) { return t.status === 'active'; }).length + ' active tenant(s) across ' + LDP_OVERVIEW.total_properties + ' properties',
-    'ldp-rent': 'KES ' + LDP_OVERVIEW.monthly_income.toLocaleString() + ' collected · KES ' + LDP_OVERVIEW.outstanding.toLocaleString() + ' outstanding',
-    'ldp-analytics':'Income, occupancy, and yield trends',
-    'ldp-maintenance': openMaint + ' open request(s)',
-    'ldp-messages-v': 'Inbox · ' + unreadMsgs + ' unread',
-    'ldp-docs':'Leases, receipts, compliance documents',
-    'ldp-settings':'Account & notification preferences'
-  };
-  var info = document.getElementById('ldp-topbar-info');
-  if (info && titles[viewId]) {
-    info.innerHTML = '<div class="ldp-topbar-title">'+titles[viewId]+'</div>'
-      +'<div class="ldp-topbar-sub">'+(subs[viewId]||'')+'</div>';
-  }
+  // Update topbar title/subtitle (shared with the initial render -- see ldpApplyTopbar)
+  ldpApplyTopbar(viewId);
   // Scroll to top
   var ca = document.getElementById('ldp-content-area');
   if (ca) ca.scrollTop = 0;
@@ -4581,13 +4591,44 @@ async function ldpWithdraw() {
 window.ldpWithdraw = ldpWithdraw;
 
 // ── Rent Collection Premium subscription ──────────────────────
+// WI-22: the Landlord Portal dashboard had a hardcoded "Portfolio Manager ·
+// Active Subscription · Renews May 1, 2026" banner that every landlord saw
+// whether or not they had ever subscribed. The real state was already being
+// fetched here, but only rendered into #ldp-subscription-body over in
+// Settings, so the two views of the same fact disagreed. Both are now painted
+// from this one response, so they cannot drift again.
+function ldpRenderSubscriptionBanner(state, sub) {
+  const el = document.getElementById('ldp-sub-banner');
+  if (!el) return;
+  const b = subscriptionBanner(state, sub);
+  const muted = b.status === 'active' ? '' : ' style="background:var(--sur2);color:var(--stone);"';
+  const gotoSettings = 'ldpNav(document.querySelector(\'.ldp-nav-item:last-child\'),\'ldp-settings\')';
+  const button = b.action === 'manage'
+    ? '<button class="ldp-btn-outline" onclick="' + gotoSettings + '">Manage →</button>'
+    : b.action === 'plans'
+      ? '<button class="ldp-btn-outline" onclick="' + gotoSettings + '">See plans →</button>'
+      : '';
+  el.style.display = '';
+  el.innerHTML = '<div class="ldp-sub-badge"' + muted + '>' + escapeHtml(b.badge) + '</div>'
+    + '<div style="flex:1">'
+      + '<div style="font-size:13.5px;font-weight:600;color:var(--dark);">' + escapeHtml(b.title) + '</div>'
+      + '<div style="font-size:12px;color:var(--stone);margin-top:2px;">' + escapeHtml(b.detail) + '</div>'
+    + '</div>'
+    + button;
+}
+
 async function ldpLoadSubscription() {
   const el = document.getElementById('ldp-subscription-body');
-  if (!el) return;
   try {
     const res = await fetch('/api/landlord/subscription', { headers: crmAuthHeaders() });
-    if (!res.ok) { el.innerHTML = '<div style="color:var(--stone);font-size:13px;">Unable to load subscription status.</div>'; return; }
+    if (!res.ok) {
+      if (el) el.innerHTML = '<div style="color:var(--stone);font-size:13px;">Unable to load subscription status.</div>';
+      ldpRenderSubscriptionBanner('error');
+      return;
+    }
     const sub = await res.json();
+    ldpRenderSubscriptionBanner('ok', sub);
+    if (!el) return;
     if (sub.active) {
       const next = sub.next_charge_at ? new Date(sub.next_charge_at).toLocaleDateString('en-KE', { year: 'numeric', month: 'short', day: 'numeric' }) : '—';
       el.innerHTML = '<div><span class="ldp-pill high">Active</span></div>'
@@ -4599,7 +4640,8 @@ async function ldpLoadSubscription() {
     }
   } catch (err) {
     console.error('Failed to load subscription:', err);
-    el.innerHTML = '<div style="color:var(--stone);font-size:13px;">Unable to reach the server — check your connection.</div>';
+    if (el) el.innerHTML = '<div style="color:var(--stone);font-size:13px;">Unable to reach the server — check your connection.</div>';
+    ldpRenderSubscriptionBanner('error');
   }
 }
 

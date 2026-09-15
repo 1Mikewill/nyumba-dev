@@ -1,3 +1,38 @@
+// ─────────────────────────────────────────────────────────────
+// WI-22 notes on the markup below.
+//
+// These were originally written as HTML comments inside the template
+// literal. That made them string data rather than comments: the minifier
+// could not strip them, so they shipped to every browser and were injected
+// into the live DOM -- which put the fabricated figures this work item
+// removed straight back into the page source. Kept here instead, where
+// they inform maintainers without being served to anyone.
+// ─────────────────────────────────────────────────────────────
+//
+// WI-22: was "Good morning, James · April 2026" -- a hardcoded
+//                 first name and month shown to every landlord until they
+//                 happened to click a nav item. ldpUpdateSummaries() now fills
+//                 this from the real session on open (see ldpApplyTopbar).
+//
+// Subscription banner.
+//
+// WI-22: this used to be static markup reading "Portfolio Manager /
+// Active Subscription · Renews May 1, 2026" for every landlord who
+// opened the portal, regardless of whether they had a subscription
+// at all. The real state was already being fetched by
+// ldpLoadSubscription() (app.js) but rendered into a different
+// element in the Settings section, so the two disagreed and the
+// dashboard's version was simply false for anyone unsubscribed --
+// telling them they were paying for something they were not.
+//
+// Now filled from the same single fetch as the settings panel. It
+// starts blank rather than optimistic: an unsubscribed landlord must
+// never see "Active" even for the moment before the fetch lands.
+//
+// WI-22: was a hardcoded "Inbox · 2 unread" with no id, so every landlord
+//                 saw "2 unread" whatever their inbox actually held. Filled by
+//                 ldpUpdateSummaries() from the same real thread data the topbar uses.
+
 export function renderLandlordDashboardPage() {
   const root = document.getElementById('landlord-dashboard');
   if (!root || root.dataset.rendered === '1') return;
@@ -94,7 +129,7 @@ export function renderLandlordDashboardPage() {
           <div class="ldp-hamburger" onclick="togglePortalSidebar()">☰</div>
           <div id="ldp-topbar-info">
             <div class="ldp-topbar-title">Landlord Dashboard</div>
-            <div class="ldp-topbar-sub">Good morning, James · April 2026</div>
+            <div class="ldp-topbar-sub"></div>
           </div>
           <div class="ldp-topbar-right">
             <div class="ldp-searchbar">
@@ -117,15 +152,7 @@ export function renderLandlordDashboardPage() {
 
           <!-- ── VIEW: DASHBOARD ── -->
           <div class="ldp-view active" id="ldp-dashboard">
-            <!-- Subscription banner -->
-            <div class="ldp-sub-banner">
-              <div class="ldp-sub-badge">Portfolio Manager</div>
-              <div style="flex:1">
-                <div style="font-size:13.5px;font-weight:600;color:var(--dark);">Active Subscription · Renews May 1, 2026</div>
-                <div style="font-size:12px;color:var(--stone);margin-top:2px;">Access to advanced analytics, bulk operations, and priority support.</div>
-              </div>
-              <button class="ldp-btn-outline" onclick="ldpToast('Upgrade options coming soon!')">Upgrade →</button>
-            </div>
+            <div class="ldp-sub-banner" id="ldp-sub-banner" style="display:none;"></div>
 
             <!-- Quick actions -->
             <div class="ldp-quick">
@@ -324,7 +351,7 @@ export function renderLandlordDashboardPage() {
 
           <!-- ── VIEW: MESSAGES ── -->
           <div class="ldp-view" id="ldp-messages-v">
-            <div style="margin-bottom:16px;"><div style="font-family:'Playfair Display',serif;font-size:22px;font-weight:700;color:var(--dark);">Messages</div><div style="font-size:12px;color:var(--stone);margin-top:2px;">Inbox · 2 unread</div></div>
+            <div style="margin-bottom:16px;"><div style="font-family:'Playfair Display',serif;font-size:22px;font-weight:700;color:var(--dark);">Messages</div>            <div style="font-size:12px;color:var(--stone);margin-top:2px;" id="ldp-msgs-inbox-sub">Inbox</div></div>
             <div class="ldp-card ldp-msg-grid" id="ldp-msg-grid" style="display:grid;grid-template-columns:260px 1fr;overflow:hidden;min-height:400px;">
               <div class="ldp-msg-thread-list" style="border-right:1px solid var(--bdr);overflow-y:auto;" id="ldp-msg-threads"></div>
               <div class="ldp-msg-conversation" style="display:flex;flex-direction:column;">
