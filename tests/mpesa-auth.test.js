@@ -33,9 +33,10 @@ beforeEach(async () => { await truncateAll(); axios.post.mockClear(); });
 //
 // Kept in its own file (rather than appended to tests/mpesa.test.js) so it
 // gets its own fresh `/api/mpesa/` rate-limiter instance (server/index.js
-// caps that prefix at 30 req/60s with no test override, unlike the two
-// general-purpose limiters above it) instead of sharing mpesa.test.js's own
-// ~23-request budget within the same 60-second window.
+// caps that prefix at 30 req/60s by default, overridable via
+// MPESA_RATE_LIMIT_MAX like the two general-purpose limiters above it, but
+// CI doesn't currently set that override) instead of sharing mpesa.test.js's
+// own ~23-request budget within the same 60-second window.
 describe('M-Pesa endpoints — Phase 1 auth + ownership (WI-16 / audit C2)', () => {
   it('POST /stk: the previously-open exploit -- a bare {phone, amount}, no source_table/booking_id, no auth -- is now blocked before ever reaching Safaricom', async () => {
     const res = await request(app).post('/api/mpesa/stk')
