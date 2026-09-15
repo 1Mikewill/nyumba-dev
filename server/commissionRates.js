@@ -13,13 +13,13 @@
 // rental income. Everything that reports a commission now derives it from here
 // or, better, from what the ledger actually recorded.
 
-// Mirrors stays_listings.direct_booking_rate's column default (server/db.js),
-// which imports this constant so the two can never drift apart.
-export const DEFAULT_STAY_COMMISSION_RATE = 0.03;
-
-// Airbnb's own host+guest take, used only as the comparison figure in the
-// pricing advisor. Not a rate OMARI charges.
-export const AIRBNB_BENCHMARK_RATE = 0.18;
+// The two constants now live in shared/commission-rates.js so the browser
+// bundle can import the same definition instead of hardcoding its own copy
+// (WI-22 -- the Stays page was advertising 8-10% while the ledger charged 3%).
+// Re-exported here so every existing server-side import path keeps working and
+// this file remains the server's single entry point for commission facts.
+export { DEFAULT_STAY_COMMISSION_RATE, AIRBNB_BENCHMARK_RATE } from '../shared/commission-rates.js';
+import { DEFAULT_STAY_COMMISSION_RATE } from '../shared/commission-rates.js';
 
 // The effective commission rate for each of `bookings`, as a Map of
 // booking id -> rate.
