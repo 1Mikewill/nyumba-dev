@@ -1,7 +1,7 @@
 // Public homepage — hero, category grid, trust strip, home services teaser,
 // featured/stays/agents strips (populated separately by renderAll()'s
 // loadListingsGrid/renderHomeAgents calls into #g-home/#g-home-stays/
-// #g-home-agents below), market snapshot, blog preview, diaspora banner,
+// #g-home-agents below), blog preview, diaspora banner,
 // extra-features fan, and closing CTA. Extracted verbatim from index.html's
 // static #home markup so home follows the same shape as every dashboard
 // page: an empty shell in index.html, populated by its own render function.
@@ -9,6 +9,90 @@
 // Must run before the #g-home/#g-home-stays/#g-home-agents grids are
 // populated (renderAll() calls this first, see app.js) since those grid
 // containers only exist once this has injected the markup below.
+
+// ─────────────────────────────────────────────────────────────
+// WI-22 notes on the markup below.
+//
+// These were originally written as HTML comments inside the template
+// literal. That made them string data rather than comments: the minifier
+// could not strip them, so they shipped to every browser and were injected
+// into the live DOM -- which put the fabricated figures this work item
+// removed straight back into the page source. Kept here instead, where
+// they inform maintainers without being served to anyone.
+// ─────────────────────────────────────────────────────────────
+//
+// WI-22: "3,200+" and "47" were hardcoded. Both now come from
+// GET /api/platform/stats via loadPlatformStats() and read "—" until it
+// answers. The other two tiles are claims about how the platform works,
+// not counts, so they stand as they are.
+//
+// WI-22: the four per-category counts (1,240 / 980 / 340 / 640) were
+// invented. They now carry data-platform-stat attributes that
+// loadPlatformStats() fills from the real per-type live-listing counts,
+// and read "—" until then.
+// "Q1 2026 index" is gone — OMARI publishes no market index. The
+// "From KES 3,500/mo" listing price is left for the pricing pass, since
+// it belongs with the other subscription-tier claims.
+//
+// WI-22: opened a single article (b6) rather than the blog, and its
+//           subtitle promised "market news" that no longer exists now the two
+//           invented market-research pieces are gone. Goes to the blog page.
+//
+// WI-22: a "Market Snapshot — Q1 2026 Kenya property price trends" block
+// used to sit here, with three cards quoting per-area KES/m² prices and YoY
+// percentages (Karen ↑6.2%, Westlands ↓2.4%, Ruiru ↑5.1%) and a "Full
+// report →" button. None of it was measured — there is no market-index
+// table in the schema and no price-history tracking anywhere in the app.
+// The figures were typed into the markup and never changed.
+//
+// Removed rather than rewired: unlike the listing counts above, there is no
+// real number to swap in, and replacing them with different invented ones
+// would be the same defect. If OMARI ever tracks sold/listed price history,
+// this is where a real snapshot belongs.
+//
+// WI-22. Two faults here, on top of the fabricated content:
+//
+//   * Every card opened the WRONG article. The card titled "Kenya property
+//     grows 5.3%" called openBlogArticle('b2') (Ardhi Sasa), the "Ardhi
+//     Sasa" card called 'b3' (KMRC), and the "Diaspora guide" card called
+//     'b4' (Ruiru vs Kitengela). The whole strip was off by one, so readers
+//     never landed on the piece they clicked.
+//   * The bylines ("OMARI Research · Apr 2026", "Legal Team · Mar 2026",
+//     "Diaspora Desk · Jan 2026") named desks that do not exist and dates
+//     on which nothing was published.
+//
+// The lead card also previewed one of the two invented market-research
+// articles, now removed. These three point at surviving articles, each at
+// its own id, with reading time instead of an invented byline.
+//
+// WI-22: opened "Over 4 million Kenyans abroad trust OMARI..." — a
+//               user count nothing measures (it appears to have borrowed the size
+//               of the Kenyan diaspora and reworded it as OMARI's own userbase).
+//               Replaced with what the platform actually offers, which needs no
+//               invented number to be worth reading.
+//
+// WI-22: this pointed at the Market Trends page, removed for being a
+//             fabricated price index. Repointed at the diaspora buying guide,
+//             which is real process guidance and what someone clicking here
+//             actually wants.
+//
+// WI-22: "Reach 50,000+ monthly visitors" was invented traffic used to
+//           sell paid listings — there is no analytics table to source it from.
+//           Dropped.
+//
+//           CORRECTION: the replacement copy first said the title deed is
+//           "verified before it goes live", and an earlier version of this note
+//           called that promise real. It is not. Verification IS implemented
+//           (listing_verifications, admin approve/reject, listings.verified and
+//           verification_tier — see tests/listing-verification-transaction.test.js),
+//           but PATCH /api/admin/listings/:id/status sets a listing live without
+//           consulting listings.verified at all. Verification is a separate,
+//           optional track that earns a badge; it does not gate going live. The
+//           copy now says what actually happens.
+//
+//           Note the trust strip further up this page ("Verified Listings —
+//           title deed checked") makes the same overstatement. That copy is
+//           pre-existing, so it is logged rather than rewritten here.
 
 export function renderHomePage() {
   const root = document.getElementById('home');
@@ -61,9 +145,8 @@ export function renderHomePage() {
       <div class="cc" onclick="SP('land')"><div class="ci">📐</div><div class="cn">Land &amp; Plots</div><div class="cct"><span data-platform-stat="land">—</span> listings</div></div>
       <div class="cc" onclick="SP('map-search')"><div class="ci">🗺️</div><div class="cn">Map Search</div><div class="cct">Search by location</div></div>
       <div class="cc" onclick="SP('alerts')"><div class="ci">🔔</div><div class="cn">Property Alerts</div><div class="cct">Get notified first</div></div>
-      <div class="cc" onclick="SP('market')"><div class="ci">📊</div><div class="cn">Market Trends</div><div class="cct">Q1 2026 index</div></div>
       <div class="cc" onclick="SP('list-property')"><div class="ci">➕</div><div class="cn">List a Property</div><div class="cct">From KES 3,500/mo</div></div>
-      <div class="cc" onclick="openBlogArticle('b6')"><div class="ci">📰</div><div class="cn">Real Estate Blog</div><div class="cct">Guides &amp; market news</div></div>
+      <div class="cc" onclick="SP('blog')"><div class="ci">📰</div><div class="cn">Real Estate Blog</div><div class="cct">Buying &amp; investment guides</div></div>
       <div class="cc" onclick="openAIChat()"><div class="ci">🤖</div><div class="cn">AI Property Assistant</div><div class="cct">Ask a question, get matched</div></div>
     </div>
 
@@ -111,20 +194,13 @@ export function renderHomePage() {
     <div class="shdr" style="margin-top:48px;"><div><div class="st">Top <span>Agents</span></div><div class="ssub">Verified professionals across Kenya</div></div><button class="btn bg" onclick="SP('agents')">All agents →</button></div>
     <div class="agd" id="g-home-agents"></div>
 
-    <!-- MARKET SNAPSHOT on home -->
-    <div class="shdr" style="margin-top:48px;"><div><div class="st">Market <span>Snapshot</span></div><div class="ssub">Q1 2026 - Kenya property price trends</div></div><button class="btn bg" onclick="SP('market')">Full report →</button></div>
-    <div class="trend-grid">
-      <div class="trend-card" style="cursor:pointer;" onclick="SP('market')"><div class="trend-area">Karen, Nairobi</div><div class="trend-price">KES 178K/m²</div><div class="trend-chg tup">↑ 6.2% YoY</div><div class="trend-type">Residential · High demand</div></div>
-      <div class="trend-card" style="cursor:pointer;" onclick="SP('market')"><div class="trend-area">Westlands, Nairobi</div><div class="trend-price">KES 208K/m²</div><div class="trend-chg tdn">↓ 2.4% YoY</div><div class="trend-type">Apartment · Supply correction</div></div>
-      <div class="trend-card" style="cursor:pointer;" onclick="SP('market')"><div class="trend-area">Ruiru / Thika Rd</div><div class="trend-price">KES 93K/m²</div><div class="trend-chg tup">↑ 5.1% YoY</div><div class="trend-type">Satellite town · Rising fast</div></div>
-    </div>
 
     <!-- BLOG PREVIEW on home -->
-    <div class="shdr" style="margin-top:48px;"><div><div class="st">Latest <span>Insights</span></div><div class="ssub">Expert guides and market analysis</div></div><button class="btn bg" onclick="openBlogArticle('b1')">All articles →</button></div>
+    <div class="shdr" style="margin-top:48px;"><div><div class="st">Latest <span>Insights</span></div><div class="ssub">Practical guides to buying, financing and verifying property</div></div><button class="btn bg" onclick="SP('blog')">All articles →</button></div>
     <div class="blog-grid">
-      <div class="blog-card" onclick="openBlogArticle('b2')"><div class="blog-img bi1">🏘️</div><div class="blog-body"><div class="blog-cat">Market News</div><div class="blog-title">Kenya property grows 5.3% in 2025 - satellite towns lead</div><div class="blog-meta">OMARI Research · Apr 2026</div></div></div>
-      <div class="blog-card" onclick="openBlogArticle('b3')"><div class="blog-img bi2">📋</div><div class="blog-body"><div class="blog-cat">Buying Guide</div><div class="blog-title">Ardhi Sasa: how Kenya's digital title deed reduces fraud</div><div class="blog-meta">Legal Team · Mar 2026</div></div></div>
-      <div class="blog-card" onclick="openBlogArticle('b4')"><div class="blog-img bi3">🌍</div><div class="blog-body"><div class="blog-cat">Investment</div><div class="blog-title">Diaspora guide: buying property in Kenya remotely</div><div class="blog-meta">Diaspora Desk · Jan 2026</div></div></div>
+      <div class="blog-card" onclick="openBlogArticle('b2')"><div class="blog-img bi1">📋</div><div class="blog-body"><div class="blog-cat">Buying Guide</div><div class="blog-title">Ardhi Sasa: how Kenya's digital title deed system reduces fraud</div><div class="blog-meta">8 min read</div></div></div>
+      <div class="blog-card" onclick="openBlogArticle('b3')"><div class="blog-img bi2">💰</div><div class="blog-body"><div class="blog-cat">Investment</div><div class="blog-title">KMRC mortgages: how qualifying for a subsidised home loan works</div><div class="blog-meta">6 min read</div></div></div>
+      <div class="blog-card" onclick="openBlogArticle('b6')"><div class="blog-img bi3">🌍</div><div class="blog-body"><div class="blog-cat">Investment</div><div class="blog-title">Diaspora guide: buying property in Kenya remotely</div><div class="blog-meta">12 min read</div></div></div>
     </div>
 
     <!-- DIASPORA BANNER on home -->
@@ -133,9 +209,9 @@ export function renderHomePage() {
         <div class="diaspora-flags">🇬🇧🇺🇸🇦🇪🇨🇦</div>
         <div class="diaspora-body" style="flex:1;">
           <h3>Investing from the diaspora?</h3>
-          <p>Over 4 million Kenyans abroad trust OMARI for remote property investment. Virtual viewings, USD/GBP pricing, SWIFT payments, and digital title deed verification - all in one place.</p>
+          <p>Buying from abroad is built in: virtual viewings, USD/GBP pricing, SWIFT payments, and digital title deed verification - all in one place.</p>
         </div>
-        <div style="flex-shrink:0;"><button class="btn bgo" onclick="SP('market')">Learn More →</button></div>
+        <div style="flex-shrink:0;"><button class="btn bgo" onclick="openBlogArticle('b6')">Learn More →</button></div>
       </div>
       <div class="diaspora-mini-fan">
         <div class="diaspora-mini-card dmf-1">
@@ -199,7 +275,7 @@ export function renderHomePage() {
     <!-- CTA BANNER -->
     <div style="background:var(--sur);border-radius:var(--rl);padding:32px 28px;border:1px solid var(--bdr);margin-top:48px;text-align:center;">
       <div style="font-family:'Playfair Display',serif;font-size:26px;font-weight:700;color:var(--dark);margin-bottom:8px;">Have a property to sell or rent?</div>
-      <div style="font-size:14px;color:var(--stone);margin-bottom:20px;">Reach 50,000+ monthly visitors. Verified listing live within 24 hours.</div>
+      <div style="font-size:14px;color:var(--stone);margin-bottom:20px;">List it once and reach buyers and renters across Kenya. Submit your title deed for verification and your listing carries a verified badge.</div>
       <div style="display:flex;gap:12px;justify-content:center;flex-wrap:wrap;">
         <button class="btn bgo" onclick="SP('list-property')" style="font-size:14px;padding:11px 24px;">List a Property →</button>
         <button class="btn bg" onclick="SP('agents')" style="font-size:14px;padding:11px 24px;">Find an Agent</button>

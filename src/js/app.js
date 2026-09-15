@@ -3395,13 +3395,34 @@ function showDiag(lines) {
 // ══════════════════════════════════════════════════════
 // BLOG ARTICLE MODAL
 // ══════════════════════════════════════════════════════
+// WI-22: this held six articles, two of which were pure invented market
+// research published under OMARI's own name:
+//   b1 'Kenya property market grows 5.3% in 2025' -- sector growth, national
+//      GDP, '73% of urban dwellers renting', and a 'Key data' line of per-area
+//      YoY movements, none of it measured by anything.
+//   b4 'Ruiru vs Kitengela vs Juja - best ROI' -- per-town appreciation and
+//      rental-yield figures, invented the same way.
+// Both are gone rather than refreshed: OMARI has no market-data source, and a
+// new set of numbers would be the same defect with a later date on it.
+//
+// The four that remain are process guidance, which is genuinely useful and
+// needs no invented statistic to stand up. Where they previously opened on a
+// borrowed-sounding figure ('Over 4 million Kenyans abroad...', '73% of urban
+// Kenyans renting') that figure is gone; where they quote money, the text now
+// says plainly that OMARI does not track the number and points at whoever
+// actually sets it. The buy-vs-rent example is explicitly labelled
+// illustrative -- an illustration that says so is honest, a figure presented
+// as measured fact is not.
+//
+// The `date` field is gone too. Nothing was published on those dates; they
+// implied an editorial schedule that has never existed. openBlogArticle() no
+// longer prints a byline for the same reason -- it used to stamp every
+// article 'OMARI Research' regardless of which one it was.
 var BLOG_ARTICLES = {
-  b1:{cat:'Market News',title:'Kenya property market grows 5.3% in 2025 — satellite towns lead the charge',date:'Apr 2026',read:'5 min read',body:'Kenya\'s real estate sector grew 5.3% in early 2025, outpacing national GDP growth of 4.9%. While prime Nairobi suburbs like Westlands and Kilimani saw 2–3% price corrections due to increased supply, satellite towns like Ruiru, Kitengela, and Juja appreciated 4–6%.\n\nRental demand remains robust with 73% of urban dwellers currently renting. KMRC-backed mortgage uptake rose 15% among middle-income earners.\n\nFor investors, the data points to a clear opportunity in satellite town residential and in affordable rental units. Areas within 30km of Nairobi CBD with good infrastructure access are showing the strongest yield improvements.\n\n📊 Key data: Ruiru +7.8%, Kitengela +5.4%, Juja +4.9%, Westlands -2.4%, Kilimani -1.8%.'},
-  b2:{cat:'Buying Guide',title:'Ardhi Sasa: how Kenya\'s digital title deed system reduces fraud',date:'Mar 2026',read:'8 min read',body:'Ardhi Sasa is Kenya\'s digital land registry platform. It digitises all land records and allows title deed searches, transfers, and verifications online.\n\nFor buyers:\n• Visit lands.go.ke and search the land reference number\n• Confirm registered owner name matches the seller\n• Check for any encumbrances, cautions, or charges\n• Use a registered conveyancer for the actual transfer\n\nThe rollout has significantly reduced title fraud — but not all counties are fully digitised yet. Always verify AND do a physical site visit.'},
-  b3:{cat:'Investment',title:'KMRC mortgages: how to qualify for a subsidised home loan in 2026',date:'Mar 2026',read:'6 min read',body:'The Kenya Mortgage Refinancing Company works with primary lenders to offer mortgages at 9–10% vs the commercial rate of 13–15%.\n\nTo qualify:\n• Earn under KES 150,000/month (affordable housing tier)\n• Buy in an approved scheme\n• Borrow through a participating bank: KCB, Equity, NCBA, Co-op\n• Max loan: KES 8M (affordable) or KES 40M (market rate)\n\nDiaspora Kenyans can access KMRC through local banks with proper documentation.'},
-  b4:{cat:'Neighbourhood Data',title:'Ruiru vs Kitengela vs Juja — best ROI in 2026?',date:'Feb 2026',read:'10 min read',body:'All three satellite towns are appreciating but for different reasons:\n\n🏘️ Ruiru — 7.8% YoY appreciation, 6.5% rental yield. Driven by Thika Road and Eastern Bypass. Best for capital growth.\n\n🏘️ Kitengela — 5.4% appreciation, 7.2% rental yield. SGR proximity and highway access. Best for rental income.\n\n🏘️ Juja — 4.9% appreciation, 6.8% rental yield. JKUAT student demand. Best entry price at KES 3.5M–6M.\n\nVerdict: Ruiru for capital appreciation, Kitengela for yield, Juja for affordability.'},
-  b5:{cat:'Buying Guide',title:'Renting vs buying in Kenya: a 2026 financial breakdown',date:'Feb 2026',read:'7 min read',body:'With 73% of urban Kenyans renting and mortgage rates at 13–15%, the buy vs rent debate is very much alive.\n\nExample: KES 15M apartment in Kilimani, rent KES 70K/month. Buying at 20% down + 13% rate over 20 years = KES 152K/month mortgage — more than double the rent.\n\nHowever after year 8, your equity builds faster than the rental income you\'re saving.\n\n✅ Buy if: staying 7+ years AND have 25%+ down payment.\n❌ Rent if: under 7 year horizon OR under 20% saved. The calculation changes dramatically outside Nairobi where prices are lower.'},
-  b6:{cat:'Investment',title:'Diaspora guide: buying property in Kenya remotely',date:'Jan 2026',read:'12 min read',body:'Over 4 million Kenyans abroad send KES 650B+ annually in remittances — a growing portion into property.\n\nKey requirements:\n1. KRA PIN — get online via iTax\n2. KYC documents — passport, proof of address, bank statements\n3. Power of Attorney — allows a trusted person to sign for you\n4. Forex transfer — USD/GBP to KES via banks or M-Pesa GlobalPay\n5. Conveyancer — MUST use a locally registered advocate\n\n⚠️ Watch out for: title fraud (use Ardhi Sasa), off-plan delays (demand bank guarantees), inflated diaspora pricing.\n\nOMARI offers virtual tours, agent video calls, and verified listings specifically for diaspora buyers.'}
+  b2:{cat:'Buying Guide',title:'Ardhi Sasa: how Kenya’s digital title deed system reduces fraud',read:'8 min read',body:'Ardhi Sasa is Kenya\'s digital land registry platform. It digitises land records and allows title deed searches, transfers, and verifications online.\n\nFor buyers:\n• Visit lands.go.ke and search the land reference number\n• Confirm the registered owner name matches the seller\n• Check for any encumbrances, cautions, or charges\n• Use a registered conveyancer for the actual transfer\n\nNot all counties are fully digitised yet, so an online check is necessary but not sufficient. Always verify AND do a physical site visit.'},
+  b3:{cat:'Investment',title:'KMRC mortgages: how qualifying for a subsidised home loan works',read:'6 min read',body:'The Kenya Mortgage Refinancing Company (KMRC) refinances participating lenders so they can offer home loans below their standard commercial rates. You borrow from a participating bank, not from KMRC directly.\n\nHow qualifying works:\n• The affordable-housing tier is income-capped, so your monthly income decides which tier you fall into\n• The property normally has to sit within an approved scheme\n• You apply through a participating primary lender\n• Diaspora Kenyans can access KMRC-backed products through local banks with full KYC documentation\n\nThe rates, income caps and maximum loan sizes are set by KMRC and the lender, and they change. OMARI does not track them, so ask a participating bank for their current terms before you budget around any number.'},
+  b5:{cat:'Buying Guide',title:'Renting vs buying in Kenya: how to think about it',read:'7 min read',body:'Whether renting or buying works out better in Kenya comes down to how long you will stay and how much deposit you have, far more than to any headline rate.\n\nA worked example — illustrative figures, not a quote: a KES 15M apartment renting at KES 70K/month. With a 20% deposit over 20 years, a mortgage priced around 13% would cost roughly KES 152K/month, more than double the rent. Early on, most of that payment is interest rather than equity.\n\nThe crossover comes several years in, once equity builds faster than the rent you would otherwise have paid.\n\n✅ Buying tends to win if you are staying 7+ years AND have 25%+ saved.\n❌ Renting tends to win if your horizon is shorter OR your deposit is under 20%.\n\nRun your own numbers with a real rate from your lender — the Mortgage Calculator on any listing does the arithmetic. Outside Nairobi, where prices are lower, the balance shifts noticeably.'},
+  b6:{cat:'Investment',title:'Diaspora guide: buying property in Kenya remotely',read:'12 min read',body:'Buying from abroad is routine, but the order of operations matters.\n\nKey requirements:\n1. KRA PIN — get one online via iTax\n2. KYC documents — passport, proof of address, bank statements\n3. Power of Attorney — lets someone you trust sign on your behalf\n4. Forex transfer — USD/GBP to KES via banks or M-Pesa GlobalPay\n5. Conveyancer — you MUST use a locally registered advocate\n\n⚠️ Watch out for: title fraud (verify on Ardhi Sasa), off-plan delays (demand bank guarantees), and inflated pricing quoted to overseas buyers.\n\nOMARI offers virtual tours, agent video calls, and verified listings for buyers who cannot view in person.'}
 };
 
 function openBlogArticle(id) {
@@ -3421,7 +3442,12 @@ function openBlogArticle(id) {
     +'<div class="mh"><div>'
       +'<div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:var(--gm);margin-bottom:4px;">'+a.cat+'</div>'
       +'<div class="mt" style="font-size:17px;line-height:1.35;">'+a.title+'</div>'
-      +'<div style="font-size:12px;color:var(--stone);margin-top:5px;">OMARI Research · '+a.date+' · '+a.read+'</div>'
+      // WI-22: this printed 'OMARI Research · <date> · <read>' on every article,
+      // stamping a byline and a publication date onto all six regardless of
+      // which one it was and regardless of the fact that nothing was published
+      // on those dates. Reading time is a property of the text itself, so it
+      // stays; the invented attribution does not.
+      +'<div style="font-size:12px;color:var(--stone);margin-top:5px;">'+a.read+'</div>'
     +'</div><button class="mx" onclick="CM(\'m-blog\')">✕</button></div>'
     +'<div class="mb">'+bodyHtml
       +'<div style="border-top:1px solid var(--bdr);padding-top:16px;margin-top:8px;display:flex;gap:9px;">'
@@ -4090,7 +4116,8 @@ document.querySelectorAll('.fln').forEach(function(l){
   if(t==='About OMARI'||t==='About')          l.onclick=function(){SP('about');};
   if(t==='Blog'||t==='Blog & Insights')       l.onclick=function(){SP('blog');};
   if(t==='+ List a Property'||t==='List a Property') l.onclick=function(){SP('list-property');};
-  if(t==='Market Trends')                     l.onclick=function(){SP('market');};
+  // 'Market Trends' handled here until WI-22 removed that page (fabricated
+  // price index). No footer link carries that label any more either.
   if(t==='🗺️ Map Search')                    l.onclick=function(){SP('map-search');};
   if(t==='🔔 Property Alerts')                l.onclick=function(){SP('alerts');};
   if(t==='🎨 Interior Decor')               l.onclick=function(){SP('decor');};
