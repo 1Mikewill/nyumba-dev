@@ -1,0 +1,366 @@
+// ── OMARI AI assistant — reply generation ───────────────────────────────
+// Pure functions (no DOM/window access) extracted from app.js so they can be
+// unit-tested in isolation without importing the whole app.js side-effect
+// bundle, same as routing.js and rendering.js.
+//
+// Two problems this file exists to fix (WI-22):
+//
+// 1. FABRICATION. The Stays/Agents/Land/Summary branches used to answer out
+//    of the hardcoded PROPS/AGENTS demo objects, so a real user asking "what
+//    stays do you have in Diani?" was handed a fictional villa at a fictional
+//    nightly rate and had no way to tell it wasn't bookable inventory. Every
+//    branch here either answers from real data the caller passes in, or says
+//    something true and generic and points at the tab that lists the real
+//    thing. Nothing in this file invents a name, a price, or a statistic.
+//
+//    The same rule covers market/price/mortgage commentary: where OMARI has
+//    no real data source (there is no market-index table and no analytics),
+//    the honest answer is to say so, not to quote a confident-sounding YoY
+//    percentage nobody measured. This mirrors the line server/routes/admin/
+//    listings.js already draws -- it returns null rather than inventing a
+//    benchmark when it has too few real comparables.
+//
+// 2. ROLE SCOPING. getAIReplyFull() was reachable from the PUBLIC homepage
+//    chat tile (home.js -> openAIChat), not just the Landlord Portal, and it
+//    had no role check of its own -- the only thing standing between a
+//    signed-out visitor and a landlord's tenant list was which page happened
+//    to have opened the modal. Each role-scoped branch below now checks the
+//    caller's role explicitly and, when it doesn't match, says plainly why it
+//    can't answer instead of going quiet or making something up.
+//
+//    The role sets mirror the server's own guards, which are the real
+//    authority (a refusal here is a UX nicety; the API is what actually
+//    protects the data):
+//      * /api/landlord/*   -> requireRole('landlord','admin')
+//      * /api/crm/*        -> requireRole('agent','admin')
+//      * /api/maintenance  -> requireAuth only (rows are scoped to the
+//                             caller as either landlord_id or tenant_id)
+
+import { escapeHtml } from './rendering.js';
+
+// Mirrors server/routes/landlord.js:42
+export const LANDLORD_ROLES = ['landlord', 'admin'];
+// Mirrors server/routes/crm.js (every route)
+export const CRM_ROLES = ['agent', 'admin'];
+
+function roleOf(ctx) {
+  return (ctx && typeof ctx.role === 'string' && ctx.role) || null;
+}
+
+function hasRole(ctx, roles) {
+  const role = roleOf(ctx);
+  return !!role && roles.includes(role);
+}
+
+function arr(v) {
+  return Array.isArray(v) ? v : [];
+}
+
+// Honest refusal. Says what the data is, who it belongs to, and what the
+// reader would have to be to see it -- never silence, never a fabricated
+// stand-in, and never a fake-looking empty summary ("0 tenants") that reads
+// as though the asker has an empty portfolio when really they just aren't a
+// landlord.
+function refuse(ctx, subject, roles) {
+  const role = roleOf(ctx);
+  const who = roles.includes('landlord') ? 'a landlord account'
+    : roles.includes('agent') ? 'an agent account'
+      : 'a signed-in account';
+  if (!role) {
+    return '🔒 ' + subject + ' is private to the account it belongs to, so I can\'t show it to a signed-out visitor.<br><br>'
+      + 'Sign in with ' + who + ' and ask me again — I\'ll pull up your real figures.';
+  }
+  return '🔒 ' + subject + ' lives in ' + who + ', and you\'re signed in as a '
+    + escapeHtml(role) + '.<br><br>'
+    + 'I can still help with listings, stays, land, services, and how buying or renting on OMARI works.';
+}
+
+function requireSignIn(ctx, subject) {
+  if (roleOf(ctx)) return null;
+  return '🔒 ' + subject + ' is tied to your own account, so I need you signed in before I can look it up.<br><br>'
+    + 'Sign in and ask me again.';
+}
+
+// ── Real-data formatters ────────────────────────────────────────────────
+// Every value that reaches these came out of the database and is rendered
+// into the chat with innerHTML by the caller, so it gets escaped here.
+// (The old PROPS-backed code never needed this because its strings were
+// hardcoded; real listing titles are typed by agents and are not trusted.)
+
+function money(n) {
+  const v = Number(n);
+  if (!Number.isFinite(v)) return null;
+  return 'KES ' + Math.round(v).toLocaleString();
+}
+
+function placeOf(row) {
+  const parts = [row.town || row.area, row.county].filter(Boolean);
+  return parts.join(', ');
+}
+
+function listingLine(row, suffix) {
+  const price = money(row.price);
+  const place = placeOf(row);
+  return '• ' + escapeHtml(String(row.title || 'Untitled listing'))
+    + (price ? ' — ' + price + (suffix || '') : '')
+    + (place ? ' (' + escapeHtml(place) + ')' : '');
+}
+
+const MAX_LISTED = 5;
+
+// Renders up to MAX_LISTED real rows, or null when there are none cached --
+// the caller then falls back to a generic answer rather than inventing any.
+function realListingBlock(rows, suffix) {
+  const list = arr(rows).filter(r => r && r.title);
+  if (!list.length) return null;
+  const shown = list.slice(0, MAX_LISTED).map(r => listingLine(r, suffix)).join('<br>');
+  const more = list.length > MAX_LISTED
+    ? '<br>…and ' + (list.length - MAX_LISTED) + ' more'
+    : '';
+  return { text: shown + more, count: list.length };
+}
+
+// ── Reply ───────────────────────────────────────────────────────────────
+
+/**
+ * @param {string} question  what the user typed
+ * @param {object} ctx       real data + the caller's role. All fields optional;
+ *                           anything missing degrades to an honest generic
+ *                           answer, never to sample data.
+ *   ctx.role       'buyer'|'agent'|'landlord'|'provider'|'admin'|null
+ *   ctx.landlord   { tenants, rent, maintenance, properties, overview, propTitle }
+ *   ctx.crm        { leads, stages, viewings, commissions }
+ *   ctx.listings   { stays, land }   real rows from REAL_PROPERTIES_CACHE
+ *   ctx.agents     real rows from /api/agents
+ */
+export function getAIReply(question, ctx) {
+  const ql = String(question || '').toLowerCase();
+  ctx = ctx || {};
+  const landlord = ctx.landlord || {};
+  const crm = ctx.crm || {};
+  const listings = ctx.listings || {};
+
+  // ── TENANTS / RENT COLLECTION ─ landlord data ────────────────────────
+  if (ql.includes('tenant') || ql.includes('overdue') || ql.includes('rent collection') || ql.includes('evict')) {
+    if (!hasRole(ctx, LANDLORD_ROLES)) return refuse(ctx, 'Tenant and rent-collection data', LANDLORD_ROLES);
+    const rent = arr(landlord.rent);
+    const tenants = arr(landlord.tenants);
+    const paid = rent.filter(r => r.status === 'paid').length;
+    const pending = rent.filter(r => r.status === 'pending').length;
+    const overdue = rent.filter(r => r.status === 'overdue');
+    const names = overdue.map(r => escapeHtml(String(r.tenant_name || 'Unnamed tenant')));
+    return '🏢 <strong>Tenant Overview (' + tenants.length + ' total):</strong><br>'
+      + '✅ Rent paid this period: ' + paid + '<br>'
+      + '⏳ Pending: ' + pending + '<br>'
+      + '🚨 Overdue: ' + overdue.length + '<br><br>'
+      + (names.length ? 'Overdue tenants: <strong>' + names.join(', ') + '</strong><br><br>' : '')
+      + 'Manage tenants and mark rent paid from the <strong>Landlord Portal → Tenants / Rent Collection</strong> tabs.';
+  }
+
+  // ── MAINTENANCE ─ any signed-in user (landlord or tenant side) ───────
+  if (ql.includes('mainten') || ql.includes('repair') || ql.includes('plumb') || ql.includes('electric')
+    || ql.includes('broken') || ql.includes('leak') || ql.includes('fault') || ql.includes('fix')) {
+    const gate = requireSignIn(ctx, 'Maintenance requests');
+    if (gate) return gate;
+    const open = arr(landlord.maintenance).filter(m => m.status !== 'completed' && m.status !== 'done');
+    const propTitle = typeof landlord.propTitle === 'function' ? landlord.propTitle : () => '';
+    const lines = open.slice(0, MAX_LISTED).map(m => {
+      const icon = m.priority === 'urgent' ? '🚨' : m.priority === 'high' ? '🔴' : m.priority === 'low' ? '🟢' : '🟡';
+      const where = propTitle(m.listing_id);
+      return icon + ' ' + escapeHtml(String(m.priority || 'medium')) + ': ' + escapeHtml(String(m.title || 'Untitled'))
+        + (where ? ' — ' + escapeHtml(String(where)) : '');
+    }).join('<br>');
+    return '🔧 <strong>Maintenance Requests (' + open.length + ' open):</strong><br>'
+      + (lines || 'No open requests.') + '<br><br>'
+      + 'Use the <strong>"Find Provider"</strong> button in the Landlord Portal → Maintenance tab to reach the right specialist — '
+      + 'it detects the problem type (plumbing, electrical, and so on) and shows real providers who cover it.';
+  }
+
+  // ── SERVICES / PROVIDERS ─ public, already generic and true ──────────
+  if (ql.includes('service') || ql.includes('provider') || ql.includes('book') || ql.includes('cleaner')
+    || ql.includes('carpenter') || ql.includes('pest') || ql.includes('landscap')) {
+    return '🛠️ <strong>Home Services:</strong><br>'
+      + 'Plumbing, electrical, cleaning, carpentry, landscaping, security and more — real, verified providers with their own live pricing and ratings.<br><br>'
+      + 'Browse them under the <strong>Providers</strong> tab in Services, or let a maintenance request route you to one automatically. '
+      + 'Each provider sets their own rates, so the price you see on their profile is the real one.';
+  }
+
+  // ── CRM / LEADS ─ agent data ─────────────────────────────────────────
+  if (ql.includes('lead') || ql.includes('crm') || ql.includes('pipeline') || ql.includes('prospect') || ql.includes('viewing')) {
+    if (!hasRole(ctx, CRM_ROLES)) return refuse(ctx, 'CRM pipeline data', CRM_ROLES);
+    const leads = arr(crm.leads);
+    const stages = arr(crm.stages);
+    const pendingCommission = arr(crm.commissions)
+      .filter(c => c.status === 'pending')
+      .reduce((s, c) => s + (Number(c.commission_amount) || 0), 0);
+    const stageLines = stages.length
+      ? stages.map(s => '• ' + escapeHtml(String(s.label)) + ': ' + leads.filter(l => l.stage === s.id).length + ' leads').join('<br>')
+      : '• No pipeline stages configured yet.';
+    return '👥 <strong>CRM Pipeline Summary:</strong><br>'
+      + stageLines
+      + '<br><br>📅 <strong>Upcoming Viewings:</strong> ' + arr(crm.viewings).length + '<br>'
+      + '💰 <strong>Pipeline Commission:</strong> ' + (money(pendingCommission) || 'KES 0')
+      + '<br><br>Use the <strong>Agent CRM</strong> tab to manage leads, schedule viewings, and track commissions.';
+  }
+
+  // ── ANALYTICS / INCOME ─ landlord data ───────────────────────────────
+  if (ql.includes('income') || ql.includes('revenue') || ql.includes('earning') || ql.includes('analytic')
+    || ql.includes('occupancy') || ql.includes('profit')) {
+    if (!hasRole(ctx, LANDLORD_ROLES)) return refuse(ctx, 'Portfolio income and occupancy data', LANDLORD_ROLES);
+    const overview = landlord.overview || {};
+    const total = Number(overview.total_properties) || 0;
+    const occPct = total > 0 ? Math.round(((Number(overview.occupied_units) || 0) / total) * 100) : 0;
+    const tenants = arr(landlord.tenants);
+    const propLines = arr(landlord.properties).slice(0, MAX_LISTED).map(p => {
+      const occupied = tenants.some(t => t.listing_id === p.id && t.status === 'active');
+      const price = money(p.price);
+      return '• ' + escapeHtml(String(p.title || 'Untitled')) + ': ' + (occupied ? 'occupied' : 'vacant')
+        + (price ? ' — ' + price + '/mo' : '');
+    }).join('<br>');
+    return '📊 <strong>Portfolio Analytics:</strong><br>'
+      + '💰 Monthly income: <strong>' + (money(overview.monthly_income) || 'KES 0') + '</strong><br>'
+      + '⚠️ Outstanding: <strong>' + (money(overview.outstanding) || 'KES 0') + '</strong><br>'
+      + '🏠 Occupancy: <strong>' + occPct + '%</strong> (' + total + ' properties)<br><br>'
+      + (propLines ? '<strong>Property breakdown:</strong><br>' + propLines + '<br><br>' : '')
+      + 'View full charts in <strong>Landlord Portal → Analytics</strong>.';
+  }
+
+  // ── STAYS ─ real stay listings, or an honest generic pointer ─────────
+  if (ql.includes('stay') || ql.includes('vacation') || ql.includes('airbnb') || ql.includes('short-term')
+    || ql.includes('holiday') || ql.includes('bnb')) {
+    const block = realListingBlock(listings.stays, '/night');
+    if (!block) {
+      return '🏖️ <strong>BnB &amp; Stays:</strong><br>'
+        + 'OMARI lists short-stay places across Kenya, bookable and payable by M-Pesa.<br><br>'
+        + 'I don\'t have the current list loaded here, so I\'d rather point you at it than guess — '
+        + 'open the <strong>Stays</strong> tab to see what\'s actually available right now, with real nightly rates and availability.';
+    }
+    return '🏖️ <strong>BnB &amp; Stays</strong> — ' + block.count + ' currently loaded:<br>'
+      + block.text + '<br><br>'
+      + '💳 M-Pesa accepted on bookings.<br>'
+      + 'Open the <strong>Stays</strong> tab for the full, current list — what I have here is only what\'s loaded in this session.';
+  }
+
+  // ── AGENTS ─ real verified agents, or an honest generic pointer ──────
+  if (ql.includes('agent') || ql.includes('broker') || ql.includes('earb')) {
+    const agents = arr(ctx.agents).filter(a => a && a.name);
+    if (!agents.length) {
+      return '👤 <strong>Agents on OMARI:</strong><br>'
+        + 'Every agent listed on the platform is verified before they appear, and each profile shows their own real rating and coverage area.<br><br>'
+        + 'I don\'t have the agent list loaded here, so open the <strong>Agents</strong> tab to see who\'s currently active and contact them directly.';
+    }
+    const lines = agents.slice(0, MAX_LISTED).map(a => {
+      const where = a.location ? ' · ' + escapeHtml(String(a.location)) : '';
+      const rating = Number(a.rating);
+      const stars = Number.isFinite(rating) && rating > 0 ? ' · ⭐' + rating : '';
+      return '• ' + escapeHtml(String(a.name)) + where + stars;
+    }).join('<br>');
+    const more = agents.length > MAX_LISTED ? '<br>…and ' + (agents.length - MAX_LISTED) + ' more' : '';
+    return '👤 <strong>Verified Agents</strong> — ' + agents.length + ' currently loaded:<br>'
+      + lines + more + '<br><br>'
+      + 'Open the <strong>Agents</strong> tab for the full list and to contact any of them directly.';
+  }
+
+  // ── LAND ─ real land listings, or an honest generic pointer ──────────
+  if (ql.includes('land') || ql.includes('plot') || ql.includes('acre') || ql.includes('title deed') || ql.includes('ardhi')) {
+    const block = realListingBlock(listings.land, '');
+    const advice = '⚠️ Whatever you buy, verify the title deed through <strong>Ardhi Sasa</strong> (lands.go.ke) before any money moves.';
+    if (!block) {
+      return '📐 <strong>Land &amp; Plots:</strong><br>'
+        + 'OMARI lists land and plots across Kenya with the seller\'s own asking price and title details.<br><br>'
+        + 'I don\'t have the current list loaded here, so open <strong>Properties → Land</strong> to see what\'s genuinely on the market rather than take a guess from me.<br><br>'
+        + advice;
+    }
+    return '📐 <strong>Land Listings</strong> — ' + block.count + ' currently loaded:<br>'
+      + block.text + '<br><br>'
+      + advice + '<br>'
+      + 'Open <strong>Properties → Land</strong> for the full, current list.';
+  }
+
+  // ── MARKET / PRICES ─ no real source, so no invented figures ─────────
+  // Previously answered with specific YoY percentages, per-area KES/m² prices
+  // and "best ROI area" rankings. OMARI measures none of that -- there is no
+  // market-index table anywhere in the schema -- so those numbers were made
+  // up. Removed rather than replaced, since inventing a different number
+  // would be the same bug with fresher digits.
+  if (ql.includes('market') || ql.includes('trend') || ql.includes('invest') || ql.includes('appreciation')
+    || ql.includes('roi') || ql.includes('yield') || ql.includes('price') || ql.includes('cost')
+    || ql.includes('how much') || ql.includes('expensive') || ql.includes('cheap') || ql.includes('affordable')) {
+    return '📈 <strong>Prices and market trends:</strong><br>'
+      + 'I don\'t publish a market index — OMARI doesn\'t measure one, and I\'d rather tell you that than quote a number nobody checked.<br><br>'
+      + 'What I can point you at is real: every listing on the platform shows the price the seller or landlord is actually asking. '
+      + 'The best read on a given area is to filter the <strong>Properties</strong> tab to it and look at what\'s currently listed and what it\'s going for.<br><br>'
+      + 'For a specific property, the <strong>Mortgage Calculator</strong> on its page will work the monthly cost through at a rate you enter.';
+  }
+
+  // ── MORTGAGE / FINANCE ─ no rate feed, so no quoted rates ────────────
+  if (ql.includes('mortgage') || ql.includes('loan') || ql.includes('finance') || ql.includes('kmrc')
+    || ql.includes('bank') || ql.includes('sacco')) {
+    return '🏦 <strong>Financing a purchase:</strong><br>'
+      + 'Mortgages in Kenya come mainly from the commercial banks, from SACCOs, and through the KMRC-backed affordable-housing schemes for buyers who qualify.<br><br>'
+      + 'I don\'t have a live rate feed, so I won\'t quote you today\'s numbers — rates move, and a stale one could cost you real money. '
+      + 'Get a current quote from the lender directly.<br><br>'
+      + 'Once you have a rate, the <strong>Mortgage Calculator</strong> on any listing will turn it into a monthly figure for that property.';
+  }
+
+  // ── DIASPORA ─ process guidance, no invented figures ─────────────────
+  if (ql.includes('diaspora') || ql.includes('abroad') || ql.includes('overseas') || ql.includes('remote')) {
+    return '🌍 <strong>Buying from abroad:</strong><br>'
+      + '1. Get a KRA PIN online via iTax<br>'
+      + '2. Set up Power of Attorney for someone you trust locally<br>'
+      + '3. Verify the title through Ardhi Sasa before any money moves<br>'
+      + '4. Book a video viewing with the agent rather than relying on photos<br><br>'
+      + '⚠️ The two things that catch people out are title fraud and off-plan delays — check the title yourself, and ask for bank guarantees on anything off-plan.';
+  }
+
+  // ── GREETING ─────────────────────────────────────────────────────────
+  if (ql.includes('hello') || ql.includes('hi ') || ql.includes('hii') || ql.includes('habari')
+    || ql.includes('jambo') || ql === 'hi') {
+    return '👋 Jambo! I\'m the OMARI assistant. I can help with:<br>'
+      + '• 🏠 Listings — buy, rent, land and stays<br>'
+      + '• 🏖️ What\'s available in an area<br>'
+      + '• 👷 Service providers and bookings<br>'
+      + '• 🌍 Buying from the diaspora<br>'
+      + '• 🏢 Your own portfolio, tenants and rent, if you\'re signed in as a landlord<br>'
+      + '• 👥 Your CRM pipeline, if you\'re signed in as an agent<br><br>'
+      + 'What are you after?';
+  }
+
+  // ── SUMMARY ─ real counts only, and only what the asker may see ──────
+  if (ql.includes('summary') || ql.includes('overview') || ql.includes('dashboard') || ql.includes('status')) {
+    const stays = arr(listings.stays).length;
+    const land = arr(listings.land).length;
+    const agents = arr(ctx.agents).filter(a => a && a.name).length;
+    const publicLines = [];
+    if (stays) publicLines.push('• <strong>' + stays + '</strong> stays loaded in this session');
+    if (land) publicLines.push('• <strong>' + land + '</strong> land listings loaded in this session');
+    if (agents) publicLines.push('• <strong>' + agents + '</strong> verified agents loaded in this session');
+    let out = '🏡 <strong>Where things stand:</strong><br>'
+      + (publicLines.length
+        ? publicLines.join('<br>') + '<br><br>'
+        : 'Nothing is loaded in this session yet — open the <strong>Properties</strong>, <strong>Stays</strong> or <strong>Agents</strong> tabs and I\'ll be able to summarise what\'s there.<br><br>');
+    if (hasRole(ctx, LANDLORD_ROLES)) {
+      const overview = landlord.overview || {};
+      out += '<strong>Your portfolio:</strong><br>'
+        + '• <strong>' + arr(landlord.tenants).length + '</strong> tenants<br>'
+        + '• <strong>' + (money(overview.monthly_income) || 'KES 0') + '</strong> monthly rental income<br><br>';
+    }
+    if (hasRole(ctx, CRM_ROLES)) {
+      const leads = arr(crm.leads);
+      out += '<strong>Your pipeline:</strong><br>'
+        + '• <strong>' + leads.length + '</strong> CRM leads — '
+        + leads.filter(l => l.stage === 'closed').length + ' closed<br><br>';
+    }
+    return out + 'Ask me about any of it in more detail.';
+  }
+
+  // ── DEFAULT ──────────────────────────────────────────────────────────
+  return '🤔 I can help with:<br>'
+    + '• <strong>Listings</strong> — "what stays do you have?", "any land in Kiambu?"<br>'
+    + '• <strong>Agents</strong> — who\'s verified and how to reach them<br>'
+    + '• <strong>Services</strong> — "find a plumber", "book cleaning"<br>'
+    + '• <strong>Buying from abroad</strong> — the process end to end<br>'
+    + '• <strong>Tenants, rent and analytics</strong> — for landlord accounts<br>'
+    + '• <strong>CRM and viewings</strong> — for agent accounts<br><br>'
+    + 'Try: <em>"What stays are available?"</em>';
+}

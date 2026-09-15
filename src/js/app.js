@@ -9,6 +9,7 @@ import { renderStaysPage } from './pages/stays.js';
 import { renderServicesPage } from './pages/services.js';
 import { slugifyCounty, unslugifyCounty, pageToPath, pathToRoute, PAGE_META, updatePageMeta, ROLE_DASHBOARD_PAGES, applyListPropertyRoleGate } from './routing.js';
 import { escapeHtml, safeAssetUrl, safeInteger, escapeInlineHandlerValue } from './rendering.js';
+import { getAIReply as buildAIReply } from './ai-assistant.js';
 
 // Kenyan phone normalization -- turns 0712 345 678 / +254712345678 / bare
 // 712345678 into the 2547XXXXXXXX shape wa.me/sms:/tel: links need. Mirrors
@@ -401,6 +402,10 @@ function renderAgentCard(agent, compact){
   return `<div class="agc"><div class="agcv" style="background:linear-gradient(135deg,#C8A84B,#0F0F0D);"></div><div class="agb"><div style="width:58px;height:58px;border-radius:50%;background:var(--dark);display:flex;align-items:center;justify-content:center;font-size:19px;font-weight:700;color:#fff;border:3px solid var(--sur);position:absolute;top:-29px;left:16px;">${initials}</div><div class="agi"><div class="agn2">${name}</div><div class="agt">${title} · ${location}</div><div class="agm"><div class="agmi"><strong>${sales}</strong> Sales</div><div class="agmi"><strong>⭐ ${rating}</strong></div><div class="agmi"><strong>${experience}</strong></div></div>${specialties.length ? `<div class="agtgs">${specialties.slice(0,4).map(t=>`<span class="atg">${t}</span>`).join('')}</div>` : ''}${phone ? `<div style="font-size:12px;color:var(--stone);margin-top:8px;">${phone}</div>` : ''}<button class="btn bp" style="width:100%;justify-content:center;font-size:12px;padding:8px;margin-top:10px;" onclick="OAgent(${JSON.stringify(agent).replace(/\"/g,'&quot;')})">Contact Agent</button>${compactButtons}</div></div></div>`;
 }
 
+// Real verified agents from /api/agents, kept so the AI assistant can name
+// actual agents instead of the six fictional ones in the AGENTS demo object.
+let REAL_AGENTS_CACHE = [];
+
 async function renderAgents(){
   const el = document.getElementById('g-agents');
   if(!el) return;
@@ -409,13 +414,20 @@ async function renderAgents(){
     if(res.ok){
       const agents = await res.json();
       if(Array.isArray(agents) && agents.length){
+        REAL_AGENTS_CACHE = agents;
         el.innerHTML = agents.map(agent => renderAgentCard(agent, false)).join('');
         return;
       }
     }
   } catch(err){ console.error('Failed to load verified agents:', err); }
-  if(typeof AGENTS==='undefined'||!AGENTS.length)return;
-  el.innerHTML = Object.entries(AGENTS).map(([k,ag]) => `<div class="agc"><div class="agcv ${ag.cov}"></div><div class="agb">${ag.avbg?`<div style="width:58px;height:58px;border-radius:50%;background:${ag.avbg};display:flex;align-items:center;justify-content:center;font-size:19px;font-weight:700;color:#fff;border:3px solid var(--sur);position:absolute;top:-29px;left:16px;">${ag.i}</div>`:`<div class="agav av ${ag.avc}">${ag.i}</div>`}<div class="agi"><div class="agn2">${ag.n}</div><div class="agt">${ag.tx} · ${ag.loc}</div><div class="agm"><div class="agmi"><strong>${ag.sales}</strong> Sales</div><div class="agmi"><strong>⭐ ${ag.r}</strong></div><div class="agmi"><strong>${ag.exp}</strong></div></div><div class="agtgs">${ag.tags.map(t=>`<span class="atg">${t}</span>`).join('')}</div><button class="btn bp" style="width:100%;justify-content:center;font-size:12px;padding:8px;" onclick="OAgent('${k}')">Contact Agent</button></div></div></div>`).join('');
+  // No fake-agent fallback. This used to re-render the six fictional AGENTS
+  // entries -- fabricated names, phone numbers, sales counts and ratings --
+  // whenever /api/agents failed or came back empty. (It was already
+  // unreachable: AGENTS is an object, so `!AGENTS.length` was always true and
+  // the guard returned first. Removed rather than left as a trap for whoever
+  // eventually turns AGENTS into an array.) An empty agent list is a real
+  // state and says so.
+  el.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:40px;color:var(--stone);">Unable to load agents right now — check your connection.</div>';
 }
 
 async function renderHomeAgents(){
@@ -426,13 +438,16 @@ async function renderHomeAgents(){
     if(res.ok){
       const agents = await res.json();
       if(Array.isArray(agents) && agents.length){
+        if(!REAL_AGENTS_CACHE.length) REAL_AGENTS_CACHE = agents;
         el.innerHTML = agents.slice(0,3).map(agent => renderAgentCard(agent, true)).join('');
         return;
       }
     }
   } catch(err){ console.error('Failed to load home agents:', err); }
-  if(typeof AGENTS==='undefined'||!AGENTS.length)return;
-  const keys=Object.keys(AGENTS).slice(0,3);el.innerHTML=keys.map(k=>{const ag=AGENTS[k];return`<div class="agc"><div class="agcv ${ag.cov}"></div><div class="agb">${ag.avbg?`<div style="width:58px;height:58px;border-radius:50%;background:${ag.avbg};display:flex;align-items:center;justify-content:center;font-size:19px;font-weight:700;color:#fff;border:3px solid var(--sur);position:absolute;top:-29px;left:16px;">${ag.i}</div>`:`<div class="agav av ${ag.avc}">${ag.i}</div>`}<div class="agi"><div class="agn2">${ag.n}</div><div class="agt">${ag.tx} · ${ag.loc}</div><div class="agm"><div class="agmi"><strong>${ag.sales}</strong> Sales</div><div class="agmi"><strong>⭐ ${ag.r}</strong></div><div class="agmi"><strong>${ag.exp}</strong></div></div><div class="agtgs">${ag.tags.map(t=>`<span class="atg">${t}</span>`).join('')}</div><button class="btn bp" style="width:100%;justify-content:center;font-size:12px;padding:8px;" onclick="OAgent('${k}')">Contact Agent</button><div style="display:flex;gap:6px;padding:6px 14px 12px;margin-top:-4px;"><button class="btn bg" style="flex:1;justify-content:center;font-size:11px;padding:5px 0;" onclick="event.stopPropagation();openVirtualTour2('${k}')">🏠 Tour</button><button class="btn bg" style="flex:1;justify-content:center;font-size:11px;padding:5px 0;" onclick="event.stopPropagation();openShareModal('${k}')">📤 Share</button></div></div></div></div>`;}).join('');}
+  // Same retired fake-agent fallback as renderAgents() above -- on the home
+  // page the section simply stays empty rather than showing invented people.
+  el.innerHTML = '';
+}
 
 async function renderWish(){
   var e=document.getElementById('g-wish'), em=document.getElementById('wl-emp');
@@ -5387,11 +5402,12 @@ function openAIChat(){
       +'</div>'
       +'<div id="ai-msgs" style="flex:1;overflow-y:auto;padding:16px 20px;display:flex;flex-direction:column;gap:11px;">'
         +'<div style="align-self:flex-start;background:var(--sur2);border-radius:10px;padding:11px 14px;font-size:13.5px;color:var(--dark);max-width:85%;line-height:1.6;">'
-          +'👋 Hi! I\'m your OMARI AI assistant. Ask me about:<br>'
-          +'• Properties in any Nairobi neighbourhood<br>'
-          +'• Current market prices &amp; trends<br>'
-          +'• Mortgage calculations<br>'
-          +'• Buying vs renting advice'
+          +'👋 Hi! I\'m your OMARI assistant. Ask me about:<br>'
+          +'• Stays, land and listings on the platform<br>'
+          +'• Verified agents and how to reach them<br>'
+          +'• Home service providers<br>'
+          +'• Buying from abroad<br>'
+          +'<span style="color:var(--stone);font-size:12.5px;">I answer from real listings — if I don\'t have something loaded, I\'ll say so rather than guess.</span>'
         +'</div>'
       +'</div>'
       +'<div style="padding:12px 16px;border-top:1px solid var(--bdr);display:flex;gap:8px;flex-shrink:0;">'
@@ -5409,32 +5425,12 @@ function openAIChat(){
   },150);
 }
 
-function getAIReply(q){
-  var ql=q.toLowerCase();
-  if(ql.includes('price')||ql.includes('cost')||ql.includes('how much')){
-    return '💰 <strong>Current Nairobi price ranges:</strong><br>• Karen/Runda: KES 50M–200M (sale)<br>• Westlands: KES 15M–60M (sale) · KES 80K–200K/mo (rent)<br>• Kilimani: KES 8M–35M (sale) · KES 50K–150K/mo (rent)<br>• Ruiru/Juja: KES 3M–12M (land &amp; housing)<br><br>Would you like to see specific listings?';
-  }
-  if(ql.includes('mortgage')||ql.includes('loan')||ql.includes('finance')){
-    return '🏦 <strong>Mortgage options in Kenya:</strong><br>• Commercial banks: 13–15% p.a. (KCB, Equity, NCBA)<br>• KMRC subsidised: 9–10% p.a. (for qualifying buyers)<br>• Max loan: up to 90% of property value<br><br>For a KES 10M property at 13% over 20 yrs = ~KES 117K/month. Use our <strong>Mortgage Calculator</strong> for exact figures!';
-  }
-  if(ql.includes('karen')||ql.includes('westlands')||ql.includes('kilimani')||ql.includes('ngong')){
-    var area=ql.includes('karen')?'Karen':ql.includes('westlands')?'Westlands':ql.includes('kilimani')?'Kilimani':'Ngong Road';
-    return '📍 <strong>'+area+' overview:</strong><br>• Very popular with expats &amp; upper-middle class<br>• Good schools, malls, and security<br>• Prices appreciated ~6% in 2025<br>• Strong rental demand year-round<br><br>I can show you available listings in '+area+' — just say the word!';
-  }
-  if(ql.includes('rent')||ql.includes('rental')){
-    return '🔑 <strong>Renting in Nairobi:</strong><br>• Bedsitter: KES 8K–25K/mo<br>• 1-bed apartment: KES 20K–60K/mo<br>• 2-bed apartment: KES 35K–120K/mo<br>• 3-bed house: KES 60K–250K/mo<br><br>Always budget for 2 months deposit + 1 month agent fee upfront.';
-  }
-  if(ql.includes('land')||ql.includes('plot')||ql.includes('acre')){
-    return '📐 <strong>Land investment in Kenya:</strong><br>• Ruaka (1/8 acre): KES 6M–12M<br>• Juja/Ruiru (1 acre): KES 2M–6M<br>• Ngong Road (1 acre): KES 8M–18M<br>• Malindi (commercial): KES 15M–40M<br><br>Always verify title deed via Ardhi Sasa before purchase!';
-  }
-  if(ql.includes('diaspora')||ql.includes('abroad')||ql.includes('uk')||ql.includes('usa')){
-    return '🌍 <strong>Investing from the diaspora:</strong><br>• Get a KRA PIN online via iTax<br>• Use Power of Attorney for a trusted local rep<br>• Transfer funds via M-Pesa GlobalPay or SWIFT<br>• All our verified listings include virtual tours<br>• Book a live video call with any agent<br><br>Check out our <strong>Market Trends → Diaspora</strong> section for more!';
-  }
-  if(ql.includes('hello')||ql.includes('hi ')||ql.includes('hii')||ql.includes('habari')){
-    return '👋 Jambo! I\'m the OMARI AI assistant. I can help you with property prices, mortgage estimates, neighbourhood insights, and finding the right home. What are you looking for?';
-  }
-  return '🤔 Great question! Here\'s what I can help with:<br>• <strong>Property prices</strong> — ask about any area<br>• <strong>Mortgages</strong> — rates, eligibility, calculations<br>• <strong>Neighbourhoods</strong> — Karen, Westlands, Kilimani, and more<br>• <strong>Land &amp; investment</strong> — satellite towns, yields<br>• <strong>Diaspora buying</strong> — remote purchase guide<br><br>Try asking: <em>"What are prices like in Karen?"</em>';
-}
+// getAIReply() used to live here: a second, older keyword matcher that
+// answered with its own invented price ranges and market percentages. It was
+// already dead code -- sendAIMsg() calls getAIReplyFull() directly and
+// window.getAIReply was overwritten with it further down -- so it was
+// unreachable, untested, and a standing invitation to fix the wrong copy.
+// Reply generation now lives in one place: src/js/ai-assistant.js.
 
 // Landlord Portal entry — called from home grid tile
 function openLandlordPortalFromHome(){
@@ -6968,197 +6964,55 @@ window.ldpRenderMaintFull = ldpRenderMaintFullFixed;
 // FIX 4: AI ASSISTANT — Answer about ALL app data, not just properties
 // ══════════════════════════════════════════════════════════════
 
-function getAIReplyFull(q) {
-  var ql = q.toLowerCase();
+// The assistant's reply text is generated by src/js/ai-assistant.js, which is
+// pure and unit-tested (tests/ai-assistant.test.js). This function is just the
+// bridge: it collects whatever real data this session actually holds, plus the
+// signed-in role, and hands both over.
+//
+// It used to be ~190 lines of keyword branches that answered Stays/Agents/Land
+// out of the hardcoded PROPS/AGENTS demo objects -- naming fictional properties
+// at fictional prices to real users -- and quoted market percentages OMARI has
+// never measured. It also had no role check of its own, despite being reachable
+// from the public homepage chat tile, so the landlord and CRM branches answered
+// for anyone who found the right keyword. Both problems are fixed in the module.
 
-  // ── TENANTS ────────────────────────────────────────────────
-  if (ql.includes('tenant') || ql.includes('overdue') || ql.includes('rent collection') || ql.includes('paid') || ql.includes('evict')) {
-    var rentPaid    = LDP_RENT.filter(function(r) { return r.status === 'paid'; }).length;
-    var rentPending = LDP_RENT.filter(function(r) { return r.status === 'pending'; }).length;
-    var rentOverdue = LDP_RENT.filter(function(r) { return r.status === 'overdue'; }).length;
-    var overdueNames = LDP_RENT.filter(function(r) { return r.status === 'overdue'; }).map(function(r) { return r.tenant_name; });
-    return '🏢 <strong>Tenant Overview (' + LDP_TENANTS.length + ' total):</strong><br>'
-      + '✅ Rent paid this period: ' + rentPaid + '<br>'
-      + '⏳ Pending: ' + rentPending + '<br>'
-      + '🚨 Overdue: ' + rentOverdue + '<br><br>'
-      + (overdueNames.length ? 'Overdue tenants: <strong>' + overdueNames.join(', ') + '</strong><br><br>' : '')
-      + 'Manage tenants and mark rent paid from the <strong>Landlord Portal → Tenants / Rent Collection</strong> tabs.';
-  }
-
-  // ── MAINTENANCE ────────────────────────────────────────────
-  if (ql.includes('mainten') || ql.includes('repair') || ql.includes('plumb') || ql.includes('electric') || ql.includes('broken') || ql.includes('leak') || ql.includes('fault') || ql.includes('fix')) {
-    var openItems = LDP_MAINTENANCE.filter(function(m) { return m.status !== 'completed' && m.status !== 'done'; });
-    var itemLines = openItems.slice(0, 5).map(function(m) {
-      var icon = m.priority === 'urgent' ? '🚨' : m.priority === 'high' ? '🔴' : m.priority === 'low' ? '🟢' : '🟡';
-      return icon + ' ' + (m.priority || 'medium') + ': ' + m.title + ' — ' + ldpPropTitle(m.listing_id);
-    }).join('<br>');
-    return '🔧 <strong>Maintenance Requests (' + openItems.length + ' open):</strong><br>'
-      + (itemLines || 'No open requests.') + '<br><br>'
-      + 'Use the <strong>"Find Provider"</strong> button in the Landlord Portal → Maintenance tab to navigate to the right service specialist.<br><br>'
-      + 'The system auto-detects the problem type (plumbing, electrical, etc.) and shows the best-rated available provider.';
-  }
-
-  // ── SERVICES / PROVIDERS ────────────────────────────────────
-  if (ql.includes('service') || ql.includes('provider') || ql.includes('book') || ql.includes('plumber') || ql.includes('cleaner') || ql.includes('electrician') || ql.includes('carpenter') || ql.includes('pest') || ql.includes('landscap')) {
-    return '🛠️ <strong>Home Services:</strong><br>'
-      + 'Plumbing, electrical, cleaning, carpentry, landscaping, security and more — real, verified providers with live pricing and ratings.<br><br>'
-      + 'See them under the <strong>Providers</strong> tab in Services — book via the <strong>Services</strong> tab or let the system auto-assign from a maintenance request.';
-  }
-
-  // ── CRM / LEADS ────────────────────────────────────────────
-  if (ql.includes('lead') || ql.includes('crm') || ql.includes('pipeline') || ql.includes('client') || ql.includes('prospect') || ql.includes('viewing')) {
-    var byStage = {};
-    CRM_STAGES.forEach(function(s) { byStage[s.id] = CRM_LEADS.filter(function(l){return l.stage===s.id;}).length; });
-    return '👥 <strong>CRM Pipeline Summary:</strong><br>'
-      + CRM_STAGES.map(function(s){ return '• '+s.label+': '+( byStage[s.id]||0)+' leads'; }).join('<br>')
-      + '<br><br>📅 <strong>Upcoming Viewings:</strong> ' + CRM_VIEWINGS.length + '<br>'
-      + '💰 <strong>Pipeline Commission:</strong> KES '
-      + CRM_COMMISSIONS.filter(function(c){return c.status==='pending';}).reduce(function(s,c){return s+c.commission_amount;},0).toLocaleString()
-      + '<br><br>Use the <strong>Agent CRM</strong> tab to manage leads, schedule viewings, and track commissions.';
-  }
-
-  // ── ANALYTICS / INCOME ─────────────────────────────────────
-  if (ql.includes('income') || ql.includes('revenue') || ql.includes('earning') || ql.includes('analytic') || ql.includes('occupancy') || ql.includes('yield') || ql.includes('profit')) {
-    var occPct = LDP_OVERVIEW.total_properties > 0 ? Math.round((LDP_OVERVIEW.occupied_units / LDP_OVERVIEW.total_properties) * 100) : 0;
-    var propLines = LDP_PROPERTIES.slice(0, 5).map(function(p) {
-      var occ = LDP_TENANTS.some(function(t) { return t.listing_id === p.id && t.status === 'active'; });
-      return '• ' + p.title + ': ' + (occ ? 'occupied' : 'vacant') + ' — KES ' + Number(p.price).toLocaleString() + '/mo';
-    }).join('<br>');
-    return '📊 <strong>Portfolio Analytics (' + new Date().toLocaleDateString('en-KE', { month: 'long', year: 'numeric' }) + '):</strong><br>'
-      + '💰 Monthly income: <strong>KES ' + LDP_OVERVIEW.monthly_income.toLocaleString() + '</strong><br>'
-      + '⚠️ Outstanding: <strong>KES ' + LDP_OVERVIEW.outstanding.toLocaleString() + '</strong><br>'
-      + '🏠 Occupancy: <strong>' + occPct + '%</strong> (' + LDP_OVERVIEW.total_properties + ' properties)<br><br>'
-      + (propLines ? '<strong>Property breakdown:</strong><br>' + propLines + '<br><br>' : '')
-      + 'View full charts in <strong>Landlord Portal → Analytics</strong>.';
-  }
-
-  // ── STAYS / VACATION ───────────────────────────────────────
-  if (ql.includes('stay') || ql.includes('vacation') || ql.includes('airbnb') || ql.includes('short-term') || ql.includes('holiday') || ql.includes('diani') || ql.includes('amboseli') || ql.includes('naivasha') || ql.includes('nanyuki')) {
-    var stayList = Object.keys(PROPS).filter(function(k){return PROPS[k].t==='stay';}).map(function(k){
-      var p=PROPS[k]; return '• '+p.n+' — '+p.p+p.s+' ('+p.l+')';
-    }).join('<br>');
-    return '🏖️ <strong>BnB & Stays (' + Object.keys(PROPS).filter(function(k){return PROPS[k].t==='stay';}).length + ' properties):</strong><br>'
-      + stayList + '<br><br>'
-      + '📅 <strong>Peak booking months:</strong> Dec, Jan, Jul, Aug<br>'
-      + '💳 M-Pesa payment accepted for all bookings<br>'
-      + '🎥 Virtual tours available for all stays<br><br>'
-      + 'Browse the <strong>Stays</strong> tab or check <strong>Destinations</strong> for curated experiences.';
-  }
-
-  // ── AGENTS ─────────────────────────────────────────────────
-  if (ql.includes('agent') || ql.includes('broker') || ql.includes('commission') || ql.includes('earb')) {
-    var agentList = Object.values(AGENTS).map(function(ag){
-      return '• '+ag.n+' — '+ag.tx+' · ⭐'+ag.r+' · '+ag.sales+' sales';
-    }).join('<br>');
-    return '👤 <strong>Our Agents (' + Object.keys(AGENTS).length + '):</strong><br>'
-      + agentList + '<br><br>'
-      + '🏅 EARB-licensed agents — verify credentials in the <strong>Agent CRM → EARB</strong> tab<br>'
-      + '💰 Typical commission: 2.5% (sale), 10% (first rental month)<br><br>'
-      + 'Contact any agent directly via WhatsApp from the <strong>Agents</strong> tab.';
-  }
-
-  // ── LAND ───────────────────────────────────────────────────
-  if (ql.includes('land') || ql.includes('plot') || ql.includes('acre') || ql.includes('title deed') || ql.includes('ardhi')) {
-    var landList = Object.keys(PROPS).filter(function(k){return PROPS[k].t==='land';}).map(function(k){
-      var p=PROPS[k]; return '• '+p.n+' — '+p.p+' · '+p.sz+' ('+p.l+')';
-    }).join('<br>');
-    return '📐 <strong>Land Listings (' + Object.keys(PROPS).filter(function(k){return PROPS[k].t==='land';}).length + '):</strong><br>'
-      + landList + '<br><br>'
-      + '⚠️ Always verify title deed via <strong>Ardhi Sasa</strong> (lands.go.ke)<br>'
-      + '💰 Transaction costs: Stamp duty (2–4%) + legal fees (1%) + agent (3%)<br>'
-      + 'Browse <strong>Properties → Land</strong> for full listings.';
-  }
-
-  // ── MARKET / TRENDS ────────────────────────────────────────
-  if (ql.includes('market') || ql.includes('trend') || ql.includes('invest') || ql.includes('appreciation') || ql.includes('roi') || ql.includes('yield')) {
-    return '📈 <strong>Kenya Property Market (2026):</strong><br>'
-      + '• Satellite towns: +5–8% YoY (Ruiru, Kitengela, Juja)<br>'
-      + '• Nairobi prime: -1% to +3% (supply correction)<br>'
-      + '• Coastal (Diani, Nyali): +4–8% YoY<br>'
-      + '• Rental yields: 5–7% (buy-to-let)<br>'
-      + '• Mortgage rates: 13–15% (commercial), 9–10% (KMRC)<br><br>'
-      + '🌍 <strong>Best ROI areas 2026:</strong><br>'
-      + '• Capital growth: Ruiru (+7.8%)<br>'
-      + '• Rental yield: Kitengela (7.2%)<br>'
-      + '• Affordability: Juja (from KES 3.5M)<br><br>'
-      + 'See full analysis in the <strong>Market Trends</strong> tab.';
-  }
-
-  // ── MORTGAGE / FINANCE ─────────────────────────────────────
-  if (ql.includes('mortgage') || ql.includes('loan') || ql.includes('finance') || ql.includes('kmrc') || ql.includes('bank') || ql.includes('sacco')) {
-    return '🏦 <strong>Mortgage options in Kenya:</strong><br>'
-      + '• Commercial banks: 13–15% p.a. (KCB, Equity, NCBA)<br>'
-      + '• KMRC subsidised: 9–10% p.a. (qualifying buyers under KES 150K/mo income)<br>'
-      + '• Max loan: up to 90% of property value<br><br>'
-      + '💡 <strong>Quick estimate:</strong><br>'
-      + '• KES 10M at 13% over 20 yrs ≈ KES 117K/month<br>'
-      + '• KES 25M at 13% over 20 yrs ≈ KES 294K/month<br><br>'
-      + 'Use our <strong>Mortgage Calculator</strong> in any property listing for exact figures.';
-  }
-
-  // ── PRICE / COST ────────────────────────────────────────────
-  if (ql.includes('price') || ql.includes('cost') || ql.includes('how much') || ql.includes('expensive') || ql.includes('cheap') || ql.includes('affordable')) {
-    return '💰 <strong>Current Nairobi price ranges:</strong><br>'
-      + '• Karen/Runda: KES 50M–200M (sale) · KES 150K–300K/mo (rent)<br>'
-      + '• Westlands: KES 15M–60M (sale) · KES 80K–200K/mo (rent)<br>'
-      + '• Kilimani: KES 8M–35M (sale) · KES 50K–150K/mo (rent)<br>'
-      + '• South B/C: KES 35K–80K/mo (rent)<br>'
-      + '• Off-plan (Ruaraka, Ruiru): KES 3.5M–10M (sale)<br><br>'
-      + 'Use filters on the <strong>Properties</strong> tab to find listings in your budget.';
-  }
-
-  // ── DIASPORA ────────────────────────────────────────────────
-  if (ql.includes('diaspora') || ql.includes('abroad') || ql.includes('uk') || ql.includes('usa') || ql.includes('remote') || ql.includes('overseas')) {
-    return '🌍 <strong>Investing from the diaspora:</strong><br>'
-      + '1. Get a KRA PIN online via iTax<br>'
-      + '2. Set up Power of Attorney for a local rep<br>'
-      + '3. Transfer via M-Pesa GlobalPay or SWIFT<br>'
-      + '4. All listings include 🎥 virtual tours<br>'
-      + '5. Book live video calls with any agent<br><br>'
-      + '⚠️ Watch for: title fraud (use Ardhi Sasa), off-plan delays (demand bank guarantees)<br><br>'
-      + 'Visit <strong>Market Trends → Diaspora</strong> for the full guide.';
-  }
-
-  // ── GREETING ────────────────────────────────────────────────
-  if (ql.includes('hello') || ql.includes('hi ') || ql.includes('hii') || ql.includes('habari') || ql.includes('jambo') || ql === 'hi') {
-    return '👋 Jambo! I\'m the OMARI AI assistant. I can help with:<br>'
-      + '• 🏠 Property prices & listings<br>'
-      + '• 🏢 Landlord portal — tenants, rent, maintenance<br>'
-      + '• 👷 Service providers & bookings<br>'
-      + '• 👥 CRM leads & viewings<br>'
-      + '• 📊 Market analytics & trends<br>'
-      + '• 🏖️ BnB & Stays<br>'
-      + '• 🌍 Diaspora investment guide<br><br>'
-      + 'What are you looking for?';
-  }
-
-  // ── SUMMARY / OVERVIEW ──────────────────────────────────────
-  if (ql.includes('summary') || ql.includes('overview') || ql.includes('dashboard') || ql.includes('status') || ql.includes('all')) {
-    return '🏡 <strong>OMARI Platform Overview:</strong><br>'
-      + '• <strong>' + Object.keys(PROPS).length + ' properties</strong> — buy, rent, stay, land<br>'
-      + '• <strong>' + Object.keys(AGENTS).length + ' verified agents</strong> across Kenya<br>'
-      + '• <strong>' + LDP_TENANTS.length + ' tenants</strong> in landlord portfolio<br>'
-      + '• <strong>' + CRM_LEADS.length + ' CRM leads</strong> — ' + CRM_LEADS.filter(function(l){return l.stage==='closed';}).length + ' closed deals<br>'
-      + '• <strong>KES ' + LDP_OVERVIEW.monthly_income.toLocaleString() + '</strong> monthly rental income<br><br>'
-      + 'Ask me about any section — properties, tenants, maintenance, services, market trends, or the agent CRM.';
-  }
-
-  // ── DEFAULT ─────────────────────────────────────────────────
-  return '🤔 I can help with:<br>'
-    + '• <strong>Properties</strong> — "prices in Karen", "2-bed apartments for rent"<br>'
-    + '• <strong>Tenants & rent</strong> — "who is overdue?", "rent collection status"<br>'
-    + '• <strong>Maintenance</strong> — "leaking pipe", "electrical fault"<br>'
-    + '• <strong>Services</strong> — "find a plumber", "book cleaning"<br>'
-    + '• <strong>CRM</strong> — "pipeline summary", "upcoming viewings"<br>'
-    + '• <strong>Analytics</strong> — "income report", "occupancy rates"<br>'
-    + '• <strong>Market</strong> — "best investment areas", "rental yields"<br><br>'
-    + 'Try: <em>"What\'s the status of overdue tenants?"</em>';
+// Real listings this session has actually loaded, by type. REAL_PROPERTIES_CACHE
+// is filled by loadListingsGrid()/renderWish()/loadCRMData() as the user browses,
+// so this is genuine inventory -- never the PROPS demo set. When it is empty the
+// module says so honestly instead of substituting samples.
+function realListingsOfType(type) {
+  return Object.keys(REAL_PROPERTIES_CACHE)
+    .map(function (k) { return REAL_PROPERTIES_CACHE[k]; })
+    .filter(function (r) { return r && r.type === type; });
 }
 
-// Override the old getAIReply with the full version
+function getAIReplyFull(q) {
+  return buildAIReply(q, {
+    role: (window.currentUser && window.currentUser.role) || null,
+    landlord: {
+      tenants:     LDP_TENANTS,
+      rent:        LDP_RENT,
+      maintenance: LDP_MAINTENANCE,
+      properties:  LDP_PROPERTIES,
+      overview:    LDP_OVERVIEW,
+      propTitle:   ldpPropTitle,
+    },
+    crm: {
+      leads:       CRM_LEADS,
+      stages:      CRM_STAGES,
+      viewings:    CRM_VIEWINGS,
+      commissions: CRM_COMMISSIONS,
+    },
+    listings: {
+      stays: realListingsOfType('stay'),
+      land:  realListingsOfType('land'),
+    },
+    agents: REAL_AGENTS_CACHE,
+  });
+}
+
 window.getAIReply = getAIReplyFull;
-// Also patch the actual reference used in sendAIMsg
-var _origSendAIMsg = sendAIMsg;
+
 function sendAIMsg() {
   var inp = document.getElementById('ai-input');
   if (!inp || !inp.value.trim()) return;
