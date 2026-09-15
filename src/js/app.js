@@ -2293,16 +2293,6 @@ function shareToSMS(){
   window.location.href='sms:?body='+encodeURIComponent(sms);
   T('Opening SMS…');
 }
-function agentShareTo(platform){
-  var listings=Object.keys(PROPS).filter(function(id){return PROPS[id].ag==='agt-ak';});
-  _sharePropId=listings[0]||'buy1';
-  _shareTab='full'; updateShareCopy();
-  if(platform==='whatsapp')shareToWhatsApp();
-  else if(platform==='facebook')shareToFacebook();
-  else if(platform==='instagram')shareToInstagram();
-  else if(platform==='x')shareToX();
-}
-
 // ══════════════════════════════════════════════════
 // VIRTUAL TOUR v2 — FULL ROOM NAVIGATION
 // ══════════════════════════════════════════════════
@@ -4059,6 +4049,9 @@ async function ldpLoadAll(force) {
     LDP_MAINTENANCE = maintRes.ok ? await maintRes.json() : [];
     LDP_DOCS        = docsRes.ok ? await docsRes.json() : [];
     LDP_PROPERTIES  = propsRes.ok ? await propsRes.json() : [];
+    // Same reason as loadCRMData()'s identical line -- openShareModal()/
+    // shareTo*() read a real listing from REAL_PROPERTIES_CACHE by id.
+    LDP_PROPERTIES.forEach(function (p) { REAL_PROPERTIES_CACHE[p.id] = p; });
     LDP_MESSAGES    = msgsRes.ok ? await msgsRes.json() : [];
     LDP_LOADED = true;
   } catch (err) {
@@ -4753,7 +4746,7 @@ function ldpRenderProperties() {
         +'<td><span class="ldp-pill '+(occupied ? 'high' : 'low')+'"><span class="ldp-dot2"></span>'+(occupied ? 'Occupied' : 'Vacant')+'</span></td>'
         +'<td>KES '+Number(p.price).toLocaleString()+'</td>'
         +'<td><span class="ldp-pill '+(p.status==='live'?'high':'mid')+'">'+st+'</span></td>'
-        +'<td>'+verifyCell+'</td>'
+        +'<td>'+verifyCell+' <span class="ldp-card-act" onclick="openShareModal('+p.id+')">📢 Share</span></td>'
       +'</tr>';
     }).join('')
   +'</tbody></table></div>';
@@ -5559,7 +5552,6 @@ window.shareToFacebook=shareToFacebook;
 window.shareToInstagram=shareToInstagram;
 window.shareToX=shareToX;
 window.shareToSMS=shareToSMS;
-window.agentShareTo=agentShareTo;
 window.vtHotspot2=vtHotspot2;
 window.vt2Nav=vt2Nav;
 window.renderVT2=renderVT2;
@@ -5640,6 +5632,10 @@ async function loadCRMData(force) {
     const commData = commRes.ok ? await commRes.json() : { commissions: [] };
     CRM_COMMISSIONS = commData.commissions || [];
     CRM_LISTINGS = listingsRes.ok ? await listingsRes.json() : [];
+    // Feeds openShareModal()/shareTo*() -- they all read a real listing from
+    // REAL_PROPERTIES_CACHE by id. Without this, sharing one of the agent's
+    // own listings from "My Listings" would have nothing real to find.
+    CRM_LISTINGS.forEach(function (l) { REAL_PROPERTIES_CACHE[l.id] = l; });
     CRM_LOADED = true;
   } catch (err) {
     console.error('Failed to load CRM data:', err);
@@ -5704,6 +5700,7 @@ function renderMyListings() {
         + '<div style="font-size:12px;color:var(--stone);margin-top:2px;">' + escapeHtml(row.town || row.area || '') + (row.county ? ', ' + escapeHtml(row.county) : '') + ' · ' + priceLabel + '</div>'
       + '</div>'
       + '<div style="font-size:11px;font-weight:700;padding:4px 10px;border-radius:20px;background:' + st.bg + ';color:' + st.color + ';white-space:nowrap;">' + st.label + '</div>'
+      + '<button class="btn bg" style="font-size:11px;padding:6px 10px;flex-shrink:0;" onclick="openShareModal(' + row.id + ')" title="Share this listing">📢 Share</button>'
     + '</div>';
   }).join('');
 }

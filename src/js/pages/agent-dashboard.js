@@ -371,15 +371,6 @@ export function renderAgentDashboardPage() {
                     </div>
                   </div>
                 </div>
-                <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:20px;">
-                  <div style="font-size:13px;font-weight:700;margin-bottom:12px;">📢 Share Your Listings</div>
-                  <div style="display:grid;grid-template-columns:1fr 1fr;gap:7px;">
-                    <button class="btn bg" style="justify-content:center;font-size:12px;" onclick="agentShareTo('whatsapp')">📱 WhatsApp</button>
-                    <button class="btn bg" style="justify-content:center;font-size:12px;" onclick="agentShareTo('facebook')">Facebook</button>
-                    <button class="btn bg" style="justify-content:center;font-size:12px;" onclick="agentShareTo('instagram')">📷 Instagram</button>
-                    <button class="btn bg" style="justify-content:center;font-size:12px;" onclick="agentShareTo('x')">𝕏 Twitter/X</button>
-                  </div>
-                </div>
               </div>
             </div>
           </div>
