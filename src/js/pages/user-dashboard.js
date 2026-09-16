@@ -1,4 +1,4 @@
-import { escapeHtml } from '../rendering.js';
+import { escapeHtml, safeAssetUrl, safeInteger } from '../rendering.js';
 
 export function renderUserDashboardPage() {
   const root = document.getElementById('user-dashboard');
@@ -20,6 +20,10 @@ export function renderUserDashboardPage() {
           <button class="btn bgo" style="font-size:12.5px;" onclick="SP('wishlist')">Saved Properties</button>
         </div>
       </div>
+
+      <!-- The signed-in user's own live state comes first, above the browse
+           content. Filled by loadUserDashboardBookings() below. -->
+      <div id="user-dashboard-bookings" style="margin-bottom:24px;"></div>
 
       <div style="display:grid;grid-template-columns:repeat(2,minmax(160px,1fr));gap:14px;margin-bottom:24px;max-width:400px;">
         <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:18px;text-align:center;">
@@ -46,12 +50,32 @@ export function renderUserDashboardPage() {
         <div>
           <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:20px;margin-bottom:20px;">
             <div class="st" style="font-size:18px;margin-bottom:10px;">Recently Viewed</div>
-            <div id="rv-section">
-              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
-                <div style="font-size:12px;font-weight:700;color:var(--stone);text-transform:uppercase;letter-spacing:.08em;">History</div>
-                <button class="btn bg" style="font-size:12px;" onclick="clearRecentlyViewed()">Clear</button>
+            <!-- Unique ids: the home page renders its own Recently Viewed strip
+                 and both pages live in the DOM at once, so sharing rv-section/
+                 rv-strip meant getElementById always resolved home's copy and
+                 this one never filled. renderRecentlyViewed() keys off the
+                 .rv-section/.rv-strip classes now. -->
+            <div id="ud-rv-section" class="rv-section">
+              <!-- Plain wrapper with no display of its own: renderRecentlyViewed
+                   toggles display on [data-rv-filled], which would clobber an
+                   inline display:flex if it were on the flex row itself. -->
+              <div data-rv-filled>
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+                  <div style="font-size:12px;font-weight:700;color:var(--stone);text-transform:uppercase;letter-spacing:.08em;">History</div>
+                  <button class="btn bg" style="font-size:12px;" onclick="clearRecentlyViewed()">Clear</button>
+                </div>
               </div>
-              <div class="rv-strip" id="rv-strip"></div>
+              <div class="rv-strip" id="ud-rv-strip"></div>
+              <!-- Same .wle empty-state component the Bookings page (#bk-emp)
+                   and Wishlist (#wl-emp) use, rather than a header over nothing. -->
+              <div data-rv-empty style="display:none;">
+                <div class="wle" style="padding:24px 12px;">
+                  <div class="icon">👀</div>
+                  <div style="font-family:'Playfair Display',serif;font-size:18px;font-weight:600;margin-bottom:6px;">Nothing viewed yet</div>
+                  <div style="font-size:12.5px;color:var(--stone);margin-bottom:16px;">Properties you open will show up here</div>
+                  <button class="btn bp" style="font-size:12px;" onclick="SP('properties');setTgl('buy')">Browse Properties</button>
+                </div>
+              </div>
             </div>
           </div>
           <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:20px;">
@@ -69,17 +93,140 @@ export function renderUserDashboardPage() {
   if (typeof updateAccSaved === 'function') updateAccSaved();
   if (typeof renderRecentlyViewed === 'function') renderRecentlyViewed();
 
+  loadUserDashboardBookings();
   loadFeaturedListings();
 }
+
+// ── The user's own bookings, surfaced on the page they land on after signing
+// in. Before this, an unpaid booking had zero presence here: the only "Pay via
+// M-Pesa" button in the app lived on the separate Bookings page. Nothing new
+// is fetched or computed server-side -- GET /api/bookings already returns
+// payment_status, total_amount and the listing join this needs. ──────────────
+
+// Deliberately mirrors bookingActions() in src/js/app.js: the dashboard must
+// never offer a Pay button on a booking the Bookings page itself would not.
+// If that predicate changes, change it in both places.
+function isAwaitingPayment(row) {
+  return (row.type === 'stay' || row.type === 'rent')
+    && row.payment_status !== 'paid'
+    && row.status !== 'cancelled';
+}
+
+function bookingAmountLabel(row) {
+  const amount = Number(row.total_amount);
+  return Number.isFinite(amount) && amount > 0 ? `KES ${amount.toLocaleString()}` : '—';
+}
+
+function dashboardBookingRow(row) {
+  const id = safeInteger(row.id);
+  if (id === null) return '';
+  const awaiting = isAwaitingPayment(row);
+  const loc = [row.listing_town, row.listing_county].filter(Boolean).map(escapeHtml).join(', ');
+  const meta = [escapeHtml(row.reference || ''), loc ? `📍 ${loc}` : ''].filter(Boolean).join(' · ');
+  // Status is deliberately NOT shown here. The one-word status pill is being
+  // reworked into a real named-stage timeline in its own later phase; this
+  // panel stays strictly about payment state so it doesn't have to be
+  // revisited (or conflict) when that lands.
+  return `
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:14px;flex-wrap:wrap;padding:14px;border:1px solid ${awaiting ? '#E9C46A' : 'var(--bdr)'};background:${awaiting ? 'rgba(233,196,106,.10)' : 'var(--sur2)'};border-radius:12px;margin-bottom:10px;">
+      <div style="min-width:0;flex:1;">
+        <div style="font-size:13.5px;font-weight:600;color:var(--dark);">${escapeHtml(row.listing_title || 'Booking')}</div>
+        <div style="font-size:11.5px;color:var(--stone);margin-top:3px;">${meta}</div>
+      </div>
+      <div style="text-align:right;">
+        <div style="font-size:10.5px;color:var(--stone);text-transform:uppercase;letter-spacing:.07em;">${awaiting ? 'Amount due' : 'Total'}</div>
+        <div class="pp" style="font-size:14px;font-weight:700;color:var(--dark);">${bookingAmountLabel(row)}</div>
+        ${row.payment_status === 'paid' ? '<div style="font-size:10.5px;color:#2A9D8F;font-weight:600;margin-top:2px;">✓ Paid</div>' : ''}
+      </div>
+      ${awaiting ? `<div style="flex-basis:100%;">
+        <button class="btn bp" style="font-size:12px;" data-pay-booking="${id}" onclick="resumeStkPayment(${id}, window.refreshUserDashboardBookings)">Pay via M-Pesa</button>
+      </div>` : ''}
+    </div>`;
+}
+
+function bookingsPanel(inner, subtitle) {
+  return `
+    <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:20px;">
+      <div style="display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:14px;gap:12px;flex-wrap:wrap;">
+        <div>
+          <div class="st" style="margin-bottom:4px;font-size:18px;">Your Bookings</div>
+          <div class="ssub">${subtitle}</div>
+        </div>
+        <button class="btn bg" style="font-size:12px;" onclick="SP('bookings')">View all</button>
+      </div>
+      ${inner}
+    </div>`;
+}
+
+async function loadUserDashboardBookings() {
+  const root = document.getElementById('user-dashboard-bookings');
+  if (!root) return;
+  const token = localStorage.getItem('omari_token');
+  if (!token) { root.innerHTML = ''; return; }
+
+  root.innerHTML = bookingsPanel('<div style="text-align:center;padding:24px;color:var(--stone);font-size:13px;">Loading…</div>', 'Your reservations and enquiries.');
+
+  let rows = [];
+  try {
+    const res = await fetch('/api/bookings', { headers: { Authorization: `Bearer ${token}` } });
+    if (!res.ok) throw new Error(`Request failed: ${res.status}`);
+    rows = await res.json();
+  } catch (err) {
+    console.error('Failed to load dashboard bookings:', err);
+    root.innerHTML = bookingsPanel('<div style="text-align:center;padding:24px;color:var(--stone);font-size:13px;">Unable to load your bookings — check your connection.</div>', 'Your reservations and enquiries.');
+    return;
+  }
+
+  if (!Array.isArray(rows) || rows.length === 0) {
+    // Same .wle empty-state component the Bookings page (#bk-emp) and the
+    // Wishlist (#wl-emp) already use, with its full-page padding tightened
+    // for a dashboard panel.
+    root.innerHTML = bookingsPanel(`
+      <div class="wle" style="padding:30px 20px;">
+        <div class="icon">📋</div>
+        <div style="font-family:'Playfair Display',serif;font-size:21px;font-weight:600;margin-bottom:7px;">No bookings yet</div>
+        <div style="font-size:13.5px;color:var(--stone);margin-bottom:22px;">Browse Stays, Buy, or Rent listings to get started</div>
+        <button class="btn bp" onclick="SP('properties');setTgl('buy')">Browse Properties</button>
+      </div>`, 'Your reservations and enquiries.');
+    return;
+  }
+
+  const awaiting = rows.filter(isAwaitingPayment);
+  // Anything still owing money is what the user actually needs to act on, so
+  // it sorts to the top regardless of age. Array.prototype.sort is stable, so
+  // within each group the API's own created_at-desc order survives.
+  const ordered = rows.slice().sort((a, b) => Number(isAwaitingPayment(b)) - Number(isAwaitingPayment(a)));
+  const subtitle = awaiting.length
+    ? `${awaiting.length} booking${awaiting.length === 1 ? '' : 's'} awaiting payment.`
+    : 'You’re all paid up — nothing needs your attention.';
+
+  root.innerHTML = bookingsPanel(
+    ordered.slice(0, 3).map(dashboardBookingRow).join('')
+      + (rows.length > 3 ? `<div style="font-size:12px;color:var(--stone);text-align:center;padding-top:4px;">Showing 3 of ${rows.length} bookings.</div>` : ''),
+    subtitle,
+  );
+  if (typeof window.applyCurrencyToPrices === 'function') window.applyCurrencyToPrices();
+}
+
+// Exposed so resumeStkPayment()'s onSuccess hook can refresh this panel the
+// moment an M-Pesa payment actually confirms, rather than leaving a just-paid
+// booking still showing "Amount due" until the next navigation.
+window.refreshUserDashboardBookings = loadUserDashboardBookings;
 
 function userDashboardListingCard(l) {
   const priceLabel = l.price_unit === 'KES' ? `KES ${Number(l.price).toLocaleString()}` : `${escapeHtml(l.price_unit || '')} ${Number(l.price).toLocaleString()}`;
   // Same type-aware routing as navGoProperties() -- land/stay are their own
   // pages, not a Properties-grid toggle.
   const nav = l.type === 'land' ? "SP('land')" : l.type === 'stay' ? "SP('stays')" : `SP('properties');setTgl('${l.type === 'rent' ? 'rent' : 'buy'}')`;
+  // Real cover photo, the same way realPropCard() and the Recently Viewed
+  // chips in app.js already do it: safeAssetUrl() rejects anything that isn't
+  // an http(s) or site-relative URL before it reaches the src attribute, and
+  // the house emoji stays as the fallback for a listing with no photo yet
+  // (plenty of live listings still have cover_photo null).
+  const cover = safeAssetUrl(l.cover_photo);
   return `
     <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;overflow:hidden;cursor:pointer;" onclick="${nav}">
-      <div style="height:120px;background:var(--sur2);display:flex;align-items:center;justify-content:center;color:var(--stone);font-size:24px;">🏠</div>
+      <div style="height:120px;background:var(--sur2);display:flex;align-items:center;justify-content:center;color:var(--stone);font-size:24px;overflow:hidden;">${cover ? `<img src="${cover}" alt="" loading="lazy" style="width:100%;height:100%;object-fit:cover;">` : '🏠'}</div>
       <div style="padding:12px 14px;">
         <div style="font-size:13px;font-weight:600;color:var(--dark);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(l.title)}</div>
         <div style="font-size:11.5px;color:var(--stone);margin:2px 0 6px;">📍 ${escapeHtml(l.area || l.town)}, ${escapeHtml(l.county)}</div>

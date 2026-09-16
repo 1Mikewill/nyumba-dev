@@ -46,6 +46,11 @@ router.patch('/listing-verifications/:id/status', async (req, res) => {
     const verification = await db('listing_verifications').where({ id: req.params.id }).first();
     if (!verification) return res.status(404).json({ error: 'Verification submission not found' });
 
+    // sendPush is deferred out of the transaction on purpose -- see the block
+    // comment in server/notify.js. Sending it inline asked the pool for a
+    // second connection while this one was still held, which deadlocked the
+    // whole API under concurrent approvals.
+    let sendPush;
     await db.transaction(async trx => {
       await trx('listing_verifications').where({ id: req.params.id }).update({
         status,
@@ -59,11 +64,12 @@ router.patch('/listing-verifications/:id/status', async (req, res) => {
         verification_tier: status,
       });
       await logAdminAction(trx, req.user.id, 'listing_verification.status', 'listing_verification', verification.id, { from: verification.status, to: status, rejection_reason: rejection_reason || null });
-      await notifyUser(trx, {
+      sendPush = await notifyUser(trx, {
         userId: verification.submitted_by, type: 'listing_verification_status', link: 'my-dashboard',
         text: `Your ownership document submission was marked ${status}${status === 'rejected' ? ' — check it for details' : ''}.`,
       });
     });
+    await sendPush?.();
     res.json({ message: `Verification marked ${status}` });
   } catch (err) { res.status(500).json({ error: err.message }); }
 });

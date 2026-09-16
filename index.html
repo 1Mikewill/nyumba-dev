@@ -44,7 +44,9 @@
     <button class="nl" id="nl-map-search" onclick="SP('map-search',this)">🗺️ Map</button>
     <button class="nl" id="nl-services" onclick="SP('services',this)">Services</button>
     <button class="nl" id="nl-agents" onclick="SP('agents',this)">Agents</button>
-    <button class="nl" id="nl-market" onclick="SP('market',this)">Trends</button>
+    <!-- WI-22: a "Trends" nav button sat here, pointing at the Market Trends
+         page. That page was removed as fabricated; see the note where it
+         stood, further down this file. -->
     <button class="nl" id="nl-wishlist" onclick="SP('wishlist',this)">♡ Saved</button>
   </div>
   <div class="nr">
@@ -75,7 +77,6 @@
   <div class="mnl" onclick="SP('services');this.closest('#mm').classList.remove('op')">🔧 Services</div>
   <div class="mnl" onclick="SP('decor');this.closest('#mm').classList.remove('op')">🎨 Interior Decor</div>
   <div class="mnl" onclick="SP('agents');this.closest('#mm').classList.remove('op')">👤 Agents</div>
-  <div class="mnl" onclick="SP('market');this.closest('#mm').classList.remove('op')">📊 Market Trends</div>
   <div class="mnl" onclick="SP('blog');this.closest('#mm').classList.remove('op')">📰 Blog &amp; Insights</div>
   <div class="mnl" onclick="SP('alerts');this.closest('#mm').classList.remove('op')">🔔 Property Alerts</div>
   <div class="mnl" onclick="SP('requests');this.closest('#mm').classList.remove('op')">🏘️ Property Requests</div>
@@ -581,47 +582,28 @@
   </div>
 </div></div>
 
-<!-- MARKET TRENDS -->
-<div id="market" class="page"><div class="sec">
-  <div class="st" style="margin-bottom:4px;">Market <span>Trends</span></div>
-  <div class="ssub" style="margin-bottom:28px;">Kenya property price index - updated quarterly (Q1 2026)</div>
-  <div class="diaspora-banner">
-    <div class="diaspora-flags">🇬🇧🇺🇸🇦🇪🇨🇦</div>
-    <div class="diaspora-body">
-      <h3>Investing from the diaspora?</h3>
-      <p>Over 4 million Kenyans abroad send billions in remittances annually. OMARI makes remote property investment seamless - virtual viewings, USD/GBP pricing, digital title deed verification, and SWIFT-friendly payment options.</p>
-      <div class="diaspora-feats">
-        <span class="diaspora-feat">Virtual Viewings</span>
-        <span class="diaspora-feat">USD/GBP Pricing</span>
-        <span class="diaspora-feat">Title Deed Checks</span>
-        <span class="diaspora-feat">SWIFT Payments</span>
-        <span class="diaspora-feat">Legal Escrow</span>
-        <span class="diaspora-feat">Power of Attorney Help</span>
-      </div>
-    </div>
-    <div style="flex-shrink:0;"><button class="btn bgo" onclick="T('Diaspora investor guide downloading…')">Get Investor Guide →</button></div>
-  </div>
-  <div style="font-size:12.5px;font-weight:700;color:var(--stone);text-transform:uppercase;letter-spacing:.05em;margin-bottom:14px;">Average Sale Price by Neighbourhood (KES/m²)</div>
-  <div class="trend-grid">
-    <div class="trend-card"><div class="trend-area">Karen, Nairobi</div><div class="trend-price">178,000/m²</div><div class="trend-chg tup">↑ 6.2% YoY</div><div class="trend-type">Residential · High demand</div></div>
-    <div class="trend-card"><div class="trend-area">Westlands, Nairobi</div><div class="trend-price">208,000/m²</div><div class="trend-chg tdn">↓ 2.4% YoY</div><div class="trend-type">Apartment · Supply correction</div></div>
-    <div class="trend-card"><div class="trend-area">Kilimani, Nairobi</div><div class="trend-price">131,000/m²</div><div class="trend-chg tdn">↓ 1.8% YoY</div><div class="trend-type">Apartment · Mild correction</div></div>
-    <div class="trend-card"><div class="trend-area">Ruiru / Thika Rd</div><div class="trend-price">93,000/m²</div><div class="trend-chg tup">↑ 5.1% YoY</div><div class="trend-type">Satellite town · Rising fast</div></div>
-    <div class="trend-card"><div class="trend-area">Nyali, Mombasa</div><div class="trend-price">162,000/m²</div><div class="trend-chg tup">↑ 4.3% YoY</div><div class="trend-type">Coastal · Strong growth</div></div>
-    <div class="trend-card"><div class="trend-area">Kisumu CBD</div><div class="trend-price">74,000/m²</div><div class="trend-chg tup">↑ 7.8% YoY</div><div class="trend-type">Commercial · Top growth</div></div>
-  </div>
-  <div style="font-size:12.5px;font-weight:700;color:var(--stone);text-transform:uppercase;letter-spacing:.05em;margin-bottom:14px;">Average Rental Yields (Annual)</div>
-  <div class="trend-grid">
-    <div class="trend-card"><div class="trend-area">Bedsitters / Studio</div><div class="trend-price">7.2% yield</div><div class="trend-chg tup">↑ Demand driven by youth</div><div class="trend-type">Urban Nairobi</div></div>
-    <div class="trend-card"><div class="trend-area">2–3 Bed Apartments</div><div class="trend-price">5.8% yield</div><div class="trend-chg tfl">→ Stable</div><div class="trend-type">Parklands, Kilimani</div></div>
-    <div class="trend-card"><div class="trend-area">Commercial (Retail)</div><div class="trend-price">9.4% yield</div><div class="trend-chg tup">↑ Best performing</div><div class="trend-type">Kisumu, Nakuru CBDs</div></div>
-  </div>
-  <div style="background:var(--sur2);border-radius:var(--rl);padding:18px 20px;border:1px solid var(--bdr);font-size:13px;color:var(--stone);line-height:1.7;">
-    <strong style="color:var(--dark);display:block;margin-bottom:6px;">📊 Q1 2026 Market Summary</strong>
-    Kenya's real estate sector grew 5.3% in early 2025, outpacing national GDP growth of 4.9%. While prime Nairobi suburbs (Westlands, Kilimani) saw 2–3% price corrections due to increased supply, satellite towns like Ruiru, Kitengela, and Juja appreciated 4–6%. Rental demand remains robust with 73% of urban dwellers currently renting. KMRC-backed mortgage uptake rose 15% among middle-income earners. The Ardhi Sasa digital title deed system is rolling out - reducing fraud risk significantly.
-    <br><br><a href="#" style="color:var(--gm);font-weight:600;" onclick="T('Full Q1 2026 Property Index downloading…')">Download Full Q1 2026 Property Index →</a>
-  </div>
-</div></div>
+<!--
+  WI-22: the Market Trends page (id="market") stood here and has been removed.
+
+  It presented itself as a quarterly Kenya property price index, with per-area
+  price, year-on-year and rental-yield cards, a market-summary narrative and
+  two "Download" links that downloaded nothing. None of it was measured: there
+  is no market-index table, no price-history tracking and no external
+  market-data source anywhere in this app. The figures were typed into the
+  markup and never changed after that.
+
+  Removed rather than rewired, because unlike the listing counts on the About
+  page there is no real figure to swap in, and a fresh set of invented numbers
+  would be the same defect. Its navigation entry points went with it so nothing
+  routes to a blank page -- see the nav bar and mobile menu above, the homepage
+  category grid (src/js/pages/home.js) and PAGE_META (src/js/routing.js).
+
+  server/routes/admin/listings.js already draws this line on the server: it
+  returns null rather than invent a benchmark when it has too few real
+  comparables. (Not to be confused with the agent dashboard's CMA tool, which
+  is itself mock data -- see runCMAReport() in src/js/app.js.) If OMARI ever
+  tracks listed/sold price history, a real trends page belongs here.
+-->
 
 <!-- LIST A PROPERTY -->
 <div id="list-property" class="page"><div class="sec">
@@ -712,64 +694,62 @@
 </div></div>
 
 <!-- BLOG -->
+<!--
+  WI-22. Three separate problems lived in this page:
+
+    * Every card was a toast that opened nothing. The articles were real and
+      reachable via openBlogArticle() from elsewhere in the app, but not from
+      the blog page itself.
+    * Each card carried an invented byline and publication date naming
+      editorial desks that do not exist, for dates on which nothing was
+      published.
+    * Two of the six articles were fabricated market research quoting per-area
+      appreciation and yield figures OMARI has never measured. Those two are
+      gone (see BLOG_ARTICLES in src/js/app.js); their cards go with them,
+      along with the now-empty category filters they belonged to.
+
+  The four that remain are process guidance, and each card now opens the
+  article it names.
+-->
 <div id="blog" class="page"><div class="sec">
   <div class="st" style="margin-bottom:4px;">Real Estate <span>Insights</span></div>
-  <div class="ssub" style="margin-bottom:28px;">Expert guides, market news, and neighbourhood analysis</div>
+  <div class="ssub" style="margin-bottom:28px;">Practical guides to buying, financing and verifying property in Kenya</div>
   <div class="fb" style="margin-bottom:28px;">
     <div class="fc on" onclick="setF(this)">All</div>
-    <div class="fc" onclick="setF(this)">Market News</div>
     <div class="fc" onclick="setF(this)">Buying Guides</div>
     <div class="fc" onclick="setF(this)">Investment</div>
-    <div class="fc" onclick="setF(this)">Neighbourhood Data</div>
-    <div class="fc" onclick="setF(this)">Legal &amp; Title</div>
   </div>
   <div class="blog-grid">
-    <div class="blog-card" onclick="T('Opening article…')">
-      <div class="blog-img bi1">🏘️</div>
-      <div class="blog-body">
-        <div class="blog-cat">Market News</div>
-        <div class="blog-title">Kenya property market grows 5.3% in 2025 - satellite towns lead the charge</div>
-        <div class="blog-meta">OMARI Research · Apr 2026 · 5 min read</div>
-      </div>
-    </div>
-    <div class="blog-card" onclick="T('Opening article…')">
+    <div class="blog-card" onclick="openBlogArticle('b2')">
       <div class="blog-img bi2">📋</div>
       <div class="blog-body">
         <div class="blog-cat">Buying Guide</div>
-        <div class="blog-title">Ardhi Sasa explained: how Kenya's digital title deed system reduces fraud</div>
-        <div class="blog-meta">Legal Team · Mar 2026 · 8 min read</div>
+        <div class="blog-title">Ardhi Sasa: how Kenya&rsquo;s digital title deed system reduces fraud</div>
+        <div class="blog-meta">8 min read</div>
       </div>
     </div>
-    <div class="blog-card" onclick="T('Opening article…')">
+    <div class="blog-card" onclick="openBlogArticle('b3')">
       <div class="blog-img bi3">💰</div>
       <div class="blog-body">
         <div class="blog-cat">Investment</div>
-        <div class="blog-title">KMRC mortgages: how to qualify for a subsidised home loan in 2026</div>
-        <div class="blog-meta">Finance Desk · Mar 2026 · 6 min read</div>
+        <div class="blog-title">KMRC mortgages: how qualifying for a subsidised home loan works</div>
+        <div class="blog-meta">6 min read</div>
       </div>
     </div>
-    <div class="blog-card" onclick="T('Opening article…')">
-      <div class="blog-img bi1">🗺️</div>
-      <div class="blog-body">
-        <div class="blog-cat">Neighbourhood Data</div>
-        <div class="blog-title">Ruiru vs Kitengela vs Juja - which satellite town offers the best ROI in 2026?</div>
-        <div class="blog-meta">Research Desk · Feb 2026 · 10 min read</div>
-      </div>
-    </div>
-    <div class="blog-card" onclick="T('Opening article…')">
+    <div class="blog-card" onclick="openBlogArticle('b5')">
       <div class="blog-img bi2">🏠</div>
       <div class="blog-body">
         <div class="blog-cat">Buying Guide</div>
-        <div class="blog-title">Renting vs buying in Kenya: a 2026 financial breakdown</div>
-        <div class="blog-meta">OMARI Editors · Feb 2026 · 7 min read</div>
+        <div class="blog-title">Renting vs buying in Kenya: how to think about it</div>
+        <div class="blog-meta">7 min read</div>
       </div>
     </div>
-    <div class="blog-card" onclick="T('Opening article…')">
+    <div class="blog-card" onclick="openBlogArticle('b6')">
       <div class="blog-img bi3">🌍</div>
       <div class="blog-body">
         <div class="blog-cat">Investment</div>
-        <div class="blog-title">Diaspora guide: buying property in Kenya remotely - what you need to know</div>
-        <div class="blog-meta">Diaspora Desk · Jan 2026 · 12 min read</div>
+        <div class="blog-title">Diaspora guide: buying property in Kenya remotely</div>
+        <div class="blog-meta">12 min read</div>
       </div>
     </div>
   </div>
@@ -782,9 +762,9 @@
   <div class="account-grid" style="display:grid;grid-template-columns:240px 1fr;gap:22px;align-items:start;">
     <div>
       <div style="background:var(--sur);border-radius:var(--rl);padding:22px;border:1px solid var(--bdr);text-align:center;margin-bottom:12px;">
-        <div style="width:68px;height:68px;border-radius:50%;background:var(--dark);display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:700;color:var(--gold);margin:0 auto 11px;" id="prof-initials">JD</div>
-        <div style="font-weight:700;font-size:15px;color:var(--dark);margin-bottom:2px;" id="prof-name">John Doe</div>
-        <div style="font-size:12px;color:var(--stone);margin-bottom:11px;" id="prof-email"><a href="/cdn-cgi/l/email-protection" class="__cf_email__" data-cfemail="ea80858284c48e858faa8f878b8386c4898587">[email&#160;protected]</a></div>
+        <div style="width:68px;height:68px;border-radius:50%;background:var(--dark);display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:700;color:var(--gold);margin:0 auto 11px;" id="prof-initials"></div>
+        <div style="font-weight:700;font-size:15px;color:var(--dark);margin-bottom:2px;" id="prof-name"></div>
+        <div style="font-size:12px;color:var(--stone);margin-bottom:11px;" id="prof-email"></div>
         <div class="vbdg" style="margin-bottom:11px;">✓ Verified Account</div>
         <button class="btn bg" style="width:100%;justify-content:center;font-size:12px;" onclick="T('Edit profile form opening…')">Edit Profile</button>
       </div>
@@ -945,9 +925,18 @@
         <span style="background:rgba(200,168,75,.15);color:var(--gl);font-size:11px;padding:4px 11px;border-radius:20px;border:1px solid rgba(200,168,75,.2);">📱 M-Pesa</span>
         <span style="background:rgba(200,168,75,.15);color:var(--gl);font-size:11px;padding:4px 11px;border-radius:20px;border:1px solid rgba(200,168,75,.2);">🌍 Diaspora</span>
       </div>
-      <div style="margin-top:14px;font-size:12px;color:var(--stone);">📞 +254 700 123 456</div>
-      <div style="margin-top:4px;font-size:12px;color:var(--stone);">✉ <a href="/cdn-cgi/l/email-protection" class="__cf_email__" data-cfemail="6008050c0c0f200e19150d02014e030f4e0b05">[email&#160;protected]</a></div>
+      <div style="margin-top:14px;font-size:12px;color:var(--stone);">📞 <a href="tel:+254797330662" style="color:inherit;text-decoration:none;">+254 797 330 662</a></div>
+      <div style="margin-top:4px;font-size:12px;color:var(--stone);">💬 <a href="https://wa.me/254797330662" target="_blank" rel="noopener" style="color:inherit;text-decoration:none;">WhatsApp Us</a></div>
+      <div style="margin-top:4px;font-size:12px;color:var(--stone);">✉ <a href="#" id="footer-email-link">contact us</a></div>
       <div style="margin-top:4px;font-size:12px;color:var(--stone);">📍 Westlands, Nairobi</div>
+      <div style="display:flex;gap:8px;margin-top:16px;">
+        <a href="#" onclick="openSocialComingSoon('Instagram');return false;" title="Instagram" style="width:30px;height:30px;border-radius:50%;background:rgba(200,168,75,.15);border:1px solid rgba(200,168,75,.2);color:var(--gl);display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;text-decoration:none;">IG</a>
+        <a href="#" onclick="openSocialComingSoon('X');return false;" title="X" style="width:30px;height:30px;border-radius:50%;background:rgba(200,168,75,.15);border:1px solid rgba(200,168,75,.2);color:var(--gl);display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;text-decoration:none;">X</a>
+        <a href="#" onclick="openSocialComingSoon('Facebook');return false;" title="Facebook" style="width:30px;height:30px;border-radius:50%;background:rgba(200,168,75,.15);border:1px solid rgba(200,168,75,.2);color:var(--gl);display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;text-decoration:none;">f</a>
+        <a href="#" onclick="openSocialComingSoon('TikTok');return false;" title="TikTok" style="width:30px;height:30px;border-radius:50%;background:rgba(200,168,75,.15);border:1px solid rgba(200,168,75,.2);color:var(--gl);display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;text-decoration:none;">TT</a>
+        <a href="#" onclick="openSocialComingSoon('LinkedIn');return false;" title="LinkedIn" style="width:30px;height:30px;border-radius:50%;background:rgba(200,168,75,.15);border:1px solid rgba(200,168,75,.2);color:var(--gl);display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;text-decoration:none;">in</a>
+        <a href="#" onclick="openSocialComingSoon('YouTube');return false;" title="YouTube" style="width:30px;height:30px;border-radius:50%;background:rgba(200,168,75,.15);border:1px solid rgba(200,168,75,.2);color:var(--gl);display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;text-decoration:none;">YT</a>
+      </div>
     </div>
     <div>
       <div class="fct">Properties</div>
@@ -964,17 +953,12 @@
       <div class="fln" onclick="SP('agents')">Find an Agent</div>
       <div class="fln" onclick="SP('services')">Home Services</div>
       <div class="fln" onclick="SP('decor')">🎨 Interior Decor</div>
-      <div class="fln" onclick="SP('messages')">💬 Messages</div>
       <div class="fln" onclick="SP('requests')">🏘️ Property Requests</div>
-      <div class="fln" onclick="SP('bookings')">My Bookings</div>
-      <div class="fln" onclick="SP('wishlist')">♡ Saved Properties</div>
     </div>
     <div>
       <div class="fct">Company</div>
       <div class="fln" onclick="SP('about')">About OMARI</div>
       <div class="fln" onclick="openBlogArticle('b5')">Blog</div>
-      <div class="fln" onclick="openCareers()">Careers</div>
-      <div class="fln" onclick="openAbout()">Press &amp; Media</div>
       <div class="fln" onclick="openPrivacyPolicy()">Privacy Policy</div>
       <div class="fln" onclick="openTermsOfService()">Terms of Service</div>
     </div>
@@ -1008,13 +992,22 @@
   <div class="sec" id="abt-numbers">
     <div class="abt-numbers-head">
       <div class="abt-numbers-title">By the <em>numbers</em></div>
-      <div class="abt-numbers-sub">The data speaks for itself — thousands of verified listings, agents who stick around, and Kenyans across every county finding a place to call home.</div>
+      <div class="abt-numbers-sub">Live counts, read straight off the platform — every listing currently browsable, and the agents verified to publish them.</div>
     </div>
+    <!--
+      WI-22: these were hardcoded marketing figures that no code ever produced,
+      sitting under a heading claiming the data spoke for itself. They now come
+      from GET /api/platform/stats (see loadPlatformStats() in src/js/app.js)
+      and show an em dash until it answers.
+
+      A fourth card counting monthly visitors is gone rather than corrected:
+      OMARI has no analytics or pageview table, so there is no real number to
+      put there, and a different invented one would be no better.
+    -->
     <div class="abt-stats-grid">
-      <div class="abt-stat-card"><div class="abt-stat-icon" style="background:#F3DFA0;">🏠</div><div class="abt-stat-num">3,200+</div><div class="abt-stat-lbl">Properties listed</div></div>
-      <div class="abt-stat-card"><div class="abt-stat-icon" style="background:#BFDAD5;">✅</div><div class="abt-stat-num">820+</div><div class="abt-stat-lbl">Verified agents</div></div>
-      <div class="abt-stat-card"><div class="abt-stat-icon" style="background:#9DBBA0;">🗺️</div><div class="abt-stat-num">47</div><div class="abt-stat-lbl">Counties covered</div></div>
-      <div class="abt-stat-card"><div class="abt-stat-icon" style="background:#E2BFB8;">👥</div><div class="abt-stat-num">50K+</div><div class="abt-stat-lbl">Monthly visitors</div></div>
+      <div class="abt-stat-card"><div class="abt-stat-icon" style="background:#F3DFA0;">🏠</div><div class="abt-stat-num" data-platform-stat="listings_total">—</div><div class="abt-stat-lbl">Properties listed</div></div>
+      <div class="abt-stat-card"><div class="abt-stat-icon" style="background:#BFDAD5;">✅</div><div class="abt-stat-num" data-platform-stat="verified_agents">—</div><div class="abt-stat-lbl">Verified agents</div></div>
+      <div class="abt-stat-card"><div class="abt-stat-icon" style="background:#9DBBA0;">🗺️</div><div class="abt-stat-num" data-platform-stat="counties_covered">—</div><div class="abt-stat-lbl">Counties covered</div></div>
     </div>
   </div>
 

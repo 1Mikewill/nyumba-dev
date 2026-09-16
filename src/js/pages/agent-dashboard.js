@@ -1,3 +1,55 @@
+// ─────────────────────────────────────────────────────────────
+// WI-22 notes on the markup below.
+//
+// These were originally written as HTML comments inside the template
+// literal. That made them string data rather than comments: the minifier
+// could not strip them, so they shipped to every browser and were injected
+// into the live DOM -- which put the fabricated figures this work item
+// removed straight back into the page source. Kept here instead, where
+// they inform maintainers without being served to anyone.
+// ─────────────────────────────────────────────────────────────
+//
+// WI-22: a "💡 Response Time Score" card used to sit to the right of
+// Lead Sources, showing "⭐ 4.8" and a matching 85% progress bar.
+// Both were hardcoded -- #response-score was never written to by any
+// code, so every agent on the platform saw the same 4.8 regardless of
+// how they actually behaved. The card also told them the score
+// "determines algorithm ranking", which no ranking code implements.
+//
+// Removed rather than wired up: OMARI records no response times at
+// all (no response_time / first_response column exists anywhere in
+// the schema), so there is no real score to show. If enquiry response
+// latency is ever tracked, this is where it belongs.
+//
+// WI-22: a "📈 Price Trends by Area" card used to sit here with
+// five hardcoded movements (Kilimani +3.2%, Westlands -1.4%,
+// Ruiru +7.1%, Karen +5.6%, Diani Beach +8.2%). #price-trends-list
+// was never written to by any code, so those five numbers were
+// the same for every agent, every day, since the day they were
+// typed -- and agents quote figures like these to clients.
+//
+// Removed rather than refreshed: OMARI tracks no price history
+// and has no market-data source.
+//
+// CORRECTION, and a warning to whoever reads this next. An earlier
+// version of this note claimed the "Comparable Active Listings"
+// panel beside it was "the real version of this idea, derived from
+// actual live listings". That was wrong, and it conflated two
+// unrelated things: server/routes/admin/listings.js genuinely does
+// refuse to invent a benchmark below five real comparables, but the
+// agent CMA tool here is not that code. runCMAReport()
+// (src/js/app.js) is explicitly "// Mock market data" -- ten areas
+// of invented price, rent, trend and listing-count, rendered under
+// the label "Data: OMARI Market Index Q2 2026", an index that does
+// not exist and whose page WI-22 deleted for that reason. Its
+// comparables come from the PROPS demo object, and its "download
+// PDF" button only fires a toast.
+//
+// So the CMA is the same defect as the card removed above, not the
+// cure for it. It is left in place only because it is a whole
+// feature rather than a stray literal; it is logged on the ops
+// board for its own decision.
+
 export function renderAgentDashboardPage() {
   const root = document.getElementById('agent-dashboard');
   if (!root) return;
@@ -128,7 +180,7 @@ export function renderAgentDashboardPage() {
 
           <div id="crm-panel-pipeline">
             <div style="font-size:12px;color:var(--stone);margin-bottom:16px;">Tap → Next on a lead card to advance it through each stage. Swipe to see every stage — OMARI suggests the next action at each one.</div>
-            <div class="hscroll-fade" style="display:grid;grid-template-columns:repeat(7,minmax(150px,1fr));gap:10px;overflow-x:auto;padding-bottom:8px;" id="kanban-board"></div>
+            <div class="hscroll-fade" id="kanban-board"></div>
           </div>
 
           <div id="crm-panel-leads" style="display:none;">
@@ -352,34 +404,10 @@ export function renderAgentDashboardPage() {
               </div>
             </div>
 
-            <div style="display:grid;grid-template-columns:1.5fr 1fr;gap:20px;">
+            <div style="display:grid;grid-template-columns:1fr;gap:20px;">
               <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:20px;">
                 <div style="font-size:13px;font-weight:700;margin-bottom:16px;">Lead Sources</div>
                 <div id="perf-sources-chart"></div>
-              </div>
-              <div>
-                <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:20px;margin-bottom:14px;">
-                  <div style="font-size:13px;font-weight:700;margin-bottom:12px;">💡 Response Time Score</div>
-                  <div style="font-size:12.5px;color:var(--stone);line-height:1.7;margin-bottom:12px;">Agents who respond within <strong>1 hour</strong> get better listing placement on OMARI. Your score determines algorithm ranking.</div>
-                  <div style="background:var(--sur2);border-radius:8px;padding:12px;">
-                    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
-                      <span style="font-size:12px;color:var(--stone);">Response Score</span>
-                      <span style="font-weight:700;color:#2A9D8F;" id="response-score">⭐ 4.8</span>
-                    </div>
-                    <div style="height:6px;background:var(--bdr);border-radius:3px;overflow:hidden;">
-                      <div style="height:100%;width:85%;background:linear-gradient(90deg,#2A9D8F,#C8A84B);border-radius:3px;"></div>
-                    </div>
-                  </div>
-                </div>
-                <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:20px;">
-                  <div style="font-size:13px;font-weight:700;margin-bottom:12px;">📢 Share Your Listings</div>
-                  <div style="display:grid;grid-template-columns:1fr 1fr;gap:7px;">
-                    <button class="btn bg" style="justify-content:center;font-size:12px;" onclick="agentShareTo('whatsapp')">📱 WhatsApp</button>
-                    <button class="btn bg" style="justify-content:center;font-size:12px;" onclick="agentShareTo('facebook')">Facebook</button>
-                    <button class="btn bg" style="justify-content:center;font-size:12px;" onclick="agentShareTo('instagram')">📷 Instagram</button>
-                    <button class="btn bg" style="justify-content:center;font-size:12px;" onclick="agentShareTo('x')">𝕏 Twitter/X</button>
-                  </div>
-                </div>
               </div>
             </div>
           </div>
@@ -417,16 +445,7 @@ export function renderAgentDashboardPage() {
                 </div>
               </div>
               <div>
-                <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:20px;margin-bottom:14px;">
-                  <div style="font-size:13px;font-weight:700;margin-bottom:12px;">📈 Price Trends by Area</div>
-                  <div style="display:flex;flex-direction:column;gap:10px;" id="price-trends-list">
-                    <div style="display:flex;justify-content:space-between;align-items:center;font-size:12.5px;padding:8px;background:var(--sur2);border-radius:8px;"><span>Kilimani</span><span style="color:#2A9D8F;font-weight:600;">+3.2% ↑</span></div>
-                    <div style="display:flex;justify-content:space-between;align-items:center;font-size:12.5px;padding:8px;background:var(--sur2);border-radius:8px;"><span>Westlands</span><span style="color:#E63946;font-weight:600;">-1.4% ↓</span></div>
-                    <div style="display:flex;justify-content:space-between;align-items:center;font-size:12.5px;padding:8px;background:var(--sur2);border-radius:8px;"><span>Ruiru</span><span style="color:#2A9D8F;font-weight:600;">+7.1% ↑</span></div>
-                    <div style="display:flex;justify-content:space-between;align-items:center;font-size:12.5px;padding:8px;background:var(--sur2);border-radius:8px;"><span>Karen</span><span style="color:#2A9D8F;font-weight:600;">+5.6% ↑</span></div>
-                    <div style="display:flex;justify-content:space-between;align-items:center;font-size:12.5px;padding:8px;background:var(--sur2);border-radius:8px;"><span>Diani Beach</span><span style="color:#2A9D8F;font-weight:600;">+8.2% ↑</span></div>
-                  </div>
-                </div>
+
                 <div style="background:linear-gradient(135deg,var(--dark),#2A4C6F);color:#fff;border-radius:14px;padding:20px;">
                   <div style="font-size:13px;font-weight:700;margin-bottom:6px;">✈️ Diaspora Client Portal</div>
                   <div style="font-size:12px;opacity:.85;margin-bottom:14px;line-height:1.6;">Create a private portal for diaspora clients - shortlisted properties, video walkthroughs, documents and M-Pesa/wire transfer initiation. All communication logged.</div>

@@ -40,6 +40,11 @@ router.patch('/agent-licences/:id/status', async (req, res) => {
     // agents.verified must move in lockstep with agent_licences.status -- a crash
     // between the two writes would otherwise leave them inconsistent, so both
     // updates happen inside one transaction rather than as two separate awaits.
+    // sendPush is deferred out of the transaction on purpose -- see the block
+    // comment in server/notify.js. Sending it inline asked the pool for a
+    // second connection while this one was still held, which deadlocked the
+    // whole API under concurrent approvals.
+    let sendPush;
     await db.transaction(async trx => {
       await trx('agent_licences').where({ id: req.params.id }).update({
         status,
@@ -49,11 +54,12 @@ router.patch('/agent-licences/:id/status', async (req, res) => {
       await trx('agents').where({ id: licence.agent_id }).update({ verified: status === 'verified' });
       await logAdminAction(trx, req.user.id, 'agent_licence.status', 'agent_licence', licence.id, { from: licence.status, to: status, rejection_reason: rejection_reason || null });
       const agent = await trx('agents').where({ id: licence.agent_id }).first();
-      await notifyUser(trx, {
+      sendPush = await notifyUser(trx, {
         userId: agent?.user_id, type: 'agent_licence_status', link: 'agent-dashboard',
         text: `Your EARB licence submission was marked ${status}${status === 'rejected' ? ' — check it for details' : ''}.`,
       });
     });
+    await sendPush?.();
     res.json({ message: `Licence marked ${status}` });
   } catch (err) { res.status(500).json({ error: err.message }); }
 });

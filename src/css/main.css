@@ -462,7 +462,17 @@ body.landlord-mode > nav,
   color: var(--dark) !important;
 }
 #kanban-board {
+  /* display/gap/overflow-x/padding-bottom used to live on this element's own
+     inline style in agent-dashboard.js -- inline styles always beat even an
+     ID selector on specificity, which silently defeated every breakpoint
+     below for as long as that inline style existed. Moved here so the
+     already-designed 7/4/2/1-column progression below actually takes
+     effect again. */
+  display: grid;
   grid-template-columns: repeat(7, minmax(150px, 1fr));
+  gap: 10px;
+  overflow-x: auto;
+  padding-bottom: 8px;
 }
 @media(max-width:1100px) {
   #kanban-board { grid-template-columns: repeat(4, minmax(145px, 1fr)); }
@@ -1241,7 +1251,17 @@ body.admin-mode #ft { display: none !important; }
   color: var(--dark) !important;
 }
 #kanban-board {
+  /* display/gap/overflow-x/padding-bottom used to live on this element's own
+     inline style in agent-dashboard.js -- inline styles always beat even an
+     ID selector on specificity, which silently defeated every breakpoint
+     below for as long as that inline style existed. Moved here so the
+     already-designed 7/4/2/1-column progression below actually takes
+     effect again. */
+  display: grid;
   grid-template-columns: repeat(7, minmax(150px, 1fr));
+  gap: 10px;
+  overflow-x: auto;
+  padding-bottom: 8px;
 }
 @media(max-width:1100px) {
   #kanban-board { grid-template-columns: repeat(4, minmax(145px, 1fr)); }

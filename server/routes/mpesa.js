@@ -21,10 +21,10 @@ const LEDGER_COMMISSION_RATE_BOOKING = Number(process.env.LEDGER_COMMISSION_RATE
 // own unique constraint) -- safe to call from both /callback and /query,
 // since only one of those two paths ever actually runs for a given payment
 // depending on environment (see /query's own comment below).
-async function postBookingPaymentLedger(bookingId, grossAmount) {
-  const booking = await db('bookings').where({ id: bookingId }).first();
+async function postBookingPaymentLedger(trx, bookingId, grossAmount) {
+  const booking = await trx('bookings').where({ id: bookingId }).first();
   if (!booking) return;
-  const listing = booking.listing_id ? await db('listings').where({ id: booking.listing_id }).first() : null;
+  const listing = booking.listing_id ? await trx('listings').where({ id: booking.listing_id }).first() : null;
   const gross = Number(grossAmount);
   const agentId = listing?.agent_id || null;
 
@@ -53,7 +53,7 @@ async function postBookingPaymentLedger(bookingId, grossAmount) {
       // track of the money.
       entries.push({ ownerType: 'platform', ownerId: null, direction: 'credit', amount: gross });
     }
-    await postLedgerTransaction(db, {
+    await postLedgerTransaction(trx, {
       type: 'booking_payment', sourceTable: 'bookings', sourceId: bookingId, amount: gross,
       commissionRate: agentId && feeAmt > 0 ? LEDGER_COMMISSION_RATE_BOOKING : 0, entries,
     });
@@ -63,7 +63,7 @@ async function postBookingPaymentLedger(bookingId, grossAmount) {
   // Every other booking type (a buy-side viewing enquiry, or a stay) keeps
   // the original shape: one commission split against the listing's agent.
   const staysRow = listing?.type === 'stay'
-    ? await db('stays_listings').where({ listing_id: listing.id }).first()
+    ? await trx('stays_listings').where({ listing_id: listing.id }).first()
     : null;
   const rate = staysRow ? Number(staysRow.direct_booking_rate) : LEDGER_COMMISSION_RATE_BOOKING;
   const commissionAmt = +(gross * rate).toFixed(2);
@@ -82,7 +82,7 @@ async function postBookingPaymentLedger(bookingId, grossAmount) {
     entries.push({ ownerType: 'platform', ownerId: null, direction: 'credit', amount: gross });
   }
 
-  await postLedgerTransaction(db, {
+  await postLedgerTransaction(trx, {
     type: 'booking_payment', sourceTable: 'bookings', sourceId: bookingId, amount: gross,
     commissionRate: agentId ? rate : 1, entries,
   });
@@ -93,10 +93,10 @@ async function postBookingPaymentLedger(bookingId, grossAmount) {
 // a real business rate is set.
 const LEDGER_COMMISSION_RATE_SERVICE = Number(process.env.LEDGER_COMMISSION_RATE_SERVICE || 0);
 
-async function postServicePaymentLedger(serviceBookingId, grossAmount) {
-  const booking = await db('service_bookings').where({ id: serviceBookingId }).first();
+async function postServicePaymentLedger(trx, serviceBookingId, grossAmount) {
+  const booking = await trx('service_bookings').where({ id: serviceBookingId }).first();
   if (!booking) return;
-  const provider = booking.provider_id ? await db('service_providers').where({ id: booking.provider_id }).first() : null;
+  const provider = booking.provider_id ? await trx('service_providers').where({ id: booking.provider_id }).first() : null;
   const providerUserId = provider?.user_id || null;
 
   const gross = Number(grossAmount);
@@ -121,7 +121,7 @@ async function postServicePaymentLedger(serviceBookingId, grossAmount) {
     entries.push({ ownerType: 'platform', ownerId: null, direction: 'credit', amount: gross, balanceState });
   }
 
-  await postLedgerTransaction(db, {
+  await postLedgerTransaction(trx, {
     type: 'service_payment', sourceTable: 'service_bookings', sourceId: serviceBookingId, amount: gross,
     commissionRate: providerUserId ? LEDGER_COMMISSION_RATE_SERVICE : 1, entries,
   });
@@ -131,11 +131,11 @@ async function postServicePaymentLedger(serviceBookingId, grossAmount) {
 // of every rent payment through the ledger. OMARI's revenue on this feature
 // comes from landlord_subscriptions (a separate, later phase), not a cut of
 // rent itself.
-async function postRentPaymentLedger(rentPaymentId, grossAmount) {
-  const rent = await db('rent_payments').where({ id: rentPaymentId }).first();
+async function postRentPaymentLedger(trx, rentPaymentId, grossAmount) {
+  const rent = await trx('rent_payments').where({ id: rentPaymentId }).first();
   if (!rent) return;
   const gross = Number(grossAmount);
-  await postLedgerTransaction(db, {
+  await postLedgerTransaction(trx, {
     type: 'rent_payment', sourceTable: 'rent_payments', sourceId: rentPaymentId, amount: gross, commissionRate: 0,
     entries: [
       { ownerType: 'mpesa_suspense', ownerId: null, direction: 'debit', amount: gross },
@@ -151,11 +151,11 @@ export const LANDLORD_MONTHLY_PREMIUM_KES = Number(process.env.LANDLORD_MONTHLY_
 
 // Pure platform revenue -- no split, no held/pending state (HOLD_POLICY:
 // 'landlord_subscription' -> 'immediate').
-async function postLandlordSubscriptionLedger(chargeId, grossAmount) {
-  const charge = await db('landlord_subscription_charges').where({ id: chargeId }).first();
+async function postLandlordSubscriptionLedger(trx, chargeId, grossAmount) {
+  const charge = await trx('landlord_subscription_charges').where({ id: chargeId }).first();
   if (!charge) return;
   const gross = Number(grossAmount);
-  await postLedgerTransaction(db, {
+  await postLedgerTransaction(trx, {
     type: 'landlord_subscription', sourceTable: 'landlord_subscription_charges', sourceId: chargeId, amount: gross, commissionRate: 1,
     entries: [
       { ownerType: 'mpesa_suspense', ownerId: null, direction: 'debit', amount: gross },
@@ -215,35 +215,50 @@ async function userOwnsSource(user, sourceTable, sourceId) {
 // runs for a given payment depending on environment (see /query's own
 // comment below), but both need to do the same thing on success: mark the
 // source record paid and post the matching ledger transaction.
-async function applyPaymentSuccess(existing, receipt) {
+// MUST be called with an open transaction (`trx`). Marking the source record
+// paid and posting its ledger transaction are ONE money event and have to
+// commit or roll back together -- see H4 in the backend architecture audit.
+// Previously these were separate writes on the shared `db`, and the caller had
+// already flipped mpesa_transactions.status to 'success' beforehand. A crash in
+// between therefore left the booking marked paid with no ledger entry ever
+// posted, and the /callback guard ("only act on a still-'pending' transaction")
+// meant Safaricom's own retry would refuse to touch it -- money collected from
+// the customer, nobody credited, and no path that could ever repair it.
+// Running inside the caller's transaction inverts that: a crash rolls the
+// status flip back to 'pending' too, so the retry is free to re-apply it.
+//
+// Returns a deferred sendPush() (or undefined) on the same contract as
+// notifyUser() -- the push must not be sent from inside the transaction, see
+// the block comment in server/notify.js.
+async function applyPaymentSuccess(trx, existing, receipt) {
   const sourceTable = existing.source_table || (existing.booking_id ? 'bookings' : null);
   const sourceId = existing.source_id || existing.booking_id;
   if (!sourceTable || !sourceId) return;
 
   if (sourceTable === 'bookings') {
-    const [booking] = await db('bookings').where({ id: sourceId })
+    const [booking] = await trx('bookings').where({ id: sourceId })
       .update({ payment_status: 'paid', status: 'confirmed', mpesa_ref: receipt || null })
       .returning(['user_id', 'reference']);
-    await postBookingPaymentLedger(sourceId, existing.amount);
-    await notifyUser(db, {
+    await postBookingPaymentLedger(trx, sourceId, existing.amount);
+    return notifyUser(trx, {
       userId: booking?.user_id, type: 'booking_confirmed', link: 'bookings',
       text: `Payment received — your booking ${booking?.reference || ''} is confirmed.`,
     });
   } else if (sourceTable === 'service_bookings') {
-    await db('service_bookings').where({ id: sourceId })
+    await trx('service_bookings').where({ id: sourceId })
       .update({ payment_status: 'paid', mpesa_ref: receipt || null, updated_at: new Date() });
-    await postServicePaymentLedger(sourceId, existing.amount);
+    await postServicePaymentLedger(trx, sourceId, existing.amount);
   } else if (sourceTable === 'rent_payments') {
-    await db('rent_payments').where({ id: sourceId })
+    await trx('rent_payments').where({ id: sourceId })
       .update({ status: 'paid', paid_date: new Date().toISOString().split('T')[0], mpesa_ref: receipt || null, updated_at: new Date() });
-    await postRentPaymentLedger(sourceId, existing.amount);
+    await postRentPaymentLedger(trx, sourceId, existing.amount);
   } else if (sourceTable === 'landlord_subscription_charges') {
-    await db('landlord_subscription_charges').where({ id: sourceId })
+    await trx('landlord_subscription_charges').where({ id: sourceId })
       .update({ status: 'paid', mpesa_ref: receipt || null, updated_at: new Date() });
-    const charge = await db('landlord_subscription_charges').where({ id: sourceId }).first();
-    await db('landlord_subscriptions').where({ id: charge.subscription_id })
-      .update({ status: 'active', last_charged_at: new Date(), next_charge_at: db.raw("now() + interval '1 month'") });
-    await postLandlordSubscriptionLedger(sourceId, existing.amount);
+    const charge = await trx('landlord_subscription_charges').where({ id: sourceId }).first();
+    await trx('landlord_subscriptions').where({ id: charge.subscription_id })
+      .update({ status: 'active', last_charged_at: new Date(), next_charge_at: trx.raw("now() + interval '1 month'") });
+    await postLandlordSubscriptionLedger(trx, sourceId, existing.amount);
   }
 }
 
@@ -425,11 +440,20 @@ router.post('/callback', async (req, res) => {
       const receipt = get('MpesaReceiptNumber');
       const phone   = String(get('PhoneNumber') || '');
 
-      await db('mpesa_transactions')
-        .where({ checkout_request_id: checkoutId })
-        .update({ status: 'success', mpesa_receipt: receipt, raw_callback: JSON.stringify(body) });
+      // One transaction for the whole money event: marking this collection
+      // 'success' AND applying it (source record paid + ledger posted). If any
+      // part fails, the status flip rolls back to 'pending' with it, so the
+      // guard above lets Safaricom's retry re-apply the payment cleanly rather
+      // than silently refusing it forever. See applyPaymentSuccess's comment.
+      let sendPush;
+      await db.transaction(async trx => {
+        await trx('mpesa_transactions')
+          .where({ checkout_request_id: checkoutId })
+          .update({ status: 'success', mpesa_receipt: receipt, raw_callback: JSON.stringify(body) });
 
-      await applyPaymentSuccess(existing, receipt);
+        sendPush = await applyPaymentSuccess(trx, existing, receipt);
+      });
+      await sendPush?.();
 
       console.log(`✅ M-Pesa payment confirmed: ${receipt} · KES ${existing.amount} from ${phone}`);
 
@@ -517,29 +541,38 @@ router.post('/query', requireAuth, async (req, res) => {
     // booking itself, not just the transaction row, mirroring /callback.
     const resolved = data.ResultCode === '0' || data.ResultCode === 0;
     const newStatus = resolved ? 'success' : 'failed';
-    await db('mpesa_transactions')
-      .where({ checkout_request_id })
-      .update({ status: newStatus });
 
-    // txn.amount is the server-derived, trusted amount stored at STK-push
-    // time (never whatever Safaricom's query response happens to include) --
-    // same value /callback would have used had it been reachable.
-    const txn = await db('mpesa_transactions').where({ checkout_request_id }).first();
-    if (txn) {
-      const sourceTable = txn.source_table || (txn.booking_id ? 'bookings' : null);
-      const sourceId = txn.source_id || txn.booking_id;
-      if (resolved) {
-        await applyPaymentSuccess(txn, null);
-      } else if (sourceTable === 'bookings') {
-        await db('bookings').where({ id: sourceId }).update({ payment_status: 'unpaid', status: 'pending' });
-      } else if (sourceTable === 'service_bookings') {
-        await db('service_bookings').where({ id: sourceId }).update({ payment_status: 'unpaid' });
-      } else if (sourceTable === 'rent_payments') {
-        await db('rent_payments').where({ id: sourceId }).update({ status: 'pending' });
-      } else if (sourceTable === 'landlord_subscription_charges') {
-        await db('landlord_subscription_charges').where({ id: sourceId }).update({ status: 'failed' });
+    // Same single-transaction requirement as /callback above -- this is the
+    // only path that runs in local dev, so it must apply the payment just as
+    // atomically. The Safaricom HTTP call deliberately stays outside it: no
+    // third-party network I/O while holding a pool connection and row locks.
+    let sendPush;
+    await db.transaction(async trx => {
+      await trx('mpesa_transactions')
+        .where({ checkout_request_id })
+        .update({ status: newStatus });
+
+      // txn.amount is the server-derived, trusted amount stored at STK-push
+      // time (never whatever Safaricom's query response happens to include) --
+      // same value /callback would have used had it been reachable.
+      const txn = await trx('mpesa_transactions').where({ checkout_request_id }).first();
+      if (txn) {
+        const sourceTable = txn.source_table || (txn.booking_id ? 'bookings' : null);
+        const sourceId = txn.source_id || txn.booking_id;
+        if (resolved) {
+          sendPush = await applyPaymentSuccess(trx, txn, null);
+        } else if (sourceTable === 'bookings') {
+          await trx('bookings').where({ id: sourceId }).update({ payment_status: 'unpaid', status: 'pending' });
+        } else if (sourceTable === 'service_bookings') {
+          await trx('service_bookings').where({ id: sourceId }).update({ payment_status: 'unpaid' });
+        } else if (sourceTable === 'rent_payments') {
+          await trx('rent_payments').where({ id: sourceId }).update({ status: 'pending' });
+        } else if (sourceTable === 'landlord_subscription_charges') {
+          await trx('landlord_subscription_charges').where({ id: sourceId }).update({ status: 'failed' });
+        }
       }
-    }
+    });
+    await sendPush?.();
 
     res.json({ result_code: data.ResultCode, result_desc: data.ResultDesc });
 

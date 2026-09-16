@@ -33,6 +33,7 @@ import recentlyViewedRoutes  from './routes/recently-viewed.js';
 import requestsRoutes from './routes/requests.js';
 import notificationsRoutes from './routes/notifications.js';
 import pushRoutes from './routes/push.js';
+import platformRoutes from './routes/platform.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app  = express();
@@ -99,7 +100,15 @@ app.use('/api/', rateLimit({ windowMs: 15 * 60 * 1000, max: Number(process.env.A
 // limiter instance, and can approach the real default on its own.
 const authRateLimit = rateLimit({ windowMs: 15 * 60 * 1000, max: Number(process.env.AUTH_RATE_LIMIT_MAX) || 20 });
 ['register', 'login', 'forgot-password', 'reset-password', 'google'].forEach(p => app.use(`/api/auth/${p}`, authRateLimit));
-app.use('/api/mpesa/', rateLimit({ windowMs: 60 * 1000, max: 30 }));
+// Per-IP, not global (express-rate-limit's default keyGenerator). This was
+// the one limiter of the three left hardcoded rather than overridable --
+// deliberately, at the time, as a hard safety rail on top of requireAuth
+// against the C2 vulnerability (unauthenticated STK pushes at strangers).
+// Now that C2 is closed by auth itself, this is really just abuse/cost
+// control like the other two, and being non-overridable only meant a
+// legitimate high-volume test run (a concurrency stress test, say) had no
+// way to raise it -- the same problem the two limiters above already solve.
+app.use('/api/mpesa/', rateLimit({ windowMs: 60 * 1000, max: Number(process.env.MPESA_RATE_LIMIT_MAX) || 30 }));
 
 // ── Routes ───────────────────────────────────────────────────
 app.use('/api/auth',        authRoutes);
@@ -123,6 +132,7 @@ app.use('/api/requests', requestsRoutes);
 app.use('/api/notifications', notificationsRoutes);
 app.use('/api/push', pushRoutes);
 app.use('/api/ops', opsRoutes);
+app.use('/api/platform', platformRoutes);
 
 // ── Health check ─────────────────────────────────────────────
 app.get('/api/health', (_req, res) => res.json({

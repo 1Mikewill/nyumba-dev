@@ -9,6 +9,8 @@ import { renderStaysPage } from './pages/stays.js';
 import { renderServicesPage } from './pages/services.js';
 import { slugifyCounty, unslugifyCounty, pageToPath, pathToRoute, PAGE_META, updatePageMeta, ROLE_DASHBOARD_PAGES, applyListPropertyRoleGate } from './routing.js';
 import { escapeHtml, safeAssetUrl, safeInteger, escapeInlineHandlerValue } from './rendering.js';
+import { getAIReply as buildAIReply } from './ai-assistant.js';
+import { subscriptionBanner, topbarFor } from './landlord-portal.js';
 
 // Kenyan phone normalization -- turns 0712 345 678 / +254712345678 / bare
 // 712345678 into the 2547XXXXXXXX shape wa.me/sms:/tel: links need. Mirrors
@@ -182,6 +184,28 @@ if(document.readyState === 'loading') {
   syncFooterVisibility();
 }
 
+// The footer email used to rely on Cloudflare's email-obfuscation feature
+// (a data-cfemail attribute Cloudflare's edge decodes via an injected
+// script) -- that only works when a site is actually proxied through
+// Cloudflare. This deployment is served directly from Render, so the
+// decoder script never loads and every visitor saw the literal broken
+// text "[email protected]" instead of a working address. Reconstructing
+// the address from reversed halves client-side works regardless of
+// hosting/CDN, at the same lightweight anti-scraping cost (a plain-text
+// fetch of the page never sees the real address either way).
+function renderFooterEmail(){
+  var localPart = 'ofni'.split('').reverse().join('');
+  var domain = 'ek.oc.mroftalpiramo'.split('').reverse().join('');
+  var email = localPart + '@' + domain;
+  var el = document.getElementById('footer-email-link');
+  if (el) { el.href = 'mailto:' + email; el.textContent = email; }
+}
+if(document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', renderFooterEmail);
+} else {
+  renderFooterEmail();
+}
+
 /*
 
 // ── Neighbourhood data (keyed by property ID) ────────────────
@@ -351,6 +375,55 @@ function renderAll(){
   loadBookProviders(); renderAgents();
   renderHomeAgents(); renderWish(); renderRecentlyViewed();
   renderDecor(); renderRequests(); renderMsgThreads();
+  loadPlatformStats();
+}
+
+// WI-22. Fills the homepage hero tiles, the browse-by-category counts and the
+// About page's "By the numbers" cards from GET /api/platform/stats.
+//
+// All of these were previously hardcoded marketing figures that no code
+// produced -- "3,200+ Properties Listed", "820+ Verified agents", per-category
+// counts of 1,240/980/340/640 -- sitting under headings that presented them as
+// measured ("The data speaks for itself").
+//
+// On failure the placeholders stay as "—" rather than falling back to a
+// number. A dash reads as "not loaded"; a wrong number reads as fact, and the
+// whole point of this work item is that a user cannot tell the difference.
+//
+// Targets are marked with data-platform-stat="<key>" rather than ids, because
+// the same figures appear in more than one place (the About *page* in
+// index.html and the About *modal* built by openAbout()) and ids have to be
+// unique. The last response is cached so a lazily-created modal can be filled
+// the moment it's built, without refetching.
+let PLATFORM_STATS = null;
+
+function applyPlatformStats(){
+  if(!PLATFORM_STATS) return;
+  var byType = PLATFORM_STATS.listings_by_type || {};
+  var values = {
+    listings_total:   PLATFORM_STATS.listings_total,
+    verified_agents:  PLATFORM_STATS.verified_agents,
+    counties_covered: PLATFORM_STATS.counties_covered,
+    buy:  byType.buy,
+    rent: byType.rent,
+    stay: byType.stay,
+    land: byType.land,
+  };
+  document.querySelectorAll('[data-platform-stat]').forEach(function(el){
+    var v = values[el.dataset.platformStat];
+    if (v != null) el.textContent = Number(v).toLocaleString();
+  });
+}
+
+async function loadPlatformStats(){
+  try {
+    var res = await fetch('/api/platform/stats');
+    if(!res.ok) return;
+    PLATFORM_STATS = await res.json();
+    applyPlatformStats();
+  } catch(err){
+    console.error('Failed to load platform stats:', err);
+  }
 }
 
 // renderSvcs()/renderProvs() (mock SVCS/PROVS arrays, fake "Contact
@@ -364,7 +437,14 @@ function renderAgentCard(agent, compact){
   const name = escapeHtml(rawName);
   const title = escapeHtml(agent.title || agent.tx || agent.agency_name || 'Real Estate Agent');
   const location = escapeHtml(agent.location || agent.loc || 'Kenya');
-  const rating = escapeHtml(agent.rating || agent.r || '4.8');
+  // WI-22: this used to fall back to '4.8' when an agent had no rating. The
+  // agents.rating column defaults to 0, so `agent.rating || '4.8'` gave every
+  // newly-verified real agent a fabricated 4.8-star score on their public
+  // card. A real agent with no ratings yet now shows no star block at all --
+  // "unrated" is a true and perfectly readable state, and inventing a flattering
+  // score misleads the buyer who is choosing between agents on exactly that number.
+  const ratingNum = Number(agent.rating != null ? agent.rating : agent.r);
+  const rating = Number.isFinite(ratingNum) && ratingNum > 0 ? escapeHtml(String(ratingNum)) : null;
   const sales = agent.sales || agent.listings_count || '—';
   const experience = agent.years_experience || agent.exp || 'Verified';
   let specialties = Array.isArray(agent.specialties)
@@ -376,8 +456,12 @@ function renderAgentCard(agent, compact){
   const compactButtons = compact
     ? `<div style="display:flex;gap:6px;padding:6px 14px 12px;margin-top:-4px;"><button class="btn bg" style="flex:1;justify-content:center;font-size:11px;padding:5px 0;" onclick="event.stopPropagation();openVirtualTour2('${name}')">🏠 Tour</button><button class="btn bg" style="flex:1;justify-content:center;font-size:11px;padding:5px 0;" onclick="event.stopPropagation();openShareModal('${name}')">📤 Share</button></div>`
     : '';
-  return `<div class="agc"><div class="agcv" style="background:linear-gradient(135deg,#C8A84B,#0F0F0D);"></div><div class="agb"><div style="width:58px;height:58px;border-radius:50%;background:var(--dark);display:flex;align-items:center;justify-content:center;font-size:19px;font-weight:700;color:#fff;border:3px solid var(--sur);position:absolute;top:-29px;left:16px;">${initials}</div><div class="agi"><div class="agn2">${name}</div><div class="agt">${title} · ${location}</div><div class="agm"><div class="agmi"><strong>${sales}</strong> Sales</div><div class="agmi"><strong>⭐ ${rating}</strong></div><div class="agmi"><strong>${experience}</strong></div></div>${specialties.length ? `<div class="agtgs">${specialties.slice(0,4).map(t=>`<span class="atg">${t}</span>`).join('')}</div>` : ''}${phone ? `<div style="font-size:12px;color:var(--stone);margin-top:8px;">${phone}</div>` : ''}<button class="btn bp" style="width:100%;justify-content:center;font-size:12px;padding:8px;margin-top:10px;" onclick="OAgent(${JSON.stringify(agent).replace(/\"/g,'&quot;')})">Contact Agent</button>${compactButtons}</div></div></div>`;
+  return `<div class="agc"><div class="agcv" style="background:linear-gradient(135deg,#C8A84B,#0F0F0D);"></div><div class="agb"><div style="width:58px;height:58px;border-radius:50%;background:var(--dark);display:flex;align-items:center;justify-content:center;font-size:19px;font-weight:700;color:#fff;border:3px solid var(--sur);position:absolute;top:-29px;left:16px;">${initials}</div><div class="agi"><div class="agn2">${name}</div><div class="agt">${title} · ${location}</div><div class="agm"><div class="agmi"><strong>${sales}</strong> Sales</div>${rating ? `<div class="agmi"><strong>⭐ ${rating}</strong></div>` : `<div class="agmi" style="color:var(--stone);">Not yet rated</div>`}<div class="agmi"><strong>${experience}</strong></div></div>${specialties.length ? `<div class="agtgs">${specialties.slice(0,4).map(t=>`<span class="atg">${t}</span>`).join('')}</div>` : ''}${phone ? `<div style="font-size:12px;color:var(--stone);margin-top:8px;">${phone}</div>` : ''}<button class="btn bp" style="width:100%;justify-content:center;font-size:12px;padding:8px;margin-top:10px;" onclick="OAgent(${JSON.stringify(agent).replace(/\"/g,'&quot;')})">Contact Agent</button>${compactButtons}</div></div></div>`;
 }
+
+// Real verified agents from /api/agents, kept so the AI assistant can name
+// actual agents instead of the six fictional ones in the AGENTS demo object.
+let REAL_AGENTS_CACHE = [];
 
 async function renderAgents(){
   const el = document.getElementById('g-agents');
@@ -387,13 +471,20 @@ async function renderAgents(){
     if(res.ok){
       const agents = await res.json();
       if(Array.isArray(agents) && agents.length){
+        REAL_AGENTS_CACHE = agents;
         el.innerHTML = agents.map(agent => renderAgentCard(agent, false)).join('');
         return;
       }
     }
   } catch(err){ console.error('Failed to load verified agents:', err); }
-  if(typeof AGENTS==='undefined'||!AGENTS.length)return;
-  el.innerHTML = Object.entries(AGENTS).map(([k,ag]) => `<div class="agc"><div class="agcv ${ag.cov}"></div><div class="agb">${ag.avbg?`<div style="width:58px;height:58px;border-radius:50%;background:${ag.avbg};display:flex;align-items:center;justify-content:center;font-size:19px;font-weight:700;color:#fff;border:3px solid var(--sur);position:absolute;top:-29px;left:16px;">${ag.i}</div>`:`<div class="agav av ${ag.avc}">${ag.i}</div>`}<div class="agi"><div class="agn2">${ag.n}</div><div class="agt">${ag.tx} · ${ag.loc}</div><div class="agm"><div class="agmi"><strong>${ag.sales}</strong> Sales</div><div class="agmi"><strong>⭐ ${ag.r}</strong></div><div class="agmi"><strong>${ag.exp}</strong></div></div><div class="agtgs">${ag.tags.map(t=>`<span class="atg">${t}</span>`).join('')}</div><button class="btn bp" style="width:100%;justify-content:center;font-size:12px;padding:8px;" onclick="OAgent('${k}')">Contact Agent</button></div></div></div>`).join('');
+  // No fake-agent fallback. This used to re-render the six fictional AGENTS
+  // entries -- fabricated names, phone numbers, sales counts and ratings --
+  // whenever /api/agents failed or came back empty. (It was already
+  // unreachable: AGENTS is an object, so `!AGENTS.length` was always true and
+  // the guard returned first. Removed rather than left as a trap for whoever
+  // eventually turns AGENTS into an array.) An empty agent list is a real
+  // state and says so.
+  el.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:40px;color:var(--stone);">Unable to load agents right now — check your connection.</div>';
 }
 
 async function renderHomeAgents(){
@@ -404,13 +495,16 @@ async function renderHomeAgents(){
     if(res.ok){
       const agents = await res.json();
       if(Array.isArray(agents) && agents.length){
+        if(!REAL_AGENTS_CACHE.length) REAL_AGENTS_CACHE = agents;
         el.innerHTML = agents.slice(0,3).map(agent => renderAgentCard(agent, true)).join('');
         return;
       }
     }
   } catch(err){ console.error('Failed to load home agents:', err); }
-  if(typeof AGENTS==='undefined'||!AGENTS.length)return;
-  const keys=Object.keys(AGENTS).slice(0,3);el.innerHTML=keys.map(k=>{const ag=AGENTS[k];return`<div class="agc"><div class="agcv ${ag.cov}"></div><div class="agb">${ag.avbg?`<div style="width:58px;height:58px;border-radius:50%;background:${ag.avbg};display:flex;align-items:center;justify-content:center;font-size:19px;font-weight:700;color:#fff;border:3px solid var(--sur);position:absolute;top:-29px;left:16px;">${ag.i}</div>`:`<div class="agav av ${ag.avc}">${ag.i}</div>`}<div class="agi"><div class="agn2">${ag.n}</div><div class="agt">${ag.tx} · ${ag.loc}</div><div class="agm"><div class="agmi"><strong>${ag.sales}</strong> Sales</div><div class="agmi"><strong>⭐ ${ag.r}</strong></div><div class="agmi"><strong>${ag.exp}</strong></div></div><div class="agtgs">${ag.tags.map(t=>`<span class="atg">${t}</span>`).join('')}</div><button class="btn bp" style="width:100%;justify-content:center;font-size:12px;padding:8px;" onclick="OAgent('${k}')">Contact Agent</button><div style="display:flex;gap:6px;padding:6px 14px 12px;margin-top:-4px;"><button class="btn bg" style="flex:1;justify-content:center;font-size:11px;padding:5px 0;" onclick="event.stopPropagation();openVirtualTour2('${k}')">🏠 Tour</button><button class="btn bg" style="flex:1;justify-content:center;font-size:11px;padding:5px 0;" onclick="event.stopPropagation();openShareModal('${k}')">📤 Share</button></div></div></div></div>`;}).join('');}
+  // Same retired fake-agent fallback as renderAgents() above -- on the home
+  // page the section simply stays empty rather than showing invented people.
+  el.innerHTML = '';
+}
 
 async function renderWish(){
   var e=document.getElementById('g-wish'), em=document.getElementById('wl-emp');
@@ -1175,7 +1269,12 @@ async function retryStkQuery(){
 }
 window.retryStkQuery=retryStkQuery;
 
-async function resumeStkPayment(bookingId){
+// `onSuccess` is optional and exists so a caller outside the Bookings page can
+// refresh its own view once the payment actually confirms. stkFinish() already
+// re-renders the Bookings page itself on success, but the buyer dashboard's
+// "Your Bookings" panel is a second live surface showing the same rows, and it
+// would otherwise keep showing "Amount due" on a booking that just got paid.
+async function resumeStkPayment(bookingId, onSuccess){
   if(!window.currentUser){ T('Please sign in'); SP('signin'); return; }
   try{
     var res=await fetch('/api/bookings',{headers:{Authorization:'Bearer '+localStorage.getItem('omari_token')}});
@@ -1184,7 +1283,16 @@ async function resumeStkPayment(bookingId){
     if(!row){ T('Booking not found'); return; }
     var phone=prompt('Enter your M-Pesa phone number to complete payment:');
     if(!phone) return;
-    startStkPayment(bookingId, phone.trim(), row.total_amount, row.listing_title||'Booking payment');
+    // Object form of startStkPayment() -- identical request body to the
+    // positional form it replaces (no source_table, so it still posts
+    // booking_id/amount), just with somewhere to hang onSuccess.
+    startStkPayment({
+      bookingId: bookingId,
+      phone: phone.trim(),
+      amount: row.total_amount,
+      description: row.listing_title||'Booking payment',
+      onSuccess: typeof onSuccess==='function' ? onSuccess : null,
+    });
   } catch(err){ T('Unable to resume payment — check your connection'); }
 }
 window.resumeStkPayment=resumeStkPayment;
@@ -1638,7 +1746,7 @@ function updateProfileDisplay(){
   
   if(profInit) profInit.textContent = initials;
   if(profName) profName.textContent = u.name || 'User';
-  if(profEmail) profEmail.textContent = u.email || '[email protected]';
+  if(profEmail) profEmail.textContent = u.email || '';
   if(profFname) profFname.value = fname;
   if(profLname) profLname.value = lname;
   if(profEmailInput) profEmailInput.value = u.email || '';
@@ -2092,15 +2200,15 @@ var _sharePropId=null, _shareTab='short', _shareIsReal=false;
 
 var AD_COPY={
   short:function(p,ag){
-    return '🏠 *'+p.n+'*\n📍 '+p.l+'\n💰 '+p.p+(p.s||'')+'\n'+(p.beds?'🛏 '+p.beds+' Beds   ':'')+( p.baths?'🚿 '+p.baths+' Baths   ':'')+'📐 '+p.sz+'\n\n👤 '+ag.n+' · '+(ag.phone||'+254 700 123 456')+'\n🔗 '+APP_URL+'/listing\n\n_OMARI — Kenya\'s Trusted Real Estate Platform_';
+    return '🏠 *'+p.n+'*\n📍 '+p.l+'\n💰 '+p.p+(p.s||'')+'\n'+(p.beds?'🛏 '+p.beds+' Beds   ':'')+( p.baths?'🚿 '+p.baths+' Baths   ':'')+'📐 '+p.sz+'\n\n👤 '+ag.n+' · '+(ag.phone||'+254 797 330 662')+'\n🔗 '+APP_URL+'/listing\n\n_OMARI — Kenya\'s Trusted Real Estate Platform_';
   },
   full:function(p,ag){
     var feats=(p.feat||[]).slice(0,5).map(function(f){return '• '+f;}).join('\n');
-    return '🏠 *PROPERTY FOR '+(p.t==='rent'?'RENT':p.t==='stay'?'BNB & STAY':'SALE')+' — '+p.l.toUpperCase()+'*\n\n*'+p.n+'*\n📍 '+p.l+'\n💰 *'+p.p+(p.s||'')+'*\n\n'+(p.beds?'🛏 '+p.beds+' Bedrooms\n':'')+(p.baths?'🚿 '+p.baths+' Bathrooms\n':'')+'📐 Size: '+p.sz+'\n\n✨ *Key Features:*\n'+feats+'\n\n✅ Verified Listing\n\n👤 *Agent:* '+ag.n+'\n📞 '+(ag.phone||'+254 700 123 456')+'\n\n🔗 Full details: '+APP_URL+'/listing\n📲 Book viewing: '+APP_URL+'\n\n_OMARI · omari.co.ke · M-Pesa Accepted_';
+    return '🏠 *PROPERTY FOR '+(p.t==='rent'?'RENT':p.t==='stay'?'BNB & STAY':'SALE')+' — '+p.l.toUpperCase()+'*\n\n*'+p.n+'*\n📍 '+p.l+'\n💰 *'+p.p+(p.s||'')+'*\n\n'+(p.beds?'🛏 '+p.beds+' Bedrooms\n':'')+(p.baths?'🚿 '+p.baths+' Bathrooms\n':'')+'📐 Size: '+p.sz+'\n\n✨ *Key Features:*\n'+feats+'\n\n✅ Verified Listing\n\n👤 *Agent:* '+ag.n+'\n📞 '+(ag.phone||'+254 797 330 662')+'\n\n🔗 Full details: '+APP_URL+'/listing\n📲 Book viewing: '+APP_URL+'\n\n_OMARI · omari.co.ke · M-Pesa Accepted_';
   },
   diaspora:function(p,ag){
     var usd=p.raw?'(approx. USD '+Math.round(p.raw/130).toLocaleString()+')':'';
-    return '🇰🇪 *Investing in Kenya from Abroad?*\n\n*'+p.n+'*\n📍 '+p.l+'\n💰 '+p.p+(p.s||'')+' '+usd+'\n\n🏠 '+(p.beds?p.beds+' Bed · ':'')+( p.baths?p.baths+' Bath · ':'')+p.sz+'\n\n✅ Verified listing · Title deed confirmed\n📹 Virtual tour available — explore remotely\n📅 Live video call with agent available\n💳 USD/GBP/SWIFT payments accepted\n📜 Legal escrow & conveyancing support\n\n👤 *Agent:* '+ag.n+'\n📞 '+(ag.phone||'+254 700 123 456')+'\n\n🔗 '+APP_URL+'/listing\n\n_OMARI — Trusted by the Kenyan Diaspora_';
+    return '🇰🇪 *Investing in Kenya from Abroad?*\n\n*'+p.n+'*\n📍 '+p.l+'\n💰 '+p.p+(p.s||'')+' '+usd+'\n\n🏠 '+(p.beds?p.beds+' Bed · ':'')+( p.baths?p.baths+' Bath · ':'')+p.sz+'\n\n✅ Verified listing · Title deed confirmed\n📹 Virtual tour available — explore remotely\n📅 Live video call with agent available\n💳 USD/GBP/SWIFT payments accepted\n📜 Legal escrow & conveyancing support\n\n👤 *Agent:* '+ag.n+'\n📞 '+(ag.phone||'+254 797 330 662')+'\n\n🔗 '+APP_URL+'/listing\n\n_OMARI — Trusted by the Kenyan Diaspora_';
   }
 };
 
@@ -2168,7 +2276,7 @@ function openShareModal(propId){
   av.textContent=ag.i; av.className='sab-av '+(ag.avbg?'':ag.avc);
   if(ag.avbg)av.style.background=ag.avbg; else av.style.background='';
   document.getElementById('sh-ag-name').textContent=ag.n+' · '+ag.tx;
-  document.getElementById('sh-ag-info').textContent='OMARI Verified Agent · '+(ag.phone||'+254 700 123 456');
+  document.getElementById('sh-ag-info').textContent='OMARI Verified Agent · '+(ag.phone||'+254 797 330 662');
   // Reset tabs
   document.querySelectorAll('.stab').forEach(function(t){t.classList.remove('on');});
   var firstTab=document.querySelector('.stab');if(firstTab)firstTab.classList.add('on');
@@ -2253,20 +2361,10 @@ function shareToSMS(){
   }
   var p=PROPS[_sharePropId];if(!p)return;
   var ag=AGENTS[p.ag];
-  sms=p.n+' - '+p.l+' - '+p.p+(p.s||'')+'. Contact '+ag.n+': '+(ag.phone||'+254 700 123 456')+'. OMARI: '+APP_URL;
+  sms=p.n+' - '+p.l+' - '+p.p+(p.s||'')+'. Contact '+ag.n+': '+(ag.phone||'+254 797 330 662')+'. OMARI: '+APP_URL;
   window.location.href='sms:?body='+encodeURIComponent(sms);
   T('Opening SMS…');
 }
-function agentShareTo(platform){
-  var listings=Object.keys(PROPS).filter(function(id){return PROPS[id].ag==='agt-ak';});
-  _sharePropId=listings[0]||'buy1';
-  _shareTab='full'; updateShareCopy();
-  if(platform==='whatsapp')shareToWhatsApp();
-  else if(platform==='facebook')shareToFacebook();
-  else if(platform==='instagram')shareToInstagram();
-  else if(platform==='x')shareToX();
-}
-
 // ══════════════════════════════════════════════════
 // VIRTUAL TOUR v2 — FULL ROOM NAVIGATION
 // ══════════════════════════════════════════════════
@@ -2968,7 +3066,7 @@ function showMapInfoWindow(marker, id) {
     + '<button class="map-iw-btn map-iw-secondary" onclick="omariInfoWindow.close();openVirtualTour2(\'' + id + '\')">🏠 Tour</button>'
     + '<button class="map-iw-btn map-iw-secondary" onclick="omariInfoWindow.close();openShareModal(\'' + id + '\')">📤</button>'
     + '</div>'
-    + '<div style="margin-top:8px;font-size:11px;color:#8A8070;">Agent: ' + ag.n + ' · ' + (ag.phone||'+254 700 123 456') + '</div>'
+    + '<div style="margin-top:8px;font-size:11px;color:#8A8070;">Agent: ' + ag.n + ' · ' + (ag.phone||'+254 797 330 662') + '</div>'
     + '</div>';
 
   omariInfoWindow.setContent(content);
@@ -3297,13 +3395,34 @@ function showDiag(lines) {
 // ══════════════════════════════════════════════════════
 // BLOG ARTICLE MODAL
 // ══════════════════════════════════════════════════════
+// WI-22: this held six articles, two of which were pure invented market
+// research published under OMARI's own name:
+//   b1 'Kenya property market grows 5.3% in 2025' -- sector growth, national
+//      GDP, '73% of urban dwellers renting', and a 'Key data' line of per-area
+//      YoY movements, none of it measured by anything.
+//   b4 'Ruiru vs Kitengela vs Juja - best ROI' -- per-town appreciation and
+//      rental-yield figures, invented the same way.
+// Both are gone rather than refreshed: OMARI has no market-data source, and a
+// new set of numbers would be the same defect with a later date on it.
+//
+// The four that remain are process guidance, which is genuinely useful and
+// needs no invented statistic to stand up. Where they previously opened on a
+// borrowed-sounding figure ('Over 4 million Kenyans abroad...', '73% of urban
+// Kenyans renting') that figure is gone; where they quote money, the text now
+// says plainly that OMARI does not track the number and points at whoever
+// actually sets it. The buy-vs-rent example is explicitly labelled
+// illustrative -- an illustration that says so is honest, a figure presented
+// as measured fact is not.
+//
+// The `date` field is gone too. Nothing was published on those dates; they
+// implied an editorial schedule that has never existed. openBlogArticle() no
+// longer prints a byline for the same reason -- it used to stamp every
+// article 'OMARI Research' regardless of which one it was.
 var BLOG_ARTICLES = {
-  b1:{cat:'Market News',title:'Kenya property market grows 5.3% in 2025 — satellite towns lead the charge',date:'Apr 2026',read:'5 min read',body:'Kenya\'s real estate sector grew 5.3% in early 2025, outpacing national GDP growth of 4.9%. While prime Nairobi suburbs like Westlands and Kilimani saw 2–3% price corrections due to increased supply, satellite towns like Ruiru, Kitengela, and Juja appreciated 4–6%.\n\nRental demand remains robust with 73% of urban dwellers currently renting. KMRC-backed mortgage uptake rose 15% among middle-income earners.\n\nFor investors, the data points to a clear opportunity in satellite town residential and in affordable rental units. Areas within 30km of Nairobi CBD with good infrastructure access are showing the strongest yield improvements.\n\n📊 Key data: Ruiru +7.8%, Kitengela +5.4%, Juja +4.9%, Westlands -2.4%, Kilimani -1.8%.'},
-  b2:{cat:'Buying Guide',title:'Ardhi Sasa: how Kenya\'s digital title deed system reduces fraud',date:'Mar 2026',read:'8 min read',body:'Ardhi Sasa is Kenya\'s digital land registry platform. It digitises all land records and allows title deed searches, transfers, and verifications online.\n\nFor buyers:\n• Visit lands.go.ke and search the land reference number\n• Confirm registered owner name matches the seller\n• Check for any encumbrances, cautions, or charges\n• Use a registered conveyancer for the actual transfer\n\nThe rollout has significantly reduced title fraud — but not all counties are fully digitised yet. Always verify AND do a physical site visit.'},
-  b3:{cat:'Investment',title:'KMRC mortgages: how to qualify for a subsidised home loan in 2026',date:'Mar 2026',read:'6 min read',body:'The Kenya Mortgage Refinancing Company works with primary lenders to offer mortgages at 9–10% vs the commercial rate of 13–15%.\n\nTo qualify:\n• Earn under KES 150,000/month (affordable housing tier)\n• Buy in an approved scheme\n• Borrow through a participating bank: KCB, Equity, NCBA, Co-op\n• Max loan: KES 8M (affordable) or KES 40M (market rate)\n\nDiaspora Kenyans can access KMRC through local banks with proper documentation.'},
-  b4:{cat:'Neighbourhood Data',title:'Ruiru vs Kitengela vs Juja — best ROI in 2026?',date:'Feb 2026',read:'10 min read',body:'All three satellite towns are appreciating but for different reasons:\n\n🏘️ Ruiru — 7.8% YoY appreciation, 6.5% rental yield. Driven by Thika Road and Eastern Bypass. Best for capital growth.\n\n🏘️ Kitengela — 5.4% appreciation, 7.2% rental yield. SGR proximity and highway access. Best for rental income.\n\n🏘️ Juja — 4.9% appreciation, 6.8% rental yield. JKUAT student demand. Best entry price at KES 3.5M–6M.\n\nVerdict: Ruiru for capital appreciation, Kitengela for yield, Juja for affordability.'},
-  b5:{cat:'Buying Guide',title:'Renting vs buying in Kenya: a 2026 financial breakdown',date:'Feb 2026',read:'7 min read',body:'With 73% of urban Kenyans renting and mortgage rates at 13–15%, the buy vs rent debate is very much alive.\n\nExample: KES 15M apartment in Kilimani, rent KES 70K/month. Buying at 20% down + 13% rate over 20 years = KES 152K/month mortgage — more than double the rent.\n\nHowever after year 8, your equity builds faster than the rental income you\'re saving.\n\n✅ Buy if: staying 7+ years AND have 25%+ down payment.\n❌ Rent if: under 7 year horizon OR under 20% saved. The calculation changes dramatically outside Nairobi where prices are lower.'},
-  b6:{cat:'Investment',title:'Diaspora guide: buying property in Kenya remotely',date:'Jan 2026',read:'12 min read',body:'Over 4 million Kenyans abroad send KES 650B+ annually in remittances — a growing portion into property.\n\nKey requirements:\n1. KRA PIN — get online via iTax\n2. KYC documents — passport, proof of address, bank statements\n3. Power of Attorney — allows a trusted person to sign for you\n4. Forex transfer — USD/GBP to KES via banks or M-Pesa GlobalPay\n5. Conveyancer — MUST use a locally registered advocate\n\n⚠️ Watch out for: title fraud (use Ardhi Sasa), off-plan delays (demand bank guarantees), inflated diaspora pricing.\n\nOMARI offers virtual tours, agent video calls, and verified listings specifically for diaspora buyers.'}
+  b2:{cat:'Buying Guide',title:'Ardhi Sasa: how Kenya’s digital title deed system reduces fraud',read:'8 min read',body:'Ardhi Sasa is Kenya\'s digital land registry platform. It digitises land records and allows title deed searches, transfers, and verifications online.\n\nFor buyers:\n• Visit lands.go.ke and search the land reference number\n• Confirm the registered owner name matches the seller\n• Check for any encumbrances, cautions, or charges\n• Use a registered conveyancer for the actual transfer\n\nNot all counties are fully digitised yet, so an online check is necessary but not sufficient. Always verify AND do a physical site visit.'},
+  b3:{cat:'Investment',title:'KMRC mortgages: how qualifying for a subsidised home loan works',read:'6 min read',body:'The Kenya Mortgage Refinancing Company (KMRC) refinances participating lenders so they can offer home loans below their standard commercial rates. You borrow from a participating bank, not from KMRC directly.\n\nHow qualifying works:\n• The affordable-housing tier is income-capped, so your monthly income decides which tier you fall into\n• The property normally has to sit within an approved scheme\n• You apply through a participating primary lender\n• Diaspora Kenyans can access KMRC-backed products through local banks with full KYC documentation\n\nThe rates, income caps and maximum loan sizes are set by KMRC and the lender, and they change. OMARI does not track them, so ask a participating bank for their current terms before you budget around any number.'},
+  b5:{cat:'Buying Guide',title:'Renting vs buying in Kenya: how to think about it',read:'7 min read',body:'Whether renting or buying works out better in Kenya comes down to how long you will stay and how much deposit you have, far more than to any headline rate.\n\nA worked example — illustrative figures, not a quote: a KES 15M apartment renting at KES 70K/month. With a 20% deposit over 20 years, a mortgage priced around 13% would cost roughly KES 152K/month, more than double the rent. Early on, most of that payment is interest rather than equity.\n\nThe crossover comes several years in, once equity builds faster than the rent you would otherwise have paid.\n\n✅ Buying tends to win if you are staying 7+ years AND have 25%+ saved.\n❌ Renting tends to win if your horizon is shorter OR your deposit is under 20%.\n\nRun your own numbers with a real rate from your lender — the Mortgage Calculator on any listing does the arithmetic. Outside Nairobi, where prices are lower, the balance shifts noticeably.'},
+  b6:{cat:'Investment',title:'Diaspora guide: buying property in Kenya remotely',read:'12 min read',body:'Buying from abroad is routine, but the order of operations matters.\n\nKey requirements:\n1. KRA PIN — get one online via iTax\n2. KYC documents — passport, proof of address, bank statements\n3. Power of Attorney — lets someone you trust sign on your behalf\n4. Forex transfer — USD/GBP to KES via banks or M-Pesa GlobalPay\n5. Conveyancer — you MUST use a locally registered advocate\n\n⚠️ Watch out for: title fraud (verify on Ardhi Sasa), off-plan delays (demand bank guarantees), and inflated pricing quoted to overseas buyers.\n\nOMARI offers virtual tours, agent video calls, and verified listings for buyers who cannot view in person.'}
 };
 
 function openBlogArticle(id) {
@@ -3323,7 +3442,12 @@ function openBlogArticle(id) {
     +'<div class="mh"><div>'
       +'<div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:var(--gm);margin-bottom:4px;">'+a.cat+'</div>'
       +'<div class="mt" style="font-size:17px;line-height:1.35;">'+a.title+'</div>'
-      +'<div style="font-size:12px;color:var(--stone);margin-top:5px;">OMARI Research · '+a.date+' · '+a.read+'</div>'
+      // WI-22: this printed 'OMARI Research · <date> · <read>' on every article,
+      // stamping a byline and a publication date onto all six regardless of
+      // which one it was and regardless of the fact that nothing was published
+      // on those dates. Reading time is a property of the text itself, so it
+      // stays; the invented attribution does not.
+      +'<div style="font-size:12px;color:var(--stone);margin-top:5px;">'+a.read+'</div>'
     +'</div><button class="mx" onclick="CM(\'m-blog\')">✕</button></div>'
     +'<div class="mb">'+bodyHtml
       +'<div style="border-top:1px solid var(--bdr);padding-top:16px;margin-top:8px;display:flex;gap:9px;">'
@@ -3478,18 +3602,30 @@ async function loadRealRecentlyViewed(){
   } catch(err){ console.error('Failed to load recently viewed:', err); }
 }
 
+// Renders every Recently Viewed strip currently in the document, not just one.
+// The home page and the buyer dashboard each render their own strip, and this
+// used to find them with getElementById('rv-section'/'rv-strip') -- ids that
+// BOTH pages emit. index.html keeps every page in the DOM at once and #home is
+// rendered first (renderAll -> renderHomePage), so the lookup always resolved
+// to home's copy and the dashboard's strip was never filled for anyone, while
+// its own header stayed visible above the gap. Keyed off classes now, so each
+// section owns the strip inside it.
+//
+// A section may also contain a [data-rv-empty] block: if it does, that block is
+// shown in place of the strip when there's nothing to list (the buyer
+// dashboard, where the panel has a visible header that would otherwise sit over
+// nothing). A section without one is hidden wholesale when empty, which is what
+// the home page still wants.
 async function renderRecentlyViewed(){
-  var sec=document.getElementById('rv-section');
-  var strip=document.getElementById('rv-strip');
-  if(!sec||!strip)return;
+  var sections=document.querySelectorAll('.rv-section');
+  if(!sections.length)return;
   await loadRealRecentlyViewed();
   REAL_RECENTLY_VIEWED_CACHE.forEach(function(r){ REAL_PROPERTIES_CACHE[r.id]=r; });
   var slotsLeft = Math.max(0, 8 - REAL_RECENTLY_VIEWED_CACHE.length);
   var mockIds = recentlyViewed.slice(0, slotsLeft);
   var dashCount = document.getElementById('user-dashboard-rv-count');
   if(dashCount) dashCount.textContent = String(REAL_RECENTLY_VIEWED_CACHE.length + mockIds.length);
-  if(REAL_RECENTLY_VIEWED_CACHE.length===0 && mockIds.length===0){sec.style.display='none';return;}
-  sec.style.display='block';
+  var isEmpty = REAL_RECENTLY_VIEWED_CACHE.length===0 && mockIds.length===0;
   var realChips = REAL_RECENTLY_VIEWED_CACHE.map(function(r){
     var id = safeInteger(r.id);
     if(id === null) return '';
@@ -3508,7 +3644,28 @@ async function renderRecentlyViewed(){
       +'<div style="min-width:0;"><div class="rv-chip-name">'+p.n+'</div><div class="rv-chip-price">'+p.p+(p.s||'')+'</div></div>'
     +'</div>';
   }).join('');
-  strip.innerHTML = realChips + mockChips;
+  sections.forEach(function(sec){
+    var strip=sec.querySelector('.rv-strip');
+    if(!strip)return;
+    var emptyState=sec.querySelector('[data-rv-empty]');
+    // Chrome/filter controls ("History", "Clear") that only make sense once
+    // there's actually something listed.
+    var filledOnly=sec.querySelectorAll('[data-rv-filled]');
+    if(isEmpty){
+      strip.innerHTML='';
+      if(!emptyState){ sec.style.display='none'; return; }
+      sec.style.display='block';
+      strip.style.display='none';
+      emptyState.style.display='';
+      filledOnly.forEach(function(el){ el.style.display='none'; });
+      return;
+    }
+    sec.style.display='block';
+    strip.style.display='';
+    if(emptyState) emptyState.style.display='none';
+    filledOnly.forEach(function(el){ el.style.display=''; });
+    strip.innerHTML = realChips + mockChips;
+  });
 }
 
 function clearRecentlyViewed(){
@@ -3764,14 +3921,19 @@ function openAbout(){
           +'<div style="font-size:13px;color:var(--stone);">Nairobi, Kenya · Est. 2024 · Reg. PVT-2024-KE-08812</div></div>'
         +'</div>'
         +'<p style="font-size:13.5px;color:var(--stone);line-height:1.8;margin-bottom:14px;">OMARI is Kenya\'s most trusted real estate platform — connecting buyers, renters, investors, and agents with verified properties across all 47 counties. Built by Kenyans, for Kenya.</p>'
+        // WI-22: a second copy of the About page's fabricated stat cards lived
+        // here (3,200+ / 820+ / 50K+), so the same invented figures appeared in
+        // two places. Now fed by the same loadPlatformStats() call as the About
+        // page, reusing its element ids -- and the monthly-visitors card is
+        // gone, since no analytics source exists to replace it with.
         +'<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:18px;">'
-          +'<div style="background:var(--sur2);border-radius:var(--r);padding:14px;text-align:center;border:1px solid var(--bdr);"><div style="font-family:\'Playfair Display\',serif;font-size:22px;font-weight:700;color:var(--dark);">3,200+</div><div style="font-size:11.5px;color:var(--stone);">Properties Listed</div></div>'
-          +'<div style="background:var(--sur2);border-radius:var(--r);padding:14px;text-align:center;border:1px solid var(--bdr);"><div style="font-family:\'Playfair Display\',serif;font-size:22px;font-weight:700;color:var(--dark);">820+</div><div style="font-size:11.5px;color:var(--stone);">Verified Agents</div></div>'
-          +'<div style="background:var(--sur2);border-radius:var(--r);padding:14px;text-align:center;border:1px solid var(--bdr);"><div style="font-family:\'Playfair Display\',serif;font-size:22px;font-weight:700;color:var(--dark);">50K+</div><div style="font-size:11.5px;color:var(--stone);">Monthly Visitors</div></div>'
+          +'<div style="background:var(--sur2);border-radius:var(--r);padding:14px;text-align:center;border:1px solid var(--bdr);"><div data-platform-stat="listings_total" style="font-family:\'Playfair Display\',serif;font-size:22px;font-weight:700;color:var(--dark);">—</div><div style="font-size:11.5px;color:var(--stone);">Properties Listed</div></div>'
+          +'<div style="background:var(--sur2);border-radius:var(--r);padding:14px;text-align:center;border:1px solid var(--bdr);"><div data-platform-stat="verified_agents" style="font-family:\'Playfair Display\',serif;font-size:22px;font-weight:700;color:var(--dark);">—</div><div style="font-size:11.5px;color:var(--stone);">Verified Agents</div></div>'
+          +'<div style="background:var(--sur2);border-radius:var(--r);padding:14px;text-align:center;border:1px solid var(--bdr);"><div data-platform-stat="counties_covered" style="font-family:\'Playfair Display\',serif;font-size:22px;font-weight:700;color:var(--dark);">—</div><div style="font-size:11.5px;color:var(--stone);">Counties Covered</div></div>'
         +'</div>'
         +'<div style="font-size:13px;color:var(--stone);line-height:1.8;">'
           +'<strong style="color:var(--dark);">Our Mission:</strong> To make property transactions in Kenya transparent, secure, and accessible — from the diaspora to the village.<br><br>'
-          +'<strong style="color:var(--dark);">Contact:</strong> hello@omari.co.ke · +254 700 123 456 · Westlands, Nairobi'
+          +'<strong style="color:var(--dark);">Contact:</strong> info@omariplatform.co.ke · +254 797 330 662 · Westlands, Nairobi'
         +'</div>'
         +'<div style="display:flex;gap:8px;margin-top:18px;">'
           +'<button class="btn bp" style="flex:1;justify-content:center;" onclick="SP(\'list-property\');CM(\'m-about\')">List a Property</button>'
@@ -3782,12 +3944,39 @@ function openAbout(){
     +'</div>';
     document.body.appendChild(existing);
   }
+  // This modal is built lazily, long after loadPlatformStats() ran at boot, so
+  // its stat cards would otherwise sit at "—" forever. Re-apply the cached
+  // response (and fetch it if boot's attempt failed or hasn't landed yet).
+  if (PLATFORM_STATS) applyPlatformStats(); else loadPlatformStats();
   OM2('m-about');
 }
 
-function openCareers(){
-  T('OMARI is hiring! Send your CV to careers@omari.co.ke — we\'re building the team in Nairobi 🚀');
+// Footer social icons -- no real OMARI accounts exist on any of these
+// platforms yet. Rather than link out to a fake/nonexistent external URL or
+// a dead "#" link, each icon opens this one shared, real, on-brand modal.
+// Swap this for a direct external link the moment a real account exists for
+// that platform -- this is meant to be replaced piecemeal, not all at once.
+function openSocialComingSoon(platform){
+  var existing = document.getElementById('m-social-soon');
+  if(!existing){
+    existing = document.createElement('div');
+    existing.id = 'm-social-soon';
+    existing.className = 'mo';
+    existing.addEventListener('click', function(e){ if(e.target===existing) CM('m-social-soon'); });
+    document.body.appendChild(existing);
+  }
+  existing.innerHTML = '<div class="md" style="max-width:400px;">'
+    +'<div class="mh"><div class="mt" id="social-soon-title">' + escapeHtml(platform) + '</div><button class="mx" onclick="CM(\'m-social-soon\')">✕</button></div>'
+    +'<div class="mb" style="text-align:center;padding:8px 4px 4px;">'
+      +'<div style="font-size:36px;margin-bottom:10px;">🚧</div>'
+      +'<div style="font-family:\'Playfair Display\',serif;font-size:17px;font-weight:700;color:var(--dark);margin-bottom:8px;">Coming soon</div>'
+      +'<p style="font-size:13px;color:var(--stone);line-height:1.7;margin-bottom:20px;">We\'re not on ' + escapeHtml(platform) + ' yet, but we\'re building a real presence there. Check back soon.</p>'
+      +'<button class="btn bg" style="width:100%;justify-content:center;" onclick="CM(\'m-social-soon\')">Close</button>'
+    +'</div>'
+  +'</div>';
+  OM2('m-social-soon');
 }
+window.openSocialComingSoon = openSocialComingSoon;
 
 // Shared renderer for the two legal-document modals below: turns a plain-text
 // block into real HTML, treating a line starting with "## " as a heading and
@@ -3853,7 +4042,7 @@ function openPrivacyPolicy(){
     '## 9. Changes to This Policy',
     'We will update the effective date above whenever this policy changes, and post the updated version here. Material changes will also be announced on the platform.',
     '## 10. Contact Us',
-    'OMARI Platform Ltd · Westlands, Nairobi, Kenya · hello@omari.co.ke · +254 700 123 456',
+    'OMARI Platform Ltd · Westlands, Nairobi, Kenya · info@omariplatform.co.ke · +254 797 330 662',
   ].join('\n');
   existing.innerHTML = '<div class="md mdw" style="max-width:640px;">'
     +'<div class="mh"><div class="mt">Privacy Policy</div><button class="mx" onclick="CM(\'m-privacy\')">✕</button></div>'
@@ -3881,7 +4070,7 @@ function openTermsOfService(){
     '## 2. Accounts and Roles',
     'OMARI offers five account types — buyer, agent, landlord, service provider, and admin — each with role-specific capabilities. You are responsible for keeping your password confidential and for all activity under your account. Agents must submit a real EARB licence for verification before receiving a Verified badge; service providers remain hidden from the public marketplace until an administrator verifies their profile.',
     '## 3. Listings and Verification',
-    'Agents and landlords are solely responsible for the accuracy of the listings they create, including price, description, and legal status of the property. OMARI\'s listing verification (an automated price/duplicate-content check, plus human review of submitted ownership documents) is a fraud-reduction measure, not a guarantee of legal title, and does not make OMARI a party to any resulting sale or lease. Report suspected fraudulent listings to hello@omari.co.ke.',
+    'Agents and landlords are solely responsible for the accuracy of the listings they create, including price, description, and legal status of the property. OMARI\'s listing verification (an automated price/duplicate-content check, plus human review of submitted ownership documents) is a fraud-reduction measure, not a guarantee of legal title, and does not make OMARI a party to any resulting sale or lease. Report suspected fraudulent listings to info@omariplatform.co.ke.',
     '## 4. Payments',
     'Bookings, rent, and service jobs are paid via M-Pesa directly through the platform. OMARI records every payment in a real, auditable ledger and takes a commission on stay bookings and, where configured, service jobs — never on rent payments, which are passed to the landlord in full. Landlords may separately subscribe to a recurring monthly premium for the rent-collection feature.',
     'Held funds (for example, a stay booking\'s payment) are released to the payee\'s available balance according to the type of transaction — at check-in for a stay, on job completion for a service job, or after a short holding window for rent — and can then be withdrawn to the recipient\'s own verified M-Pesa number. Withdrawals above a threshold set by OMARI require administrator approval before they are sent, as a fraud-prevention measure. Payout functionality may be unavailable at OMARI\'s discretion while it is being rolled out.',
@@ -3902,7 +4091,7 @@ function openTermsOfService(){
     '## 10. Changes to These Terms',
     'We will update the effective date above whenever these Terms change, and post the updated version here. Continued use of OMARI after a change constitutes acceptance of the updated Terms.',
     '## 11. Contact Us',
-    'OMARI Platform Ltd · Westlands, Nairobi, Kenya · hello@omari.co.ke · +254 700 123 456',
+    'OMARI Platform Ltd · Westlands, Nairobi, Kenya · info@omariplatform.co.ke · +254 797 330 662',
   ].join('\n');
   existing.innerHTML = '<div class="md mdw" style="max-width:640px;">'
     +'<div class="mh"><div class="mt">Terms of Service</div><button class="mx" onclick="CM(\'m-terms\')">✕</button></div>'
@@ -3925,15 +4114,13 @@ setTimeout(initSearchOverlay, 300);
 document.querySelectorAll('.fln').forEach(function(l){
   var t=l.textContent.trim();
   if(t==='About OMARI'||t==='About')          l.onclick=function(){SP('about');};
-  if(t==='Careers')                           l.onclick=openCareers;
   if(t==='Blog'||t==='Blog & Insights')       l.onclick=function(){SP('blog');};
   if(t==='+ List a Property'||t==='List a Property') l.onclick=function(){SP('list-property');};
-  if(t==='Market Trends')                     l.onclick=function(){SP('market');};
+  // 'Market Trends' handled here until WI-22 removed that page (fabricated
+  // price index). No footer link carries that label any more either.
   if(t==='🗺️ Map Search')                    l.onclick=function(){SP('map-search');};
   if(t==='🔔 Property Alerts')                l.onclick=function(){SP('alerts');};
-  if(t==='♡ Saved Properties')               l.onclick=function(){SP('wishlist');};
   if(t==='🎨 Interior Decor')               l.onclick=function(){SP('decor');};
-  if(t==='💬 Messages')                      l.onclick=function(){SP('messages');};
 });
 
 // ══════════════════════════════════════════════════════════════
@@ -3970,6 +4157,9 @@ async function ldpLoadAll(force) {
     LDP_MAINTENANCE = maintRes.ok ? await maintRes.json() : [];
     LDP_DOCS        = docsRes.ok ? await docsRes.json() : [];
     LDP_PROPERTIES  = propsRes.ok ? await propsRes.json() : [];
+    // Same reason as loadCRMData()'s identical line -- openShareModal()/
+    // shareTo*() read a real listing from REAL_PROPERTIES_CACHE by id.
+    LDP_PROPERTIES.forEach(function (p) { REAL_PROPERTIES_CACHE[p.id] = p; });
     LDP_MESSAGES    = msgsRes.ok ? await msgsRes.json() : [];
     LDP_LOADED = true;
   } catch (err) {
@@ -4009,6 +4199,16 @@ function ldpUpdateSummaries() {
   var name = (window.currentUser && window.currentUser.name) || 'Landlord';
   set('ldp-user-name', name);
   set('ldp-user-avatar', ldpTenantInitials(name));
+
+  // WI-22: the portal opens straight onto #ldp-dashboard without going through
+  // ldpNav(), so the topbar kept whatever the static markup said until the
+  // landlord clicked a nav item. Paint it here from the real session instead.
+  ldpApplyTopbar('ldp-dashboard');
+
+  // Same defect, separate element: the Messages view's own header hardcoded
+  // "Inbox · 2 unread" for everyone.
+  var unread = ldpThreads().filter(function(t) { return t.unread; }).length;
+  set('ldp-msgs-inbox-sub', 'Inbox · ' + unread + ' unread');
 
   set('ldp-stat-props', o.total_properties);
   set('ldp-stat-occupied', o.occupied_units + ' / ' + o.total_properties);
@@ -4132,6 +4332,29 @@ function closeLandlordPortal() {
 }
 
 // ── Navigation ────────────────────────────────────────────────
+
+// Topbar title/subtitle for each portal view. Extracted from ldpNav() (WI-22)
+// because the portal's *initial* view never went through ldpNav at all:
+// openLandlordPortal() switches nothing, so whatever was in the static markup
+// stayed on screen until the landlord happened to click a nav item. That markup
+// read "Good morning, James · April 2026" -- someone else's first name and a
+// hardcoded month -- so every landlord was greeted as James until they
+// navigated. Now both the initial render (ldpUpdateSummaries) and every
+// subsequent nav read from this one place, so they cannot disagree.
+function ldpApplyTopbar(viewId) {
+  var info = document.getElementById('ldp-topbar-info');
+  var t = topbarFor(viewId, {
+    userName: window.currentUser && window.currentUser.name,
+    overview: LDP_OVERVIEW,
+    tenants: LDP_TENANTS,
+    maintenance: LDP_MAINTENANCE,
+    unreadMessages: ldpThreads().filter(function(t) { return t.unread; }).length,
+  });
+  if (!info || !t) return;
+  info.innerHTML = '<div class="ldp-topbar-title">'+escapeHtml(t.title)+'</div>'
+    +'<div class="ldp-topbar-sub">'+escapeHtml(t.sub)+'</div>';
+}
+
 function ldpNav(navEl, viewId) {
   closePortalSidebar(); // tapping a nav item closes the mobile drawer
   // Update sidebar active state
@@ -4144,32 +4367,8 @@ function ldpNav(navEl, viewId) {
   document.querySelectorAll('.ldp-view').forEach(function(v) { v.classList.remove('active'); });
   var target = document.getElementById(viewId);
   if (target) target.classList.add('active');
-  // Update topbar title
-  var titles = {
-    'ldp-dashboard':'Landlord Dashboard','ldp-properties':'My Properties',
-    'ldp-tenants':'Tenants','ldp-rent':'Rent Collection',
-    'ldp-analytics':'Analytics','ldp-maintenance':'Maintenance Requests',
-    'ldp-messages-v':'Messages','ldp-docs':'Documents','ldp-settings':'Settings'
-  };
-  var openMaint = LDP_MAINTENANCE.filter(function(m) { return m.status !== 'completed' && m.status !== 'done'; }).length;
-  var unreadMsgs = ldpThreads().filter(function(t) { return t.unread; }).length;
-  var firstName = ((window.currentUser && window.currentUser.name) || 'there').split(' ')[0];
-  var subs = {
-    'ldp-dashboard': 'Good day, ' + firstName + ' · ' + new Date().toLocaleDateString('en-KE', { month: 'long', year: 'numeric' }),
-    'ldp-properties': LDP_OVERVIEW.total_properties + ' propert' + (LDP_OVERVIEW.total_properties === 1 ? 'y' : 'ies') + ' listed',
-    'ldp-tenants': LDP_TENANTS.filter(function(t) { return t.status === 'active'; }).length + ' active tenant(s) across ' + LDP_OVERVIEW.total_properties + ' properties',
-    'ldp-rent': 'KES ' + LDP_OVERVIEW.monthly_income.toLocaleString() + ' collected · KES ' + LDP_OVERVIEW.outstanding.toLocaleString() + ' outstanding',
-    'ldp-analytics':'Income, occupancy, and yield trends',
-    'ldp-maintenance': openMaint + ' open request(s)',
-    'ldp-messages-v': 'Inbox · ' + unreadMsgs + ' unread',
-    'ldp-docs':'Leases, receipts, compliance documents',
-    'ldp-settings':'Account & notification preferences'
-  };
-  var info = document.getElementById('ldp-topbar-info');
-  if (info && titles[viewId]) {
-    info.innerHTML = '<div class="ldp-topbar-title">'+titles[viewId]+'</div>'
-      +'<div class="ldp-topbar-sub">'+(subs[viewId]||'')+'</div>';
-  }
+  // Update topbar title/subtitle (shared with the initial render -- see ldpApplyTopbar)
+  ldpApplyTopbar(viewId);
   // Scroll to top
   var ca = document.getElementById('ldp-content-area');
   if (ca) ca.scrollTop = 0;
@@ -4419,13 +4618,44 @@ async function ldpWithdraw() {
 window.ldpWithdraw = ldpWithdraw;
 
 // ── Rent Collection Premium subscription ──────────────────────
+// WI-22: the Landlord Portal dashboard had a hardcoded "Portfolio Manager ·
+// Active Subscription · Renews May 1, 2026" banner that every landlord saw
+// whether or not they had ever subscribed. The real state was already being
+// fetched here, but only rendered into #ldp-subscription-body over in
+// Settings, so the two views of the same fact disagreed. Both are now painted
+// from this one response, so they cannot drift again.
+function ldpRenderSubscriptionBanner(state, sub) {
+  const el = document.getElementById('ldp-sub-banner');
+  if (!el) return;
+  const b = subscriptionBanner(state, sub);
+  const muted = b.status === 'active' ? '' : ' style="background:var(--sur2);color:var(--stone);"';
+  const gotoSettings = 'ldpNav(document.querySelector(\'.ldp-nav-item:last-child\'),\'ldp-settings\')';
+  const button = b.action === 'manage'
+    ? '<button class="ldp-btn-outline" onclick="' + gotoSettings + '">Manage →</button>'
+    : b.action === 'plans'
+      ? '<button class="ldp-btn-outline" onclick="' + gotoSettings + '">See plans →</button>'
+      : '';
+  el.style.display = '';
+  el.innerHTML = '<div class="ldp-sub-badge"' + muted + '>' + escapeHtml(b.badge) + '</div>'
+    + '<div style="flex:1">'
+      + '<div style="font-size:13.5px;font-weight:600;color:var(--dark);">' + escapeHtml(b.title) + '</div>'
+      + '<div style="font-size:12px;color:var(--stone);margin-top:2px;">' + escapeHtml(b.detail) + '</div>'
+    + '</div>'
+    + button;
+}
+
 async function ldpLoadSubscription() {
   const el = document.getElementById('ldp-subscription-body');
-  if (!el) return;
   try {
     const res = await fetch('/api/landlord/subscription', { headers: crmAuthHeaders() });
-    if (!res.ok) { el.innerHTML = '<div style="color:var(--stone);font-size:13px;">Unable to load subscription status.</div>'; return; }
+    if (!res.ok) {
+      if (el) el.innerHTML = '<div style="color:var(--stone);font-size:13px;">Unable to load subscription status.</div>';
+      ldpRenderSubscriptionBanner('error');
+      return;
+    }
     const sub = await res.json();
+    ldpRenderSubscriptionBanner('ok', sub);
+    if (!el) return;
     if (sub.active) {
       const next = sub.next_charge_at ? new Date(sub.next_charge_at).toLocaleDateString('en-KE', { year: 'numeric', month: 'short', day: 'numeric' }) : '—';
       el.innerHTML = '<div><span class="ldp-pill high">Active</span></div>'
@@ -4437,7 +4667,8 @@ async function ldpLoadSubscription() {
     }
   } catch (err) {
     console.error('Failed to load subscription:', err);
-    el.innerHTML = '<div style="color:var(--stone);font-size:13px;">Unable to reach the server — check your connection.</div>';
+    if (el) el.innerHTML = '<div style="color:var(--stone);font-size:13px;">Unable to reach the server — check your connection.</div>';
+    ldpRenderSubscriptionBanner('error');
   }
 }
 
@@ -4664,7 +4895,7 @@ function ldpRenderProperties() {
         +'<td><span class="ldp-pill '+(occupied ? 'high' : 'low')+'"><span class="ldp-dot2"></span>'+(occupied ? 'Occupied' : 'Vacant')+'</span></td>'
         +'<td>KES '+Number(p.price).toLocaleString()+'</td>'
         +'<td><span class="ldp-pill '+(p.status==='live'?'high':'mid')+'">'+st+'</span></td>'
-        +'<td>'+verifyCell+'</td>'
+        +'<td>'+verifyCell+' <span class="ldp-card-act" onclick="openShareModal('+p.id+')">📢 Share</span></td>'
       +'</tr>';
     }).join('')
   +'</tbody></table></div>';
@@ -5305,11 +5536,12 @@ function openAIChat(){
       +'</div>'
       +'<div id="ai-msgs" style="flex:1;overflow-y:auto;padding:16px 20px;display:flex;flex-direction:column;gap:11px;">'
         +'<div style="align-self:flex-start;background:var(--sur2);border-radius:10px;padding:11px 14px;font-size:13.5px;color:var(--dark);max-width:85%;line-height:1.6;">'
-          +'👋 Hi! I\'m your OMARI AI assistant. Ask me about:<br>'
-          +'• Properties in any Nairobi neighbourhood<br>'
-          +'• Current market prices &amp; trends<br>'
-          +'• Mortgage calculations<br>'
-          +'• Buying vs renting advice'
+          +'👋 Hi! I\'m your OMARI assistant. Ask me about:<br>'
+          +'• Stays, land and listings on the platform<br>'
+          +'• Verified agents and how to reach them<br>'
+          +'• Home service providers<br>'
+          +'• Buying from abroad<br>'
+          +'<span style="color:var(--stone);font-size:12.5px;">I answer from real listings — if I don\'t have something loaded, I\'ll say so rather than guess.</span>'
         +'</div>'
       +'</div>'
       +'<div style="padding:12px 16px;border-top:1px solid var(--bdr);display:flex;gap:8px;flex-shrink:0;">'
@@ -5327,32 +5559,12 @@ function openAIChat(){
   },150);
 }
 
-function getAIReply(q){
-  var ql=q.toLowerCase();
-  if(ql.includes('price')||ql.includes('cost')||ql.includes('how much')){
-    return '💰 <strong>Current Nairobi price ranges:</strong><br>• Karen/Runda: KES 50M–200M (sale)<br>• Westlands: KES 15M–60M (sale) · KES 80K–200K/mo (rent)<br>• Kilimani: KES 8M–35M (sale) · KES 50K–150K/mo (rent)<br>• Ruiru/Juja: KES 3M–12M (land &amp; housing)<br><br>Would you like to see specific listings?';
-  }
-  if(ql.includes('mortgage')||ql.includes('loan')||ql.includes('finance')){
-    return '🏦 <strong>Mortgage options in Kenya:</strong><br>• Commercial banks: 13–15% p.a. (KCB, Equity, NCBA)<br>• KMRC subsidised: 9–10% p.a. (for qualifying buyers)<br>• Max loan: up to 90% of property value<br><br>For a KES 10M property at 13% over 20 yrs = ~KES 117K/month. Use our <strong>Mortgage Calculator</strong> for exact figures!';
-  }
-  if(ql.includes('karen')||ql.includes('westlands')||ql.includes('kilimani')||ql.includes('ngong')){
-    var area=ql.includes('karen')?'Karen':ql.includes('westlands')?'Westlands':ql.includes('kilimani')?'Kilimani':'Ngong Road';
-    return '📍 <strong>'+area+' overview:</strong><br>• Very popular with expats &amp; upper-middle class<br>• Good schools, malls, and security<br>• Prices appreciated ~6% in 2025<br>• Strong rental demand year-round<br><br>I can show you available listings in '+area+' — just say the word!';
-  }
-  if(ql.includes('rent')||ql.includes('rental')){
-    return '🔑 <strong>Renting in Nairobi:</strong><br>• Bedsitter: KES 8K–25K/mo<br>• 1-bed apartment: KES 20K–60K/mo<br>• 2-bed apartment: KES 35K–120K/mo<br>• 3-bed house: KES 60K–250K/mo<br><br>Always budget for 2 months deposit + 1 month agent fee upfront.';
-  }
-  if(ql.includes('land')||ql.includes('plot')||ql.includes('acre')){
-    return '📐 <strong>Land investment in Kenya:</strong><br>• Ruaka (1/8 acre): KES 6M–12M<br>• Juja/Ruiru (1 acre): KES 2M–6M<br>• Ngong Road (1 acre): KES 8M–18M<br>• Malindi (commercial): KES 15M–40M<br><br>Always verify title deed via Ardhi Sasa before purchase!';
-  }
-  if(ql.includes('diaspora')||ql.includes('abroad')||ql.includes('uk')||ql.includes('usa')){
-    return '🌍 <strong>Investing from the diaspora:</strong><br>• Get a KRA PIN online via iTax<br>• Use Power of Attorney for a trusted local rep<br>• Transfer funds via M-Pesa GlobalPay or SWIFT<br>• All our verified listings include virtual tours<br>• Book a live video call with any agent<br><br>Check out our <strong>Market Trends → Diaspora</strong> section for more!';
-  }
-  if(ql.includes('hello')||ql.includes('hi ')||ql.includes('hii')||ql.includes('habari')){
-    return '👋 Jambo! I\'m the OMARI AI assistant. I can help you with property prices, mortgage estimates, neighbourhood insights, and finding the right home. What are you looking for?';
-  }
-  return '🤔 Great question! Here\'s what I can help with:<br>• <strong>Property prices</strong> — ask about any area<br>• <strong>Mortgages</strong> — rates, eligibility, calculations<br>• <strong>Neighbourhoods</strong> — Karen, Westlands, Kilimani, and more<br>• <strong>Land &amp; investment</strong> — satellite towns, yields<br>• <strong>Diaspora buying</strong> — remote purchase guide<br><br>Try asking: <em>"What are prices like in Karen?"</em>';
-}
+// getAIReply() used to live here: a second, older keyword matcher that
+// answered with its own invented price ranges and market percentages. It was
+// already dead code -- sendAIMsg() calls getAIReplyFull() directly and
+// window.getAIReply was overwritten with it further down -- so it was
+// unreachable, untested, and a standing invitation to fix the wrong copy.
+// Reply generation now lives in one place: src/js/ai-assistant.js.
 
 // Landlord Portal entry — called from home grid tile
 function openLandlordPortalFromHome(){
@@ -5470,7 +5682,6 @@ window.shareToFacebook=shareToFacebook;
 window.shareToInstagram=shareToInstagram;
 window.shareToX=shareToX;
 window.shareToSMS=shareToSMS;
-window.agentShareTo=agentShareTo;
 window.vtHotspot2=vtHotspot2;
 window.vt2Nav=vt2Nav;
 window.renderVT2=renderVT2;
@@ -5551,6 +5762,10 @@ async function loadCRMData(force) {
     const commData = commRes.ok ? await commRes.json() : { commissions: [] };
     CRM_COMMISSIONS = commData.commissions || [];
     CRM_LISTINGS = listingsRes.ok ? await listingsRes.json() : [];
+    // Feeds openShareModal()/shareTo*() -- they all read a real listing from
+    // REAL_PROPERTIES_CACHE by id. Without this, sharing one of the agent's
+    // own listings from "My Listings" would have nothing real to find.
+    CRM_LISTINGS.forEach(function (l) { REAL_PROPERTIES_CACHE[l.id] = l; });
     CRM_LOADED = true;
   } catch (err) {
     console.error('Failed to load CRM data:', err);
@@ -5615,6 +5830,7 @@ function renderMyListings() {
         + '<div style="font-size:12px;color:var(--stone);margin-top:2px;">' + escapeHtml(row.town || row.area || '') + (row.county ? ', ' + escapeHtml(row.county) : '') + ' · ' + priceLabel + '</div>'
       + '</div>'
       + '<div style="font-size:11px;font-weight:700;padding:4px 10px;border-radius:20px;background:' + st.bg + ';color:' + st.color + ';white-space:nowrap;">' + st.label + '</div>'
+      + '<button class="btn bg" style="font-size:11px;padding:6px 10px;flex-shrink:0;" onclick="openShareModal(' + row.id + ')" title="Share this listing">📢 Share</button>'
     + '</div>';
   }).join('');
 }
@@ -6752,7 +6968,6 @@ window.openNotifications    = openNotifications;
 window.clearAllNotifs       = clearAllNotifs;
 window.handleNotif          = handleNotif;
 window.openAbout            = openAbout;
-window.openCareers          = openCareers;
 window.renderDestinations   = renderDestinations;
 window.fetchPricingSuggestion = fetchPricingSuggestion;
 window.generateKRAReport    = generateKRAReport;
@@ -6883,197 +7098,55 @@ window.ldpRenderMaintFull = ldpRenderMaintFullFixed;
 // FIX 4: AI ASSISTANT — Answer about ALL app data, not just properties
 // ══════════════════════════════════════════════════════════════
 
-function getAIReplyFull(q) {
-  var ql = q.toLowerCase();
+// The assistant's reply text is generated by src/js/ai-assistant.js, which is
+// pure and unit-tested (tests/ai-assistant.test.js). This function is just the
+// bridge: it collects whatever real data this session actually holds, plus the
+// signed-in role, and hands both over.
+//
+// It used to be ~190 lines of keyword branches that answered Stays/Agents/Land
+// out of the hardcoded PROPS/AGENTS demo objects -- naming fictional properties
+// at fictional prices to real users -- and quoted market percentages OMARI has
+// never measured. It also had no role check of its own, despite being reachable
+// from the public homepage chat tile, so the landlord and CRM branches answered
+// for anyone who found the right keyword. Both problems are fixed in the module.
 
-  // ── TENANTS ────────────────────────────────────────────────
-  if (ql.includes('tenant') || ql.includes('overdue') || ql.includes('rent collection') || ql.includes('paid') || ql.includes('evict')) {
-    var rentPaid    = LDP_RENT.filter(function(r) { return r.status === 'paid'; }).length;
-    var rentPending = LDP_RENT.filter(function(r) { return r.status === 'pending'; }).length;
-    var rentOverdue = LDP_RENT.filter(function(r) { return r.status === 'overdue'; }).length;
-    var overdueNames = LDP_RENT.filter(function(r) { return r.status === 'overdue'; }).map(function(r) { return r.tenant_name; });
-    return '🏢 <strong>Tenant Overview (' + LDP_TENANTS.length + ' total):</strong><br>'
-      + '✅ Rent paid this period: ' + rentPaid + '<br>'
-      + '⏳ Pending: ' + rentPending + '<br>'
-      + '🚨 Overdue: ' + rentOverdue + '<br><br>'
-      + (overdueNames.length ? 'Overdue tenants: <strong>' + overdueNames.join(', ') + '</strong><br><br>' : '')
-      + 'Manage tenants and mark rent paid from the <strong>Landlord Portal → Tenants / Rent Collection</strong> tabs.';
-  }
-
-  // ── MAINTENANCE ────────────────────────────────────────────
-  if (ql.includes('mainten') || ql.includes('repair') || ql.includes('plumb') || ql.includes('electric') || ql.includes('broken') || ql.includes('leak') || ql.includes('fault') || ql.includes('fix')) {
-    var openItems = LDP_MAINTENANCE.filter(function(m) { return m.status !== 'completed' && m.status !== 'done'; });
-    var itemLines = openItems.slice(0, 5).map(function(m) {
-      var icon = m.priority === 'urgent' ? '🚨' : m.priority === 'high' ? '🔴' : m.priority === 'low' ? '🟢' : '🟡';
-      return icon + ' ' + (m.priority || 'medium') + ': ' + m.title + ' — ' + ldpPropTitle(m.listing_id);
-    }).join('<br>');
-    return '🔧 <strong>Maintenance Requests (' + openItems.length + ' open):</strong><br>'
-      + (itemLines || 'No open requests.') + '<br><br>'
-      + 'Use the <strong>"Find Provider"</strong> button in the Landlord Portal → Maintenance tab to navigate to the right service specialist.<br><br>'
-      + 'The system auto-detects the problem type (plumbing, electrical, etc.) and shows the best-rated available provider.';
-  }
-
-  // ── SERVICES / PROVIDERS ────────────────────────────────────
-  if (ql.includes('service') || ql.includes('provider') || ql.includes('book') || ql.includes('plumber') || ql.includes('cleaner') || ql.includes('electrician') || ql.includes('carpenter') || ql.includes('pest') || ql.includes('landscap')) {
-    return '🛠️ <strong>Home Services:</strong><br>'
-      + 'Plumbing, electrical, cleaning, carpentry, landscaping, security and more — real, verified providers with live pricing and ratings.<br><br>'
-      + 'See them under the <strong>Providers</strong> tab in Services — book via the <strong>Services</strong> tab or let the system auto-assign from a maintenance request.';
-  }
-
-  // ── CRM / LEADS ────────────────────────────────────────────
-  if (ql.includes('lead') || ql.includes('crm') || ql.includes('pipeline') || ql.includes('client') || ql.includes('prospect') || ql.includes('viewing')) {
-    var byStage = {};
-    CRM_STAGES.forEach(function(s) { byStage[s.id] = CRM_LEADS.filter(function(l){return l.stage===s.id;}).length; });
-    return '👥 <strong>CRM Pipeline Summary:</strong><br>'
-      + CRM_STAGES.map(function(s){ return '• '+s.label+': '+( byStage[s.id]||0)+' leads'; }).join('<br>')
-      + '<br><br>📅 <strong>Upcoming Viewings:</strong> ' + CRM_VIEWINGS.length + '<br>'
-      + '💰 <strong>Pipeline Commission:</strong> KES '
-      + CRM_COMMISSIONS.filter(function(c){return c.status==='pending';}).reduce(function(s,c){return s+c.commission_amount;},0).toLocaleString()
-      + '<br><br>Use the <strong>Agent CRM</strong> tab to manage leads, schedule viewings, and track commissions.';
-  }
-
-  // ── ANALYTICS / INCOME ─────────────────────────────────────
-  if (ql.includes('income') || ql.includes('revenue') || ql.includes('earning') || ql.includes('analytic') || ql.includes('occupancy') || ql.includes('yield') || ql.includes('profit')) {
-    var occPct = LDP_OVERVIEW.total_properties > 0 ? Math.round((LDP_OVERVIEW.occupied_units / LDP_OVERVIEW.total_properties) * 100) : 0;
-    var propLines = LDP_PROPERTIES.slice(0, 5).map(function(p) {
-      var occ = LDP_TENANTS.some(function(t) { return t.listing_id === p.id && t.status === 'active'; });
-      return '• ' + p.title + ': ' + (occ ? 'occupied' : 'vacant') + ' — KES ' + Number(p.price).toLocaleString() + '/mo';
-    }).join('<br>');
-    return '📊 <strong>Portfolio Analytics (' + new Date().toLocaleDateString('en-KE', { month: 'long', year: 'numeric' }) + '):</strong><br>'
-      + '💰 Monthly income: <strong>KES ' + LDP_OVERVIEW.monthly_income.toLocaleString() + '</strong><br>'
-      + '⚠️ Outstanding: <strong>KES ' + LDP_OVERVIEW.outstanding.toLocaleString() + '</strong><br>'
-      + '🏠 Occupancy: <strong>' + occPct + '%</strong> (' + LDP_OVERVIEW.total_properties + ' properties)<br><br>'
-      + (propLines ? '<strong>Property breakdown:</strong><br>' + propLines + '<br><br>' : '')
-      + 'View full charts in <strong>Landlord Portal → Analytics</strong>.';
-  }
-
-  // ── STAYS / VACATION ───────────────────────────────────────
-  if (ql.includes('stay') || ql.includes('vacation') || ql.includes('airbnb') || ql.includes('short-term') || ql.includes('holiday') || ql.includes('diani') || ql.includes('amboseli') || ql.includes('naivasha') || ql.includes('nanyuki')) {
-    var stayList = Object.keys(PROPS).filter(function(k){return PROPS[k].t==='stay';}).map(function(k){
-      var p=PROPS[k]; return '• '+p.n+' — '+p.p+p.s+' ('+p.l+')';
-    }).join('<br>');
-    return '🏖️ <strong>BnB & Stays (' + Object.keys(PROPS).filter(function(k){return PROPS[k].t==='stay';}).length + ' properties):</strong><br>'
-      + stayList + '<br><br>'
-      + '📅 <strong>Peak booking months:</strong> Dec, Jan, Jul, Aug<br>'
-      + '💳 M-Pesa payment accepted for all bookings<br>'
-      + '🎥 Virtual tours available for all stays<br><br>'
-      + 'Browse the <strong>Stays</strong> tab or check <strong>Destinations</strong> for curated experiences.';
-  }
-
-  // ── AGENTS ─────────────────────────────────────────────────
-  if (ql.includes('agent') || ql.includes('broker') || ql.includes('commission') || ql.includes('earb')) {
-    var agentList = Object.values(AGENTS).map(function(ag){
-      return '• '+ag.n+' — '+ag.tx+' · ⭐'+ag.r+' · '+ag.sales+' sales';
-    }).join('<br>');
-    return '👤 <strong>Our Agents (' + Object.keys(AGENTS).length + '):</strong><br>'
-      + agentList + '<br><br>'
-      + '🏅 EARB-licensed agents — verify credentials in the <strong>Agent CRM → EARB</strong> tab<br>'
-      + '💰 Typical commission: 2.5% (sale), 10% (first rental month)<br><br>'
-      + 'Contact any agent directly via WhatsApp from the <strong>Agents</strong> tab.';
-  }
-
-  // ── LAND ───────────────────────────────────────────────────
-  if (ql.includes('land') || ql.includes('plot') || ql.includes('acre') || ql.includes('title deed') || ql.includes('ardhi')) {
-    var landList = Object.keys(PROPS).filter(function(k){return PROPS[k].t==='land';}).map(function(k){
-      var p=PROPS[k]; return '• '+p.n+' — '+p.p+' · '+p.sz+' ('+p.l+')';
-    }).join('<br>');
-    return '📐 <strong>Land Listings (' + Object.keys(PROPS).filter(function(k){return PROPS[k].t==='land';}).length + '):</strong><br>'
-      + landList + '<br><br>'
-      + '⚠️ Always verify title deed via <strong>Ardhi Sasa</strong> (lands.go.ke)<br>'
-      + '💰 Transaction costs: Stamp duty (2–4%) + legal fees (1%) + agent (3%)<br>'
-      + 'Browse <strong>Properties → Land</strong> for full listings.';
-  }
-
-  // ── MARKET / TRENDS ────────────────────────────────────────
-  if (ql.includes('market') || ql.includes('trend') || ql.includes('invest') || ql.includes('appreciation') || ql.includes('roi') || ql.includes('yield')) {
-    return '📈 <strong>Kenya Property Market (2026):</strong><br>'
-      + '• Satellite towns: +5–8% YoY (Ruiru, Kitengela, Juja)<br>'
-      + '• Nairobi prime: -1% to +3% (supply correction)<br>'
-      + '• Coastal (Diani, Nyali): +4–8% YoY<br>'
-      + '• Rental yields: 5–7% (buy-to-let)<br>'
-      + '• Mortgage rates: 13–15% (commercial), 9–10% (KMRC)<br><br>'
-      + '🌍 <strong>Best ROI areas 2026:</strong><br>'
-      + '• Capital growth: Ruiru (+7.8%)<br>'
-      + '• Rental yield: Kitengela (7.2%)<br>'
-      + '• Affordability: Juja (from KES 3.5M)<br><br>'
-      + 'See full analysis in the <strong>Market Trends</strong> tab.';
-  }
-
-  // ── MORTGAGE / FINANCE ─────────────────────────────────────
-  if (ql.includes('mortgage') || ql.includes('loan') || ql.includes('finance') || ql.includes('kmrc') || ql.includes('bank') || ql.includes('sacco')) {
-    return '🏦 <strong>Mortgage options in Kenya:</strong><br>'
-      + '• Commercial banks: 13–15% p.a. (KCB, Equity, NCBA)<br>'
-      + '• KMRC subsidised: 9–10% p.a. (qualifying buyers under KES 150K/mo income)<br>'
-      + '• Max loan: up to 90% of property value<br><br>'
-      + '💡 <strong>Quick estimate:</strong><br>'
-      + '• KES 10M at 13% over 20 yrs ≈ KES 117K/month<br>'
-      + '• KES 25M at 13% over 20 yrs ≈ KES 294K/month<br><br>'
-      + 'Use our <strong>Mortgage Calculator</strong> in any property listing for exact figures.';
-  }
-
-  // ── PRICE / COST ────────────────────────────────────────────
-  if (ql.includes('price') || ql.includes('cost') || ql.includes('how much') || ql.includes('expensive') || ql.includes('cheap') || ql.includes('affordable')) {
-    return '💰 <strong>Current Nairobi price ranges:</strong><br>'
-      + '• Karen/Runda: KES 50M–200M (sale) · KES 150K–300K/mo (rent)<br>'
-      + '• Westlands: KES 15M–60M (sale) · KES 80K–200K/mo (rent)<br>'
-      + '• Kilimani: KES 8M–35M (sale) · KES 50K–150K/mo (rent)<br>'
-      + '• South B/C: KES 35K–80K/mo (rent)<br>'
-      + '• Off-plan (Ruaraka, Ruiru): KES 3.5M–10M (sale)<br><br>'
-      + 'Use filters on the <strong>Properties</strong> tab to find listings in your budget.';
-  }
-
-  // ── DIASPORA ────────────────────────────────────────────────
-  if (ql.includes('diaspora') || ql.includes('abroad') || ql.includes('uk') || ql.includes('usa') || ql.includes('remote') || ql.includes('overseas')) {
-    return '🌍 <strong>Investing from the diaspora:</strong><br>'
-      + '1. Get a KRA PIN online via iTax<br>'
-      + '2. Set up Power of Attorney for a local rep<br>'
-      + '3. Transfer via M-Pesa GlobalPay or SWIFT<br>'
-      + '4. All listings include 🎥 virtual tours<br>'
-      + '5. Book live video calls with any agent<br><br>'
-      + '⚠️ Watch for: title fraud (use Ardhi Sasa), off-plan delays (demand bank guarantees)<br><br>'
-      + 'Visit <strong>Market Trends → Diaspora</strong> for the full guide.';
-  }
-
-  // ── GREETING ────────────────────────────────────────────────
-  if (ql.includes('hello') || ql.includes('hi ') || ql.includes('hii') || ql.includes('habari') || ql.includes('jambo') || ql === 'hi') {
-    return '👋 Jambo! I\'m the OMARI AI assistant. I can help with:<br>'
-      + '• 🏠 Property prices & listings<br>'
-      + '• 🏢 Landlord portal — tenants, rent, maintenance<br>'
-      + '• 👷 Service providers & bookings<br>'
-      + '• 👥 CRM leads & viewings<br>'
-      + '• 📊 Market analytics & trends<br>'
-      + '• 🏖️ BnB & Stays<br>'
-      + '• 🌍 Diaspora investment guide<br><br>'
-      + 'What are you looking for?';
-  }
-
-  // ── SUMMARY / OVERVIEW ──────────────────────────────────────
-  if (ql.includes('summary') || ql.includes('overview') || ql.includes('dashboard') || ql.includes('status') || ql.includes('all')) {
-    return '🏡 <strong>OMARI Platform Overview:</strong><br>'
-      + '• <strong>' + Object.keys(PROPS).length + ' properties</strong> — buy, rent, stay, land<br>'
-      + '• <strong>' + Object.keys(AGENTS).length + ' verified agents</strong> across Kenya<br>'
-      + '• <strong>' + LDP_TENANTS.length + ' tenants</strong> in landlord portfolio<br>'
-      + '• <strong>' + CRM_LEADS.length + ' CRM leads</strong> — ' + CRM_LEADS.filter(function(l){return l.stage==='closed';}).length + ' closed deals<br>'
-      + '• <strong>KES ' + LDP_OVERVIEW.monthly_income.toLocaleString() + '</strong> monthly rental income<br><br>'
-      + 'Ask me about any section — properties, tenants, maintenance, services, market trends, or the agent CRM.';
-  }
-
-  // ── DEFAULT ─────────────────────────────────────────────────
-  return '🤔 I can help with:<br>'
-    + '• <strong>Properties</strong> — "prices in Karen", "2-bed apartments for rent"<br>'
-    + '• <strong>Tenants & rent</strong> — "who is overdue?", "rent collection status"<br>'
-    + '• <strong>Maintenance</strong> — "leaking pipe", "electrical fault"<br>'
-    + '• <strong>Services</strong> — "find a plumber", "book cleaning"<br>'
-    + '• <strong>CRM</strong> — "pipeline summary", "upcoming viewings"<br>'
-    + '• <strong>Analytics</strong> — "income report", "occupancy rates"<br>'
-    + '• <strong>Market</strong> — "best investment areas", "rental yields"<br><br>'
-    + 'Try: <em>"What\'s the status of overdue tenants?"</em>';
+// Real listings this session has actually loaded, by type. REAL_PROPERTIES_CACHE
+// is filled by loadListingsGrid()/renderWish()/loadCRMData() as the user browses,
+// so this is genuine inventory -- never the PROPS demo set. When it is empty the
+// module says so honestly instead of substituting samples.
+function realListingsOfType(type) {
+  return Object.keys(REAL_PROPERTIES_CACHE)
+    .map(function (k) { return REAL_PROPERTIES_CACHE[k]; })
+    .filter(function (r) { return r && r.type === type; });
 }
 
-// Override the old getAIReply with the full version
+function getAIReplyFull(q) {
+  return buildAIReply(q, {
+    role: (window.currentUser && window.currentUser.role) || null,
+    landlord: {
+      tenants:     LDP_TENANTS,
+      rent:        LDP_RENT,
+      maintenance: LDP_MAINTENANCE,
+      properties:  LDP_PROPERTIES,
+      overview:    LDP_OVERVIEW,
+      propTitle:   ldpPropTitle,
+    },
+    crm: {
+      leads:       CRM_LEADS,
+      stages:      CRM_STAGES,
+      viewings:    CRM_VIEWINGS,
+      commissions: CRM_COMMISSIONS,
+    },
+    listings: {
+      stays: realListingsOfType('stay'),
+      land:  realListingsOfType('land'),
+    },
+    agents: REAL_AGENTS_CACHE,
+  });
+}
+
 window.getAIReply = getAIReplyFull;
-// Also patch the actual reference used in sendAIMsg
-var _origSendAIMsg = sendAIMsg;
+
 function sendAIMsg() {
   var inp = document.getElementById('ai-input');
   if (!inp || !inp.value.trim()) return;

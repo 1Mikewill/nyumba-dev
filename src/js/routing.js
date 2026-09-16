@@ -28,7 +28,8 @@ export const PAGE_META = {
   stays:    {title:'BnB & Stays - OMARI',    desc:'Short-term BnB and stay rentals across Kenya.'},
   land:     {title:'Land & Plots - OMARI',      desc:'Land and plots for sale across Kenya.'},
   agents:   {title:'Find an Agent - OMARI',     desc:'Verified real estate agents across Kenya.'},
-  market:   {title:'Market Trends - OMARI',     desc:'Kenya property market trends and price data.'},
+  // 'market' (Market Trends) removed in WI-22 -- the page was an entirely
+  // fabricated price index with no data source behind it.
   services: {title:'Home Services - OMARI',     desc:'Trusted home service providers across Kenya.'},
 };
 

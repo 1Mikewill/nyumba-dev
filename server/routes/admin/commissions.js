@@ -51,6 +51,11 @@ router.patch('/commissions/:id/status', async (req, res) => {
     }
 
     if (status === 'verified') {
+      // sendPush is deferred out of the transaction on purpose -- see the block
+      // comment in server/notify.js. Sending it inline asked the pool for a
+      // second connection while this one was still held, which deadlocked the
+      // whole API under concurrent approvals.
+      let sendPush;
       await db.transaction(async trx => {
         await trx('commissions').where({ id: commission.id }).update({
           status: 'verified', paid_date: new Date(), rejection_reason: null, updated_at: new Date(),
@@ -69,11 +74,12 @@ router.patch('/commissions/:id/status', async (req, res) => {
           ],
         });
         await logAdminAction(trx, req.user.id, 'commission.verify', 'commission', commission.id, { amount: commission.commission_amount });
-        await notifyUser(trx, {
+        sendPush = await notifyUser(trx, {
           userId: commission.agent_id, type: 'commission_status', link: 'agent-dashboard',
           text: `Your ${commission.deal_type} commission was verified and credited to your balance.`,
         });
       });
+      await sendPush?.();
       return res.json({ message: "Commission verified and credited to the agent's balance" });
     }
 

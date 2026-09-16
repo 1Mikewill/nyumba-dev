@@ -15,6 +15,12 @@ export const HOLD_POLICY = {
   commission:           'immediate',
   payout:               'immediate',
   refund:               'immediate',
+  // The guest's claim on a cancelled-and-reversed booking: money the platform
+  // is holding at Safaricom and owes back. 'immediate' because it is not
+  // earnings waiting on a maturity event -- it is already owed the moment the
+  // cancellation reversal lands, and the refund payout leg has to be able to
+  // spend it in the same request. See POST /api/payouts/refunds.
+  refund_payable:       'immediate',
 };
 
 function reference(prefix) {
@@ -160,9 +166,15 @@ export async function releaseMaturedHolds() {
     .where('created_at', '<=', db.raw("now() - interval '1 day'"));
   for (const t of maturedRent) await releaseEntriesForSource(db, t.source_table, t.source_id, t.type);
 
+  // A cancelled booking must never mature: its ledger transaction has been
+  // reversed (server/routes/bookings.js) and releasing it anyway would move
+  // the agent's held credit into available_balance, where a real B2C payout
+  // could withdraw money for a booking that never happened. Without this
+  // filter the reversal alone was not enough -- the sweep raced it.
   const maturedStays = await db('ledger_transactions as lt')
     .join('bookings as b', 'lt.source_id', 'b.id')
     .where({ 'lt.type': 'booking_payment', 'lt.status': 'posted' })
+    .whereNot('b.status', 'cancelled')
     .where('b.check_in', '<=', db.raw('CURRENT_DATE'))
     .select('lt.*');
   for (const t of maturedStays) await releaseEntriesForSource(db, t.source_table, t.source_id, t.type);

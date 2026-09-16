@@ -811,11 +811,17 @@ function renderAdminPayouts() {
 
   const statusColor = { pending_approval: '#C8A84B', processing: '#2563EB', completed: '#2A9D8F', failed: '#E63946', rejected: '#E63946' };
   const tableHtml = renderAdminTable({
-    headers: ['Requester', 'Destination / Ref', 'Amount', 'Status', 'Requested', 'Actions'],
+    headers: ['Requester', 'Type', 'Destination / Ref', 'Amount', 'Status', 'Requested', 'Actions'],
     offset: ADMIN_PAYOUTS_OFFSET,
     emptyMessage: `No payouts in status "${ADMIN_PAYOUT_STATUS_FILTER}".`,
     rows: ADMIN_PAYOUTS.map(p => [
       `${escapeHtml(p.requester_name)}<div style="font-size:11px;color:var(--stone);">${escapeHtml(p.requester_email)}</div>`,
+      // Withdrawals and guest refunds share this queue. An admin approving a
+      // transfer needs to see which one they are looking at: a refund is
+      // money going back to a guest for a cancelled booking, not earnings.
+      p.kind === 'refund'
+        ? `<span style="font-weight:600;color:#C8A84B;">Refund</span>${p.booking_id ? `<div style="font-size:11px;color:var(--stone);">Booking #${escapeHtml(String(p.booking_id))}</div>` : ''}`
+        : '<span style="color:var(--stone);">Withdrawal</span>',
       `${escapeHtml(p.destination_phone)}<div style="font-size:11px;color:var(--stone);">Ref ${escapeHtml(p.reference)}</div>`,
       `<strong>${fmtKES(p.amount)}</strong>`,
       `<span style="font-weight:600;color:${statusColor[p.status] || 'var(--stone)'};text-transform:capitalize;">${escapeHtml(p.status.replace(/_/g, ' '))}</span>${p.failure_reason ? `<div style="font-size:11px;color:#E63946;">${escapeHtml(p.failure_reason)}</div>` : ''}`,
