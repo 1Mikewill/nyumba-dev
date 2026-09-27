@@ -68,6 +68,32 @@ if (PROD && !process.env.ALLOWED_ORIGIN) {
   throw new Error('ALLOWED_ORIGIN must be set in production (refusing to fall back to an open CORS policy).');
 }
 app.set('trust proxy', PROD ? 1 : false); // rate limiting keys on req.ip -- wrong without this behind any real reverse proxy/load balancer
+
+// Render gives every web service a permanent <name>.onrender.com URL that
+// keeps working even after a custom domain is attached -- there's no platform
+// setting to disable it (confirmed against Render's own support guidance).
+// Left alone, that's a second live hostname for the whole app: a minor
+// duplicate-content/SEO surface, and a real (if not security-critical) UX
+// trap -- this app's auth is a JWT held client-side (no cookies at all, see
+// server/middleware/auth.js), which localStorage scopes per-origin same as a
+// cookie would be, so a user who signs in on the .onrender.com URL gets a
+// token trapped there and appears signed out the moment they visit the real
+// domain. Reuses ALLOWED_ORIGIN as the one source of truth for which
+// hostname is canonical, rather than hardcoding the domain a second time.
+if (PROD) {
+  const canonicalHost = new URL(process.env.ALLOWED_ORIGIN).host;
+  app.use((req, res, next) => {
+    // Render's own health checker (render.yaml healthCheckPath) hits the
+    // container directly, not through the canonical hostname -- redirecting
+    // it here would read as a failed check, not a 200, and risk Render
+    // treating a perfectly healthy deploy as down.
+    if (req.path === '/api/health') return next();
+    if (req.get('host') !== canonicalHost) {
+      return res.redirect(301, `https://${canonicalHost}${req.originalUrl}`);
+    }
+    next();
+  });
+}
 // crossOriginOpenerPolicy: helmet defaults to 'same-origin', which severs the
 // popup-to-opener link Google Identity Services needs for its Sign-In-With-Google
 // handshake -- breaks the button with a misleading "origin not allowed" log line
