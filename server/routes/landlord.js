@@ -216,6 +216,207 @@ router.post('/subscription/cancel', async (req, res) => {
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
+// ── INCOME STATEMENT (WI-35) ─────────────────────────────────────────────
+// A landlord's own monthly P&L: rent actually collected against real costs
+// actually incurred. Modeled directly on GET /api/stays/ext/kra-report's
+// shape and rigor (server/routes/stays_ext.js) -- same
+// { year, summary, monthly_breakdown } envelope, same "pre-seed every month
+// so a quiet one is a real zero, not a missing key" approach -- with a
+// per_property breakdown added, since (unlike that report, which rolls every
+// stay listing into one number) a landlord genuinely wants to know which
+// building is or isn't paying for itself.
+//
+// Same local-date subtlety as yearMonth() there: a DATE column and a
+// TIMESTAMP WITHOUT TIME ZONE column (maintenance.created_at is the latter --
+// see server/db.js's `t.timestamps(true, true)` on that table) both come
+// back from node-postgres as a JS Date built from the raw wall-clock digits
+// Postgres stored (see node_modules/postgres-date -- it only takes the
+// UTC-offset branch when the source text actually carries a zone, which a
+// bare `timestamp` column's text never does). Reading either with LOCAL
+// getters recovers exactly the stored value; UTC getters would re-apply this
+// process's own timezone on top of it and can misfile the boundary day
+// (Kenya is UTC+3). rent_payments.period and landlord_subscription_charges
+// .period are already plain 'YYYY-MM' strings -- no Date parsing at all -- so
+// only the maintenance side needs this function.
+function yearMonth(value) {
+  if (!value) return null;
+  if (typeof value === 'string') return value.slice(0, 7);
+  return `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, '0')}`;
+}
+
+async function buildIncomeStatement(landlordId, year, propertyId) {
+  const yearStr = String(year);
+
+  // Income: rent actually collected. Unlike Stays bookings, rent_payments
+  // carries zero commission split -- a landlord keeps 100% of every rent
+  // payment (server/routes/mpesa.js's postRentPaymentLedger) -- so gross and
+  // net are the same figure here; there is no rate to derive. rent_payments
+  // itself has no listing_id column, so it's joined to tenants for one, the
+  // same join GET /api/landlord/rent above already uses (rp.tenant_id ->
+  // t.id), just also selecting t.listing_id for the per-property split below.
+  let rentQuery = db('rent_payments as rp')
+    .join('tenants as t', 'rp.tenant_id', 't.id')
+    .where('rp.landlord_id', landlordId)
+    .where('rp.status', 'paid')
+    .where('rp.period', 'like', `${yearStr}-%`)
+    .select('rp.amount', 'rp.period', 't.listing_id');
+  if (propertyId) rentQuery = rentQuery.where('t.listing_id', propertyId);
+  const rentRows = await rentQuery;
+
+  // Expenses, side 1: maintenance actually costed. `cost` can be set by PATCH
+  // /api/maintenance/:id alongside any status, not only a terminal one, and
+  // there's no separate "resolved_at" column -- so any row with a real cost
+  // value is counted as a real incurred expense, dated by created_at (when it
+  // was logged). Year-scoped at the SQL level (both bounds are bare
+  // 'YYYY-MM-DD HH:MM:SS' literals compared against a column of the same
+  // timestamp-without-tz type, so this comparison happens entirely inside
+  // Postgres against its own stored wall-clock value -- no JS Date, no
+  // timezone question, unlike the month-bucketing below which does need one).
+  let maintQuery = db('maintenance')
+    .where({ landlord_id: landlordId })
+    .whereNotNull('cost')
+    .whereBetween('created_at', [`${yearStr}-01-01 00:00:00`, `${yearStr}-12-31 23:59:59.999999`])
+    .select('cost', 'listing_id', 'created_at');
+  if (propertyId) maintQuery = maintQuery.where('listing_id', propertyId);
+  const maintRows = await maintQuery;
+
+  // Expenses, side 2: the landlord's own OMARI subscription premium
+  // (server/routes/mpesa.js's chargeLandlordSubscriptions()). This is real
+  // money leaving the landlord, but it's billed once per landlord, platform-
+  // wide -- never per property -- so it's left out entirely when a single
+  // property is requested (there is no such thing as "this property's share"
+  // of it) and never joined into per_property below either; it only ever
+  // appears as its own named summary/monthly line.
+  const subChargeRows = propertyId ? [] : await db('landlord_subscription_charges')
+    .where({ landlord_id: landlordId, status: 'paid' })
+    .where('period', 'like', `${yearStr}-%`)
+    .select('amount', 'period');
+
+  // Pre-seed every month so a quiet one reports a real zero, not a missing
+  // key -- same reason the KRA report pre-seeds all 12 months.
+  const monthly = {};
+  for (let m = 1; m <= 12; m++) {
+    const key = `${yearStr}-${String(m).padStart(2, '0')}`;
+    monthly[key] = { income: 0, maintenance_expense: 0, subscription_expense: 0, expenses: 0, net: 0 };
+  }
+  rentRows.forEach(r => { if (monthly[r.period]) monthly[r.period].income += Number(r.amount || 0); });
+  maintRows.forEach(m => {
+    const key = yearMonth(m.created_at);
+    if (monthly[key]) monthly[key].maintenance_expense += Number(m.cost || 0);
+  });
+  subChargeRows.forEach(s => { if (monthly[s.period]) monthly[s.period].subscription_expense += Number(s.amount || 0); });
+  Object.values(monthly).forEach(row => {
+    row.expenses = row.maintenance_expense + row.subscription_expense;
+    row.net = row.income - row.expenses;
+  });
+
+  const total_income = rentRows.reduce((s, r) => s + Number(r.amount || 0), 0);
+  const total_maintenance_expense = maintRows.reduce((s, m) => s + Number(m.cost || 0), 0);
+  const total_subscription_expense = subChargeRows.reduce((s, c) => s + Number(c.amount || 0), 0);
+  const total_expenses = total_maintenance_expense + total_subscription_expense;
+
+  // Per-property breakdown. The subscription premium is deliberately absent
+  // from every row here -- see the comment above where it's queried.
+  const propertyIds = [...new Set([
+    ...rentRows.map(r => r.listing_id).filter(Boolean),
+    ...maintRows.map(m => m.listing_id).filter(Boolean),
+  ])];
+  let per_property = [];
+  if (propertyIds.length) {
+    const listings = await db('listings').whereIn('id', propertyIds).select('id', 'title');
+    const titleById = new Map(listings.map(l => [l.id, l.title]));
+    per_property = propertyIds.map(id => {
+      const income = rentRows.filter(r => r.listing_id === id).reduce((s, r) => s + Number(r.amount || 0), 0);
+      const maintenance_expense = maintRows.filter(m => m.listing_id === id).reduce((s, m) => s + Number(m.cost || 0), 0);
+      return {
+        property_id: id,
+        title: titleById.get(id) || `Listing #${id}`,
+        income, maintenance_expense,
+        expenses: maintenance_expense,
+        net: income - maintenance_expense,
+      };
+    }).sort((a, b) => b.income - a.income);
+  }
+
+  return {
+    year: Number(year),
+    property_id: propertyId || null,
+    summary: {
+      income: Math.round(total_income),
+      maintenance_expense: Math.round(total_maintenance_expense),
+      subscription_expense: Math.round(total_subscription_expense),
+      expenses: Math.round(total_expenses),
+      net: Math.round(total_income - total_expenses),
+    },
+    monthly_breakdown: monthly,
+    per_property,
+  };
+}
+
+// Shared by both routes below: resolves year/property_id, checks ownership of
+// an explicit property_id (never trusting it blindly the way listing_id is
+// never trusted elsewhere in this file), and on any problem sends the error
+// response itself and returns null so the caller just bails out.
+async function resolveIncomeStatement(req, res) {
+  const year = Number(req.query.year) || new Date().getFullYear();
+  let propertyId = null;
+  if (req.query.property_id !== undefined && req.query.property_id !== '') {
+    propertyId = Number(req.query.property_id);
+    if (!Number.isInteger(propertyId) || propertyId <= 0) {
+      res.status(400).json({ error: 'property_id must be a positive integer' });
+      return null;
+    }
+    const owns = await db('listings').where({ id: propertyId, agent_id: req.user.id }).first();
+    if (!owns) { res.status(404).json({ error: 'Property not found' }); return null; }
+  }
+  return buildIncomeStatement(req.user.id, year, propertyId);
+}
+
+router.get('/income-statement', async (req, res) => {
+  try {
+    const statement = await resolveIncomeStatement(req, res);
+    if (!statement) return; // resolveIncomeStatement already sent 400/404
+    res.json(statement);
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+// Comma/quote-escapes a field the way a real CSV has to -- property titles
+// are free text a landlord typed when listing, so a title containing a comma
+// or a quote must not silently corrupt the row it's in.
+function csvField(value) {
+  const s = String(value ?? '');
+  return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+}
+function csvRow(fields) { return fields.map(csvField).join(','); }
+
+router.get('/income-statement.csv', async (req, res) => {
+  try {
+    const statement = await resolveIncomeStatement(req, res);
+    if (!statement) return;
+
+    const lines = [
+      csvRow(['OMARI Income Statement', statement.year, statement.property_id ? `Property #${statement.property_id}` : 'All properties']),
+      '',
+      csvRow(['Month', 'Income', 'Maintenance Expense', 'Subscription Expense', 'Total Expenses', 'Net']),
+      ...Object.keys(statement.monthly_breakdown).sort().map(period => {
+        const m = statement.monthly_breakdown[period];
+        return csvRow([period, m.income, m.maintenance_expense, m.subscription_expense, m.expenses, m.net]);
+      }),
+      '',
+      csvRow(['TOTAL', statement.summary.income, statement.summary.maintenance_expense, statement.summary.subscription_expense, statement.summary.expenses, statement.summary.net]),
+      '',
+      csvRow(['Per-Property Breakdown (subscription premium excluded -- billed platform-wide, not per property)']),
+      csvRow(['Property', 'Income', 'Maintenance Expense', 'Net']),
+      ...statement.per_property.map(p => csvRow([p.title, p.income, p.maintenance_expense, p.net])),
+    ];
+
+    const filename = `omari-income-statement-${statement.year}${statement.property_id ? '-property-' + statement.property_id : ''}.csv`;
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    res.send(lines.join('\r\n'));
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
 // ── DOCUMENTS ──────────────────────────────────────────────────────────────
 router.get('/documents', async (req, res) => {
   try {

@@ -4194,6 +4194,7 @@ var LDP_OVERVIEW = { total_properties: 0, occupied_units: 0, monthly_income: 0, 
 var LDP_MESSAGES = []; // raw /api/messages rows
 var LDP_ACTIVITY = []; // GET /api/landlord/activity rows -- feeds the Recent Activity card
 var LDP_NOTIF_PREFS = null; // GET /api/landlord/notification-preferences
+var LDP_INCOME_STATEMENT = null; // GET /api/landlord/income-statement?year=&property_id= -- fetched lazily on nav, not part of ldpLoadAll()
 var LDP_LOADED = false;
 var LDP_SEARCH_FILTER = ''; // lowercased topbar search query; '' means unfiltered
 
@@ -4364,6 +4365,17 @@ function ldpPopulateSelects() {
   if (tenantSel) {
     tenantSel.innerHTML = '<option value="">Select tenant…</option>'
       + LDP_TENANTS.map(function(t) { return '<option value="'+t.id+'" data-listing="'+t.listing_id+'">'+t.name+'</option>'; }).join('');
+  }
+  // Income Statement's property filter -- preserves whatever was already
+  // selected across a re-populate (ldpPopulateSelects runs on every
+  // ldpLoadAll(), not just the first), so switching properties doesn't get
+  // silently reset back to "All properties" under the landlord.
+  var isPropertySel = document.getElementById('ldp-is-property');
+  if (isPropertySel) {
+    var keepVal = isPropertySel.value;
+    isPropertySel.innerHTML = '<option value="">All properties</option>'
+      + LDP_PROPERTIES.map(function(p) { return '<option value="'+p.id+'">'+escapeHtml(p.title)+'</option>'; }).join('');
+    isPropertySel.value = keepVal;
   }
 }
 
@@ -4940,6 +4952,80 @@ function ldpRenderAnalytics() {
     + '<div style="background:#252420;border-radius:8px;padding:12px;border:1px solid rgba(255,255,255,.07);"><div style="font-size:10px;color:#8B8880;text-transform:uppercase;letter-spacing:.08em;margin-bottom:4px;">YTD Total</div><div style="font-family:\'Playfair Display\',serif;font-size:18px;color:#FAFAF8;">KES '+ytd.toLocaleString()+'</div></div>'
   + '</div>';
   el.innerHTML = chartHtml;
+}
+
+// ── Income Statement (WI-35) ───────────────────────────────────
+// Lazily fetched (not part of ldpLoadAll()) since it's a per-year report, not
+// dashboard-summary data every portal open needs -- loaded on first nav into
+// the view and again whenever the year/property picker changes.
+function ldpIncomeStatementQuery() {
+  var yearSel = document.getElementById('ldp-is-year');
+  var propSel = document.getElementById('ldp-is-property');
+  var year = yearSel && yearSel.value ? yearSel.value : new Date().getFullYear();
+  var propertyId = propSel ? propSel.value : '';
+  return 'year=' + encodeURIComponent(year) + (propertyId ? '&property_id=' + encodeURIComponent(propertyId) : '');
+}
+
+async function ldpLoadIncomeStatement() {
+  try {
+    const res = await fetch('/api/landlord/income-statement?' + ldpIncomeStatementQuery(), { headers: crmAuthHeaders() });
+    if (!res.ok) { ldpToast('Unable to load income statement'); return; }
+    LDP_INCOME_STATEMENT = await res.json();
+    ldpRenderIncomeStatement();
+  } catch (err) { console.error(err); ldpToast('Unable to reach the server — check your connection'); }
+}
+
+function ldpRenderIncomeStatement() {
+  var data = LDP_INCOME_STATEMENT;
+  if (!data) return;
+  var setTxt = function(id, v) { var el = document.getElementById(id); if (el) el.textContent = v; };
+  var kes = function(n) { return 'KES ' + Number(n || 0).toLocaleString(); };
+
+  setTxt('ldp-is-income', kes(data.summary.income));
+  setTxt('ldp-is-expenses', kes(data.summary.expenses));
+  setTxt('ldp-is-net', kes(data.summary.net));
+
+  var subNote = document.getElementById('ldp-is-sub-note');
+  if (subNote) {
+    subNote.textContent = data.summary.subscription_expense > 0
+      ? 'Includes ' + kes(data.summary.subscription_expense) + ' in OMARI subscription premium — a platform-wide cost billed once per landlord, not attributed to any single property below.'
+      : '';
+  }
+
+  var monthlyBody = document.getElementById('ldp-is-monthly-body');
+  if (monthlyBody) {
+    var periods = Object.keys(data.monthly_breakdown).sort();
+    monthlyBody.innerHTML = periods.map(function(period) {
+      var m = data.monthly_breakdown[period];
+      return '<tr><td>'+period+'</td><td>'+kes(m.income)+'</td><td>'+kes(m.maintenance_expense)+'</td>'
+        +'<td>'+kes(m.subscription_expense)+'</td><td>'+kes(m.expenses)+'</td>'
+        +'<td style="color:'+(m.net>=0?'#27AE60':'#E74C3C')+';">'+kes(m.net)+'</td></tr>';
+    }).join('');
+  }
+
+  var propBody = document.getElementById('ldp-is-property-body');
+  if (propBody) {
+    propBody.innerHTML = data.per_property.length ? data.per_property.map(function(p) {
+      return '<tr><td>'+escapeHtml(p.title)+'</td><td>'+kes(p.income)+'</td><td>'+kes(p.maintenance_expense)+'</td>'
+        +'<td style="color:'+(p.net>=0?'#27AE60':'#E74C3C')+';">'+kes(p.net)+'</td></tr>';
+    }).join('') : '<tr><td colspan="4" style="text-align:center;color:#8B8880;padding:16px;">No income or expenses recorded for this year yet</td></tr>';
+  }
+}
+
+async function ldpExportIncomeStatementCsv() {
+  var qs = ldpIncomeStatementQuery();
+  try {
+    const res = await fetch('/api/landlord/income-statement.csv?' + qs, { headers: crmAuthHeaders() });
+    if (!res.ok) { ldpToast('Unable to export CSV'); return; }
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const yearSel = document.getElementById('ldp-is-year');
+    const year = yearSel && yearSel.value ? yearSel.value : new Date().getFullYear();
+    const a = document.createElement('a');
+    a.href = url; a.download = 'omari-income-statement-' + year + '.csv';
+    document.body.appendChild(a); a.click(); a.remove();
+    URL.revokeObjectURL(url);
+  } catch (err) { console.error(err); ldpToast('Unable to export — check your connection'); }
 }
 
 // ── Render: Documents ────────────────────────────────────────
@@ -5808,6 +5894,8 @@ window.ldpSubmitMaintenance=ldpSubmitMaintenance;
 window.ldpSaveProfile=ldpSaveProfile;
 window.ldpSaveNotificationPreferences=ldpSaveNotificationPreferences;
 window.ldpRefreshActivity=ldpRefreshActivity;
+window.ldpLoadIncomeStatement=ldpLoadIncomeStatement;
+window.ldpExportIncomeStatementCsv=ldpExportIncomeStatementCsv;
 window.tFav=tFav;
 window.waChat=waChat;
 window.requestCallback=requestCallback;

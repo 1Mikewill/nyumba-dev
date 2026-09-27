@@ -127,6 +127,16 @@ describe('landlord portal topbar (WI-22)', () => {
   it('returns null for an unknown view rather than a blank topbar', () => {
     expect(topbarFor('not-a-view', ctx)).toBeNull();
   });
+
+  // WI-35: the Income Statement view is a new nav destination, not a variant
+  // of an existing one -- it needs its own entry in TITLES/subs or ldpNav()
+  // would silently paint no title/subtitle when a landlord opens it.
+  it('has a real title and subtitle for the new Income Statement view', () => {
+    const t = topbarFor('ldp-income-statement', ctx);
+    expect(t).not.toBeNull();
+    expect(t.title).toBe('Income Statement');
+    expect(t.sub.length).toBeGreaterThan(0);
+  });
 });
 
 // These assert on the shipped markup itself. The values below were never
@@ -189,6 +199,18 @@ describe('no fabricated literals remain in dashboard markup (WI-22)', () => {
   it('Recent Activity is a real feed, not a "coming soon" placeholder', () => {
     const markup = markupOf('src/js/pages/landlord-dashboard.js', 'ldp-activity-feed');
     expect(markup).not.toMatch(/Activity feed coming soon/);
+  });
+
+  // WI-35: the Income Statement view's year/property pickers and its
+  // "Export CSV" button must actually call the real loader/exporter, not just
+  // sit there as inert markup the way the old notification checkboxes and
+  // activity card once did.
+  it('Income Statement view is wired to the real load/export functions, not inert markup', () => {
+    const markup = markupOf('src/js/pages/landlord-dashboard.js', 'ldp-income-statement');
+    expect(markup).toMatch(/id="ldp-is-year"[^>]*onchange="ldpLoadIncomeStatement\(\)"/);
+    expect(markup).toMatch(/id="ldp-is-property"[^>]*onchange="ldpLoadIncomeStatement\(\)"/);
+    expect(markup).toMatch(/onclick="ldpExportIncomeStatementCsv\(\)"/);
+    expect(markup).toMatch(/ldpNav\(this,'ldp-income-statement'\);ldpLoadIncomeStatement\(\)/);
   });
 
   it('agent dashboard no longer hardcodes a response score or price trends', () => {

@@ -77,6 +77,9 @@ export function renderLandlordDashboardPage() {
                 <span class="ldp-nav-icon">💳</span> Rent Collection
                 <span class="ldp-badge" id="ldp-badge-rent">—</span>
               </div>
+              <div class="ldp-nav-item" onclick="ldpNav(this,'ldp-income-statement');ldpLoadIncomeStatement()">
+                <span class="ldp-nav-icon">📑</span> Income Statement
+              </div>
               <div class="ldp-nav-item" onclick="ldpNav(this,'ldp-analytics')">
                 <span class="ldp-nav-icon">📊</span> Analytics
               </div>
@@ -307,6 +310,51 @@ export function renderLandlordDashboardPage() {
                 <div style="display:flex;gap:8px;" id="ldp-rent-status-pills"></div>
               </div>
               <div class="ldp-card-body" id="ldp-rent-full"></div>
+            </div>
+          </div>
+
+          <!-- ── VIEW: INCOME STATEMENT (WI-35) ── -->
+          <div class="ldp-view" id="ldp-income-statement">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;flex-wrap:wrap;gap:12px;">
+              <div><div style="font-family:'Playfair Display',serif;font-size:22px;font-weight:700;color:var(--dark);">Income Statement</div><div style="font-size:12px;color:var(--stone);margin-top:2px;">Monthly income vs. expenses, per property</div></div>
+              <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                <select id="ldp-is-year" onchange="ldpLoadIncomeStatement()" style="background:var(--sur2);border:1px solid var(--bdr);border-radius:8px;padding:9px 12px;color:var(--dark);font-size:13px;">
+                  ${[0, 1, 2, 3, 4].map(function(i) { var y = new Date().getFullYear() - i; return '<option value="'+y+'">'+y+'</option>'; }).join('')}
+                </select>
+                <select id="ldp-is-property" onchange="ldpLoadIncomeStatement()" style="background:var(--sur2);border:1px solid var(--bdr);border-radius:8px;padding:9px 12px;color:var(--dark);font-size:13px;">
+                  <option value="">All properties</option>
+                </select>
+                <button class="ldp-btn-outline" onclick="ldpExportIncomeStatementCsv()">⬇ Export CSV</button>
+              </div>
+            </div>
+
+            <div class="ldp-stats" style="grid-template-columns:repeat(3,1fr);">
+              <div class="ldp-stat green"><div class="ldp-stat-label">Total Income</div><div class="ldp-stat-val" id="ldp-is-income">—</div></div>
+              <div class="ldp-stat amber"><div class="ldp-stat-label">Total Expenses</div><div class="ldp-stat-val" id="ldp-is-expenses">—</div></div>
+              <div class="ldp-stat teal"><div class="ldp-stat-label">Net</div><div class="ldp-stat-val" id="ldp-is-net">—</div></div>
+            </div>
+            <div style="font-size:12px;color:var(--stone);margin:-8px 0 16px;" id="ldp-is-sub-note"></div>
+
+            <div class="ldp-card" style="margin-bottom:16px;">
+              <div class="ldp-card-hdr"><div class="ldp-card-title">Monthly Breakdown</div></div>
+              <div style="overflow-x:auto;">
+                <table class="ldp-table">
+                  <thead><tr><th>Month</th><th>Income</th><th>Maintenance</th><th>Subscription</th><th>Expenses</th><th>Net</th></tr></thead>
+                  <tbody id="ldp-is-monthly-body"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="ldp-card">
+              <div class="ldp-card-hdr">
+                <div><div class="ldp-card-title">Per-Property Breakdown</div><div class="ldp-card-sub">Excludes the OMARI subscription premium — that's billed once per landlord, not per property</div></div>
+              </div>
+              <div style="overflow-x:auto;">
+                <table class="ldp-table">
+                  <thead><tr><th>Property</th><th>Income</th><th>Maintenance</th><th>Net</th></tr></thead>
+                  <tbody id="ldp-is-property-body"></tbody>
+                </table>
+              </div>
             </div>
           </div>
 
