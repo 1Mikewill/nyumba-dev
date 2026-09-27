@@ -4195,6 +4195,7 @@ var LDP_MESSAGES = []; // raw /api/messages rows
 var LDP_ACTIVITY = []; // GET /api/landlord/activity rows -- feeds the Recent Activity card
 var LDP_NOTIF_PREFS = null; // GET /api/landlord/notification-preferences
 var LDP_LOADED = false;
+var LDP_SEARCH_FILTER = ''; // lowercased topbar search query; '' means unfiltered
 
 var _ldpActiveMsgThread = null;
 
@@ -4463,12 +4464,36 @@ function ldpToast(msg) {
 }
 
 // ── Search ────────────────────────────────────────────────────
+function ldpPropertyMatchesFilter(p) {
+  return (p.title||'').toLowerCase().includes(LDP_SEARCH_FILTER)
+    || (p.area||'').toLowerCase().includes(LDP_SEARCH_FILTER)
+    || (p.town||'').toLowerCase().includes(LDP_SEARCH_FILTER);
+}
+function ldpTenantMatchesFilter(t) {
+  return (t.name||'').toLowerCase().includes(LDP_SEARCH_FILTER)
+    || (t.unit_label||'').toLowerCase().includes(LDP_SEARCH_FILTER);
+}
+// Searches both properties and tenants (matching the topbar's own "Search
+// properties, tenants…" placeholder -- the old version only ever checked
+// tenants, silently ignoring the half of its own promise). Actually filters
+// the relevant tab's rendered rows rather than just toasting a claim about
+// results the user never sees.
 function ldpSearch(q) {
-  if (!q.trim()) return;
-  var lq = q.toLowerCase();
-  var hit = LDP_TENANTS.find(function(t) { return t.name.toLowerCase().includes(lq) || (t.unit_label||'').toLowerCase().includes(lq); });
-  if (hit) { ldpNav(null,'ldp-tenants'); ldpToast('Showing results for "'+q+'"'); }
-  else { ldpToast('No results for "'+q+'" — try a tenant name or property'); }
+  LDP_SEARCH_FILTER = (q || '').trim().toLowerCase();
+  if (!LDP_SEARCH_FILTER) { ldpRenderProperties(); ldpRenderTenants(); return; }
+  var propMatches = LDP_PROPERTIES.filter(ldpPropertyMatchesFilter);
+  var tenantMatches = LDP_TENANTS.filter(ldpTenantMatchesFilter);
+  if (propMatches.length) {
+    ldpNav(null, 'ldp-properties');
+    ldpRenderProperties();
+    ldpToast(propMatches.length + ' propert' + (propMatches.length === 1 ? 'y' : 'ies') + ' match "' + q + '"');
+  } else if (tenantMatches.length) {
+    ldpNav(null, 'ldp-tenants');
+    ldpRenderTenants();
+    ldpToast(tenantMatches.length + ' tenant' + (tenantMatches.length === 1 ? '' : 's') + ' match "' + q + '"');
+  } else {
+    ldpToast('No results for "' + q + '" — try a tenant name or property');
+  }
 }
 
 // ── Render: Recent Activity ────────────────────────────────────
@@ -4552,13 +4577,18 @@ function ldpTenantRentStatus(tenantId) {
 }
 function ldpRenderTenants() {
   var el = document.getElementById('ldp-tenant-grid'); if (!el) return;
+  var list = LDP_SEARCH_FILTER ? LDP_TENANTS.filter(ldpTenantMatchesFilter) : LDP_TENANTS;
   if (!LDP_TENANTS.length) {
     el.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:40px;color:#8B8880;font-size:13px;">No tenants yet. Add your first tenant to a property.</div>';
     return;
   }
+  if (!list.length) {
+    el.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:40px;color:#8B8880;font-size:13px;">No tenants match "'+LDP_SEARCH_FILTER+'".</div>';
+    return;
+  }
   var statusColor = { paid: '#27AE60', pending: '#E67E22', overdue: '#C0392B' };
   var statusLabel = { paid: 'Paid', pending: 'Pending', overdue: 'Overdue' };
-  el.innerHTML = LDP_TENANTS.map(function(t) {
+  el.innerHTML = list.map(function(t) {
     var rent = ldpTenantRentStatus(t.id);
     var rs = rent ? rent.status : null;
     var waDigits = normalizeKenyanPhone(t.phone);
@@ -5017,14 +5047,19 @@ async function ldpDeleteDocument(id) {
 // ── Render: Properties full view ─────────────────────────────
 function ldpRenderProperties() {
   var el = document.getElementById('ldp-props-full'); if (!el) return;
+  var list = LDP_SEARCH_FILTER ? LDP_PROPERTIES.filter(ldpPropertyMatchesFilter) : LDP_PROPERTIES;
   if (!LDP_PROPERTIES.length) {
     el.innerHTML = '<div style="text-align:center;padding:40px;color:#8B8880;font-size:13px;">No properties listed yet. Use "Add Property" to list your first one.</div>';
+    return;
+  }
+  if (!list.length) {
+    el.innerHTML = '<div style="text-align:center;padding:40px;color:#8B8880;font-size:13px;">No properties match "'+LDP_SEARCH_FILTER+'".</div>';
     return;
   }
   el.innerHTML = '<div style="overflow-x:auto;"><table class="ldp-table"><thead><tr>'
     +'<th>Property</th><th>Occupancy</th><th>Price</th><th>Status</th><th>Actions</th>'
   +'</tr></thead><tbody>'
-  + LDP_PROPERTIES.map(function(p) {
+  + list.map(function(p) {
       var occupied = LDP_TENANTS.some(function(t) { return t.listing_id === p.id && t.status === 'active'; });
       var st = p.status === 'live' ? 'Active' : p.status === 'pending' ? 'Pending Review' : p.status;
       var tier = p.verification_tier;
