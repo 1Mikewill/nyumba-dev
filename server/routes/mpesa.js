@@ -5,6 +5,7 @@ import { normalizeKenyanPhone } from '../phone.js';
 import { postLedgerTransaction } from '../ledger.js';
 import { getMpesaToken, MPESA_BASE } from '../mpesaAuth.js';
 import { notifyUser } from '../notify.js';
+import { shouldNotify } from '../notificationPreferences.js';
 import { requireAuth } from '../middleware/auth.js';
 
 const router = Router();
@@ -249,9 +250,22 @@ async function applyPaymentSuccess(trx, existing, receipt) {
       .update({ payment_status: 'paid', mpesa_ref: receipt || null, updated_at: new Date() });
     await postServicePaymentLedger(trx, sourceId, existing.amount);
   } else if (sourceTable === 'rent_payments') {
-    await trx('rent_payments').where({ id: sourceId })
-      .update({ status: 'paid', paid_date: new Date().toISOString().split('T')[0], mpesa_ref: receipt || null, updated_at: new Date() });
+    const [rent] = await trx('rent_payments').where({ id: sourceId })
+      .update({ status: 'paid', paid_date: new Date().toISOString().split('T')[0], mpesa_ref: receipt || null, updated_at: new Date() })
+      .returning(['landlord_id', 'tenant_id']);
     await postRentPaymentLedger(trx, sourceId, existing.amount);
+    // The landlord didn't click anything here -- the tenant just completed an
+    // STK prompt on their own phone (see ldpCollectRentMpesa in src/js/app.js)
+    // -- so this is the one rent-paid path that's actually worth a push,
+    // unlike the landlord's own "mark paid" button in server/routes/landlord.js.
+    // Gated on the landlord's own "Rent payment received" preference.
+    if (rent?.landlord_id && await shouldNotify(trx, rent.landlord_id, 'rent_payment_received')) {
+      const tenant = rent.tenant_id ? await trx('tenants').where({ id: rent.tenant_id }).first() : null;
+      return notifyUser(trx, {
+        userId: rent.landlord_id, type: 'rent_payment_received', link: 'my-dashboard',
+        text: `Rent payment received${tenant?.name ? ' from ' + tenant.name : ''} — KES ${Number(existing.amount).toLocaleString()}.`,
+      });
+    }
   } else if (sourceTable === 'landlord_subscription_charges') {
     await trx('landlord_subscription_charges').where({ id: sourceId })
       .update({ status: 'paid', mpesa_ref: receipt || null, updated_at: new Date() });

@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { db } from '../db.js';
 import { requireAuth } from '../middleware/auth.js';
 import { notifyUser } from '../notify.js';
+import { shouldNotify } from '../notificationPreferences.js';
 
 const router = Router();
 
@@ -25,10 +26,16 @@ router.post('/', requireAuth, async (req, res) => {
       sender_id: req.user.id, recipient_id, listing_id, body
     }).returning('id');
     const sender = await db('users').where({ id: req.user.id }).first();
-    await notifyUser(db, {
-      userId: recipient_id, type: 'message', link: 'messages',
-      text: `${sender?.name || 'Someone'} sent you a message`,
-    });
+    // Gated on the recipient's own "New tenant message" preference (Landlord
+    // Portal > Settings) -- a recipient who has never set one (any non-landlord,
+    // or a landlord who hasn't opened Settings) has never opted out, so this
+    // stays true and behaves exactly as before.
+    if (await shouldNotify(db, recipient_id, 'new_tenant_message')) {
+      await notifyUser(db, {
+        userId: recipient_id, type: 'message', link: 'messages',
+        text: `${sender?.name || 'Someone'} sent you a message`,
+      });
+    }
     res.status(201).json({ id });
   } catch (err) { res.status(500).json({ error: err.message }); }
 });

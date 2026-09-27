@@ -563,6 +563,40 @@ export async function initExtendedDB() {
     t.timestamps(true, true);
   });
 
+  // Landlord portal: notification preferences (WI-34). Mirrors
+  // client_preferences' shape above -- one row per user, created lazily on
+  // first save rather than for every signed-up landlord. See
+  // server/notificationPreferences.js for the defaults and the gate every
+  // landlord-facing notifyUser() call site checks before firing.
+  if (!await has('landlord_notification_preferences')) await db.schema.createTable('landlord_notification_preferences', t => {
+    t.increments('id');
+    t.integer('user_id').notNullable().unique();
+    t.boolean('rent_payment_received').notNullable().defaultTo(true);
+    t.boolean('rent_overdue_alert').notNullable().defaultTo(true);
+    t.boolean('maintenance_request').notNullable().defaultTo(true);
+    t.boolean('new_tenant_message').notNullable().defaultTo(true);
+    t.boolean('lease_expiry').notNullable().defaultTo(false);
+    t.timestamps(true, true);
+  });
+
+  // Landlord portal: real per-landlord activity feed (WI-34) -- replaces the
+  // dashboard's static "Activity feed coming soon" card. Shape mirrors
+  // work_item_events exactly (see that table's own comment near the top of
+  // this file): id, the id of the owning entity, `type`, a jsonb `payload`
+  // whose shape depends on `type`, created_at, indexed. Append-only -- never
+  // updated or deleted after insert. landlord_id is a plain column rather
+  // than a `.references().inTable('users')` FK to match every other
+  // landlord-scoped table here (tenants, rent_payments, documents), none of
+  // which declare that FK either.
+  if (!await has('landlord_activity')) await db.schema.createTable('landlord_activity', t => {
+    t.increments('id');
+    t.integer('landlord_id').notNullable();
+    t.string('type').notNullable(); // rent_charged | rent_paid | maintenance_created | maintenance_status_change | tenant_added | tenant_updated | tenant_ended
+    t.jsonb('payload');
+    t.timestamp('created_at').defaultTo(db.fn.now());
+    t.index(['landlord_id']);
+  });
+
   // Password reset tokens. token_hash stores a SHA-256 digest, never the raw
   // token -- the raw value only ever exists in the emailed link, so a DB leak
   // alone can't be used to hijack a pending reset.

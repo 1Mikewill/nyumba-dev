@@ -810,6 +810,21 @@ body.admin-mode #ft { display: none !important; }
 }
 .ldp-icon-btn:hover { background: #EFE9DC; color: var(--dark); }
 .ldp-icon-btn .ldp-dot { position: absolute; top: 6px; right: 6px; width: 6px; height: 6px; border-radius: 50%; background: var(--gold); border: 2px solid var(--sur); }
+
+/* Landlord Portal notification bell dropdown (WI-34). Positioned absolute
+   within .ldp-icon-btn (already position:relative) rather than reusing the
+   main site's own fixed/viewport-positioned .notif-panel -- that element sits
+   at z-index 400, well under #landlord-portal's own 9000, so it would render
+   invisibly behind the portal if opened while the portal is on screen.
+   Living inside the portal's own stacking context sidesteps that entirely. */
+.ldp-notif-panel {
+  display: none; position: absolute; top: calc(100% + 10px); right: -6px;
+  width: 320px; max-height: 420px; background: var(--sur);
+  border-radius: var(--rl); border: 1px solid var(--bdr); box-shadow: var(--shm);
+  z-index: 50; overflow: hidden; flex-direction: column; cursor: default;
+  font-size: 13px; font-weight: 400; text-align: left;
+}
+.ldp-notif-panel.open { display: flex; animation: fi .2s ease; }
 .ldp-btn-gold {
   background: var(--gold); color: var(--dark);
   border: none; border-radius: 8px;

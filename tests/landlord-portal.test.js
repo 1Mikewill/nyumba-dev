@@ -162,6 +162,35 @@ describe('no fabricated literals remain in dashboard markup (WI-22)', () => {
     expect(markup).not.toContain('Inbox · 2 unread');
   });
 
+  // WI-34: the bell fired a hardcoded "3 notifications - all read" toast
+  // wired to nothing; the five Settings checkboxes rendered fixed `checked`
+  // state and "Save" persisted nothing; Recent Activity was a static
+  // "coming soon" string. All three are now backed by real data.
+  it('the notification bell is wired to the real endpoint, not a fake toast', () => {
+    const markup = markupOf('src/js/pages/landlord-dashboard.js', 'ldp-notif-panel');
+    expect(markup).not.toMatch(/3 notifications - all read/);
+    expect(markup).toMatch(/ldpToggleNotifications/);
+  });
+
+  it('notification preference checkboxes no longer hardcode `checked` or fake-save', () => {
+    const markup = markupOf('src/js/pages/landlord-dashboard.js', 'ldp-pref-rent_payment_received');
+    expect(markup).not.toMatch(/Notification preferences saved ✓/);
+    for (const key of ['rent_payment_received', 'rent_overdue_alert', 'maintenance_request', 'new_tenant_message', 'lease_expiry']) {
+      expect(markup).toContain(`id="ldp-pref-${key}"`);
+      // None of the five may ship with a hardcoded checked attribute -- real
+      // state comes from GET /api/landlord/notification-preferences instead.
+      const tagMatch = markup.match(new RegExp(`<input[^>]*id="ldp-pref-${key}"[^>]*>`));
+      expect(tagMatch, `checkbox for ${key} should exist`).toBeTruthy();
+      expect(tagMatch[0]).not.toMatch(/checked/);
+    }
+    expect(markup).toMatch(/ldpSaveNotificationPreferences/);
+  });
+
+  it('Recent Activity is a real feed, not a "coming soon" placeholder', () => {
+    const markup = markupOf('src/js/pages/landlord-dashboard.js', 'ldp-activity-feed');
+    expect(markup).not.toMatch(/Activity feed coming soon/);
+  });
+
   it('agent dashboard no longer hardcodes a response score or price trends', () => {
     const markup = markupOf('src/js/pages/agent-dashboard.js', 'cma-comparables');
     expect(markup).not.toContain('⭐ 4.8');

@@ -1,6 +1,9 @@
 import { Router } from 'express';
 import { db } from '../db.js';
 import { requireAuth } from '../middleware/auth.js';
+import { notifyUser } from '../notify.js';
+import { shouldNotify } from '../notificationPreferences.js';
+import { logLandlordActivity } from '../landlordActivity.js';
 
 const router = Router();
 
@@ -37,6 +40,23 @@ router.post('/', requireAuth, async (req, res) => {
       listing_id, tenant_id: tenantId, landlord_id: landlordId,
       title, description, priority: priority || 'medium', status: 'new',
     }).returning('id');
+
+    // No landlord to attribute this to (e.g. no listing_id, filed by a
+    // tenant with no resolvable owner) -- same silent no-op as
+    // notifyUser() has for a missing real recipient (server/notify.js).
+    if (landlordId) {
+      await logLandlordActivity(db, landlordId, 'maintenance_created', {
+        maintenance_id: id, title, priority: priority || 'medium', listing_id: listing_id || null, tenant_id: tenantId,
+      });
+      // Skip when the landlord filed it themselves (on a tenant's behalf) --
+      // notifying someone about their own action is just noise.
+      if (landlordId !== req.user.id && await shouldNotify(db, landlordId, 'maintenance_request')) {
+        await notifyUser(db, {
+          userId: landlordId, type: 'maintenance_request', link: 'my-dashboard',
+          text: `New maintenance request: "${title}"`,
+        });
+      }
+    }
     res.status(201).json({ id, message: 'Maintenance request logged' });
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
@@ -49,6 +69,14 @@ router.patch('/:id', requireAuth, async (req, res) => {
     if (!owns) return res.status(403).json({ error: 'Not your maintenance request' });
     const { status, assigned_to, cost } = req.body;
     await db('maintenance').where({ id: req.params.id }).update({ status, assigned_to, cost });
+    // Only a real "status change" event when a status was actually sent --
+    // this same endpoint also updates assigned_to/cost alone with no status
+    // in the body, which isn't the event this activity type describes.
+    if (row.landlord_id && status !== undefined) {
+      await logLandlordActivity(db, row.landlord_id, 'maintenance_status_change', {
+        maintenance_id: row.id, title: row.title, from: row.status, to: status,
+      });
+    }
     res.json({ message: 'Updated' });
   } catch (err) { res.status(500).json({ error: err.message }); }
 });

@@ -6,6 +6,8 @@ import { fileURLToPath } from 'url';
 import { db } from '../db.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { LANDLORD_MONTHLY_PREMIUM_KES } from './mpesa.js';
+import { logLandlordActivity } from '../landlordActivity.js';
+import { getNotificationPreferences, setNotificationPreferences } from '../notificationPreferences.js';
 
 const router = Router();
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -86,6 +88,7 @@ router.post('/tenants', async (req, res) => {
       landlord_id: req.user.id, listing_id, name, phone, email, unit_label,
       monthly_rent, lease_start, lease_end,
     }).returning('id');
+    await logLandlordActivity(db, req.user.id, 'tenant_added', { tenant_id: id, name, listing_id, monthly_rent });
     res.status(201).json({ id, message: 'Tenant added' });
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
@@ -99,6 +102,9 @@ router.put('/tenants/:id', async (req, res) => {
     allowed.forEach(k => { if (req.body[k] !== undefined) update[k] = req.body[k]; });
     update.updated_at = new Date();
     await db('tenants').where({ id: req.params.id }).update(update);
+    await logLandlordActivity(db, req.user.id, 'tenant_updated', {
+      tenant_id: tenant.id, name: tenant.name, changed_fields: Object.keys(update).filter(k => k !== 'updated_at'),
+    });
     res.json({ message: 'Tenant updated' });
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
@@ -108,6 +114,7 @@ router.delete('/tenants/:id', async (req, res) => {
     const tenant = await db('tenants').where({ id: req.params.id, landlord_id: req.user.id }).first();
     if (!tenant) return res.status(404).json({ error: 'Tenant not found' });
     await db('tenants').where({ id: req.params.id }).update({ status: 'ended', updated_at: new Date() });
+    await logLandlordActivity(db, req.user.id, 'tenant_ended', { tenant_id: tenant.id, name: tenant.name });
     res.json({ message: 'Tenant marked as ended' });
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
@@ -139,6 +146,10 @@ router.post('/rent/generate', async (req, res) => {
       });
       created++;
     }
+    // Only a real event when it actually created something -- a re-run for a
+    // period already generated (the idempotency test below) creates zero
+    // charges and would otherwise pad the feed with empty no-op entries.
+    if (created > 0) await logLandlordActivity(db, req.user.id, 'rent_charged', { period, created });
     res.status(201).json({ message: `Generated ${created} rent charge(s) for ${period}`, created });
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
@@ -151,6 +162,9 @@ router.patch('/rent/:id/paid', async (req, res) => {
     await db('rent_payments').where({ id: req.params.id }).update({
       status: 'paid', paid_date: new Date().toISOString().split('T')[0],
       mpesa_ref: mpesa_ref || null, updated_at: new Date(),
+    });
+    await logLandlordActivity(db, req.user.id, 'rent_paid', {
+      rent_payment_id: row.id, tenant_id: row.tenant_id, amount: Number(row.amount), period: row.period, mpesa_ref: mpesa_ref || null,
     });
     res.json({ message: 'Marked as paid' });
   } catch (err) { res.status(500).json({ error: err.message }); }
@@ -253,6 +267,40 @@ router.delete('/documents/:id', async (req, res) => {
     fs.unlink(absPath, () => {});
     await db('documents').where({ id: req.params.id }).delete();
     res.json({ message: 'Document deleted' });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+// ── NOTIFICATION PREFERENCES ────────────────────────────────────────────────
+// Settings > Notifications in the portal. See server/notificationPreferences.js
+// for the defaults and for shouldNotify(), which every gated notifyUser() call
+// site checks before firing.
+router.get('/notification-preferences', async (req, res) => {
+  try {
+    res.json(await getNotificationPreferences(db, req.user.id));
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+router.put('/notification-preferences', async (req, res) => {
+  try {
+    res.json(await setNotificationPreferences(db, req.user.id, req.body || {}));
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+// ── RECENT ACTIVITY ──────────────────────────────────────────────────────────
+// Feeds the dashboard's "Recent Activity" card. Rows are written by
+// logLandlordActivity() from the rent/maintenance/tenant write paths above and
+// in server/routes/maintenance.js -- this route only ever reads them back,
+// most-recent-first, scoped to the caller's own landlord_id.
+router.get('/activity', async (req, res) => {
+  try {
+    const limit = Math.min(Number(req.query.limit) || 20, 100);
+    const offset = Math.max(Number(req.query.offset) || 0, 0);
+    const [data, total] = await Promise.all([
+      db('landlord_activity').where({ landlord_id: req.user.id })
+        .orderBy('created_at', 'desc').limit(limit).offset(offset),
+      db('landlord_activity').where({ landlord_id: req.user.id }).count('id as n').first(),
+    ]);
+    res.json({ data, total: Number(total.n) });
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 

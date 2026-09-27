@@ -136,8 +136,15 @@ export function renderLandlordDashboardPage() {
               <span style="color:var(--stone);font-size:13px">🔍</span>
               <input type="text" placeholder="Search properties, tenants…" oninput="ldpSearch(this.value)">
             </div>
-            <div class="ldp-icon-btn" onclick="ldpToast('3 notifications - all read')">
-              🔔<div class="ldp-dot"></div>
+            <div class="ldp-icon-btn" id="ldp-notif-btn" onclick="ldpToggleNotifications(event)">
+              🔔<div class="ldp-dot" id="ldp-notif-dot" style="display:none;"></div>
+              <div class="ldp-notif-panel" id="ldp-notif-panel" onclick="event.stopPropagation()">
+                <div class="notif-header">
+                  <div class="notif-title">Notifications <span id="ldp-notif-count" style="background:var(--sur2);color:var(--stone);font-size:11px;padding:1px 7px;border-radius:20px;margin-left:5px;font-weight:600;">0</span></div>
+                  <div class="notif-clear" onclick="clearAllNotifs()">Mark all read</div>
+                </div>
+                <div class="notif-list" id="ldp-notif-list"></div>
+              </div>
             </div>
             <div class="ldp-icon-btn" onclick="ldpNav(document.querySelector('.ldp-nav-item:last-child'),'ldp-settings')">⚙</div>
             <button class="ldp-btn-gold" onclick="ldpToast('Property listing wizard opened');closeLandlordPortal();SP('list-property')">
@@ -234,9 +241,7 @@ export function renderLandlordDashboardPage() {
                 </div>
                 <div class="ldp-card">
                   <div class="ldp-card-hdr"><div class="ldp-card-title">Recent Activity</div></div>
-                  <div class="ldp-card-body" style="padding-top:6px;padding-bottom:6px;">
-                    <div style="text-align:center;padding:20px;color:var(--stone);font-size:12.5px;">Activity feed coming soon — check Rent Collection and Maintenance for the latest updates.</div>
-                  </div>
+                  <div class="ldp-card-body" style="padding-top:6px;padding-bottom:6px;" id="ldp-activity-feed"></div>
                 </div>
               </div>
             </div>
@@ -391,12 +396,12 @@ export function renderLandlordDashboardPage() {
               <div class="ldp-card">
                 <div class="ldp-card-hdr"><div class="ldp-card-title">Notifications</div></div>
                 <div class="ldp-card-body" style="display:flex;flex-direction:column;gap:13px;">
-                  <label style="display:flex;justify-content:space-between;align-items:center;font-size:13px;cursor:pointer;"><span style="color:var(--dark);">Rent payment received</span><input type="checkbox" checked></label>
-                  <label style="display:flex;justify-content:space-between;align-items:center;font-size:13px;cursor:pointer;"><span style="color:var(--dark);">Overdue rent alert</span><input type="checkbox" checked></label>
-                  <label style="display:flex;justify-content:space-between;align-items:center;font-size:13px;cursor:pointer;"><span style="color:var(--dark);">Maintenance request</span><input type="checkbox" checked></label>
-                  <label style="display:flex;justify-content:space-between;align-items:center;font-size:13px;cursor:pointer;"><span style="color:var(--dark);">New tenant message</span><input type="checkbox" checked></label>
-                  <label style="display:flex;justify-content:space-between;align-items:center;font-size:13px;cursor:pointer;"><span style="color:var(--dark);">Lease expiry (30 days)</span><input type="checkbox"></label>
-                  <button class="ldp-btn-gold" style="margin-top:6px;" onclick="ldpToast('Notification preferences saved ✓')">Save</button>
+                  <label style="display:flex;justify-content:space-between;align-items:center;font-size:13px;cursor:pointer;"><span style="color:var(--dark);">Rent payment received</span><input type="checkbox" id="ldp-pref-rent_payment_received"></label>
+                  <label style="display:flex;justify-content:space-between;align-items:center;font-size:13px;cursor:pointer;"><span style="color:var(--dark);">Overdue rent alert</span><input type="checkbox" id="ldp-pref-rent_overdue_alert"></label>
+                  <label style="display:flex;justify-content:space-between;align-items:center;font-size:13px;cursor:pointer;"><span style="color:var(--dark);">Maintenance request</span><input type="checkbox" id="ldp-pref-maintenance_request"></label>
+                  <label style="display:flex;justify-content:space-between;align-items:center;font-size:13px;cursor:pointer;"><span style="color:var(--dark);">New tenant message</span><input type="checkbox" id="ldp-pref-new_tenant_message"></label>
+                  <label style="display:flex;justify-content:space-between;align-items:center;font-size:13px;cursor:pointer;"><span style="color:var(--dark);">Lease expiry (30 days)</span><input type="checkbox" id="ldp-pref-lease_expiry"></label>
+                  <button class="ldp-btn-gold" style="margin-top:6px;" onclick="ldpSaveNotificationPreferences()">Save</button>
                 </div>
               </div>
             </div>

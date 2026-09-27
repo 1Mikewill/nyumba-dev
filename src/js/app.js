@@ -3478,6 +3478,8 @@ var NOTIF_ICONS = {
   service_provider_verify:     {ic:'ni-match', icon:'✅'},
   commission_status:           {ic:'ni-match', icon:'💰'},
   payout_status:                {ic:'ni-match', icon:'💸'},
+  rent_payment_received:        {ic:'ni-match', icon:'💰'},
+  maintenance_request:          {ic:'ni-alert', icon:'🔧'},
 };
 
 function notifAuthHeaders(){
@@ -3497,20 +3499,36 @@ async function loadNotifications(){
   updateNotifBadge();
 }
 
+// Every surface that shows the same real notification list -- the main site
+// topbar panel and the Landlord Portal's own bell dropdown (WI-34), which
+// deliberately reuses this exact data/render layer instead of standing up a
+// second notification concept. Listed so a single renderNotifList()/
+// updateNotifBadge() call (their existing call sites, unchanged) repaints
+// whichever of these are actually mounted in the DOM right now.
+var NOTIF_LIST_TARGETS = ['notif-list', 'ldp-notif-list'];
+// Additional (dot, count) badge pairs beyond the main site topbar's own
+// notif-badge/notif-count, which updateNotifBadge() below already handles
+// directly. The Landlord Portal bell (WI-34) is the first of these.
+var NOTIF_EXTRA_BADGE_TARGETS = [
+  { dot: 'ldp-notif-dot', count: 'ldp-notif-count' },
+];
+
 function renderNotifList(){
-  var el=document.getElementById('notif-list');if(!el)return;
-  if(!NOTIFS.length){
-    el.innerHTML='<div style="text-align:center;padding:30px 16px;color:var(--stone);font-size:12.5px;">No notifications yet.</div>';
-    return;
-  }
-  el.innerHTML=NOTIFS.map(function(n){
-    var meta=NOTIF_ICONS[n.type]||{ic:'ni-alert',icon:'🔔'};
-    return '<div class="notif-item'+(n.read?'':' unread')+'" onclick="handleNotif('+n.id+')">'
-      +'<div class="notif-ic '+meta.ic+'">'+meta.icon+'</div>'
-      +'<div class="notif-body"><div class="notif-txt">'+escapeHtml(n.text)+'</div><div class="notif-time">'+timeAgo(n.created_at)+'</div></div>'
-      +(n.read?'':'<div class="notif-dot"></div>')
-    +'</div>';
-  }).join('');
+  NOTIF_LIST_TARGETS.forEach(function(targetId){
+    var el=document.getElementById(targetId);if(!el)return;
+    if(!NOTIFS.length){
+      el.innerHTML='<div style="text-align:center;padding:30px 16px;color:var(--stone);font-size:12.5px;">No notifications yet.</div>';
+      return;
+    }
+    el.innerHTML=NOTIFS.map(function(n){
+      var meta=NOTIF_ICONS[n.type]||{ic:'ni-alert',icon:'🔔'};
+      return '<div class="notif-item'+(n.read?'':' unread')+'" onclick="handleNotif('+n.id+')">'
+        +'<div class="notif-ic '+meta.ic+'">'+meta.icon+'</div>'
+        +'<div class="notif-body"><div class="notif-txt">'+escapeHtml(n.text)+'</div><div class="notif-time">'+timeAgo(n.created_at)+'</div></div>'
+        +(n.read?'':'<div class="notif-dot"></div>')
+      +'</div>';
+    }).join('');
+  });
 }
 
 // 'my-dashboard' defers to the CURRENT user's own role, since some
@@ -3534,6 +3552,7 @@ function handleNotif(id){
   updateNotifBadge();
   renderNotifList();
   closeNotifications();
+  ldpCloseNotifications();
   fetch('/api/notifications/'+id+'/read',{method:'PATCH',headers:notifAuthHeaders()}).catch(function(){});
   navigateNotifLink(n.link);
 }
@@ -3564,6 +3583,38 @@ function closeNotifications(){
   if(panel)panel.classList.remove('open');
 }
 
+// Landlord Portal bell dropdown (WI-34) -- same NOTIFS/loadNotifications()/
+// renderNotifList()/handleNotif() data layer as the main site's own bell
+// above, just a second mounted panel (see NOTIF_LIST_TARGETS/
+// NOTIF_EXTRA_BADGE_TARGETS) since #notif-panel itself sits behind the
+// portal's full-screen overlay (z-index) and would never be visible while
+// the portal is open.
+function ldpToggleNotifications(e){
+  if(e)e.stopPropagation();
+  var panel=document.getElementById('ldp-notif-panel');
+  if(!panel)return;
+  if(panel.classList.contains('open')){ldpCloseNotifications();return;}
+  loadNotifications().then(renderNotifList);
+  panel.classList.add('open');
+  setTimeout(function(){
+    document.addEventListener('click',ldpCloseNotifOutside,{once:true});
+  },0);
+}
+
+function ldpCloseNotifOutside(e){
+  var panel=document.getElementById('ldp-notif-panel');
+  var btn=document.getElementById('ldp-notif-btn');
+  if(panel&&!panel.contains(e.target)&&(!btn||!btn.contains(e.target))){
+    panel.classList.remove('open');
+  }
+}
+
+function ldpCloseNotifications(){
+  var panel=document.getElementById('ldp-notif-panel');
+  if(panel)panel.classList.remove('open');
+}
+window.ldpToggleNotifications=ldpToggleNotifications;
+
 function clearAllNotifs(){
   NOTIFS.forEach(function(n){n.read=true;});
   updateNotifBadge();
@@ -3577,6 +3628,12 @@ function updateNotifBadge(){
   var countEl=document.getElementById('notif-count');
   if(badge){badge.textContent=count;badge.style.display=count?'flex':'none';}
   if(countEl){countEl.textContent=count;}
+  NOTIF_EXTRA_BADGE_TARGETS.forEach(function(t){
+    var dotEl=document.getElementById(t.dot);
+    var cEl=document.getElementById(t.count);
+    if(dotEl){dotEl.style.display=count?'block':'none';}
+    if(cEl){cEl.textContent=count;}
+  });
 }
 
 // ══════════════════════════════════════════════════════════════
@@ -4135,6 +4192,8 @@ var LDP_MAINTENANCE = [];
 var LDP_PROPERTIES = [];
 var LDP_OVERVIEW = { total_properties: 0, occupied_units: 0, monthly_income: 0, outstanding: 0, income_trend: [] };
 var LDP_MESSAGES = []; // raw /api/messages rows
+var LDP_ACTIVITY = []; // GET /api/landlord/activity rows -- feeds the Recent Activity card
+var LDP_NOTIF_PREFS = null; // GET /api/landlord/notification-preferences
 var LDP_LOADED = false;
 
 var _ldpActiveMsgThread = null;
@@ -4142,7 +4201,7 @@ var _ldpActiveMsgThread = null;
 async function ldpLoadAll(force) {
   if (LDP_LOADED && !force) return;
   try {
-    const [overviewRes, tenantsRes, rentRes, maintRes, docsRes, propsRes, msgsRes] = await Promise.all([
+    const [overviewRes, tenantsRes, rentRes, maintRes, docsRes, propsRes, msgsRes, activityRes, prefsRes] = await Promise.all([
       fetch('/api/landlord/overview', { headers: crmAuthHeaders() }),
       fetch('/api/landlord/tenants', { headers: crmAuthHeaders() }),
       fetch('/api/landlord/rent', { headers: crmAuthHeaders() }),
@@ -4150,6 +4209,8 @@ async function ldpLoadAll(force) {
       fetch('/api/landlord/documents', { headers: crmAuthHeaders() }),
       fetch('/api/listings/mine', { headers: crmAuthHeaders() }),
       fetch('/api/messages', { headers: crmAuthHeaders() }),
+      fetch('/api/landlord/activity?limit=8', { headers: crmAuthHeaders() }),
+      fetch('/api/landlord/notification-preferences', { headers: crmAuthHeaders() }),
     ]);
     LDP_OVERVIEW    = overviewRes.ok ? await overviewRes.json() : LDP_OVERVIEW;
     LDP_TENANTS     = tenantsRes.ok ? await tenantsRes.json() : [];
@@ -4161,6 +4222,8 @@ async function ldpLoadAll(force) {
     // shareTo*() read a real listing from REAL_PROPERTIES_CACHE by id.
     LDP_PROPERTIES.forEach(function (p) { REAL_PROPERTIES_CACHE[p.id] = p; });
     LDP_MESSAGES    = msgsRes.ok ? await msgsRes.json() : [];
+    LDP_ACTIVITY    = activityRes.ok ? (await activityRes.json()).data : [];
+    LDP_NOTIF_PREFS = prefsRes.ok ? await prefsRes.json() : null;
     LDP_LOADED = true;
   } catch (err) {
     console.error('Failed to load landlord data:', err);
@@ -4182,6 +4245,7 @@ async function openLandlordPortal(force) {
   ldpRenderDocs();
   ldpRenderProperties();
   ldpRenderMsgThreads();
+  ldpRenderActivity();
   ldpUpdateSummaries();
   ldpPopulateSelects();
   ldpLoadBalance();
@@ -4279,6 +4343,13 @@ function ldpUpdateSummaries() {
     nameInput.value = window.currentUser.name || '';
     emailInput.value = window.currentUser.email || '';
     phoneInput.value = window.currentUser.phone || '';
+  }
+
+  if (LDP_NOTIF_PREFS) {
+    Object.keys(LDP_NOTIF_PREFS).forEach(function(key) {
+      var box = document.getElementById('ldp-pref-' + key);
+      if (box) box.checked = !!LDP_NOTIF_PREFS[key];
+    });
   }
 }
 
@@ -4400,6 +4471,58 @@ function ldpSearch(q) {
   else { ldpToast('No results for "'+q+'" — try a tenant name or property'); }
 }
 
+// ── Render: Recent Activity ────────────────────────────────────
+// Real feed from GET /api/landlord/activity (server/routes/landlord.js),
+// written to by logLandlordActivity() from the rent/maintenance/tenant write
+// paths -- replaces the old static "Activity feed coming soon" card.
+var LDP_ACTIVITY_ICONS = {
+  rent_charged: '💳', rent_paid: '💰',
+  maintenance_created: '🔧', maintenance_status_change: '✅',
+  tenant_added: '👤', tenant_updated: '✏️', tenant_ended: '🚪',
+};
+var LDP_ACTIVITY_LABELS = {
+  rent_charged: function(p) { return 'Generated ' + (p.created || 0) + ' rent charge(s) for ' + (p.period || ''); },
+  rent_paid: function(p) {
+    var t = LDP_TENANTS.find(function(x) { return x.id === p.tenant_id; });
+    return 'Rent marked paid' + (t ? ' — ' + t.name : '') + (p.amount ? ' (KES ' + Number(p.amount).toLocaleString() + ')' : '');
+  },
+  maintenance_created: function(p) { return 'New maintenance request: "' + (p.title || '') + '"'; },
+  maintenance_status_change: function(p) {
+    var done = p.to === 'completed' || p.to === 'done';
+    return 'Maintenance "' + (p.title || '') + '" ' + (done ? 'marked done' : 'status changed to ' + (p.to || ''));
+  },
+  tenant_added: function(p) { return 'Added tenant ' + (p.name || ''); },
+  tenant_updated: function(p) { return 'Updated tenant ' + (p.name || ''); },
+  tenant_ended: function(p) { return 'Ended tenancy for ' + (p.name || ''); },
+};
+function ldpRenderActivity() {
+  var el = document.getElementById('ldp-activity-feed'); if (!el) return;
+  if (!LDP_ACTIVITY.length) {
+    el.innerHTML = '<div style="text-align:center;padding:20px;color:var(--stone);font-size:12.5px;">No activity yet — actions on rent, maintenance, and tenants will show up here.</div>';
+    return;
+  }
+  el.innerHTML = LDP_ACTIVITY.map(function(a) {
+    var icon = LDP_ACTIVITY_ICONS[a.type] || '•';
+    var labelFn = LDP_ACTIVITY_LABELS[a.type];
+    var text = labelFn ? labelFn(a.payload || {}) : a.type;
+    return '<div class="ldp-maint-item"><div style="width:26px;text-align:center;flex-shrink:0;">' + icon + '</div>'
+      + '<div style="flex:1;min-width:0;"><div class="ldp-maint-title">' + escapeHtml(text) + '</div>'
+      + '<div class="ldp-maint-meta">' + timeAgo(a.created_at) + '</div></div></div>';
+  }).join('');
+}
+
+// Re-fetches just the activity feed and repaints it -- called after any
+// mutating landlord action that doesn't already go through a full
+// ldpLoadAll(true), so Recent Activity reflects what the landlord just did
+// without a second full-portal reload.
+async function ldpRefreshActivity() {
+  try {
+    const res = await fetch('/api/landlord/activity?limit=8', { headers: crmAuthHeaders() });
+    if (res.ok) LDP_ACTIVITY = (await res.json()).data;
+  } catch (err) { console.error('Failed to refresh activity feed:', err); }
+  ldpRenderActivity();
+}
+
 // ── Render: Occupancy ──────────────────────────────────────────
 // No historical occupancy is tracked, so this shows the current
 // snapshot rather than fabricating an 8-month trend.
@@ -4499,7 +4622,27 @@ async function ldpSubmitMaintenance() {
     if (maintRes.ok) LDP_MAINTENANCE = await maintRes.json();
     ldpRenderMaintFull();
     ldpUpdateSummaries();
+    ldpRefreshActivity();
   } catch (err) { console.error(err); ldpToast('Unable to log request — check your connection'); }
+}
+
+var LDP_NOTIF_PREF_KEYS = ['rent_payment_received', 'rent_overdue_alert', 'maintenance_request', 'new_tenant_message', 'lease_expiry'];
+
+async function ldpSaveNotificationPreferences() {
+  var updates = {};
+  LDP_NOTIF_PREF_KEYS.forEach(function(key) {
+    var box = document.getElementById('ldp-pref-' + key);
+    if (box) updates[key] = box.checked;
+  });
+  try {
+    const res = await fetch('/api/landlord/notification-preferences', {
+      method: 'PUT', headers: crmAuthHeaders(), body: JSON.stringify(updates),
+    });
+    const data = await res.json();
+    if (!res.ok) { ldpToast(data.error || 'Failed to save preferences'); return; }
+    LDP_NOTIF_PREFS = data;
+    ldpToast('Notification preferences saved ✓');
+  } catch (err) { console.error(err); ldpToast('Unable to save — check your connection'); }
 }
 
 async function ldpSaveProfile() {
@@ -4567,6 +4710,7 @@ async function ldpMarkRentPaid(id) {
     if (row) { row.status = 'paid'; row.paid_date = new Date().toISOString().split('T')[0]; }
     ldpRenderRentFull();
     ldpRenderTenants();
+    ldpRefreshActivity();
     ldpToast('Marked as paid ✓');
   } catch (err) { console.error(err); ldpToast('Unable to update — check your connection'); }
 }
@@ -4731,6 +4875,7 @@ async function ldpMarkMaintDone(id) {
     const row = LDP_MAINTENANCE.find(function(r) { return r.id === id; });
     if (row) row.status = 'completed';
     ldpRenderMaintFull();
+    ldpRefreshActivity();
     ldpToast('Marked as done ✓');
   } catch (err) { console.error(err); ldpToast('Unable to update — check your connection'); }
 }
@@ -5626,6 +5771,8 @@ window.ldpDeleteDocument=ldpDeleteDocument;
 window.ldpSubmitTenant=ldpSubmitTenant;
 window.ldpSubmitMaintenance=ldpSubmitMaintenance;
 window.ldpSaveProfile=ldpSaveProfile;
+window.ldpSaveNotificationPreferences=ldpSaveNotificationPreferences;
+window.ldpRefreshActivity=ldpRefreshActivity;
 window.tFav=tFav;
 window.waChat=waChat;
 window.requestCallback=requestCallback;
