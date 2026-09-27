@@ -1,0 +1,140 @@
+// ── Admin dashboard — Listings moderation ───────────────────────────────
+// Extracted from src/js/pages/admin-dashboard.js (WI-33). Same "pure logic
+// extracted, thin orchestrator left behind" split as ai-assistant.js and
+// landlord-portal.js, applied to one of the file's 12 near-identical
+// load/render/act/tab sections.
+
+import { escapeHtml } from './rendering.js';
+import { adAuthHeaders, adminIsAuthError, adminShowAuthRequired, renderAdminListSummary, renderAdminTable } from './admin-ui.js';
+
+let ADMIN_LISTINGS = [];
+let ADMIN_LISTINGS_TOTAL = 0;
+let ADMIN_LISTINGS_SUMMARY = {};
+const ADMIN_LISTINGS_LIMIT = 20;
+let ADMIN_LISTINGS_OFFSET = 0;
+let ADMIN_STATUS_FILTER = 'pending';
+
+export async function loadAdminListings(status) {
+  if (status) { ADMIN_STATUS_FILTER = status; ADMIN_LISTINGS_OFFSET = 0; }
+  const listEl = document.getElementById('ad-listings');
+  if (listEl) listEl.innerHTML = '<div style="text-align:center;padding:40px;color:var(--stone);">Loading…</div>';
+  try {
+    const qs = new URLSearchParams({ status: ADMIN_STATUS_FILTER, limit: ADMIN_LISTINGS_LIMIT, offset: ADMIN_LISTINGS_OFFSET });
+    const res = await fetch(`/api/admin/listings?${qs}`, { headers: adAuthHeaders() });
+    if (adminIsAuthError(res.status)) { adminShowAuthRequired('ad-listings'); return; }
+    const data = res.ok ? await res.json() : { data: [], total: 0, summary: {} };
+    ADMIN_LISTINGS = data.data || [];
+    ADMIN_LISTINGS_TOTAL = data.total || 0;
+    ADMIN_LISTINGS_SUMMARY = data.summary || {};
+  } catch (err) {
+    console.error('Failed to load admin listings:', err);
+    ADMIN_LISTINGS = []; ADMIN_LISTINGS_TOTAL = 0; ADMIN_LISTINGS_SUMMARY = {};
+  }
+  renderAdminListings();
+  const badge = document.getElementById('ad-pending-count');
+  if (badge && ADMIN_STATUS_FILTER === 'pending') badge.textContent = ADMIN_LISTINGS_TOTAL;
+}
+export function adminListingsPage(direction) { ADMIN_LISTINGS_OFFSET = Math.max(0, ADMIN_LISTINGS_OFFSET + direction * ADMIN_LISTINGS_LIMIT); loadAdminListings(); }
+
+// Fraud/plausibility signals (server/routes/admin/listings.js, computed fresh per
+// request, never persisted) -- rendered as a warning strip so an admin sees
+// the concrete numbers before clicking Approve, not just a bare "suspicious".
+function renderListingFlagsStrip(flags) {
+  if (!flags) return '';
+  const items = [];
+  if (flags.price) {
+    const p = flags.price;
+    const word = p.direction === 'high' ? 'above' : 'below';
+    items.push(`⚠️ Price is ${p.ratio}× the median of ${p.comparableCount} comparable listings in this county (${word} the typical range)`);
+  }
+  if (flags.duplicatePhotos) {
+    const d = flags.duplicatePhotos;
+    items.push(`⚠️ Shares ${d.sharedCount} photo(s) with "${escapeHtml(d.listingTitle)}" (listing #${d.listingId}, different agent)`);
+  }
+  if (flags.duplicateDescription) {
+    const d = flags.duplicateDescription;
+    items.push(`⚠️ Description is ${Math.round(d.similarity * 100)}% similar to "${escapeHtml(d.listingTitle)}" (listing #${d.listingId}, different agent)`);
+  }
+  if (!items.length) return '';
+  return `<div style="background:rgba(230,126,34,.1);border:1px solid rgba(230,126,34,.3);border-radius:8px;padding:8px 12px;margin-top:8px;font-size:11.5px;color:#E67E22;display:flex;flex-direction:column;gap:3px;">${items.join('')}</div>`;
+}
+
+export function renderAdminListings() {
+  const el = document.getElementById('ad-listings');
+  const pageInfo = document.getElementById('ad-listings-page-info');
+  if (pageInfo) {
+    const from = ADMIN_LISTINGS_TOTAL === 0 ? 0 : ADMIN_LISTINGS_OFFSET + 1;
+    const to = Math.min(ADMIN_LISTINGS_OFFSET + ADMIN_LISTINGS_LIMIT, ADMIN_LISTINGS_TOTAL);
+    pageInfo.textContent = `${from}–${to} of ${ADMIN_LISTINGS_TOTAL}`;
+  }
+  const prevBtn = document.getElementById('ad-listings-prev');
+  const nextBtn = document.getElementById('ad-listings-next');
+  if (prevBtn) prevBtn.disabled = ADMIN_LISTINGS_OFFSET === 0;
+  if (nextBtn) nextBtn.disabled = ADMIN_LISTINGS_OFFSET + ADMIN_LISTINGS_LIMIT >= ADMIN_LISTINGS_TOTAL;
+  if (!el) return;
+
+  const s = ADMIN_LISTINGS_SUMMARY;
+  const summaryHtml = renderAdminListSummary({
+    cards: [{ label: `Matching listings (${ADMIN_STATUS_FILTER})`, value: ADMIN_LISTINGS_TOTAL }],
+    trend: s.trend, trendOpts: { title: 'Listings submitted, last 30 days', unitLabel: 'listing' },
+    breakdowns: [{ data: s.status, title: 'By status (all listings)', unitLabel: 'listing' }],
+  });
+
+  const tableHtml = renderAdminTable({
+    headers: ['Listing', 'Agent', 'Price', 'Submitted', 'Flags', 'Actions'],
+    offset: ADMIN_LISTINGS_OFFSET,
+    emptyMessage: `No ${ADMIN_STATUS_FILTER} listings.`,
+    rows: ADMIN_LISTINGS.map(l => [
+      `<strong>${escapeHtml(l.title)}</strong><div style="font-size:11px;color:var(--stone);">${escapeHtml(l.type)} · ${escapeHtml(l.area || l.town)}, ${escapeHtml(l.county)}</div>`,
+      `${escapeHtml(l.agent_name)}<div style="font-size:11px;color:var(--stone);">${escapeHtml(l.agent_email)}${l.agent_phone ? ', ' + escapeHtml(l.agent_phone) : ''}</div>`,
+      `KES ${Number(l.price).toLocaleString()}`,
+      new Date(l.created_at).toLocaleDateString('en-KE', { year: 'numeric', month: 'short', day: 'numeric' }),
+      renderListingFlagsStrip(l.flags) || '—',
+      `<div style="display:flex;gap:6px;flex-wrap:wrap;">
+        ${ADMIN_STATUS_FILTER !== 'live' ? `<button class="btn bp" style="font-size:12px;" onclick="adminSetListingStatus(${l.id},'live')">Approve</button>` : ''}
+        ${ADMIN_STATUS_FILTER !== 'rejected' ? `<button class="btn bg" style="font-size:12px;" onclick="adminSetListingStatus(${l.id},'rejected')">Reject</button>` : ''}
+        ${ADMIN_STATUS_FILTER !== 'pending' ? `<button class="btn bg" style="font-size:12px;" onclick="adminSetListingStatus(${l.id},'pending')">Reset</button>` : ''}
+        ${ADMIN_STATUS_FILTER === 'live' ? `<button class="btn ${l.featured ? 'bda' : 'bg'}" style="font-size:12px;" onclick="adminSetListingFeatured(${l.id},${!l.featured})">${l.featured ? '★ Unfeature' : '☆ Feature'}</button>` : ''}
+      </div>`,
+    ]),
+  });
+  el.innerHTML = summaryHtml + tableHtml;
+}
+
+export async function adminSetListingFeatured(id, featured) {
+  try {
+    const res = await fetch(`/api/admin/listings/${id}/featured`, {
+      method: 'PATCH', headers: adAuthHeaders(), body: JSON.stringify({ featured }),
+    });
+    const data = await res.json();
+    if (!res.ok) { if (typeof window.T === 'function') window.T(data.error || 'Failed to update'); return; }
+    if (typeof window.T === 'function') window.T(data.message);
+    await loadAdminListings();
+  } catch (err) {
+    console.error(err);
+  }
+}
+
+export async function adminSetListingStatus(id, status) {
+  try {
+    const res = await fetch(`/api/admin/listings/${id}/status`, {
+      method: 'PATCH', headers: adAuthHeaders(), body: JSON.stringify({ status }),
+    });
+    const data = await res.json();
+    if (!res.ok) { if (typeof window.T === 'function') window.T(data.error || 'Failed to update'); return; }
+    if (typeof window.T === 'function') window.T(data.message);
+    await loadAdminListings();
+  } catch (err) {
+    console.error(err);
+    if (typeof window.T === 'function') window.T('Unable to update — check your connection');
+  }
+}
+
+export function adminSetTab(status, el) {
+  document.querySelectorAll('.ad-tab').forEach(t => {
+    t.style.background = 'transparent';
+    t.style.color = 'var(--stone)';
+  });
+  if (el) { el.style.background = 'var(--sur2)'; el.style.color = 'var(--dark)'; }
+  loadAdminListings(status);
+}
