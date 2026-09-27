@@ -58,20 +58,27 @@ export function renderAdminLicences() {
 
   const today = new Date();
   const tableHtml = renderAdminTable({
-    headers: ['Agent', 'EARB No', 'Issued / Expires', 'Reason', 'Submitted', 'Actions'],
+    headers: ['Agent', 'EARB No', 'Issued / Expires', 'EARB Check', 'Reason', 'Submitted', 'Actions'],
     offset: ADMIN_LICENCES_OFFSET,
     emptyMessage: `No ${ADMIN_LICENCE_STATUS_FILTER} licence submissions.`,
     rows: ADMIN_LICENCES.map(l => {
       const expired = l.expiry_date && new Date(l.expiry_date) < today;
-      const lookupUrl = 'https://www.google.com/search?q=' + encodeURIComponent(`EARB Estate Agents Registration Board ${l.earb_number || ''}`);
+      // members.estateagentsboard.or.ke's own directory is search-in-page, not
+      // URL-parameterized -- link to the directory itself and let the admin
+      // search it, rather than guess at a query-string format that could 404.
+      const directoryUrl = 'https://members.estateagentsboard.or.ke/directory';
+      const checkedCell = l.earb_checked_at
+        ? `<span style="color:#2A9D8F;">✓ Checked ${new Date(l.earb_checked_at).toLocaleDateString('en-KE', { year: 'numeric', month: 'short', day: 'numeric' })}</span>`
+        : `<button class="btn bg" style="font-size:12px;" onclick="adminMarkEarbChecked(${l.id})">Mark checked</button>`;
       return [
         `${escapeHtml(l.agent_name)}${l.agency_name ? ' · ' + escapeHtml(l.agency_name) : ''}<div style="font-size:11px;color:var(--stone);">${escapeHtml(l.agent_email)}${l.agent_phone ? ', ' + escapeHtml(l.agent_phone) : ''}</div>`,
-        `<a href="${lookupUrl}" target="_blank" rel="noopener" style="color:var(--gold);">${l.earb_number ? escapeHtml(l.earb_number) : '—'} ↗</a>`,
+        `${l.earb_number ? escapeHtml(l.earb_number) : '—'} <a href="${directoryUrl}" target="_blank" rel="noopener" style="color:var(--gold);">Look up ↗</a>`,
         `<span style="color:${expired ? '#E63946' : 'inherit'};">${l.issue_date ? new Date(l.issue_date).toLocaleDateString('en-KE', { year: 'numeric', month: 'short', day: 'numeric' }) : '—'} – ${l.expiry_date ? new Date(l.expiry_date).toLocaleDateString('en-KE', { year: 'numeric', month: 'short', day: 'numeric' }) : '—'}${expired ? ' (EXPIRED)' : ''}</span>`,
+        checkedCell,
         l.status === 'rejected' && l.rejection_reason ? `<span style="color:#E63946;">${escapeHtml(l.rejection_reason)}</span>` : '—',
         new Date(l.created_at).toLocaleDateString('en-KE', { year: 'numeric', month: 'short', day: 'numeric' }),
         `<div style="display:flex;gap:6px;flex-wrap:wrap;">
-          ${ADMIN_LICENCE_STATUS_FILTER !== 'verified' ? `<button class="btn bp" style="font-size:12px;" onclick="adminSetLicenceStatus(${l.id},'verified')">Approve</button>` : ''}
+          ${ADMIN_LICENCE_STATUS_FILTER !== 'verified' ? `<button class="btn bp" style="font-size:12px;" onclick="adminSetLicenceStatus(${l.id},'verified')" ${l.earb_checked_at ? '' : 'disabled title="Mark checked against the EARB directory first"'}>Approve</button>` : ''}
           ${ADMIN_LICENCE_STATUS_FILTER !== 'rejected' ? `<button class="btn bg" style="font-size:12px;" onclick="adminRejectLicence(${l.id})">Reject</button>` : ''}
           ${ADMIN_LICENCE_STATUS_FILTER !== 'pending' ? `<button class="btn bg" style="font-size:12px;" onclick="adminSetLicenceStatus(${l.id},'pending')">Reset</button>` : ''}
         </div>`,
@@ -86,6 +93,19 @@ export async function adminSetLicenceStatus(id, status, reason) {
     const res = await fetch(`/api/admin/agent-licences/${id}/status`, {
       method: 'PATCH', headers: adAuthHeaders(), body: JSON.stringify({ status, rejection_reason: reason }),
     });
+    const data = await res.json();
+    if (!res.ok) { if (typeof window.T === 'function') window.T(data.error || 'Failed to update'); return; }
+    if (typeof window.T === 'function') window.T(data.message);
+    await loadAdminLicences();
+  } catch (err) {
+    console.error(err);
+    if (typeof window.T === 'function') window.T('Unable to update — check your connection');
+  }
+}
+
+export async function adminMarkEarbChecked(id) {
+  try {
+    const res = await fetch(`/api/admin/agent-licences/${id}/earb-check`, { method: 'PATCH', headers: adAuthHeaders() });
     const data = await res.json();
     if (!res.ok) { if (typeof window.T === 'function') window.T(data.error || 'Failed to update'); return; }
     if (typeof window.T === 'function') window.T(data.message);

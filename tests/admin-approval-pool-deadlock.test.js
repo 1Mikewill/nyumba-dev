@@ -50,6 +50,7 @@ describe('admin approvals do not hold a pool connection while pushing', () => {
     const { userId, licenceId } = await makeAgentWithLicence(1);
     const { token } = await makeAuthedUser({ role: 'admin' });
 
+    await request(app).patch(`/api/admin/agent-licences/${licenceId}/earb-check`).set('Authorization', `Bearer ${token}`);
     const res = await request(app).patch(`/api/admin/agent-licences/${licenceId}/status`)
       .set('Authorization', `Bearer ${token}`).send({ status: 'verified' });
     expect(res.status).toBe(200);
@@ -69,6 +70,7 @@ describe('admin approvals do not hold a pool connection while pushing', () => {
     const { userId, licenceId } = await makeAgentWithLicence(2);
     const { token } = await makeAuthedUser({ role: 'admin' });
 
+    await request(app).patch(`/api/admin/agent-licences/${licenceId}/earb-check`).set('Authorization', `Bearer ${token}`);
     await request(app).patch(`/api/admin/agent-licences/${licenceId}/status`)
       .set('Authorization', `Bearer ${token}`).send({ status: 'verified' });
 
@@ -92,6 +94,10 @@ describe('admin approvals do not hold a pool connection while pushing', () => {
     const licences = [];
     for (let i = 0; i < CONCURRENCY; i++) licences.push(await makeAgentWithLicence(100 + i));
     const { token } = await makeAuthedUser({ role: 'admin' });
+    // Setup, not part of what this test is stressing -- sequential is fine.
+    for (const { licenceId } of licences) {
+      await request(app).patch(`/api/admin/agent-licences/${licenceId}/earb-check`).set('Authorization', `Bearer ${token}`);
+    }
 
     const results = await Promise.all(licences.map(({ licenceId }) =>
       request(app).patch(`/api/admin/agent-licences/${licenceId}/status`)

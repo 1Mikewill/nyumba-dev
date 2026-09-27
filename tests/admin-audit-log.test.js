@@ -77,6 +77,7 @@ describe('admin actions are actually recorded', () => {
     const [{ id: agentId }] = await db('agents').insert({ user_id: agentUser.id, license_number: 'EARB/AUDIT/1', verified: false }).returning('id');
     const [{ id: licenceId }] = await db('agent_licences').insert({ agent_id: agentId, earb_number: 'EARB/AUDIT/1', status: 'pending' }).returning('id');
 
+    await request(app).patch(`/api/admin/agent-licences/${licenceId}/earb-check`).set('Authorization', `Bearer ${admin.token}`);
     await request(app).patch(`/api/admin/agent-licences/${licenceId}/status`)
       .set('Authorization', `Bearer ${admin.token}`).send({ status: 'verified' });
 

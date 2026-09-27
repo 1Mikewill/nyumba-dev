@@ -371,6 +371,15 @@ export async function initExtendedDB() {
   if (await has('agent_licences') && !await db.schema.hasColumn('agent_licences', 'rejection_reason')) {
     await db.schema.alterTable('agent_licences', t => { t.text('rejection_reason'); });
   }
+  // Stamped when an admin has actually looked the agent up on EARB's own public
+  // directory (members.estateagentsboard.or.ke) -- the real source of truth a
+  // typed-in licence number and dates can't provide on their own. Approval
+  // requires this to be set first (see PATCH .../status), so the "Verified
+  // Agent" badge means someone actually checked, not just that a plausible
+  // number was typed in.
+  if (await has('agent_licences') && !await db.schema.hasColumn('agent_licences', 'earb_checked_at')) {
+    await db.schema.alterTable('agent_licences', t => { t.timestamp('earb_checked_at'); });
+  }
 
   // Listing ownership verification (title deed / lease agreement review) --
   // mirrors agent_licences's shape/vocabulary. One active submission per

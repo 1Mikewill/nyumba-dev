@@ -27,6 +27,22 @@ router.get('/agent-licences', async (req, res) => {
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
+// PATCH /api/admin/agent-licences/:id/earb-check — records that an admin has
+// actually looked this agent up on EARB's own public directory
+// (members.estateagentsboard.or.ke). Separate from approve/reject: checking
+// the register and deciding the outcome are two different actions, and this
+// one has no side effect on agents.verified by itself.
+router.patch('/agent-licences/:id/earb-check', async (req, res) => {
+  try {
+    const licence = await db('agent_licences').where({ id: req.params.id }).first();
+    if (!licence) return res.status(404).json({ error: 'Licence not found' });
+    const checkedAt = new Date();
+    await db('agent_licences').where({ id: req.params.id }).update({ earb_checked_at: checkedAt });
+    await logAdminAction(db, req.user.id, 'agent_licence.earb_check', 'agent_licence', licence.id, { earb_number: licence.earb_number });
+    res.json({ message: 'Marked as checked against the EARB directory', earb_checked_at: checkedAt });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
 // PATCH /api/admin/agent-licences/:id/status — approve or reject an EARB submission
 router.patch('/agent-licences/:id/status', async (req, res) => {
   try {
@@ -36,6 +52,13 @@ router.patch('/agent-licences/:id/status', async (req, res) => {
     }
     const licence = await db('agent_licences').where({ id: req.params.id }).first();
     if (!licence) return res.status(404).json({ error: 'Licence not found' });
+    // The whole point of earb_checked_at is that approval means someone
+    // actually looked the agent up on EARB's real directory, not just that a
+    // plausible-looking number was typed in -- enforced here, not only
+    // hinted at in the UI, so a direct API call can't skip it either.
+    if (status === 'verified' && !licence.earb_checked_at) {
+      return res.status(409).json({ error: 'Check the EARB directory before approving this licence' });
+    }
 
     // agents.verified must move in lockstep with agent_licences.status -- a crash
     // between the two writes would otherwise leave them inconsistent, so both

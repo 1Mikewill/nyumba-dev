@@ -17,7 +17,7 @@
 import { statCard, fmtKES, renderTrendChart, renderListingsByCountyChart, adminChartTooltipShow, adminChartTooltipTouch, adminChartTooltipHide, adminTrendCrosshair, adAuthHeaders } from '../admin-ui.js';
 
 import { loadAdminListings, adminListingsPage, adminSetListingFeatured, adminSetListingStatus, adminSetTab } from '../admin-listings.js';
-import { loadAdminLicences, adminLicencesPage, adminSetLicenceStatus, adminRejectLicence, adminSetLicenceTab } from '../admin-licences.js';
+import { loadAdminLicences, adminLicencesPage, adminSetLicenceStatus, adminRejectLicence, adminSetLicenceTab, adminMarkEarbChecked } from '../admin-licences.js';
 import { loadAdminVerifications, adminVerificationsPage, adminSetVerificationStatus, adminRejectVerification, adminSetVerificationTab, adminDownloadVerificationFile } from '../admin-verifications.js';
 import { loadAdminCommissions, adminCommissionsPage, adminSetCommissionStatus, adminRejectCommission, adminSetCommissionTab } from '../admin-commissions.js';
 import { loadAdminPayouts, adminPayoutsPage, adminApprovePayout, adminRejectPayout, adminSetPayoutTab } from '../admin-payouts.js';
@@ -152,6 +152,7 @@ window.adminSetLicenceTab = adminSetLicenceTab;
 window.adminLicencesPage = adminLicencesPage;
 window.adminSetLicenceStatus = adminSetLicenceStatus;
 window.adminRejectLicence = adminRejectLicence;
+window.adminMarkEarbChecked = adminMarkEarbChecked;
 window.adminSetVerificationTab = adminSetVerificationTab;
 window.adminVerificationsPage = adminVerificationsPage;
 window.adminSetVerificationStatus = adminSetVerificationStatus;
