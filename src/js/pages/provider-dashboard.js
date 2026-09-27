@@ -186,6 +186,66 @@ async function openProviderProfileModal() {
 }
 window.openProviderProfileModal = openProviderProfileModal;
 
+// ── Provider identity/compliance verification upload ────────────────────────
+// Mirrors the landlord portal's ownership-verification upload
+// (ldpStartVerificationUpload/ldpUploadVerificationFile in app.js) -- same
+// hidden-file-input + multipart POST shape, just against the provider's own
+// document endpoint (POST /api/services/market/providers/:id/verification)
+// instead of a listing's.
+function pdStartVerificationUpload() {
+  if (!_ppProviderId) { window.T('Complete your provider profile first'); return; }
+  var input = document.getElementById('pd-verify-file-input');
+  if (input) input.click();
+}
+window.pdStartVerificationUpload = pdStartVerificationUpload;
+
+async function pdUploadVerificationFile(file) {
+  if (!file || !_ppProviderId) return;
+  var body = new FormData();
+  body.append('document', file);
+  body.append('document_type', 'id_document');
+  try {
+    const token = localStorage.getItem('omari_token');
+    const res = await fetch('/api/services/market/providers/' + _ppProviderId + '/verification', {
+      method: 'POST',
+      headers: token ? { Authorization: 'Bearer ' + token } : {},
+      body,
+    });
+    const data = await res.json();
+    if (!res.ok) { window.T(data.error || 'Upload failed'); return; }
+    window.T('Verification document submitted ✓');
+    await pdLoadVerificationStatus();
+  } catch (err) { console.error(err); window.T('Unable to upload — check your connection'); }
+}
+window.pdUploadVerificationFile = pdUploadVerificationFile;
+
+function pdVerificationStatusHtml(row) {
+  if (!row) {
+    return '<span class="vbdg" style="background:#FBE9E7;color:#C0392B;">Not submitted</span> '
+      + '<span class="ldp-card-act" onclick="pdStartVerificationUpload()">Submit for Verification</span>';
+  }
+  if (row.status === 'verified') {
+    return '<span class="vbdg" style="background:#E8F5EE;color:#2A9D8F;">Verified</span>';
+  }
+  if (row.status === 'rejected') {
+    return '<span class="vbdg" style="background:#FBE9E7;color:#C0392B;">Rejected' + (row.rejection_reason ? ': ' + escapeHtml(row.rejection_reason) : '') + '</span> '
+      + '<span class="ldp-card-act" onclick="pdStartVerificationUpload()">Resubmit</span>';
+  }
+  return '<span class="vbdg" style="background:#FFF6E0;color:#9C6B1F;">Pending Review</span>';
+}
+
+async function pdLoadVerificationStatus() {
+  const el = document.getElementById('pd-verification-status');
+  if (!el || !_ppProviderId) return;
+  try {
+    const res = await fetch('/api/services/market/providers/' + _ppProviderId + '/verification', { headers: pdAuthHeaders() });
+    const row = res.ok ? await res.json() : null;
+    el.innerHTML = pdVerificationStatusHtml(row);
+  } catch (err) {
+    console.error('Failed to load provider verification status:', err);
+  }
+}
+
 async function submitProviderProfile() {
   const skills = readPpSkills();
   if (!skills.length) { window.T('Select at least one service you offer'); return; }
@@ -314,6 +374,8 @@ export async function loadProviderDashboardData() {
       return;
     }
     const provider = await profileRes.json();
+    _ppProviderId = provider.id;
+    pdLoadVerificationStatus();
     const bookings = bookingsRes.ok ? await bookingsRes.json() : [];
 
     const upcoming = bookings.filter(b => ['pending', 'confirmed', 'in_progress'].includes(b.status));
@@ -466,6 +528,12 @@ export function renderProviderDashboardPage() {
             <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:20px;margin-bottom:20px;">
               <div style="font-size:14px;font-weight:700;margin-bottom:12px;">Availability</div>
               <div style="display:flex;gap:10px;flex-wrap:wrap;"><span class="vbdg" style="background:#E8F5EE;color:#2A9D8F;">Available</span><span class="vbdg" style="background:#FBE9E7;color:#C0392B;">Booked today</span></div>
+            </div>
+            <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:20px;margin-bottom:20px;">
+              <div style="font-size:14px;font-weight:700;margin-bottom:8px;">Verification</div>
+              <div style="font-size:12.5px;color:var(--stone);margin-bottom:12px;">Submit a government ID, business permit, or trade certification for admin review. Verified providers get a badge and appear in the public marketplace.</div>
+              <div id="pd-verification-status" style="font-size:12.5px;">Loading…</div>
+              <input type="file" id="pd-verify-file-input" style="display:none;" accept=".pdf,.jpg,.jpeg,.png,.doc,.docx" onchange="pdUploadVerificationFile(this.files[0]);this.value=''">
             </div>
             <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:20px;">
               <div style="font-size:14px;font-weight:700;margin-bottom:12px;">Top Skills</div>

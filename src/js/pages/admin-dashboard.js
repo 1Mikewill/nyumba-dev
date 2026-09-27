@@ -22,7 +22,7 @@ import { loadAdminVerifications, adminVerificationsPage, adminSetVerificationSta
 import { loadAdminCommissions, adminCommissionsPage, adminSetCommissionStatus, adminRejectCommission, adminSetCommissionTab } from '../admin-commissions.js';
 import { loadAdminPayouts, adminPayoutsPage, adminApprovePayout, adminRejectPayout, adminSetPayoutTab } from '../admin-payouts.js';
 import { loadAdminLedgerAccounts, adminRunLedgerReconcile } from '../admin-ledger.js';
-import { loadAdminProviders, adminProvidersSearch, adminProvidersFilterVerified, adminProvidersPage, adminToggleProviderVerified } from '../admin-providers.js';
+import { loadAdminProviders, adminProvidersSearch, adminProvidersFilterVerified, adminProvidersPage, adminToggleProviderVerified, loadAdminProviderVerifications, adminProviderVerificationsPage, adminSetProviderVerificationStatus, adminRejectProviderVerification, adminSetProviderVerificationTab, adminDownloadProviderVerificationFile } from '../admin-providers.js';
 import { loadAdminBookings, adminBookingsSearch, adminBookingsFilterStatus, adminBookingsFilterPayment, adminBookingsPage } from '../admin-bookings.js';
 import { loadAdminMpesa, adminMpesaSearch, adminMpesaFilterStatus, adminMpesaPage } from '../admin-mpesa.js';
 import { loadAdminAudit, adminAuditFilterAction, adminAuditPage } from '../admin-audit.js';
@@ -172,6 +172,11 @@ window.adminProvidersSearch = adminProvidersSearch;
 window.adminProvidersFilterVerified = adminProvidersFilterVerified;
 window.adminProvidersPage = adminProvidersPage;
 window.adminToggleProviderVerified = adminToggleProviderVerified;
+window.adminSetProviderVerificationTab = adminSetProviderVerificationTab;
+window.adminProviderVerificationsPage = adminProviderVerificationsPage;
+window.adminSetProviderVerificationStatus = adminSetProviderVerificationStatus;
+window.adminRejectProviderVerification = adminRejectProviderVerification;
+window.adminDownloadProviderVerificationFile = adminDownloadProviderVerificationFile;
 window.adminUsersSearch = adminUsersSearch;
 window.adminUsersFilterRole = adminUsersFilterRole;
 window.adminUsersFilterSuspended = adminUsersFilterSuspended;
@@ -234,6 +239,7 @@ export function renderAdminDashboardPage() {
               </div>
               <div class="ldp-nav-item" onclick="adminSetSection('providers', this)">
                 <span class="ldp-nav-icon">🔧</span> Service Providers
+                <span class="ldp-badge" id="ad-provider-verification-pending-count">0</span>
               </div>
             </div>
           </div>
@@ -373,7 +379,23 @@ export function renderAdminDashboardPage() {
       <div id="ad-section-providers" class="ldp-view">
         <div style="margin-bottom:24px;">
           <div class="st" style="margin-bottom:4px;">Service Provider <span>Verification</span></div>
-          <div class="ssub">Providers stay hidden from the public marketplace until verified here — this is the only way to turn that on.</div>
+          <div class="ssub">Review identity/compliance documents submitted by providers. Approving here flips the provider's real Verified badge on; rejecting requires a reason the provider will see. The manual override at the bottom of this page remains available for edge cases.</div>
+        </div>
+        <div style="display:flex;gap:8px;margin-bottom:20px;">
+          <div class="ad-provider-verification-tab ad-tab-active" style="cursor:pointer;padding:8px 16px;border-radius:8px;background:var(--sur2);font-size:13px;font-weight:600;" onclick="adminSetProviderVerificationTab('pending', this)">Pending</div>
+          <div class="ad-provider-verification-tab" style="cursor:pointer;padding:8px 16px;border-radius:8px;font-size:13px;font-weight:600;color:var(--stone);" onclick="adminSetProviderVerificationTab('verified', this)">Verified</div>
+          <div class="ad-provider-verification-tab" style="cursor:pointer;padding:8px 16px;border-radius:8px;font-size:13px;font-weight:600;color:var(--stone);" onclick="adminSetProviderVerificationTab('rejected', this)">Rejected</div>
+        </div>
+        <div id="ad-provider-verifications"></div>
+        <div style="display:flex;justify-content:center;align-items:center;gap:16px;margin-top:16px;">
+          <button class="btn bg" id="ad-provider-verifications-prev" style="font-size:12px;" onclick="adminProviderVerificationsPage(-1)">← Prev</button>
+          <span id="ad-provider-verifications-page-info" style="font-size:12px;color:var(--stone);">0–0 of 0</span>
+          <button class="btn bg" id="ad-provider-verifications-next" style="font-size:12px;" onclick="adminProviderVerificationsPage(1)">Next →</button>
+        </div>
+
+        <div style="margin:32px 0 16px;border-top:1px solid var(--bdr);padding-top:24px;">
+          <div class="st" style="margin-bottom:4px;font-size:16px;">All Providers <span>(manual override)</span></div>
+          <div class="ssub">Force a provider's verified flag directly — an edge-case override alongside the document queue above, not the primary review path.</div>
         </div>
         <div style="display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap;">
           <input class="fi" style="flex:1;min-width:200px;" type="text" placeholder="Search name, email, or location…" oninput="adminProvidersSearch(this.value)">
@@ -605,6 +627,7 @@ export function renderAdminDashboardPage() {
   loadAdminListings('pending');
   loadAdminLicences('pending');
   loadAdminVerifications('pending');
+  loadAdminProviderVerifications('pending');
   loadAdminCommissions('pending');
   loadAdminPayouts('pending_approval');
 }

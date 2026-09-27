@@ -1,10 +1,47 @@
 import { Router } from 'express';
+import multer from 'multer';
+import path from 'path';
+import fs from 'fs';
+import { fileURLToPath } from 'url';
 import { db } from '../db.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { isValidKenyanPhone } from '../phone.js';
 import { releaseEntriesForSource } from '../ledger.js';
 
 const router = Router();
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.join(__dirname, '..', '..');
+
+// Provider verification documents (national ID, business permit, trade
+// certification) -- local disk, same pattern as server/routes/listings.js's
+// ownership-verification uploads (see that file's comment): these are
+// private identity/compliance documents, not public marketplace photos, so
+// they don't go through the Cloudinary path other provider-facing uploads
+// might use.
+const PROVIDER_VERIFICATION_UPLOAD_DIR = path.join(ROOT, 'data', 'uploads', 'provider-verifications');
+const PROVIDER_VERIFICATION_ALLOWED_MIME = new Set([
+  'application/pdf', 'image/jpeg', 'image/png',
+  'application/msword',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+]);
+const uploadProviderVerificationDoc = multer({
+  storage: multer.diskStorage({
+    destination: (req, _file, cb) => {
+      const dir = path.join(PROVIDER_VERIFICATION_UPLOAD_DIR, String(req.params.id));
+      fs.mkdirSync(dir, { recursive: true });
+      cb(null, dir);
+    },
+    filename: (_req, file, cb) => {
+      const safeName = file.originalname.replace(/[^a-zA-Z0-9.\-_]/g, '_');
+      cb(null, `${Date.now()}-${Math.round(Math.random() * 1e9)}-${safeName}`);
+    },
+  }),
+  limits: { fileSize: 10 * 1024 * 1024 },
+  fileFilter: (_req, file, cb) => {
+    if (!PROVIDER_VERIFICATION_ALLOWED_MIME.has(file.mimetype)) return cb(new Error('Unsupported file type'));
+    cb(null, true);
+  },
+});
 
 // Set once at server boot (server/index.js) so a completed HTTP status
 // transition below can also push a live 'booking:status' event to anyone
@@ -106,6 +143,69 @@ router.put('/providers/:id', requireAuth, async (req, res) => {
     if (update.skills !== undefined) update.skills = JSON.stringify(Array.isArray(update.skills) ? update.skills : [update.skills]);
     await db('service_providers').where({ id: req.params.id }).update(update);
     res.json({ message: 'Profile updated' });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+// POST /api/services/market/providers/:id/verification — submit an identity
+// or compliance document (national ID, business permit, certification) for
+// admin review. One active submission per provider; resubmitting replaces it
+// and resets status back to pending. Same shape as
+// POST /api/listings/:id/verification.
+router.post('/providers/:id/verification', requireAuth, (req, res, next) => {
+  uploadProviderVerificationDoc.single('document')(req, res, err => {
+    if (err) return res.status(400).json({ error: err.message });
+    next();
+  });
+}, async (req, res) => {
+  try {
+    const provider = await db('service_providers').where({ id: req.params.id }).first();
+    if (!provider) return res.status(404).json({ error: 'Service provider not found' });
+    if (provider.user_id !== req.user.id && req.user.role !== 'admin') {
+      return res.status(403).json({ error: 'Not your provider profile' });
+    }
+    if (!req.file) return res.status(400).json({ error: 'document is required' });
+
+    const existing = await db('provider_verifications').where({ provider_id: provider.id }).first();
+    if (existing) {
+      const oldPath = path.join(ROOT, existing.file_path);
+      fs.unlink(oldPath, () => {});
+    }
+
+    const relPath = path.relative(ROOT, req.file.path);
+    const record = {
+      provider_id: provider.id,
+      submitted_by: req.user.id,
+      document_type: req.body.document_type || 'id_document',
+      filename: req.file.originalname,
+      file_path: relPath,
+      file_size: req.file.size,
+      status: 'pending',
+      rejection_reason: null,
+      reviewed_by: null,
+      reviewed_at: null,
+      updated_at: new Date(),
+    };
+    if (existing) {
+      await db('provider_verifications').where({ id: existing.id }).update(record);
+    } else {
+      await db('provider_verifications').insert(record);
+    }
+    res.status(201).json({ message: 'Verification document submitted' });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+// GET /api/services/market/providers/:id/verification — the owner's own
+// submission status. Same shape as GET /api/listings/:id/verification.
+router.get('/providers/:id/verification', requireAuth, async (req, res) => {
+  try {
+    const provider = await db('service_providers').where({ id: req.params.id }).first();
+    if (!provider) return res.status(404).json({ error: 'Service provider not found' });
+    if (provider.user_id !== req.user.id && req.user.role !== 'admin') {
+      return res.status(403).json({ error: 'Not your provider profile' });
+    }
+    const row = await db('provider_verifications').where({ provider_id: req.params.id })
+      .select('id', 'document_type', 'filename', 'status', 'rejection_reason', 'created_at', 'reviewed_at').first();
+    res.json(row || null);
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 

@@ -446,6 +446,28 @@ export async function initExtendedDB() {
     });
   }
 
+  // Service-provider verification documents (national ID, business permit,
+  // trade certification) -- mirrors listing_verifications's shape/vocabulary
+  // exactly (see that table's comment above): a real submission-and-review
+  // pipeline replacing what used to be a pure admin boolean toggle on
+  // service_providers.verified. One active submission per provider (unique
+  // provider_id); a resubmission overwrites it and resets status to pending,
+  // same as listing_verifications having one row per listing.
+  if (!await has('provider_verifications')) await db.schema.createTable('provider_verifications', t => {
+    t.increments('id');
+    t.integer('provider_id').unique().notNullable();
+    t.integer('submitted_by').notNullable();
+    t.string('document_type').defaultTo('id_document'); // id_document, business_permit, certification, other
+    t.string('filename').notNullable();
+    t.string('file_path').notNullable();
+    t.integer('file_size');
+    t.string('status').defaultTo('pending'); // pending, verified, rejected
+    t.text('rejection_reason');
+    t.integer('reviewed_by');
+    t.timestamp('reviewed_at');
+    t.timestamps(true, true);
+  });
+
   // Services bookings
   if (!await has('service_bookings')) await db.schema.createTable('service_bookings', t => {
     t.increments('id');

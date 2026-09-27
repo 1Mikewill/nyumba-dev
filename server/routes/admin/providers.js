@@ -1,14 +1,26 @@
 import { Router } from 'express';
+import path from 'path';
+import fs from 'fs';
+import { fileURLToPath } from 'url';
 import { db } from '../../db.js';
 import { notifyUser } from '../../notify.js';
 import { computeListSummary, logAdminAction } from './helpers.js';
 
 const router = Router();
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.join(__dirname, '..', '..', '..');
 
-// GET /api/admin/service-providers?verified=&search=&limit=&offset= — verification queue.
-// Unlike agent licences, providers have no separate submission/document table --
-// POST /api/services/market/providers already leaves verified:false with no
-// way to ever flip it, so this is a straight boolean toggle, not a status workflow.
+const PROVIDER_VERIFICATION_STATUSES = ['pending', 'verified', 'rejected'];
+
+// GET /api/admin/service-providers?verified=&search=&limit=&offset= — full
+// provider directory, for the manual override below. The real review path is
+// now GET/PATCH /provider-verifications (further down this file), which
+// mirrors listing_verifications' submission-and-review pipeline -- see that
+// file's comment. This straight boolean toggle is kept alongside it
+// deliberately, as an edge-case override, the same way an admin can still
+// force listings.status directly via the isAdmin branch of
+// PUT /api/listings/:id even though the normal path for a listing's
+// verified/verification_tier is its own review queue.
 router.get('/service-providers', async (req, res) => {
   try {
     const { search, verified, limit = 50, offset = 0 } = req.query;
@@ -32,6 +44,9 @@ router.get('/service-providers', async (req, res) => {
 });
 
 // PATCH /api/admin/service-providers/:id/verify — body: { verified: boolean }
+// Manual override -- see the GET /service-providers comment above for why
+// this stays alongside the document-review queue below instead of being
+// removed.
 router.patch('/service-providers/:id/verify', async (req, res) => {
   try {
     const { verified } = req.body;
@@ -45,6 +60,86 @@ router.patch('/service-providers/:id/verify', async (req, res) => {
       text: verified ? 'You are now a verified provider and visible in the marketplace.' : 'Your provider verification was revoked.',
     });
     res.json({ message: verified ? 'Provider verified' : 'Provider verification revoked' });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+// GET /api/admin/provider-verifications?status=pending — service-provider
+// document review queue. Same shape as GET /listing-verifications.
+router.get('/provider-verifications', async (req, res) => {
+  try {
+    const status = PROVIDER_VERIFICATION_STATUSES.includes(req.query.status) ? req.query.status : 'pending';
+    const { limit = 50, offset = 0 } = req.query;
+    let query = db('provider_verifications as pv')
+      .join('service_providers as sp', 'pv.provider_id', 'sp.id')
+      .join('users as u', 'sp.user_id', 'u.id')
+      .where('pv.status', status);
+    const total = await query.clone().count('pv.id as count').first();
+    const rows = await query.clone()
+      .orderBy('pv.created_at', 'asc').limit(Math.min(Number(limit) || 50, 100)).offset(Number(offset) || 0)
+      .select('pv.*', 'sp.name as provider_name', 'sp.location', 'sp.phone as provider_phone',
+        'u.name as user_name', 'u.email as user_email');
+    const summary = await computeListSummary(db('provider_verifications'), {
+      breakdowns: [{ column: 'status', label: 'status' }], dateColumn: 'created_at',
+    });
+    res.json({ total: Number(total.count), data: rows, summary });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+// PATCH /api/admin/provider-verifications/:id/status — approve or reject a
+// provider's identity/compliance document. Extends the
+// agent_licences/listing_verifications lockstep pattern: the submission row
+// and service_providers.verified flip together in one transaction, so a
+// crash between the two writes can never leave them inconsistent.
+router.patch('/provider-verifications/:id/status', async (req, res) => {
+  try {
+    const { status, rejection_reason } = req.body;
+    if (!PROVIDER_VERIFICATION_STATUSES.includes(status)) {
+      return res.status(400).json({ error: `status must be one of: ${PROVIDER_VERIFICATION_STATUSES.join(', ')}` });
+    }
+    const verification = await db('provider_verifications').where({ id: req.params.id }).first();
+    if (!verification) return res.status(404).json({ error: 'Verification submission not found' });
+
+    // sendPush is deferred out of the transaction on purpose -- see the block
+    // comment in server/notify.js. Sending it inline asked the pool for a
+    // second connection while this one was still held, which deadlocked the
+    // whole API under concurrent approvals.
+    let sendPush;
+    await db.transaction(async trx => {
+      await trx('provider_verifications').where({ id: req.params.id }).update({
+        status,
+        rejection_reason: status === 'rejected' ? (rejection_reason || null) : null,
+        reviewed_by: req.user.id,
+        reviewed_at: new Date(),
+        updated_at: new Date(),
+      });
+      await trx('service_providers').where({ id: verification.provider_id }).update({
+        verified: status === 'verified',
+      });
+      await logAdminAction(trx, req.user.id, 'provider_verification.status', 'provider_verification', verification.id, { from: verification.status, to: status, rejection_reason: rejection_reason || null });
+      const provider = await trx('service_providers').where({ id: verification.provider_id }).first();
+      sendPush = await notifyUser(trx, {
+        userId: provider?.user_id, type: 'provider_verification_status', link: 'provider-dashboard',
+        text: `Your provider verification document was marked ${status}${status === 'rejected' ? ' — check it for details' : ''}.`,
+      });
+    });
+    await sendPush?.();
+    res.json({ message: `Verification marked ${status}` });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+// GET /api/admin/provider-verifications/:id/file — admin document download.
+// Deliberately no submitted_by filter on the query -- same reasoning as
+// GET /listing-verifications/:id/file above: this router is already
+// admin-only via the router-level requireRole('admin') in
+// server/routes/admin/index.js, so filtering by the caller's own id would
+// only ever break an admin opening someone else's document.
+router.get('/provider-verifications/:id/file', async (req, res) => {
+  try {
+    const doc = await db('provider_verifications').where({ id: req.params.id }).first();
+    if (!doc) return res.status(404).json({ error: 'Document not found' });
+    const absPath = path.join(ROOT, doc.file_path);
+    if (!fs.existsSync(absPath)) return res.status(404).json({ error: 'File missing on server' });
+    res.download(absPath, doc.filename);
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
