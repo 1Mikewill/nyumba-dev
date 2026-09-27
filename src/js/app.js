@@ -1441,6 +1441,7 @@ function SP(id,btn){
     var agentPortal = document.getElementById('agent-portal');
     if (agentPortal) agentPortal.classList.add('open');
     document.body.classList.add('agent-mode');
+    lockBodyScroll();
     // Every visit to the agent dashboard should reflect current data (a lead
     // added from another device, a commission just approved), not whatever
     // was cached the first time this session's dashboard loaded -- same fix
@@ -1465,6 +1466,7 @@ function SP(id,btn){
     var portal = document.getElementById('landlord-portal');
     if (portal) portal.classList.add('open');
     document.body.classList.add('landlord-mode');
+    lockBodyScroll();
   }
   if(id==='admin-dashboard') {
     var adRoot = document.getElementById('admin-dashboard');
@@ -1475,6 +1477,7 @@ function SP(id,btn){
     var adminPortal = document.getElementById('admin-portal');
     if (adminPortal) adminPortal.classList.add('open');
     document.body.classList.add('admin-mode');
+    lockBodyScroll();
     // renderAdminDashboardPage() only loads real data on its very first call
     // this session (its own dataset.rendered guard) -- every later visit
     // needs an explicit refresh of whichever section is showing, same
@@ -1505,6 +1508,7 @@ function SP(id,btn){
     var providerPortal = document.getElementById('provider-portal');
     if (providerPortal) providerPortal.classList.add('open');
     document.body.classList.add('provider-mode');
+    lockBodyScroll();
     // renderProviderDashboardPage() only loads real data on its very first
     // call this session -- every later visit needs an explicit reload, same
     // fix shape as the Landlord Portal/Agent CRM/Admin force-reloads above.
@@ -4379,6 +4383,57 @@ function ldpPopulateSelects() {
   }
 }
 
+// Robust scroll lock for anything that opens as a full-viewport overlay on
+// mobile (the four dashboard portals, the public-site hamburger menu). The
+// body.*-mode { overflow: hidden } rules already in main.css are NOT
+// sufficient on their own on iOS Safari, which still allows touch-driven
+// scroll on fixed-position children in many WebKit versions -- that's what
+// let background content shift and peek in at the edges. This is the
+// standard, reliable technique (the same one the body-scroll-lock library
+// implements): pin the body at its current scroll offset via position:fixed
+// so it genuinely cannot move, then restore the exact scroll position on
+// unlock. Reference-counted so an overlay opening while another is already
+// open (or double lock/unlock calls) never unlocks prematurely -- the
+// overflow:hidden CSS rules stay in place too, as a harmless second layer.
+let _scrollLockCount = 0;
+let _scrollLockY = 0;
+function lockBodyScroll() {
+  if (_scrollLockCount === 0) {
+    _scrollLockY = window.scrollY;
+    document.body.style.position = 'fixed';
+    document.body.style.top = `-${_scrollLockY}px`;
+    document.body.style.width = '100%';
+  }
+  _scrollLockCount++;
+}
+function unlockBodyScroll() {
+  _scrollLockCount = Math.max(0, _scrollLockCount - 1);
+  if (_scrollLockCount === 0) {
+    document.body.style.position = '';
+    document.body.style.top = '';
+    document.body.style.width = '';
+    window.scrollTo(0, _scrollLockY);
+  }
+}
+
+// The public-site hamburger menu (#mm) has no dedicated open/close function --
+// its 19 nav links in index.html each toggle the .op class directly inline,
+// and it had no scroll lock at all (unlike the portals above, which at least
+// had the insufficient overflow:hidden one). Observing the class change here
+// gets every one of those 19 handlers covered for free, with zero changes to
+// any of them.
+(function() {
+  var mm = document.getElementById('mm');
+  if (!mm) return;
+  var wasOpen = false;
+  new MutationObserver(function() {
+    var isOpen = mm.classList.contains('op');
+    if (isOpen && !wasOpen) lockBodyScroll();
+    else if (!isOpen && wasOpen) unlockBodyScroll();
+    wasOpen = isOpen;
+  }).observe(mm, { attributes: true, attributeFilter: ['class'] });
+})();
+
 // Shared by both portals -- toggles whichever one is currently open, since
 // the sidebar/backdrop/drawer CSS (.ldp-*) is generic, not portal-specific.
 function togglePortalSidebar() {
@@ -4409,6 +4464,7 @@ window.toggleNavGroup = toggleNavGroup;
 function closeLandlordPortal() {
   document.getElementById('landlord-portal')?.classList.remove('open');
   document.body.classList.remove('landlord-mode');
+  unlockBodyScroll();
   closePortalSidebar();
   if (document.getElementById('landlord-dashboard')?.classList.contains('act')) {
     SP('home');
@@ -6125,6 +6181,7 @@ function agpSearchLeads(q) {
 function closeAgentPortal() {
   document.getElementById('agent-portal')?.classList.remove('open');
   document.body.classList.remove('agent-mode');
+  unlockBodyScroll();
   closePortalSidebar();
   if (document.getElementById('agent-dashboard')?.classList.contains('act')) {
     SP('home');
@@ -6134,6 +6191,7 @@ function closeAgentPortal() {
 function closeProviderPortal() {
   document.getElementById('provider-portal')?.classList.remove('open');
   document.body.classList.remove('provider-mode');
+  unlockBodyScroll();
   closePortalSidebar();
   if (document.getElementById('provider-dashboard')?.classList.contains('act')) {
     SP('home');
@@ -6144,6 +6202,7 @@ window.closeProviderPortal = closeProviderPortal;
 function closeAdminPortal() {
   document.getElementById('admin-portal')?.classList.remove('open');
   document.body.classList.remove('admin-mode');
+  unlockBodyScroll();
   closePortalSidebar();
   if (document.getElementById('admin-dashboard')?.classList.contains('act')) {
     SP('home');
