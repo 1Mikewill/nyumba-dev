@@ -68,7 +68,7 @@
         const mv = document.createElement('model-viewer');
         mv.className = 'splash-mv';
         mv.setAttribute('src', '/omari-globe.glb');
-        mv.setAttribute('camera-orbit', '170deg 75deg auto');
+        mv.setAttribute('camera-orbit', '100deg 75deg auto'); // opens facing Africa before auto-rotating away
         mv.setAttribute('auto-rotate', '');
         mv.setAttribute('rotation-per-second', '30deg');
         mv.setAttribute('disable-zoom', '');
