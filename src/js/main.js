@@ -3,6 +3,7 @@
  * Loads Google Maps dynamically from .env, then boots app.js
  */
 import './app.js';
+import './splash.js'; // WI-25: in-app splash -- see there for why it's a separate, independent module
 
 const KEY = import.meta.env.VITE_GOOGLE_MAPS_KEY;
 

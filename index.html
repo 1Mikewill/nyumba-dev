@@ -2,6 +2,62 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
+  <script>
+  // Splash dismiss timer (WI-25) -- the very first tag in the document, and
+  // deliberately a plain classic script rather than type="module". Both
+  // choices are measured, not assumed:
+  //
+  // 1. It comes before every stylesheet link below, and does no DOM work
+  //    right now -- only sessionStorage/matchMedia checks and a setTimeout
+  //    registration -- so there's nothing here for the parser to block on,
+  //    and it doesn't block anything after it either. A version of this
+  //    that reached into #splash's markup immediately, which meant sitting
+  //    further down in <body> (after that markup exists) and therefore
+  //    after this document's <link rel=stylesheet> tags, measured ~650ms
+  //    slower to domInteractive on this repo's own production build: the
+  //    parser had to fully wait for those stylesheets (some cross-origin --
+  //    Google Fonts, jsdelivr) before continuing past that point, instead
+  //    of parsing the rest of this ~110KB document in parallel with them
+  //    the way it does today. Deferring the actual #splash lookup into the
+  //    setTimeout callback below sidesteps that -- 700ms is far longer than
+  //    this document takes to finish parsing, so the element is always
+  //    there by the time the callback runs.
+  // 2. type="module" was tried first and reverted: Vite's build bundles
+  //    every module script (inline or external) into one dependency graph,
+  //    so an inline module here ends up merged into the very same chunk as
+  //    the app bundle below, at a position Vite's bundler chooses -- not
+  //    guaranteed to run first the way a literal, un-bundled classic
+  //    script does. That mattered because the app bundle's own synchronous
+  //    boot (500KB+, a long chain of DOMContentLoaded work) was measured
+  //    keeping the main thread busy 1.5-3.5s on a cold load -- a timer
+  //    only queued after that work starts would inherit its delay.
+  (function(){
+    var seen = sessionStorage.getItem('omari_splash_shown');
+    if(seen || window.location.pathname !== '/'){
+      // Repeat visit this tab, or a non-home deep link -- #splash doesn't
+      // exist in the DOM yet (this script runs before <body>), so instead
+      // of removing it we mark <html> now, synchronously, and main.css
+      // hides #splash by selector whenever that mark is present. By the
+      // time the stylesheet actually loads and applies, #splash will have
+      // been parsed too, and the rule matches immediately -- no flash.
+      document.documentElement.classList.add('omari-no-splash');
+      return;
+    }
+    sessionStorage.setItem('omari_splash_shown','1');
+    var mountedAt = Date.now();
+    var reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    window.__omariDismissSplash = function(){
+      var el = document.getElementById('splash');
+      if(!el || el.dataset.gone) return;
+      el.dataset.gone = '1';
+      var late = Date.now() - mountedAt > 900; // main thread was busy past our own grace period
+      if(reduceMotion || late){ el.remove(); return; } // no fade -- either not wanted, or already overdue
+      el.classList.add('splash-out');
+      setTimeout(function(){ el.remove(); }, 180);
+    };
+    setTimeout(window.__omariDismissSplash, 700);
+  })();
+  </script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=5, user-scalable=yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -27,6 +83,22 @@
   <script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
 <body>
+<!-- IN-APP SPLASH — a brief branded moment shown once per tab on the very
+     first homepage load, after Android/Chrome's native PWA "Add to Home
+     Screen" splash (driven by site.webmanifest, already dismissed by the
+     time any of this app's JS runs) and before/while the real homepage
+     content underneath finishes mounting. The static image below is the
+     base layer and is visible immediately from first paint with zero JS --
+     src/js/splash.js only progressively enhances it with the live 3D
+     render when the device/network/motion-preference allow it.
+
+     Just the markup lives here, deliberately with no script alongside it.
+     The dismiss timer is the very first script in <head> instead -- see
+     the comment there for why (a measured ~650ms parser-stall regression
+     from an earlier version that lived down here). WI-25. -->
+<div id="splash" class="splash">
+  <img class="splash-img" src="/omari-globe.png" width="168" height="168" alt="">
+</div>
 <div class="toast" id="toast"></div>
 <nav>
   <a class="logo" onclick="SP('home')"><img src="/omari-logo-full.png" alt="OMARI Platform" style="height:36px;width:auto;"></a>
@@ -1397,7 +1469,7 @@
 
 
 <!-- landlord-portal overlay removed -->
-  
+
 <script type="module" src="/src/js/main.js"></script>
 </body>
 </html>

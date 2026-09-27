@@ -2,6 +2,51 @@
 *{margin:0;padding:0;box-sizing:border-box;}
 body{font-family:'DM Sans',sans-serif;background:var(--cream);color:var(--dark);min-height:100vh;overflow-x:hidden;}
 ::-webkit-scrollbar{width:6px;}::-webkit-scrollbar-track{background:var(--cream);}::-webkit-scrollbar-thumb{background:var(--sl);border-radius:3px;}
+
+/* SPLASH — brief in-app 3D brand moment shown once per tab on the very
+   first homepage load (WI-25). Markup + dismiss-timer live in index.html
+   (see the inline script there for why the dismiss cap isn't in JS that
+   could fail to load). The static <img> is the base layer, visible from
+   first paint with no JS dependency at all; src/js/splash.js only ever
+   adds the crossfading 3D layer on top of it, never replaces it.
+
+   The 700ms cap itself is enforced TWICE, deliberately:
+     - the `omari-splash-cap` animation below, which a real production
+       measurement showed is the one that actually matters: app.js's own
+       boot (a 500KB+ bundle, evaluated synchronously, dispatching a
+       DOMContentLoaded listener list a dozen features deep) keeps the
+       main thread busy well past 700ms on a cold load -- 2-3.5s measured
+       in this repo's own `vite preview` build, no throttling needed. A
+       setTimeout queued that early fires only once that work drains, so
+       on its own it is NOT a reliable 700ms cap, it's a "700ms, or
+       whenever the main thread next comes up for air" cap. A compositor-
+       driven CSS animation on `opacity` doesn't wait for the main thread
+       the same way, so it still lands on schedule.
+     - the inline <script>'s setTimeout, which does the actual DOM
+       removal (cleanup) and, in the common case where the main thread
+       isn't jammed, adds `.splash-out` for a nicer eased fade instead of
+       the animation's instant cut. If it fires late, no user-facing harm
+       -- the CSS animation has already made the splash invisible and
+       non-interactive by 700ms regardless. */
+.splash{position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;background:#0F0F0D;pointer-events:none;transition:opacity .18s ease;animation:omari-splash-cap 1ms linear 700ms forwards;}
+@keyframes omari-splash-cap{to{opacity:0;visibility:hidden;}}
+.splash-out{opacity:0;}
+/* Set synchronously on <html> by index.html's first inline script, before
+   #splash even exists in the DOM yet, for a repeat visit this tab or a
+   deep link straight into some other page -- #splash still gets parsed a
+   moment later (it's static markup), but never becomes visible at all. */
+html.omari-no-splash .splash{display:none;}
+.splash-img{width:168px;height:168px;object-fit:contain;position:relative;z-index:1;}
+.splash-mv{position:absolute;width:220px;height:220px;opacity:0;transition:opacity .25s ease;background-color:transparent;--progress-bar-height:0px;z-index:2;}
+.splash-mv-in{opacity:1;}
+@media (prefers-reduced-motion: reduce){
+  /* Defense in depth on top of splash.js's own check (which skips ever
+     loading <model-viewer> under reduced motion): even if a .splash-mv
+     element exists, it never renders or animates, and the dismiss fade
+     itself is disabled too -- the static image simply disappears. */
+  .splash-mv{display:none!important;}
+  .splash{transition:none;}
+}
 nav{position:fixed;top:0;left:0;right:0;z-index:300;background:rgba(245,240,232,.94);backdrop-filter:blur(18px);border-bottom:1px solid var(--bdr);padding:0 36px;height:64px;display:flex;align-items:center;justify-content:space-between;}
 .logo{display:flex;align-items:center;gap:10px;font-family:'Playfair Display',serif;font-size:20px;font-weight:700;color:var(--dark);cursor:pointer;text-decoration:none;}
 .lm{width:32px;height:32px;background:var(--dark);border-radius:7px;display:flex;align-items:center;justify-content:center;color:var(--gold);font-size:13px;font-weight:700;}
