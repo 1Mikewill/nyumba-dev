@@ -4,6 +4,7 @@ import { requireAuth } from '../middleware/auth.js';
 import { notifyUser } from '../notify.js';
 import { shouldNotify } from '../notificationPreferences.js';
 import { logLandlordActivity } from '../landlordActivity.js';
+import { reportError } from '../errors.js';
 
 const router = Router();
 
@@ -14,7 +15,7 @@ router.get('/', requireAuth, async (req, res) => {
       .orWhere({ tenant_id: req.user.id })
       .orderBy('created_at', 'desc');
     res.json(rows);
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'GET /api/maintenance', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 router.post('/', requireAuth, async (req, res) => {
@@ -58,7 +59,7 @@ router.post('/', requireAuth, async (req, res) => {
       }
     }
     res.status(201).json({ id, message: 'Maintenance request logged' });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'POST /api/maintenance', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 router.patch('/:id', requireAuth, async (req, res) => {
@@ -78,7 +79,7 @@ router.patch('/:id', requireAuth, async (req, res) => {
       });
     }
     res.json({ message: 'Updated' });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'PATCH /api/maintenance/:id', userId: req.user.id, maintenanceId: req.params.id }); res.status(500).json({ error: err.message }); }
 });
 
 export default router;

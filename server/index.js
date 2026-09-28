@@ -161,10 +161,29 @@ app.use('/api/ops', opsRoutes);
 app.use('/api/platform', platformRoutes);
 
 // ── Health check ─────────────────────────────────────────────
-app.get('/api/health', (_req, res) => res.json({
-  status: 'ok', app: 'OMARI Kenya Platform', version: '2.0.0',
-  env: process.env.NODE_ENV, timestamp: new Date().toISOString(),
-}));
+// Used to just return "ok" unconditionally -- Render's own load balancer
+// points at this route (render.yaml's healthCheckPath), so a server that's
+// up but can't reach Postgres would have kept passing this check and kept
+// receiving real traffic it could only fail. Actually pinging the DB is
+// what makes this check mean anything. Guarded with our own short timeout
+// rather than trusting knex's default 60s acquireConnectionTimeout -- a
+// health check that takes up to a minute to report "down" defeats the
+// point of having one.
+app.get('/api/health', async (_req, res) => {
+  const base = {
+    app: 'OMARI Kenya Platform', version: '2.0.0',
+    env: process.env.NODE_ENV, timestamp: new Date().toISOString(),
+  };
+  try {
+    await Promise.race([
+      db.raw('select 1'),
+      new Promise((_, reject) => setTimeout(() => reject(new Error('DB health check timed out')), 3000)),
+    ]);
+    res.json({ ...base, status: 'ok', database: 'ok' });
+  } catch (err) {
+    res.status(503).json({ ...base, status: 'error', database: 'unreachable' });
+  }
+});
 
 // ── SEO: sitemap + robots (available in every env -- cheap, no build
 // artifact dependency, and dev only ever matters for local curl checks
