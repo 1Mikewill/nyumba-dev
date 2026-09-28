@@ -11,7 +11,7 @@ import { slugifyCounty, unslugifyCounty, pageToPath, pathToRoute, PAGE_META, upd
 import { escapeHtml, safeAssetUrl, safeInteger, escapeInlineHandlerValue } from './rendering.js';
 import { getAIReply as buildAIReply } from './ai-assistant.js';
 import { subscriptionBanner, topbarFor } from './landlord-portal.js';
-import { OM2, CM, T } from './ui-primitives.js';
+import { OM2, CM, T, normalizeKenyanPhone } from './ui-primitives.js';
 // Booking creation + M-Pesa payment (WI-19 extraction out of this file --
 // see booking-payment.js's own header comment for the full rationale,
 // including the two functions -- ORealLand/submitLandEnquiry -- that stay
@@ -44,19 +44,28 @@ window.openCancelModal = openCancelModal;
 window.renderBookings = renderBookings;
 window.confirmCancelBooking = confirmCancelBooking;
 
-// Kenyan phone normalization -- turns 0712 345 678 / +254712345678 / bare
-// 712345678 into the 2547XXXXXXXX shape wa.me/sms:/tel: links need. Mirrors
-// server/phone.js (same logic, separate file since this runs in the browser,
-// that in Node) -- previously copy-pasted inline at 6 call sites in this
-// file, two of which had drifted to skip the 0->254 swap and were producing
-// broken WhatsApp links for anyone who typed a local-format number.
-function normalizeKenyanPhone(phone){
-  if(!phone) return null;
-  var digits = String(phone).replace(/\D/g,'');
-  if(digits.indexOf('0') === 0) digits = '254' + digits.slice(1);
-  else if(digits.length === 9 && /^[17]/.test(digits)) digits = '254' + digits;
-  return digits;
-}
+// Real-listings grid loading, quick-view modal, and photo gallery (WI-20
+// extraction out of this file -- see listings.js's own header comment for
+// the full rationale, including why REAL_PROPERTIES_CACHE, realPropCard(),
+// and the saved-listing/wishlist trio all stay below instead of moving
+// there).
+import {
+  loadRealProperties, loadListingsGrid, showRealListingQuickView,
+  openRealPropertyGallery, rvOpenGallery, rvOpenShare,
+} from './listings.js';
+
+// Same reasoning as the booking-payment.js block above: these are referenced
+// from inline onclick="" markup (index.html and template strings built in
+// this file), which always resolves against the global scope.
+window.showRealListingQuickView = showRealListingQuickView;
+window.openRealPropertyGallery = openRealPropertyGallery;
+window.rvOpenGallery = rvOpenGallery;
+window.rvOpenShare = rvOpenShare;
+
+// normalizeKenyanPhone() now lives in ui-primitives.js (imported above) --
+// moved there during the listings extraction (WI-20) since it's a pure
+// helper both this file's realPropCard() and the new listings.js's
+// showRealListingQuickView() need, with no app.js-specific state of its own.
 
 // Holds the raw token from a password-reset email link (?reset_token=...)
 // for the duration of the reset-password page visit only.
@@ -581,17 +590,41 @@ function setTgl(m){
 
 // ── Real, county-filterable Properties grid (replaces the mock PROPS grid
 // for this one page — Land/Stays/Home-featured/Wishlist are unchanged) ──
-// Read (never reassigned, only mutated in place via
-// REAL_PROPERTIES_CACHE[id]=row) from booking-payment.js via
-// window.REAL_PROPERTIES_CACHE rather than an ES import, to avoid a
-// circular import between the two files -- see ui-primitives.js's header
+// REAL_PROPERTIES_CACHE stays owned here rather than moving to the new
+// listings.js (WI-20 extraction -- grid loading, the quick-view modal, and
+// the photo gallery moved there; see that file's header comment for the
+// full rationale) even though loadListingsGrid()/loadRealProperties() (which
+// populate it) did move. It's genuinely cross-cutting, not
+// listings-specific: renderWish(), the share modal, the recently-viewed
+// strip, the AI assistant bridge, the CRM lead list, the landlord dashboard
+// property list, and the map-search fallback all read or write it too, none
+// of which belong in a "listings grid" module. Read (never reassigned, only
+// mutated in place via REAL_PROPERTIES_CACHE[id]=row) from booking-payment.js
+// and listings.js alike via window.REAL_PROPERTIES_CACHE rather than an ES
+// import, to avoid a circular import -- see ui-primitives.js's header
 // comment for the full reasoning. Safe as a window reference specifically
-// because it's never reassigned, only mutated: the object both sides see
+// because it's never reassigned, only mutated: the object every module sees
 // is always the same one.
 let REAL_PROPERTIES_CACHE = {};
 window.REAL_PROPERTIES_CACHE = REAL_PROPERTIES_CACHE;
+// SAVED_LISTING_IDS (and toggleSavedListing()/loadSavedListingIdsCache()/
+// refreshSavedHeartIcons() below) stay here too, for a different reason:
+// they're touched by handleSignOut()/persistAuthSession() (session
+// lifecycle, not listings) and by getSavedListingsCount() alongside the
+// legacy mock `wishlist` Set -- genuinely auth/session-scoped state that a
+// "listings" module has no natural claim to, not an oversight.
 let SAVED_LISTING_IDS = new Set();
 
+// realPropCard() itself stays here rather than moving to listings.js with
+// the functions that call it (loadListingsGrid() et al., which now reach it
+// via window.realPropCard below): tests/no-unwired-backend-fakes.test.js
+// regex-matches this file's own raw source text for the literal
+// `land:{label:'Enquire', fn:'ORealLand'}` entry in its realActMap, a few
+// lines down. That's not a signature check it'd survive a pass-through
+// wrapper for (unlike startStkPayment's in booking-payment.js) -- the
+// asserted text is inside the function body, so the function has to
+// actually still live here. Same-family reasoning as ORealLand()/
+// submitLandEnquiry() staying below for the same test file.
 function realPropCard(row){
   const id = safeInteger(row.id);
   if (id === null) return '';
@@ -646,142 +679,18 @@ function realPropCard(row){
     +'</div>'
   +'</div>';
 }
+// listings.js's loadListingsGrid() builds every real-listings grid by
+// mapping fetched rows through this function -- reached via window rather
+// than an export, since realPropCard() has to stay in this file (see the
+// comment above it) while its caller lives in listings.js now. Never
+// reassigned, so this is a one-time, safe crossing, same as
+// window.REAL_PROPERTIES_CACHE above.
+window.realPropCard = realPropCard;
 
-var _rvId = null;
-
-function showRealListingQuickView(id){
-  var row = REAL_PROPERTIES_CACHE[id];
-  if(!row) return;
-  _rvId = id;
-  trackRealListingView(id);
-
-  document.getElementById('rv-title').textContent = row.title;
-
-  var photos = Array.isArray(row.photos) ? row.photos.filter(Boolean) : [];
-  var coverUrl = safeAssetUrl(row.cover_photo) || (photos[0] ? safeAssetUrl(photos[0]) : '');
-  var mainImg = document.getElementById('rv-main-img');
-  var noPhoto = document.getElementById('rv-no-photo');
-  var photoCount = document.getElementById('rv-photo-count');
-  if(coverUrl){ mainImg.src=coverUrl; mainImg.style.display='block'; noPhoto.style.display='none'; }
-  else { mainImg.style.display='none'; noPhoto.style.display='flex'; }
-  if(photos.length > 1){ photoCount.style.display='block'; photoCount.textContent='📷 '+photos.length; }
-  else photoCount.style.display='none';
-
-  var priceLabel = 'KES '+Number(row.price).toLocaleString()+(row.type==='rent'?'/mo':row.type==='stay'?'/night':'');
-  document.getElementById('rv-price').textContent = priceLabel;
-  document.getElementById('rv-loc').textContent = '📍 '+(row.town||row.area||'')+(row.county?', '+row.county:'');
-
-  var badgeText = row.type==='rent'?'For Rent':row.type==='land'?'Land':row.type==='stay'?'BnB & Stays':'For Sale';
-  var badgeClass = row.type==='rent'?'bbr':row.type==='land'?'bbl':row.type==='stay'?'bby':'bbs';
-  var badgeEl = document.getElementById('rv-badge');
-  badgeEl.textContent = badgeText;
-  badgeEl.className = 'pbdg '+badgeClass;
-
-  var specs=[];
-  if(row.bedrooms)  specs.push('<span>🛏 '+row.bedrooms+' Beds</span>');
-  if(row.bathrooms) specs.push('<span>🚿 '+row.bathrooms+' Baths</span>');
-  if(row.size)       specs.push('<span>📐 '+escapeHtml(row.size)+'</span>');
-  document.getElementById('rv-specs').innerHTML = specs.join('');
-
-  document.getElementById('rv-desc').textContent = row.description || 'No description provided for this listing yet.';
-
-  var agentEl = document.getElementById('rv-agent');
-  var waDigits = normalizeKenyanPhone(row.agent_phone);
-  if(row.agent_name){
-    agentEl.innerHTML = '<div style="width:36px;height:36px;border-radius:50%;background:var(--dark);color:var(--gold);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px;flex-shrink:0;">'+escapeHtml(row.agent_name).charAt(0).toUpperCase()+'</div>'
-      +'<div style="flex:1;min-width:0;"><div style="font-weight:600;font-size:13px;">'+escapeHtml(row.agent_name)+(row.verification_tier==='verified'?' <span style="color:#2A9D8F;">✓</span>':'')+'</div><div style="font-size:11.5px;color:var(--stone);">Listing Agent</div></div>'
-      +(waDigits ? '<a class="wa-btn" href="https://wa.me/'+waDigits+'" target="_blank" rel="noopener">WhatsApp</a>' : '');
-  } else {
-    agentEl.innerHTML = '';
-  }
-
-  var realActMap = {stay:{label:'📅 Book Now', fn:OS_stay}, rent:{label:'💬 Enquire', fn:ORent}, buy:{label:'📅 Schedule Viewing', fn:OBuy}, land:{label:'💬 Enquire', fn:ORealLand}};
-  var act = realActMap[row.type];
-  var actionBtn = document.getElementById('rv-action-btn');
-  if(act){
-    actionBtn.style.display='flex'; actionBtn.textContent=act.label;
-    actionBtn.onclick=function(){ CM('m-real-view'); act.fn(id); };
-  } else {
-    actionBtn.style.display='none';
-  }
-
-  OM2('m-real-view');
-}
-
-// ── Real property photo gallery ("Tour") — the listing's actual uploaded
-// photos in a lightbox, not the legacy mock tour's simulated rooms. Built on
-// Swiper (loaded via CDN in index.html) for real touch drag, momentum, and
-// pinch/double-tap zoom -- the old version was a single <img> swapped by
-// hand, with no touch gesture support at all. ─────────────────────────────
-var _rgMainSwiper = null;
-var _rgThumbsSwiper = null;
-
-function openRealPropertyGallery(id, startIdx){
-  var row = REAL_PROPERTIES_CACHE[id];
-  if(!row) return;
-  var photos = (Array.isArray(row.photos) ? row.photos : []).map(safeAssetUrl).filter(Boolean);
-  var cover = safeAssetUrl(row.cover_photo);
-  if(cover && photos.indexOf(cover) === -1) photos.unshift(cover);
-  if(!photos.length){ T('No photos have been uploaded for this listing yet'); return; }
-  document.getElementById('rg-title').textContent = row.title;
-
-  // Rebuilt fresh per open since the photo set differs per listing --
-  // destroy any previous instance first so repeated opens never leak
-  // listeners or leave stale slides behind.
-  if(_rgMainSwiper){ _rgMainSwiper.destroy(true, true); _rgMainSwiper=null; }
-  if(_rgThumbsSwiper){ _rgThumbsSwiper.destroy(true, true); _rgThumbsSwiper=null; }
-
-  document.getElementById('rg-main-wrapper').innerHTML = photos.map(function(url){
-    return '<div class="swiper-slide"><div class="swiper-zoom-container"><img src="'+url+'" alt=""></div></div>';
-  }).join('');
-  document.getElementById('rg-thumbs-wrapper').innerHTML = photos.map(function(url){
-    return '<div class="swiper-slide"><img src="'+url+'" alt=""></div>';
-  }).join('');
-
-  // The modal is display:none until OM2() adds .op -- Swiper must init
-  // *after* that, or it measures a zero-size hidden container and every
-  // slide renders broken until something forces a relayout.
-  OM2('m-real-gallery');
-
-  if(typeof Swiper==='undefined'){
-    // Swiper failed to load (offline, CDN blocked) -- the first photo is
-    // already the first slide in plain markup, so the modal still shows
-    // something rather than being blank.
-    return;
-  }
-
-  _rgThumbsSwiper = new Swiper('.rg-thumbs-swiper', {
-    slidesPerView: 'auto', spaceBetween: 6, freeMode: true, watchSlidesProgress: true,
-  });
-  _rgMainSwiper = new Swiper('.rg-main-swiper', {
-    zoom: true, navigation: { nextEl: '.rg-nav.swiper-button-next', prevEl: '.rg-nav.swiper-button-prev' },
-    thumbs: { swiper: _rgThumbsSwiper }, initialSlide: startIdx || 0,
-    // onlyInViewport:false -- Swiper's default keyboard control only
-    // responds when the element is scroll-visible in the page, which this
-    // app's fixed-position modal overlay doesn't reliably satisfy.
-    keyboard: { enabled: true, onlyInViewport: false },
-  });
-  var counterEl = document.getElementById('rg-counter');
-  var updateCounter = function(){ counterEl.textContent = (_rgMainSwiper.activeIndex+1)+' / '+photos.length; };
-  _rgMainSwiper.on('slideChange', updateCounter);
-  updateCounter();
-}
-
-// Inline onclick="" attributes execute in global scope and can't see a
-// module-scoped var like _rvId directly (app.js is an ES module) -- these
-// small wrappers close over it instead of exposing the variable itself.
-function rvOpenGallery(){ if(_rvId != null) openRealPropertyGallery(_rvId, 0); }
-function rvOpenShare(){ if(_rvId != null) openShareModal(_rvId); }
-
-function trackRealListingView(id){
-  var token = localStorage.getItem('omari_token');
-  if(!token) return;
-  fetch('/api/recently-viewed', {
-    method:'POST',
-    headers:{'Content-Type':'application/json', Authorization:'Bearer '+token},
-    body: JSON.stringify({listing_id:id}),
-  }).catch(function(err){ console.error('Failed to track view:', err); });
-}
+// showRealListingQuickView() (the quick-view modal), openRealPropertyGallery()
+// /rvOpenGallery()/rvOpenShare() (the real photo-gallery "Tour"), and
+// trackRealListingView() now live in listings.js (WI-20 extraction, imported
+// above) -- see that file's header comment for the full rationale.
 
 async function toggleSavedListing(id){
   if(!window.currentUser){ T('Sign in to save properties'); SP('signin'); return; }
@@ -824,36 +733,8 @@ function refreshSavedHeartIcons(){
   });
 }
 
-async function loadListingsGrid(gridId, mode, county, extra, emptyNoun){
-  var grid = document.getElementById(gridId);
-  if(!grid) return;
-  grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:40px;color:var(--stone);">Loading…</div>';
-  try{
-    var limit = (extra && extra.limit) ? extra.limit : 50;
-    var qs = 'type='+encodeURIComponent(mode)+(county?'&county='+encodeURIComponent(county):'')+'&limit='+limit;
-    if(extra){
-      if(extra.min_price) qs += '&min_price='+encodeURIComponent(extra.min_price);
-      if(extra.max_price) qs += '&max_price='+encodeURIComponent(extra.max_price);
-      if(extra.beds)      qs += '&beds='+encodeURIComponent(extra.beds);
-    }
-    var res = await fetch('/api/listings?'+qs);
-    var data = res.ok ? await res.json() : {data:[]};
-    var rows = data.data || [];
-    rows.forEach(function(r){ REAL_PROPERTIES_CACHE[r.id]=r; });
-    grid.innerHTML = rows.length
-      ? rows.map(realPropCard).join('')
-      : '<div style="grid-column:1/-1;text-align:center;padding:40px;color:var(--stone);">No '+(emptyNoun||'listings')+' found'+(county?' in '+county:'')+' yet.</div>';
-    if(typeof applyCurrencyToPrices==='function') applyCurrencyToPrices();
-  } catch(err){
-    console.error('Failed to load '+gridId+':', err);
-    grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:40px;color:var(--stone);">Unable to load listings — check your connection.</div>';
-  }
-}
-
-async function loadRealProperties(mode, county, extra){
-  return loadListingsGrid('g-props', mode, county, extra, mode==='rent'?'rentals':'listings');
-}
-window.showRealListingQuickView = showRealListingQuickView;
+// loadListingsGrid()/loadRealProperties() now live in listings.js (WI-20
+// extraction, imported above).
 
 // Exported (not just window-assigned) so booking-payment.js can import these
 // generic modal primitives -- now defined in ui-primitives.js (imported at
@@ -5586,9 +5467,8 @@ window.selectSlot=selectSlot;
 window.openAIChat=openAIChat;
 window.openShareModal=openShareModal;
 window.openVirtualTour2=openVirtualTour2;
-window.openRealPropertyGallery=openRealPropertyGallery;
-window.rvOpenGallery=rvOpenGallery;
-window.rvOpenShare=rvOpenShare;
+// openRealPropertyGallery/rvOpenGallery/rvOpenShare are already exposed
+// near this file's listings.js import block (WI-20).
 window.openLandlordPortal=openLandlordPortal;
 window.openThread=openThread;
 window.closeMobileThread=closeMobileThread;

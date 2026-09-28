@@ -42,3 +42,44 @@ export function T(msg){
 // (e.g. a proper registry pattern), this is the one place that would need
 // to change, not every module that calls it.
 export function navigate(id, btn){ return window.SP(id, btn); }
+
+// Same reasoning as navigate() above, for five more app.js-owned things the
+// listings extraction (WI-20) needs to reach: a live-reference cache, a
+// function too test-pinned in app.js's own source text to move (see
+// listings.js's header comment), and two general-purpose modal openers not
+// specific to listings. One canonical wrapper per crossing point here,
+// rather than each leaf module reaching window.X directly wherever it
+// happens to need one -- the rule going forward for every remaining Phase 4
+// split: an app.js crossing gets a named wrapper here, not a raw window.X
+// scattered through the module that needs it.
+//
+// Safe as a live reference/pass-through for the same reason navigate() is:
+// each of these is assigned on window as an unconditional top-level
+// statement in app.js, before renderAll() (the earliest point anything
+// could call in) runs. REAL_PROPERTIES_CACHE specifically is never
+// reassigned in app.js, only mutated in place (REAL_PROPERTIES_CACHE[id]=
+// row), so the object reference getPropertyCache() returns is always the
+// same live one every module (including app.js itself) sees.
+export function getPropertyCache(){ return window.REAL_PROPERTIES_CACHE; }
+export function renderPropertyCard(row){ return window.realPropCard(row); }
+export function applyCurrency(){ if(typeof window.applyCurrencyToPrices==='function') window.applyCurrencyToPrices(); }
+export function openLandEnquiry(id){ return window.ORealLand(id); }
+export function openShare(id){ return window.openShareModal(id); }
+
+// Kenyan phone normalization -- turns 0712 345 678 / +254712345678 / bare
+// 712345678 into the 2547XXXXXXXX shape wa.me/sms:/tel: links need. Mirrors
+// server/phone.js (same logic, separate file since this runs in the browser,
+// that in Node). Moved here from app.js during the listings extraction
+// (WI-20): it's a pure, zero-dependency helper with no app.js-specific state,
+// and by the time of that extraction it was already needed by both app.js
+// (realPropCard(), which stays there -- see listings.js's header comment)
+// and the new src/js/listings.js (showRealListingQuickView()) -- exactly the
+// two-leaf-modules-need-the-same-pure-helper case this file exists for,
+// rather than duplicating it or reaching for a window reference.
+export function normalizeKenyanPhone(phone){
+  if(!phone) return null;
+  var digits = String(phone).replace(/\D/g,'');
+  if(digits.indexOf('0') === 0) digits = '254' + digits.slice(1);
+  else if(digits.length === 9 && /^[17]/.test(digits)) digits = '254' + digits;
+  return digits;
+}
