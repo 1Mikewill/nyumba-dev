@@ -2,6 +2,7 @@ import { Router } from 'express';
 import jwt from 'jsonwebtoken';
 import { db } from '../db.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
+import { reportError } from '../errors.js';
 
 const router = Router();
 
@@ -18,7 +19,7 @@ router.get('/', async (req, res) => {
     if (location) query = query.where('agents.location', location);
     if (q) query = query.whereLike('users.name', `%${q}%`);
     res.json(await query);
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'GET /api/agents', userId: req.user?.id }); res.status(500).json({ error: err.message }); }
 });
 
 // GET /api/agents/:id
@@ -33,7 +34,7 @@ router.get('/:id', async (req, res) => {
       .where({ agent_id: agent.user_id, status: 'live' })
       .limit(10);
     res.json({ ...agent, listings });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'GET /api/agents/:id', userId: req.user?.id }); res.status(500).json({ error: err.message }); }
 });
 
 // POST /api/agents — register as agent
@@ -59,7 +60,7 @@ router.post('/', requireAuth, async (req, res) => {
     delete user.token_version;
 
     res.status(201).json({ id, token, user, message: 'Agent profile created — pending verification' });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'POST /api/agents', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 export default router;

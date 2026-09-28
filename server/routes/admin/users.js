@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { db } from '../../db.js';
 import { computeListSummary, logAdminAction } from './helpers.js';
+import { reportError } from '../../errors.js';
 
 const router = Router();
 
@@ -30,7 +31,7 @@ router.get('/users', async (req, res) => {
       dateColumn: 'u.created_at',
     });
     res.json({ total: Number(total.count), data: rows, summary });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'GET /api/admin/users', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 // PATCH /api/admin/users/:id/suspend — body: { suspended: boolean }
@@ -52,7 +53,7 @@ router.patch('/users/:id/suspend', async (req, res) => {
     await db('users').where({ id: req.params.id }).update({ suspended });
     await logAdminAction(db, req.user.id, 'user.suspend', 'user', user.id, { from: user.suspended, to: suspended });
     res.json({ message: suspended ? 'User suspended' : 'User reactivated' });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'PATCH /api/admin/users/:id/suspend', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 // PATCH /api/admin/users/:id/role — body: { role }
@@ -72,7 +73,7 @@ router.patch('/users/:id/role', async (req, res) => {
     await db('users').where({ id: req.params.id }).update({ role, token_version: db.raw('token_version + 1') });
     await logAdminAction(db, req.user.id, 'user.role', 'user', user.id, { from: user.role, to: role });
     res.json({ message: `Role changed to ${role}` });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'PATCH /api/admin/users/:id/role', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 export default router;

@@ -5,6 +5,7 @@ import { fileURLToPath } from 'url';
 import { db } from '../../db.js';
 import { notifyUser } from '../../notify.js';
 import { computeListSummary, logAdminAction } from './helpers.js';
+import { reportError } from '../../errors.js';
 
 const router = Router();
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -40,7 +41,7 @@ router.get('/service-providers', async (req, res) => {
       dateColumn: 'sp.created_at',
     });
     res.json({ total: Number(total.count), data: rows, summary });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'GET /api/admin/service-providers', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 // PATCH /api/admin/service-providers/:id/verify — body: { verified: boolean }
@@ -60,7 +61,7 @@ router.patch('/service-providers/:id/verify', async (req, res) => {
       text: verified ? 'You are now a verified provider and visible in the marketplace.' : 'Your provider verification was revoked.',
     });
     res.json({ message: verified ? 'Provider verified' : 'Provider verification revoked' });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'PATCH /api/admin/service-providers/:id/verify', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 // GET /api/admin/provider-verifications?status=pending — service-provider
@@ -82,7 +83,7 @@ router.get('/provider-verifications', async (req, res) => {
       breakdowns: [{ column: 'status', label: 'status' }], dateColumn: 'created_at',
     });
     res.json({ total: Number(total.count), data: rows, summary });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'GET /api/admin/provider-verifications', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 // PATCH /api/admin/provider-verifications/:id/status — approve or reject a
@@ -124,7 +125,7 @@ router.patch('/provider-verifications/:id/status', async (req, res) => {
     });
     await sendPush?.();
     res.json({ message: `Verification marked ${status}` });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'PATCH /api/admin/provider-verifications/:id/status', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 // GET /api/admin/provider-verifications/:id/file — admin document download.
@@ -140,7 +141,7 @@ router.get('/provider-verifications/:id/file', async (req, res) => {
     const absPath = path.join(ROOT, doc.file_path);
     if (!fs.existsSync(absPath)) return res.status(404).json({ error: 'File missing on server' });
     res.download(absPath, doc.filename);
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'GET /api/admin/provider-verifications/:id/file', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 export default router;

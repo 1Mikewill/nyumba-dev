@@ -6,6 +6,7 @@ import { fileURLToPath } from 'url';
 import { v2 as cloudinary } from 'cloudinary';
 import { db } from '../db.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
+import { reportError } from '../errors.js';
 
 const router = Router();
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -81,7 +82,7 @@ router.get('/', async (req, res) => {
       .orderBy('l.created_at', 'desc').limit(Number(limit)).offset(Number(offset))
       .select('l.*', 'u.name as agent_name', 'u.phone as agent_phone', 'u.role as agent_role');
     res.json({ total: total.count, data: rows });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'GET /api/listings', userId: req.user?.id }); res.status(500).json({ error: err.message }); }
 });
 
 // GET /api/listings/mine — caller's own listings, any status
@@ -89,7 +90,7 @@ router.get('/mine', requireAuth, async (req, res) => {
   try {
     const rows = await db('listings').where({ agent_id: req.user.id }).orderBy('created_at', 'desc');
     res.json(rows);
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'GET /api/listings/mine', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 // GET /api/listings/:id
@@ -99,7 +100,7 @@ router.get('/:id', async (req, res) => {
     if (!row) return res.status(404).json({ error: 'Not found' });
     await db('listings').where({ id: row.id }).increment('views', 1);
     res.json(row);
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'GET /api/listings/:id', userId: req.user?.id }); res.status(500).json({ error: err.message }); }
 });
 
 // POST /api/listings — agent or landlord only
@@ -120,7 +121,7 @@ router.post('/', requireAuth, requireRole('agent','landlord','admin'), async (re
       agent_id: req.user.id, status: 'pending',
     }).returning('id');
     res.status(201).json({ id, slug, message: 'Listing submitted for review' });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'POST /api/listings', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 // PUT /api/listings/:id
@@ -138,7 +139,7 @@ router.put('/:id', requireAuth, async (req, res) => {
     allowed.forEach(k => { if (req.body[k] !== undefined) update[k] = req.body[k]; });
     await db('listings').where({ id: req.params.id }).update(update);
     res.json({ message: 'Updated' });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'PUT /api/listings/:id', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 // POST /api/listings/:id/photos — attach photos to an already-created listing.
@@ -165,7 +166,7 @@ router.post('/:id/photos', requireAuth, upload.array('photos', 20), async (req, 
       cover_photo: coverPhoto,
     });
     res.json({ message: 'Photos uploaded', photos, cover_photo: coverPhoto });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'POST /api/listings/:id/photos', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 // POST /api/listings/:id/verification — submit an ownership document (title
@@ -211,7 +212,7 @@ router.post('/:id/verification', requireAuth, (req, res, next) => {
       await db('listing_verifications').insert(record);
     }
     res.status(201).json({ message: 'Verification document submitted' });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'POST /api/listings/:id/verification', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 // GET /api/listings/:id/verification — the owner's own submission status
@@ -225,7 +226,7 @@ router.get('/:id/verification', requireAuth, async (req, res) => {
     const row = await db('listing_verifications').where({ listing_id: req.params.id })
       .select('id', 'document_type', 'filename', 'status', 'rejection_reason', 'created_at', 'reviewed_at').first();
     res.json(row || null);
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'GET /api/listings/:id/verification', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 // DELETE /api/listings/:id
@@ -238,7 +239,7 @@ router.delete('/:id', requireAuth, async (req, res) => {
     }
     await db('listings').where({ id: req.params.id }).delete();
     res.json({ message: 'Deleted' });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'DELETE /api/listings/:id', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 export default router;

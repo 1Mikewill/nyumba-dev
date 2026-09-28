@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { db } from '../db.js';
 import { requireAuth } from '../middleware/auth.js';
+import { reportError } from '../errors.js';
 
 const router = Router();
 
@@ -14,7 +15,7 @@ router.post('/', requireAuth, async (req, res) => {
     await db('recently_viewed').insert({ user_id: req.user.id, listing_id, viewed_at: db.fn.now() })
       .onConflict(['user_id', 'listing_id']).merge({ viewed_at: db.fn.now() });
     res.status(201).json({ message: 'Tracked' });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'POST /api/recently-viewed', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 // GET /api/recently-viewed?limit=8 — most-recent first, joined, capped
@@ -29,7 +30,7 @@ router.get('/', requireAuth, async (req, res) => {
       .limit(limit)
       .select('l.*', 'u.name as agent_name', 'u.phone as agent_phone', 'rv.viewed_at');
     res.json(rows);
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'GET /api/recently-viewed', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 // DELETE /api/recently-viewed — clear all
@@ -37,7 +38,7 @@ router.delete('/', requireAuth, async (req, res) => {
   try {
     await db('recently_viewed').where({ user_id: req.user.id }).del();
     res.json({ message: 'Cleared' });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'DELETE /api/recently-viewed', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 export default router;

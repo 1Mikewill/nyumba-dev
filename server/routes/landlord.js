@@ -8,6 +8,7 @@ import { requireAuth, requireRole } from '../middleware/auth.js';
 import { LANDLORD_MONTHLY_PREMIUM_KES } from './mpesa.js';
 import { logLandlordActivity } from '../landlordActivity.js';
 import { getNotificationPreferences, setNotificationPreferences } from '../notificationPreferences.js';
+import { reportError } from '../errors.js';
 
 const router = Router();
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -65,7 +66,7 @@ router.get('/overview', async (req, res) => {
       outstanding: Number(outstanding.total) || 0,
       income_trend: trend.reverse().map(r => ({ period: r.period, total: Number(r.total) })),
     });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'GET /api/landlord/overview', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 // ── TENANTS ──────────────────────────────────────────────────────────────────
@@ -73,7 +74,7 @@ router.get('/tenants', async (req, res) => {
   try {
     const rows = await db('tenants').where({ landlord_id: req.user.id }).orderBy('created_at', 'desc');
     res.json(rows);
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'GET /api/landlord/tenants', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 router.post('/tenants', async (req, res) => {
@@ -90,7 +91,7 @@ router.post('/tenants', async (req, res) => {
     }).returning('id');
     await logLandlordActivity(db, req.user.id, 'tenant_added', { tenant_id: id, name, listing_id, monthly_rent });
     res.status(201).json({ id, message: 'Tenant added' });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'POST /api/landlord/tenants', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 router.put('/tenants/:id', async (req, res) => {
@@ -106,7 +107,7 @@ router.put('/tenants/:id', async (req, res) => {
       tenant_id: tenant.id, name: tenant.name, changed_fields: Object.keys(update).filter(k => k !== 'updated_at'),
     });
     res.json({ message: 'Tenant updated' });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'PUT /api/landlord/tenants/:id', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 router.delete('/tenants/:id', async (req, res) => {
@@ -116,7 +117,7 @@ router.delete('/tenants/:id', async (req, res) => {
     await db('tenants').where({ id: req.params.id }).update({ status: 'ended', updated_at: new Date() });
     await logLandlordActivity(db, req.user.id, 'tenant_ended', { tenant_id: tenant.id, name: tenant.name });
     res.json({ message: 'Tenant marked as ended' });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'DELETE /api/landlord/tenants/:id', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 // ── RENT COLLECTION ───────────────────────────────────────────────────────────
@@ -128,7 +129,7 @@ router.get('/rent', async (req, res) => {
       .where('rp.landlord_id', req.user.id)
       .orderBy('rp.due_date', 'desc');
     res.json(rows);
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'GET /api/landlord/rent', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 router.post('/rent/generate', async (req, res) => {
@@ -151,7 +152,7 @@ router.post('/rent/generate', async (req, res) => {
     // charges and would otherwise pad the feed with empty no-op entries.
     if (created > 0) await logLandlordActivity(db, req.user.id, 'rent_charged', { period, created });
     res.status(201).json({ message: `Generated ${created} rent charge(s) for ${period}`, created });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'POST /api/landlord/rent/generate', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 router.patch('/rent/:id/paid', async (req, res) => {
@@ -167,7 +168,7 @@ router.patch('/rent/:id/paid', async (req, res) => {
       rent_payment_id: row.id, tenant_id: row.tenant_id, amount: Number(row.amount), period: row.period, mpesa_ref: mpesa_ref || null,
     });
     res.json({ message: 'Marked as paid' });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'PATCH /api/landlord/rent/:id/paid', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 // ── SUBSCRIPTION (rent-collection premium) ────────────────────────────────
@@ -183,7 +184,7 @@ router.get('/subscription', async (req, res) => {
       next_charge_at: sub?.next_charge_at || null,
       last_charged_at: sub?.last_charged_at || null,
     });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'GET /api/landlord/subscription', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 router.post('/subscription/subscribe', async (req, res) => {
@@ -204,7 +205,7 @@ router.post('/subscription/subscribe', async (req, res) => {
       });
     }
     res.status(201).json({ message: 'Subscribed to the rent collection premium' });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'POST /api/landlord/subscription/subscribe', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 router.post('/subscription/cancel', async (req, res) => {
@@ -213,7 +214,7 @@ router.post('/subscription/cancel', async (req, res) => {
     if (!existing) return res.status(404).json({ error: 'No active subscription' });
     await db('landlord_subscriptions').where({ id: existing.id }).update({ status: 'lapsed', updated_at: new Date() });
     res.json({ message: 'Subscription cancelled' });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'POST /api/landlord/subscription/cancel', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 // ── INCOME STATEMENT (WI-35) ─────────────────────────────────────────────
@@ -377,7 +378,7 @@ router.get('/income-statement', async (req, res) => {
     const statement = await resolveIncomeStatement(req, res);
     if (!statement) return; // resolveIncomeStatement already sent 400/404
     res.json(statement);
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'GET /api/landlord/income-statement', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 // Comma/quote-escapes a field the way a real CSV has to -- property titles
@@ -414,7 +415,7 @@ router.get('/income-statement.csv', async (req, res) => {
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
     res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
     res.send(lines.join('\r\n'));
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'GET /api/landlord/income-statement.csv', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 // ── DOCUMENTS ──────────────────────────────────────────────────────────────
@@ -424,7 +425,7 @@ router.get('/documents', async (req, res) => {
       .orderBy('created_at', 'desc')
       .select('id', 'category', 'filename', 'file_size', 'tenant_id', 'listing_id', 'created_at');
     res.json(rows);
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'GET /api/landlord/documents', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 router.post('/documents', (req, res, next) => {
@@ -447,7 +448,7 @@ router.post('/documents', (req, res, next) => {
       file_size: req.file.size,
     }).returning('id');
     res.status(201).json({ id, filename: req.file.originalname, message: 'Document uploaded' });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'POST /api/landlord/documents', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 router.get('/documents/:id/file', async (req, res) => {
@@ -457,7 +458,7 @@ router.get('/documents/:id/file', async (req, res) => {
     const absPath = path.join(ROOT, doc.file_path);
     if (!fs.existsSync(absPath)) return res.status(404).json({ error: 'File missing on server' });
     res.download(absPath, doc.filename);
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'GET /api/landlord/documents/:id/file', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 router.delete('/documents/:id', async (req, res) => {
@@ -468,7 +469,7 @@ router.delete('/documents/:id', async (req, res) => {
     fs.unlink(absPath, () => {});
     await db('documents').where({ id: req.params.id }).delete();
     res.json({ message: 'Document deleted' });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'DELETE /api/landlord/documents/:id', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 // ── NOTIFICATION PREFERENCES ────────────────────────────────────────────────
@@ -478,13 +479,13 @@ router.delete('/documents/:id', async (req, res) => {
 router.get('/notification-preferences', async (req, res) => {
   try {
     res.json(await getNotificationPreferences(db, req.user.id));
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'GET /api/landlord/notification-preferences', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 router.put('/notification-preferences', async (req, res) => {
   try {
     res.json(await setNotificationPreferences(db, req.user.id, req.body || {}));
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'PUT /api/landlord/notification-preferences', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 // ── RECENT ACTIVITY ──────────────────────────────────────────────────────────
@@ -502,7 +503,7 @@ router.get('/activity', async (req, res) => {
       db('landlord_activity').where({ landlord_id: req.user.id }).count('id as n').first(),
     ]);
     res.json({ data, total: Number(total.n) });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'GET /api/landlord/activity', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 export default router;

@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { db } from '../db.js';
+import { reportError } from '../errors.js';
 
 const router = Router();
 
@@ -49,7 +50,7 @@ router.get('/stats', async (_req, res) => {
       verified_agents:   Number(agents && agents.count) || 0,
       counties_covered:  Number(counties && counties.count) || 0,
     });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'GET /api/platform/stats', userId: req.user?.id }); res.status(500).json({ error: err.message }); }
 });
 
 export default router;

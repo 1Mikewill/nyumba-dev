@@ -3,6 +3,7 @@ import { db } from '../db.js';
 import { requireAuth } from '../middleware/auth.js';
 import { notifyUser } from '../notify.js';
 import { shouldNotify } from '../notificationPreferences.js';
+import { reportError } from '../errors.js';
 
 const router = Router();
 
@@ -14,7 +15,7 @@ router.get('/', requireAuth, async (req, res) => {
       .orWhere({ sender_id: req.user.id })
       .orderBy('created_at', 'desc');
     res.json(rows);
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'GET /api/messages', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 // POST /api/messages
@@ -37,7 +38,7 @@ router.post('/', requireAuth, async (req, res) => {
       });
     }
     res.status(201).json({ id });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'POST /api/messages', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 // PATCH /api/messages/:id/read
@@ -45,7 +46,7 @@ router.patch('/:id/read', requireAuth, async (req, res) => {
   try {
     await db('messages').where({ id: req.params.id, recipient_id: req.user.id }).update({ read: true });
     res.json({ message: 'Marked as read' });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'PATCH /api/messages/:id/read', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 export default router;

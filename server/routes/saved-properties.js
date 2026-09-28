@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { db } from '../db.js';
 import { requireAuth } from '../middleware/auth.js';
+import { reportError } from '../errors.js';
 
 const router = Router();
 
@@ -14,7 +15,7 @@ router.get('/', requireAuth, async (req, res) => {
       .orderBy('sp.created_at', 'desc')
       .select('l.*', 'u.name as agent_name', 'u.phone as agent_phone', 'sp.created_at as saved_at');
     res.json(rows);
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'GET /api/saved-properties', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 // GET /api/saved-properties/ids — lightweight id list for the synchronous
@@ -23,7 +24,7 @@ router.get('/ids', requireAuth, async (req, res) => {
   try {
     const ids = await db('saved_properties').where({ user_id: req.user.id }).pluck('listing_id');
     res.json(ids);
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'GET /api/saved-properties/ids', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 // POST /api/saved-properties — idempotent save. Body: { listing_id }
@@ -36,7 +37,7 @@ router.post('/', requireAuth, async (req, res) => {
     await db('saved_properties').insert({ user_id: req.user.id, listing_id })
       .onConflict(['user_id', 'listing_id']).ignore();
     res.status(201).json({ message: 'Saved', listing_id });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'POST /api/saved-properties', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 // DELETE /api/saved-properties/:listingId — un-save
@@ -44,7 +45,7 @@ router.delete('/:listingId', requireAuth, async (req, res) => {
   try {
     await db('saved_properties').where({ user_id: req.user.id, listing_id: req.params.listingId }).del();
     res.json({ message: 'Removed' });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'DELETE /api/saved-properties/:listingId', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 export default router;

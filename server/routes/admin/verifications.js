@@ -5,6 +5,7 @@ import { fileURLToPath } from 'url';
 import { db } from '../../db.js';
 import { notifyUser } from '../../notify.js';
 import { computeListSummary, logAdminAction } from './helpers.js';
+import { reportError } from '../../errors.js';
 
 const router = Router();
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -30,7 +31,7 @@ router.get('/listing-verifications', async (req, res) => {
       breakdowns: [{ column: 'status', label: 'status' }], dateColumn: 'created_at',
     });
     res.json({ total: Number(total.count), data: rows, summary });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'GET /api/admin/listing-verifications', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 // PATCH /api/admin/listing-verifications/:id/status — approve or reject an
@@ -71,7 +72,7 @@ router.patch('/listing-verifications/:id/status', async (req, res) => {
     });
     await sendPush?.();
     res.json({ message: `Verification marked ${status}` });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'PATCH /api/admin/listing-verifications/:id/status', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 // GET /api/admin/listing-verifications/:id/file — admin document download.
@@ -87,7 +88,7 @@ router.get('/listing-verifications/:id/file', async (req, res) => {
     const absPath = path.join(ROOT, doc.file_path);
     if (!fs.existsSync(absPath)) return res.status(404).json({ error: 'File missing on server' });
     res.download(absPath, doc.filename);
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'GET /api/admin/listing-verifications/:id/file', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 export default router;

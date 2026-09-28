@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { db } from '../db.js';
+import { reportError } from '../errors.js';
 
 const router = Router();
 
@@ -11,7 +12,7 @@ router.post('/', async (req, res) => {
     }
     const [{ id }] = await db('enquiries').insert({ listing_id, name, email, phone, message }).returning('id');
     res.status(201).json({ id, message: 'Enquiry sent. Agent will contact you within 2 hours.' });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'POST /api/enquiries', userId: req.user?.id }); res.status(500).json({ error: err.message }); }
 });
 
 export default router;

@@ -5,6 +5,7 @@ import {
   DEFAULT_STAY_COMMISSION_RATE, AIRBNB_BENCHMARK_RATE,
   commissionRateByBooking, totalCommission,
 } from '../commissionRates.js';
+import { reportError } from '../errors.js';
 
 const router = Router();
 
@@ -50,7 +51,7 @@ router.get('/listings', async (req, res) => {
     ]);
 
     res.json({ total: Number(total?.n || 0), data: rows });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'GET /api/stays/ext/listings', userId: req.user?.id }); res.status(500).json({ error: err.message }); }
 });
 
 // POST /api/stays/ext/listings/:listing_id — add stay metadata to a listing
@@ -88,7 +89,7 @@ router.post('/listings/:listing_id', requireAuth, requireRole('agent','landlord'
     await db('listings').where({ id: req.params.listing_id }).update({ type: 'stay' });
 
     res.json({ message: 'Stay listing configured', direct_booking_link });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'POST /api/stays/ext/listings/:listing_id', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 // ── DYNAMIC PRICING ────────────────────────────────────────────────────────
@@ -136,7 +137,7 @@ router.get('/pricing-suggestion/:listing_id', requireAuth, async (req, res) => {
         pct_diff: market_avg > 0 ? (((your_rate - market_avg) / market_avg) * 100).toFixed(1) : '0',
       },
     });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'GET /api/stays/ext/pricing-suggestion/:listing_id', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 // ── CORPORATE ACCOUNTS ─────────────────────────────────────────────────────
@@ -154,7 +155,7 @@ router.get('/corporate', requireAuth, async (req, res) => {
       .orderBy('created_at', 'desc')
       .limit(50);
     res.json({ account, bookings });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'GET /api/stays/ext/corporate', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 // POST /api/stays/ext/corporate — register corporate account
@@ -168,7 +169,7 @@ router.post('/corporate', requireAuth, async (req, res) => {
       contact_phone,
     }).returning('id');
     res.status(201).json({ id, message: 'Corporate account created. KES 5,000/month billed monthly.' });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'POST /api/stays/ext/corporate', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 // ── DESTINATIONS ───────────────────────────────────────────────────────────
@@ -353,7 +354,7 @@ router.get('/kra-report', requireAuth, async (req, res) => {
                 'Hosts earning above KES 5M annually must register for VAT. ' +
                 'Consult a certified public accountant for your specific situation.',
     });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'GET /api/stays/ext/kra-report', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 // ── HOST DASHBOARD ─────────────────────────────────────────────────────────
@@ -421,7 +422,7 @@ router.get('/host-dashboard', requireAuth, async (req, res) => {
         occupancy_pct,
       },
     });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'GET /api/stays/ext/host-dashboard', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 export default router;

@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { db } from '../../db.js';
 import { computeListSummary } from './helpers.js';
+import { reportError } from '../../errors.js';
 
 const router = Router();
 
@@ -28,7 +29,7 @@ router.get('/ledger/accounts', async (req, res) => {
     summary.totalAvailable = Number(balanceTotals.available) || 0;
     summary.totalPending = Number(balanceTotals.pending) || 0;
     res.json({ total: Number(total.count), data: rows, summary });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'GET /api/admin/ledger/accounts', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 // GET /api/admin/ledger/transactions — read-only reconciliation view.
@@ -47,7 +48,7 @@ router.get('/ledger/transactions', async (req, res) => {
       revenue: { column: 'amount', apply: q => q.where('status', 'posted') },
     });
     res.json({ total: Number(total.count), data: rows, summary });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'GET /api/admin/ledger/transactions', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 // GET /api/admin/ledger/reconcile — recomputes real sums straight from
@@ -72,7 +73,7 @@ router.get('/ledger/reconcile', async (req, res) => {
       }
     }
     res.json({ checked: accounts.length, drifted_count: drifted.length, drifted });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'GET /api/admin/ledger/reconcile', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 export default router;

@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { db } from '../db.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
+import { reportError } from '../errors.js';
 
 const router = Router();
 
@@ -20,7 +21,7 @@ router.get('/leads', requireAuth, requireRole('agent', 'admin'), async (req, res
       query = query.where(b => b.whereLike('name', s).orWhereLike('phone', s).orWhereLike('email', s));
     }
     res.json(await query);
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'GET /api/crm/leads', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 // GET /api/crm/leads/pipeline — kanban view grouped by stage
@@ -33,7 +34,7 @@ router.get('/leads/pipeline', requireAuth, requireRole('agent', 'admin'), async 
     const pipeline = {};
     stages.forEach(s => { pipeline[s] = leads.filter(l => l.stage === s); });
     res.json({ pipeline, stages, total: leads.length });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'GET /api/crm/leads/pipeline', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 // POST /api/crm/leads — create a new lead
@@ -47,7 +48,7 @@ router.post('/leads', requireAuth, requireRole('agent', 'admin'), async (req, re
       property_type, preferred_location, budget_min, budget_max, notes,
     }).returning('id');
     res.status(201).json({ id, message: 'Lead created' });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'POST /api/crm/leads', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 // PATCH /api/crm/leads/:id/stage — move lead in pipeline
@@ -60,7 +61,7 @@ router.patch('/leads/:id/stage', requireAuth, requireRole('agent', 'admin'), asy
     if (!lead) return res.status(404).json({ error: 'Lead not found' });
     await db('leads').where({ id: req.params.id }).update({ stage, updated_at: new Date() });
     res.json({ message: 'Stage updated', stage });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'PATCH /api/crm/leads/:id/stage', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 // PUT /api/crm/leads/:id — update lead details
@@ -75,7 +76,7 @@ router.put('/leads/:id', requireAuth, requireRole('agent', 'admin'), async (req,
     update.updated_at = new Date();
     await db('leads').where({ id: req.params.id }).update(update);
     res.json({ message: 'Lead updated' });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'PUT /api/crm/leads/:id', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 // DELETE /api/crm/leads/:id — archive a lead
@@ -84,7 +85,7 @@ router.delete('/leads/:id', requireAuth, requireRole('agent', 'admin'), async (r
     await db('leads').where({ id: req.params.id, agent_id: req.user.id })
       .update({ archived: true, updated_at: new Date() });
     res.json({ message: 'Lead archived' });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'DELETE /api/crm/leads/:id', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 // ── CLIENT PREFERENCES ─────────────────────────────────────────────────────
@@ -124,7 +125,7 @@ router.get('/matches', requireAuth, requireRole('agent', 'admin'), async (req, r
     });
 
     res.json({ listing, matches, count: matches.length });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'GET /api/crm/matches', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 // ── VIEWINGS ───────────────────────────────────────────────────────────────
@@ -136,7 +137,7 @@ router.get('/viewings', requireAuth, requireRole('agent', 'admin'), async (req, 
       .where({ agent_id: req.user.id })
       .orderBy('scheduled_at', 'asc');
     res.json(viewings);
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'GET /api/crm/viewings', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 // POST /api/crm/viewings — schedule a viewing
@@ -155,7 +156,7 @@ router.post('/viewings', requireAuth, requireRole('agent', 'admin'), async (req,
     // Also move lead to 'viewing_booked' stage
     await db('leads').where({ id: lead_id }).update({ stage: 'viewing_booked', updated_at: new Date() });
     res.status(201).json({ id, message: 'Viewing scheduled' });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'POST /api/crm/viewings', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 // PATCH /api/crm/viewings/:id — update status (confirmed, completed, ghosted)
@@ -174,7 +175,7 @@ router.patch('/viewings/:id', requireAuth, requireRole('agent', 'admin'), async 
       await db('leads').where({ id: viewing.lead_id }).update({ stage: 'viewed', updated_at: new Date() });
     }
     res.json({ message: 'Viewing updated' });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'PATCH /api/crm/viewings/:id', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 // ── COMMISSIONS ────────────────────────────────────────────────────────────
@@ -208,7 +209,7 @@ router.get('/commissions', requireAuth, requireRole('agent', 'admin'), async (re
     });
 
     res.json({ commissions: rows, stats });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'GET /api/crm/commissions', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 // POST /api/crm/commissions — record a deal
@@ -238,7 +239,7 @@ router.post('/commissions', requireAuth, requireRole('agent', 'admin'), async (r
       expected_date, notes, status: 'pending',
     }).returning('id');
     res.status(201).json({ id, commission_amount, message: 'Commission recorded' });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'POST /api/crm/commissions', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 // ── EARB LICENCE ───────────────────────────────────────────────────────────
@@ -250,7 +251,7 @@ router.get('/licence', requireAuth, requireRole('agent', 'admin'), async (req, r
     if (!agent) return res.status(404).json({ error: 'Agent profile not found' });
     const licence = await db('agent_licences').where({ agent_id: agent.id }).first();
     res.json(licence || { status: 'not_registered' });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'GET /api/crm/licence', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 // POST /api/crm/licence — submit EARB licence
@@ -269,7 +270,7 @@ router.post('/licence', requireAuth, requireRole('agent', 'admin'), async (req, 
       await db('agent_licences').insert({ agent_id: agent.id, earb_number, issue_date, expiry_date });
     }
     res.json({ message: 'Licence submitted for verification' });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'POST /api/crm/licence', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 // ── PERFORMANCE DASHBOARD ──────────────────────────────────────────────────
@@ -306,7 +307,7 @@ router.get('/performance', requireAuth, requireRole('agent', 'admin'), async (re
       commission_earned_kes: Number(commData.total) || 0,
       leads_by_source: leadsBySource,
     });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'GET /api/crm/performance', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 // ── MARKET INTELLIGENCE ────────────────────────────────────────────────────
@@ -325,7 +326,7 @@ router.get('/market', requireAuth, async (req, res) => {
     const comps = await comparables;
 
     res.json({ market_data: data, comparables: comps });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'GET /api/crm/market', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 // POST /api/crm/market — admin seeds market data
@@ -338,7 +339,7 @@ router.post('/market', requireAuth, requireRole('admin'), async (req, res) => {
       occupancy_rate, price_change_pct, trend, period,
     }).returning('id');
     res.status(201).json({ id });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'POST /api/crm/market', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 export default router;

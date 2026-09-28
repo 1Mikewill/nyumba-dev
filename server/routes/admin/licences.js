@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { db } from '../../db.js';
 import { notifyUser } from '../../notify.js';
 import { computeListSummary, logAdminAction } from './helpers.js';
+import { reportError } from '../../errors.js';
 
 const router = Router();
 
@@ -24,7 +25,7 @@ router.get('/agent-licences', async (req, res) => {
       breakdowns: [{ column: 'status', label: 'status' }], dateColumn: 'created_at',
     });
     res.json({ total: Number(total.count), data: rows, summary });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'GET /api/admin/agent-licences', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 // PATCH /api/admin/agent-licences/:id/earb-check — records that an admin has
@@ -40,7 +41,7 @@ router.patch('/agent-licences/:id/earb-check', async (req, res) => {
     await db('agent_licences').where({ id: req.params.id }).update({ earb_checked_at: checkedAt });
     await logAdminAction(db, req.user.id, 'agent_licence.earb_check', 'agent_licence', licence.id, { earb_number: licence.earb_number });
     res.json({ message: 'Marked as checked against the EARB directory', earb_checked_at: checkedAt });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'PATCH /api/admin/agent-licences/:id/earb-check', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 // PATCH /api/admin/agent-licences/:id/status — approve or reject an EARB submission
@@ -84,7 +85,7 @@ router.patch('/agent-licences/:id/status', async (req, res) => {
     });
     await sendPush?.();
     res.json({ message: `Licence marked ${status}` });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'PATCH /api/admin/agent-licences/:id/status', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 export default router;

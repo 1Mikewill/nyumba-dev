@@ -9,6 +9,7 @@ import { sendMail } from '../mailer.js';
 import { isValidKenyanPhone } from '../phone.js';
 import { isDisposableEmailDomain, hasValidMailDomain } from '../emailValidation.js';
 import { passwordStrengthMessage } from '../passwordStrength.js';
+import { reportError } from '../errors.js';
 
 const router = Router();
 const googleClient = process.env.GOOGLE_CLIENT_ID ? new OAuth2Client(process.env.GOOGLE_CLIENT_ID) : null;
@@ -103,6 +104,7 @@ router.post('/register', async (req, res) => {
     delete user.token_version;
     res.status(201).json({ token, user });
   } catch (err) {
+    reportError(err, { route: 'POST /api/auth/register', userId: req.user?.id });
     res.status(500).json({ error: err.message });
   }
 });
@@ -128,6 +130,7 @@ router.post('/login', async (req, res) => {
     const { password_hash, token_version, ...safeUser } = user;
     res.json({ token, user: safeUser });
   } catch (err) {
+    reportError(err, { route: 'POST /api/auth/login', userId: req.user?.id });
     res.status(500).json({ error: err.message });
   }
 });
@@ -169,7 +172,7 @@ router.post('/forgot-password', async (req, res) => {
     });
 
     res.json(genericResponse);
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'POST /api/auth/forgot-password', userId: req.user?.id }); res.status(500).json({ error: err.message }); }
 });
 
 router.post('/reset-password', async (req, res) => {
@@ -197,7 +200,7 @@ router.post('/reset-password', async (req, res) => {
     await db('password_resets').where({ id: row.id }).update({ used: true });
 
     res.json({ message: 'Password reset successfully' });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'POST /api/auth/reset-password', userId: req.user?.id }); res.status(500).json({ error: err.message }); }
 });
 
 router.post('/google', async (req, res) => {
@@ -239,6 +242,7 @@ router.post('/google', async (req, res) => {
     const { password_hash, token_version, ...safeUser } = user;
     res.json({ token, user: safeUser });
   } catch (err) {
+    reportError(err, { route: 'POST /api/auth/google', userId: req.user?.id });
     res.status(401).json({ error: 'Google sign-in failed: ' + err.message });
   }
 });
@@ -248,7 +252,8 @@ router.get('/me', requireAuth, async (req, res) => {
     const user = await db('users').where({ id: req.user.id })
       .select('id','name','email','phone','role','verified','created_at').first();
     res.json(user);
-  } catch {
+  } catch (err) {
+    reportError(err, { route: 'GET /api/auth/me', userId: req.user?.id });
     res.status(401).json({ error: 'Invalid token' });
   }
 });
@@ -264,7 +269,7 @@ router.put('/me', requireAuth, async (req, res) => {
     const user = await db('users').where({ id: req.user.id })
       .select('id', 'name', 'email', 'phone', 'role', 'verified', 'created_at').first();
     res.json(user);
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'PUT /api/auth/me', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 export default router;

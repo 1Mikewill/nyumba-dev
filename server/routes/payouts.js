@@ -4,6 +4,7 @@ import { requireAuth } from '../middleware/auth.js';
 import { postLedgerTransaction, reverseLedgerTransaction, getOrCreateAccount } from '../ledger.js';
 import { initiateB2C } from '../mpesaB2C.js';
 import { normalizeKenyanPhone } from '../phone.js';
+import { reportError } from '../errors.js';
 
 const router = Router();
 
@@ -42,7 +43,7 @@ router.get('/balance', requireAuth, async (req, res) => {
       available: account ? Number(account.available_balance) : 0,
       pending: account ? Number(account.pending_balance) : 0,
     });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'GET /api/payouts/balance', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 // POST /api/payouts — request a withdrawal of the caller's own available
@@ -103,7 +104,7 @@ router.post('/', requireAuth, async (req, res) => {
     }
 
     res.status(201).json({ id: payoutId, status: requiresApproval ? 'pending_approval' : 'processing' });
-  } catch (err) { res.status(err.status || 500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'POST /api/payouts', userId: req.user.id }); res.status(err.status || 500).json({ error: err.message }); }
 });
 
 // GET /api/payouts/refunds — the caller's own refund requests, so a guest can
@@ -119,7 +120,7 @@ router.get('/refunds', requireAuth, async (req, res) => {
         'p.failure_reason', 'p.completed_at', 'p.created_at',
         'p.booking_id', 'b.reference as booking_reference');
     res.json(rows);
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'GET /api/payouts/refunds', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 // POST /api/payouts/refunds — request the M-Pesa refund owed on a cancelled,
@@ -265,7 +266,7 @@ router.post('/refunds', requireAuth, async (req, res) => {
       id: refundId, kind: 'refund', amount,
       status: requiresApproval ? 'pending_approval' : 'processing',
     });
-  } catch (err) { res.status(err.status || 500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'POST /api/payouts/refunds', userId: req.user.id }); res.status(err.status || 500).json({ error: err.message }); }
 });
 
 // POST /api/payouts/b2c/result — Safaricom's async B2C outcome. Unauthenticated
@@ -299,6 +300,7 @@ router.post('/b2c/result', async (req, res) => {
 
     res.json({ ResultCode: 0, ResultDesc: 'Accepted' });
   } catch (err) {
+    reportError(err, { route: 'POST /api/payouts/b2c/result', userId: req.user?.id });
     res.status(500).json({ ResultCode: 1, ResultDesc: err.message });
   }
 });
@@ -317,6 +319,7 @@ router.post('/b2c/timeout', async (req, res) => {
     }
     res.json({ ResultCode: 0, ResultDesc: 'Accepted' });
   } catch (err) {
+    reportError(err, { route: 'POST /api/payouts/b2c/timeout', userId: req.user?.id });
     res.status(500).json({ ResultCode: 1, ResultDesc: err.message });
   }
 });

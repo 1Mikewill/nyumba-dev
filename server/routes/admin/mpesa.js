@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { db } from '../../db.js';
 import { computeListSummary } from './helpers.js';
+import { reportError } from '../../errors.js';
 
 const router = Router();
 
@@ -27,7 +28,7 @@ router.get('/mpesa-transactions', async (req, res) => {
       dateColumn: 'm.created_at',
     });
     res.json({ total: Number(total.count), data: rows, summary });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'GET /api/admin/mpesa-transactions', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 export default router;

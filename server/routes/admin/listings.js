@@ -5,6 +5,7 @@ import { slugifyCounty } from '../../seo.js';
 import { notifyUser } from '../../notify.js';
 import { createLeadForAgent } from '../../leads.js';
 import { computeListSummary, logAdminAction } from './helpers.js';
+import { reportError } from '../../errors.js';
 
 const router = Router();
 
@@ -184,7 +185,7 @@ router.get('/listings', async (req, res) => {
       breakdowns: [{ column: 'status', label: 'status' }], dateColumn: 'created_at',
     });
     res.json({ total: Number(total.count), data: rows, summary });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'GET /api/admin/listings', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 // PATCH /api/admin/listings/:id/status — approve or reject
@@ -215,7 +216,7 @@ router.patch('/listings/:id/status', async (req, res) => {
       notifyMatchingAlerts({ ...listing, status }, siteOrigin).catch(err => console.error('notifyMatchingAlerts failed:', err.message || err));
     }
     res.json({ message: `Listing marked ${status}` });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'PATCH /api/admin/listings/:id/status', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 // PATCH /api/admin/listings/:id/featured — toggle homepage/search "Featured"
@@ -235,7 +236,7 @@ router.patch('/listings/:id/featured', async (req, res) => {
     await db('listings').where({ id: req.params.id }).update({ featured, updated_at: new Date() });
     await logAdminAction(db, req.user.id, 'listing.featured', 'listing', listing.id, { from: listing.featured, to: featured });
     res.json({ message: featured ? 'Listing marked featured' : 'Listing removed from featured' });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'PATCH /api/admin/listings/:id/featured', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 export default router;

@@ -3,6 +3,7 @@ import { db } from '../db.js';
 import { requireAuth } from '../middleware/auth.js';
 import { createLeadForAgent } from '../leads.js';
 import { reverseLedgerTransaction } from '../ledger.js';
+import { reportError } from '../errors.js';
 
 const router = Router();
 
@@ -27,7 +28,7 @@ router.get('/', requireAuth, async (req, res) => {
       .select('b.*', 'l.title as listing_title', 'l.county as listing_county',
         'l.town as listing_town', 'l.cover_photo as listing_cover_photo');
     res.json(rows);
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'GET /api/bookings', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 // POST /api/bookings
@@ -130,6 +131,7 @@ router.post('/', requireAuth, async (req, res) => {
 
     res.status(201).json({ id, reference: (await db('bookings').where({ id }).first()).reference });
   } catch (err) {
+    reportError(err, { route: 'POST /api/bookings', userId: req.user.id });
     // 23P01 = exclusion_violation -- the bookings_no_overlapping_stay_dates
     // constraint (server/db.js) rejected this insert because it overlaps an
     // existing, non-cancelled 'stay' booking for the same listing. This is
@@ -188,7 +190,7 @@ router.patch('/:id/cancel', requireAuth, async (req, res) => {
       }
     });
     res.json({ message: 'Booking cancelled', ledger_reversed: reversed });
-  } catch (err) { res.status(err.status || 500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'PATCH /api/bookings/:id/cancel', userId: req.user.id }); res.status(err.status || 500).json({ error: err.message }); }
 });
 
 export default router;

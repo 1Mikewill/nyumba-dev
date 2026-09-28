@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { db } from '../db.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
+import { reportError } from '../errors.js';
 
 // Internal project/task tracker for OMARI itself (the "ops dashboard") --
 // not a customer-facing feature, so the whole router is admin-only. See
@@ -40,7 +41,7 @@ function emitOpsUpdate(event, payload) {
 router.get('/zones', requireOpsAccess, async (_req, res) => {
   try {
     res.json(await db('zones').orderBy('id'));
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'GET /api/ops/zones', userId: req.user?.id }); res.status(500).json({ error: err.message }); }
 });
 
 // GET /api/ops/work-items — list, optionally filtered by zone/status;
@@ -68,7 +69,7 @@ router.get('/work-items', requireOpsAccess, async (req, res) => {
     if (status) query = query.where('wi.status', status);
     if (kind) query = query.where('wi.kind', kind);
     res.json(await query);
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'GET /api/ops/work-items', userId: req.user?.id }); res.status(500).json({ error: err.message }); }
 });
 
 // GET /api/ops/work-items/:id/events — full timeline for one item, oldest first
@@ -80,7 +81,7 @@ router.get('/work-items/:id/events', requireOpsAccess, async (req, res) => {
       .where({ work_item_id: req.params.id })
       .orderBy('created_at', 'asc');
     res.json({ item, events });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'GET /api/ops/work-items/:id/events', userId: req.user?.id }); res.status(500).json({ error: err.message }); }
 });
 
 // POST /api/ops/work-items — create a work item. Also writes the opening
@@ -104,7 +105,7 @@ router.post('/work-items', requireOpsAccess, async (req, res) => {
     const item = await db('work_items').where({ id }).first();
     emitOpsUpdate('workitem:update', item);
     res.status(201).json(item);
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'POST /api/ops/work-items', userId: req.user?.id }); res.status(500).json({ error: err.message }); }
 });
 
 // PATCH /api/ops/work-items/:id — update status (and/or other fields).
@@ -135,7 +136,7 @@ router.patch('/work-items/:id', requireOpsAccess, async (req, res) => {
     const updated = await db('work_items').where({ id: item.id }).first();
     emitOpsUpdate('workitem:update', updated);
     res.json(updated);
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'PATCH /api/ops/work-items/:id', userId: req.user?.id }); res.status(500).json({ error: err.message }); }
 });
 
 // POST /api/ops/work-items/:id/events — attach a comment/commit event
@@ -153,7 +154,7 @@ router.post('/work-items/:id/events', requireOpsAccess, async (req, res) => {
     const event = await db('work_item_events').where({ id }).first();
     emitOpsUpdate('workitem:event', { work_item_id: item.id, event });
     res.status(201).json(event);
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'POST /api/ops/work-items/:id/events', userId: req.user?.id }); res.status(500).json({ error: err.message }); }
 });
 
 export default router;

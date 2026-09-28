@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { db } from '../db.js';
 import { requireAuth } from '../middleware/auth.js';
+import { reportError } from '../errors.js';
 
 const router = Router();
 
@@ -10,7 +11,7 @@ router.get('/', async (req, res) => {
     const rows = await db('requests').where({ status: 'open' })
       .orderBy('created_at', 'desc').limit(50);
     res.json(rows);
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'GET /api/requests', userId: req.user?.id }); res.status(500).json({ error: err.message }); }
 });
 
 // POST /api/requests
@@ -27,7 +28,7 @@ router.post('/', requireAuth, async (req, res) => {
       status: 'open',
     }).returning('id');
     res.status(201).json({ id, message: 'Request submitted' });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'POST /api/requests', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 export default router;

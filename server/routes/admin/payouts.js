@@ -4,6 +4,7 @@ import { reverseLedgerTransaction } from '../../ledger.js';
 import { notifyUser } from '../../notify.js';
 import { initiateB2C } from '../../mpesaB2C.js';
 import { computeListSummary, logAdminAction } from './helpers.js';
+import { reportError } from '../../errors.js';
 
 const router = Router();
 
@@ -28,7 +29,7 @@ router.get('/payouts', async (req, res) => {
       dateColumn: 'p.created_at',
     });
     res.json({ total: Number(total.count), data: rows, summary });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'GET /api/admin/payouts', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 // PATCH /api/admin/payouts/:id/approve — fires the real B2C request. The
@@ -73,7 +74,7 @@ router.patch('/payouts/:id/approve', async (req, res) => {
       text: `Your KES ${Number(payout.amount).toLocaleString()} ${label} was approved and is on its way.`,
     });
     res.json({ message: isRefund ? 'Refund approved and initiated' : 'Payout approved and initiated' });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'PATCH /api/admin/payouts/:id/approve', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 // PATCH /api/admin/payouts/:id/reject — releases the reserved funds back to
@@ -99,7 +100,7 @@ router.patch('/payouts/:id/reject', async (req, res) => {
       text: `Your KES ${Number(payout.amount).toLocaleString()} ${label} was rejected and the funds were released back to your balance.`,
     });
     res.json({ message: payout.kind === 'refund' ? 'Refund rejected and funds released' : 'Payout rejected and funds released' });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'PATCH /api/admin/payouts/:id/reject', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 export default router;

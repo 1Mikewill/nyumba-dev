@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { db } from '../../db.js';
 import { LANDLORD_MONTHLY_PREMIUM_KES } from '../mpesa.js';
 import { logAdminAction } from './helpers.js';
+import { reportError } from '../../errors.js';
 
 const router = Router();
 
@@ -35,7 +36,7 @@ router.patch('/landlords/:userId/subscription', async (req, res) => {
     }
     await logAdminAction(db, req.user.id, 'landlord_subscription.set', 'user', landlord.id, { active });
     res.json({ message: active ? 'Landlord subscription activated' : 'Landlord subscription deactivated' });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'PATCH /api/admin/landlords/:userId/subscription', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 export default router;

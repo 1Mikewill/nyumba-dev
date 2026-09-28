@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { db } from '../db.js';
 import { requireAuth } from '../middleware/auth.js';
 import { createLeadForAgent } from '../leads.js';
+import { reportError } from '../errors.js';
 
 const router = Router();
 
@@ -44,7 +45,7 @@ router.get('/', requireAuth, async (req, res) => {
   try {
     const rows = await db('alerts').where({ user_id: req.user.id, active: true });
     res.json(rows);
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'GET /api/alerts', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 router.post('/', requireAuth, async (req, res) => {
@@ -71,14 +72,14 @@ router.post('/', requireAuth, async (req, res) => {
     ).catch(err => console.error('Failed to create leads from new alert:', err.message || err));
 
     res.status(201).json({ id, name, message: 'Alert created' });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'POST /api/alerts', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 router.delete('/:id', requireAuth, async (req, res) => {
   try {
     await db('alerts').where({ id: req.params.id, user_id: req.user.id }).update({ active: false });
     res.json({ message: 'Alert deleted' });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'DELETE /api/alerts/:id', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 router.patch('/:id/pause', requireAuth, async (req, res) => {
@@ -88,7 +89,7 @@ router.patch('/:id/pause', requireAuth, async (req, res) => {
     const paused = !alert.paused;
     await db('alerts').where({ id: req.params.id, user_id: req.user.id }).update({ paused });
     res.json({ id: alert.id, paused, message: paused ? 'Alert paused' : 'Alert resumed' });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'PATCH /api/alerts/:id/pause', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 export default router;

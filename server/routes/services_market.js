@@ -7,6 +7,7 @@ import { db } from '../db.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { isValidKenyanPhone } from '../phone.js';
 import { releaseEntriesForSource } from '../ledger.js';
+import { reportError } from '../errors.js';
 
 const router = Router();
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -76,7 +77,7 @@ router.get('/providers', async (req, res) => {
     // mode, where a json column silently degrades to text).
     if (skill) query = query.whereRaw('sp.skills::text ilike ?', [`%${skill}%`]);
     res.json(await query);
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'GET /api/services/market/providers', userId: req.user?.id }); res.status(500).json({ error: err.message }); }
 });
 
 // GET /api/services/market/providers/me — caller's own provider profile
@@ -85,7 +86,7 @@ router.get('/providers/me', requireAuth, async (req, res) => {
     const provider = await db('service_providers').where({ user_id: req.user.id }).first();
     if (!provider) return res.status(404).json({ error: 'Not a provider' });
     res.json(provider);
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'GET /api/services/market/providers/me', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 // GET /api/services/market/providers/:id
@@ -100,7 +101,7 @@ router.get('/providers/:id', async (req, res) => {
       .limit(10)
       .select('rating', 'review', 'service_category', 'updated_at');
     res.json({ ...provider, recent_reviews });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'GET /api/services/market/providers/:id', userId: req.user?.id }); res.status(500).json({ error: err.message }); }
 });
 
 // POST /api/services/market/providers — register as service provider
@@ -123,7 +124,7 @@ router.post('/providers', requireAuth, async (req, res) => {
       location, hourly_rate, bio,
     }).returning('id');
     res.status(201).json({ id, message: 'Provider profile created — pending verification' });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'POST /api/services/market/providers', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 // PUT /api/services/market/providers/:id — update own profile
@@ -143,7 +144,7 @@ router.put('/providers/:id', requireAuth, async (req, res) => {
     if (update.skills !== undefined) update.skills = JSON.stringify(Array.isArray(update.skills) ? update.skills : [update.skills]);
     await db('service_providers').where({ id: req.params.id }).update(update);
     res.json({ message: 'Profile updated' });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'PUT /api/services/market/providers/:id', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 // POST /api/services/market/providers/:id/verification — submit an identity
@@ -191,7 +192,7 @@ router.post('/providers/:id/verification', requireAuth, (req, res, next) => {
       await db('provider_verifications').insert(record);
     }
     res.status(201).json({ message: 'Verification document submitted' });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'POST /api/services/market/providers/:id/verification', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 // GET /api/services/market/providers/:id/verification — the owner's own
@@ -206,7 +207,7 @@ router.get('/providers/:id/verification', requireAuth, async (req, res) => {
     const row = await db('provider_verifications').where({ provider_id: req.params.id })
       .select('id', 'document_type', 'filename', 'status', 'rejection_reason', 'created_at', 'reviewed_at').first();
     res.json(row || null);
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'GET /api/services/market/providers/:id/verification', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 // ── SERVICE BOOKINGS ───────────────────────────────────────────────────────
@@ -218,7 +219,7 @@ router.get('/bookings', requireAuth, async (req, res) => {
       .where({ customer_id: req.user.id })
       .orderBy('created_at', 'desc');
     res.json(rows);
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'GET /api/services/market/bookings', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 // GET /api/services/market/bookings/provider — provider sees their jobs
@@ -230,7 +231,7 @@ router.get('/bookings/provider', requireAuth, async (req, res) => {
       .where({ provider_id: provider.id })
       .orderBy('scheduled_at', 'asc');
     res.json(rows);
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'GET /api/services/market/bookings/provider', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 // GET /api/services/market/bookings/:id — one booking + its provider's live
@@ -259,7 +260,7 @@ router.get('/bookings/:id', requireAuth, async (req, res) => {
         last_location_update: provider.last_location_update,
       } : null,
     });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'GET /api/services/market/bookings/:id', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 // POST /api/services/market/bookings — customer books a service
@@ -289,7 +290,7 @@ router.post('/bookings', requireAuth, async (req, res) => {
       emergency, status: 'pending',
     }).returning('id');
     res.status(201).json({ id, reference: (await db('service_bookings').where({ id }).first()).reference, quoted_amount });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'POST /api/services/market/bookings', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 // PATCH /api/services/market/bookings/:id/status — update booking status
@@ -390,7 +391,7 @@ router.patch('/bookings/:id/status', requireAuth, async (req, res) => {
     });
     io?.to(`booking:${bookingId}`).emit('booking:status', { bookingId, status });
     res.json({ message: 'Status updated' });
-  } catch (err) { res.status(err.status || 500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'PATCH /api/services/market/bookings/:id/status', userId: req.user.id }); res.status(err.status || 500).json({ error: err.message }); }
 });
 
 // POST /api/services/market/bookings/:id/review — customer rates provider
@@ -419,7 +420,7 @@ router.post('/bookings/:id/review', requireAuth, async (req, res) => {
       await db('service_providers').where({ id: booking.provider_id }).update({ rating: newRating });
     }
     res.json({ message: 'Review submitted' });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'POST /api/services/market/bookings/:id/review', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 // ── CATEGORIES & PRICING ───────────────────────────────────────────────────
@@ -453,7 +454,7 @@ router.get('/stats', async (_req, res) => {
       jobs_completed:  Number(jobs.n) || 0,
       top_pros:        Number(topPros.n) || 0,
     });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'GET /api/services/market/stats', userId: req.user?.id }); res.status(500).json({ error: err.message }); }
 });
 
 export default router;

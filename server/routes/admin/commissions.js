@@ -3,6 +3,7 @@ import { db } from '../../db.js';
 import { postLedgerTransaction } from '../../ledger.js';
 import { notifyUser } from '../../notify.js';
 import { computeListSummary, logAdminAction } from './helpers.js';
+import { reportError } from '../../errors.js';
 
 const router = Router();
 
@@ -28,7 +29,7 @@ router.get('/commissions', async (req, res) => {
       dateColumn: 'created_at',
     });
     res.json({ total: Number(total.count), data: rows, summary });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'GET /api/admin/commissions', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 // PATCH /api/admin/commissions/:id/status — verify or reject a self-reported
@@ -95,7 +96,7 @@ router.patch('/commissions/:id/status', async (req, res) => {
       });
     }
     res.json({ message: `Commission marked ${status}` });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'PATCH /api/admin/commissions/:id/status', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 export default router;

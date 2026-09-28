@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { db } from '../../db.js';
 import { countByColumn } from './helpers.js';
+import { reportError } from '../../errors.js';
 
 const router = Router();
 
@@ -72,7 +73,7 @@ router.get('/overview', async (req, res) => {
       serviceProviders: { total: Number(providersTotal.count), unverified: Number(providersUnverified.count) },
       bookingsTrend, listingsByCounty,
     });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'GET /api/admin/overview', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 export default router;

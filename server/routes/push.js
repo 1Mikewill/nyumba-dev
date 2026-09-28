@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { db } from '../db.js';
 import { requireAuth } from '../middleware/auth.js';
 import { PUSH_ENABLED } from '../webPush.js';
+import { reportError } from '../errors.js';
 
 const router = Router();
 
@@ -31,7 +32,7 @@ router.post('/subscribe', requireAuth, async (req, res) => {
       await db('push_subscriptions').insert({ user_id: req.user.id, endpoint, p256dh: keys.p256dh, auth: keys.auth });
     }
     res.status(201).json({ message: 'Subscribed to push notifications' });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'POST /api/push/subscribe', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 // POST /api/push/unsubscribe -- scoped to the caller's own subscriptions
@@ -43,7 +44,7 @@ router.post('/unsubscribe', requireAuth, async (req, res) => {
     if (!endpoint) return res.status(400).json({ error: 'endpoint is required' });
     await db('push_subscriptions').where({ endpoint, user_id: req.user.id }).delete();
     res.json({ message: 'Unsubscribed from push notifications' });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'POST /api/push/unsubscribe', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 // GET /api/push/status -- whether the signed-in user currently has at least
@@ -53,7 +54,7 @@ router.get('/status', requireAuth, async (req, res) => {
   try {
     const count = await db('push_subscriptions').where({ user_id: req.user.id }).count('id as n').first();
     res.json({ enabled: Number(count.n) > 0, pushConfigured: PUSH_ENABLED });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { reportError(err, { route: 'GET /api/push/status', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 export default router;
