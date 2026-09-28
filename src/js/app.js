@@ -11,6 +11,38 @@ import { slugifyCounty, unslugifyCounty, pageToPath, pathToRoute, PAGE_META, upd
 import { escapeHtml, safeAssetUrl, safeInteger, escapeInlineHandlerValue } from './rendering.js';
 import { getAIReply as buildAIReply } from './ai-assistant.js';
 import { subscriptionBanner, topbarFor } from './landlord-portal.js';
+import { OM2, CM, T } from './ui-primitives.js';
+// Booking creation + M-Pesa payment (WI-19 extraction out of this file --
+// see booking-payment.js's own header comment for the full rationale,
+// including the two functions -- ORealLand/submitLandEnquiry -- that stay
+// below instead of moving there, and why startStkPayment keeps a
+// pass-through copy here too).
+import {
+  OBuy, startBuyBooking, ORent, calcBookRent, startRentBooking,
+  OS_stay, calcBookStay, startStayBooking,
+  startStkPayment as bpStartStkPayment, retryStkQuery, resumeStkPayment,
+  openCancelModal, renderBookings, confirmCancelBooking,
+  getActiveBooking, setActiveBooking,
+} from './booking-payment.js';
+
+// booking-payment.js's exports are referenced from inline onclick=""
+// markup (index.html and template strings built in this file), which
+// always resolves against the global scope -- must be exposed explicitly
+// since these functions now live in a separate module. Same reasoning as
+// pages/admin-dashboard.js's equivalent block for its admin-*.js imports.
+window.OBuy = OBuy;
+window.startBuyBooking = startBuyBooking;
+window.ORent = ORent;
+window.calcBookRent = calcBookRent;
+window.startRentBooking = startRentBooking;
+window.OS_stay = OS_stay;
+window.calcBookStay = calcBookStay;
+window.startStayBooking = startStayBooking;
+window.retryStkQuery = retryStkQuery;
+window.resumeStkPayment = resumeStkPayment;
+window.openCancelModal = openCancelModal;
+window.renderBookings = renderBookings;
+window.confirmCancelBooking = confirmCancelBooking;
 
 // Kenyan phone normalization -- turns 0712 345 678 / +254712345678 / bare
 // 712345678 into the 2547XXXXXXXX shape wa.me/sms:/tel: links need. Mirrors
@@ -290,7 +322,11 @@ const AGENTS={
 // data everywhere a mock used to stand in for it.
 
 let wishlist=new Set(), _mpType='', _stayId=null, _rentId=null;
-let _activeBooking=null, _cancelBookingId=null;
+// _activeBooking/_cancelBookingId now live in booking-payment.js -- this
+// file's ORealLand()/submitLandEnquiry() reach the former through
+// getActiveBooking()/setActiveBooking() (imported above), the only two
+// booking/payment functions that stay here (see the import's header
+// comment for why).
 
 function avH(ag,sz){sz=sz||26;if(ag.avbg)return`<div style="width:${sz}px;height:${sz}px;border-radius:50%;background:${ag.avbg};display:flex;align-items:center;justify-content:center;font-size:${Math.round(sz*.38)}px;font-weight:700;color:#fff;">${ag.i}</div>`;return`<div class="av ${ag.avc}" style="width:${sz}px;height:${sz}px;font-size:${Math.round(sz*.38)}px;">${ag.i}</div>`;}
 function fmt(n){return'KES '+Math.round(n).toLocaleString();}
@@ -545,7 +581,15 @@ function setTgl(m){
 
 // ── Real, county-filterable Properties grid (replaces the mock PROPS grid
 // for this one page — Land/Stays/Home-featured/Wishlist are unchanged) ──
+// Read (never reassigned, only mutated in place via
+// REAL_PROPERTIES_CACHE[id]=row) from booking-payment.js via
+// window.REAL_PROPERTIES_CACHE rather than an ES import, to avoid a
+// circular import between the two files -- see ui-primitives.js's header
+// comment for the full reasoning. Safe as a window reference specifically
+// because it's never reassigned, only mutated: the object both sides see
+// is always the same one.
 let REAL_PROPERTIES_CACHE = {};
+window.REAL_PROPERTIES_CACHE = REAL_PROPERTIES_CACHE;
 let SAVED_LISTING_IDS = new Set();
 
 function realPropCard(row){
@@ -811,8 +855,11 @@ async function loadRealProperties(mode, county, extra){
 }
 window.showRealListingQuickView = showRealListingQuickView;
 
-function OM2(id){document.getElementById(id).classList.add('op');document.body.style.overflow='hidden';}
-function CM(id){document.getElementById(id).classList.remove('op');document.body.style.overflow='';}
+// Exported (not just window-assigned) so booking-payment.js can import these
+// generic modal primitives -- now defined in ui-primitives.js (imported at
+// this file's top) rather than here, specifically so booking-payment.js can
+// import them from that zero-dependency leaf module instead of circularly
+// back from this file. See ui-primitives.js's own header comment.
 document.querySelectorAll('.mo').forEach(o=>o.addEventListener('click',e=>{if(e.target===o)CM(o.id);}));
 document.addEventListener('keydown',e=>{if(e.key==='Escape')document.querySelectorAll('.mo.op').forEach(m=>CM(m.id));});
 
@@ -909,44 +956,7 @@ function qCalc(id){
   if(le)le.textContent=fmt(loan);
 }
 
-function OBuy(id){
-  const row=REAL_PROPERTIES_CACHE[id];if(!row)return;
-  if(!window.currentUser){ T('Please sign in to schedule a viewing'); SP('signin'); return; }
-  _activeBooking={type:'buy',listingId:id};
-  document.getElementById('bkb-nm').textContent=row.title;
-  document.getElementById('bkb-lc').textContent='📍 '+(row.town||row.area||'')+', '+row.county+' · KES '+Number(row.price).toLocaleString();
-  document.getElementById('bkb-date').value=new Date().toISOString().split('T')[0];
-  document.getElementById('bkb-time').selectedIndex=0;
-  document.getElementById('bkb-ph').value='';
-  document.getElementById('bkb-notes').value='';
-  OM2('m-book-buy');
-}
-
-async function startBuyBooking(){
-  if(!window.currentUser){ T('Please sign in to schedule a viewing'); SP('signin'); return; }
-  var b=_activeBooking; if(!b||b.type!=='buy') return;
-  var date=(document.getElementById('bkb-date')||{}).value;
-  var time=(document.getElementById('bkb-time')||{}).value;
-  var phone=(document.getElementById('bkb-ph')||{}).value.trim();
-  var notes=(document.getElementById('bkb-notes')||{}).value.trim();
-  if(!date||!phone){ T('Please fill in a preferred date and phone number'); return; }
-  var btn=document.getElementById('bkb-submit-btn');
-  if(btn){ btn.disabled=true; btn.textContent='Submitting…'; }
-  try{
-    var res=await fetch('/api/bookings',{
-      method:'POST', headers:{'Content-Type':'application/json', Authorization:'Bearer '+localStorage.getItem('omari_token')},
-      body: JSON.stringify({ listing_id:b.listingId, type:'buy', check_in:date,
-        notes:'Preferred time: '+time+' · Phone: '+phone+(notes?'\n'+notes:'') }),
-    });
-    var data=await res.json();
-    if(!res.ok){ T(data.error||'Unable to schedule viewing'); return; }
-    CM('m-book-buy');
-    T('Viewing requested! An agent will confirm shortly ✓');
-    if(typeof renderBookings==='function') renderBookings();
-  } catch(err){ console.error('Failed to schedule viewing:',err); T('Unable to submit — check your connection'); }
-  finally{ if(btn){ btn.disabled=false; btn.textContent='Request Viewing'; } }
-}
-window.startBuyBooking=startBuyBooking;
+// OBuy()/startBuyBooking() now live in booking-payment.js (imported above).
 
 // Real Land Enquiry -- P1 report Finding B. The Land page (SP('land')) has
 // fetched real listings into #g-land via loadListingsGrid()/realPropCard()
@@ -960,7 +970,7 @@ window.startBuyBooking=startBuyBooking;
 function ORealLand(id){
   const row=REAL_PROPERTIES_CACHE[id];if(!row)return;
   if(!window.currentUser){ T('Please sign in to enquire'); SP('signin'); return; }
-  _activeBooking={type:'land',listingId:id};
+  setActiveBooking({type:'land',listingId:id});
   document.getElementById('la-t').textContent='Land Enquiry';
   document.getElementById('la-nm').textContent=row.title;
   document.getElementById('la-lc').textContent='📍 '+(row.town||row.area||'')+', '+row.county+(row.size?' · '+escapeHtml(row.size):'');
@@ -985,7 +995,7 @@ window.ORealLand=ORealLand;
 
 async function submitLandEnquiry(){
   if(!window.currentUser){ T('Please sign in to enquire'); SP('signin'); return; }
-  var b=_activeBooking; if(!b||b.type!=='land') return;
+  var b=getActiveBooking(); if(!b||b.type!=='land') return;
   var name=(document.getElementById('la-name')||{}).value.trim();
   var phone=(document.getElementById('la-ph')||{}).value.trim();
   var purpose=(document.getElementById('la-purpose')||{}).value;
@@ -1010,69 +1020,8 @@ async function submitLandEnquiry(){
 }
 window.submitLandEnquiry=submitLandEnquiry;
 
-function ORent(id){
-  const row=REAL_PROPERTIES_CACHE[id];if(!row)return;
-  if(!window.currentUser){ T('Please sign in to enquire'); SP('signin'); return; }
-  _activeBooking={type:'rent',listingId:id};
-  document.getElementById('bkr-nm').textContent=row.title;
-  document.getElementById('bkr-lc').textContent='📍 '+(row.town||row.area||'')+', '+row.county+' · KES '+Number(row.price).toLocaleString()+'/mo';
-  document.getElementById('bkr-movein').value=new Date().toISOString().split('T')[0];
-  document.getElementById('bkr-dur').selectedIndex=1;
-  document.getElementById('bkr-ph').value='';
-  calcBookRent();
-  OM2('m-book-rent');
-}
-
-function calcBookRent(){
-  var b=_activeBooking; if(!b||b.type!=='rent') return;
-  var row=REAL_PROPERTIES_CACHE[b.listingId]; if(!row) return;
-  var rent=Number(row.price);
-  // Mirrors the server's own re-derivation in POST /api/bookings exactly
-  // (which is what actually gets charged) -- this is a live preview, not the
-  // source of truth: a landlord's own deposit_amount, or a 2x-rent estimate
-  // for a listing that hasn't set one; the agency fee only applies when the
-  // listing's owner is a real agent, never a self-listing landlord.
-  var dep = row.deposit_amount!=null ? Number(row.deposit_amount) : rent*2;
-  var hasAgent = row.agent_role === 'agent';
-  var af = hasAgent ? rent : 0;
-  var due = dep + af;
-  document.getElementById('bkr-l1').textContent='Monthly rent';
-  document.getElementById('bkr-l1v').textContent='KES '+rent.toLocaleString();
-  document.getElementById('bkr-dep-label').textContent = row.deposit_amount!=null ? 'Deposit' : 'Deposit (est. 2 months)';
-  document.getElementById('bkr-dep').textContent='KES '+dep.toLocaleString();
-  document.getElementById('bkr-af-row').style.display = hasAgent ? '' : 'none';
-  document.getElementById('bkr-af').textContent='KES '+af.toLocaleString();
-  document.getElementById('bkr-note').textContent = 'Full lease total is billed monthly after move-in — only the deposit'+(hasAgent?' and agency fee are':' is')+' due now.';
-  document.getElementById('bkr-tot').textContent='KES '+due.toLocaleString();
-  document.getElementById('bkr-tot').dataset.amt=due;
-}
-window.calcBookRent=calcBookRent;
-
-async function startRentBooking(){
-  if(!window.currentUser){ T('Please sign in to enquire'); SP('signin'); return; }
-  var b=_activeBooking; if(!b||b.type!=='rent') return;
-  var moveIn=(document.getElementById('bkr-movein')||{}).value;
-  var phone=(document.getElementById('bkr-ph')||{}).value.trim();
-  var total=Number((document.getElementById('bkr-tot')||{}).dataset.amt||0);
-  if(!phone){ T('Please enter your M-Pesa phone number'); return; }
-  if(!total){ T('Unable to compute deposit amount'); return; }
-  var row=REAL_PROPERTIES_CACHE[b.listingId];
-  var btn=document.getElementById('bkr-submit-btn');
-  if(btn){ btn.disabled=true; btn.textContent='Creating booking…'; }
-  try{
-    var bres=await fetch('/api/bookings',{
-      method:'POST', headers:{'Content-Type':'application/json', Authorization:'Bearer '+localStorage.getItem('omari_token')},
-      body: JSON.stringify({ listing_id:b.listingId, type:'rent', check_in:moveIn, total_amount:total }),
-    });
-    var bdata=await bres.json();
-    if(!bres.ok){ T(bdata.error||'Unable to create booking'); return; }
-    b.bookingId=bdata.id;
-    CM('m-book-rent');
-    startStkPayment(bdata.id, phone, total, (row?row.title+' Deposit':'Rental Deposit'));
-  } catch(err){ console.error('Failed to create booking:',err); T('Unable to submit — check your connection'); }
-  finally{ if(btn){ btn.disabled=false; btn.textContent='Pay with M-Pesa'; } }
-}
-window.startRentBooking=startRentBooking;
+// ORent()/calcBookRent()/startRentBooking() now live in booking-payment.js
+// (imported above).
 
 function OLand(id){
   const p=PROPS[id];if(!p)return;
@@ -1091,211 +1040,24 @@ function OLand(id){
   OM2('m-land');
 }
 
-function OS_stay(id){
-  const row=REAL_PROPERTIES_CACHE[id];if(!row)return;
-  if(!window.currentUser){ T('Please sign in to book'); SP('signin'); return; }
-  _activeBooking={type:'stay',listingId:id};
-  document.getElementById('bks-nm').textContent=row.title;
-  document.getElementById('bks-lc').textContent='📍 '+(row.town||row.area||'')+', '+row.county;
-  const td=new Date(),td2=new Date(td);td2.setDate(td2.getDate()+3);
-  document.getElementById('bks-in').value=td.toISOString().split('T')[0];
-  document.getElementById('bks-out').value=td2.toISOString().split('T')[0];
-  document.getElementById('bks-guests').value=2;
-  document.getElementById('bks-ph').value='';
-  calcBookStay();
-  OM2('m-book-stay');
-}
+// OS_stay()/calcBookStay()/startStayBooking() now live in booking-payment.js
+// (imported above).
 
-function calcBookStay(){
-  var b=_activeBooking; if(!b||b.type!=='stay') return;
-  var row=REAL_PROPERTIES_CACHE[b.listingId]; if(!row) return;
-  var i=document.getElementById('bks-in'), o=document.getElementById('bks-out');
-  if(!i.value||!o.value) return;
-  var nights=Math.max(1,Math.round((new Date(o.value)-new Date(i.value))/86400000));
-  var nl=Number(row.nightly_rate||row.price), cl=Number(row.cleaning_fee||0);
-  var sf=Math.round((nl*nights+cl)*.08), tot=nl*nights+cl+sf;
-  document.getElementById('bks-l1').textContent='KES '+nl.toLocaleString()+' × '+nights+' night'+(nights>1?'s':'');
-  document.getElementById('bks-l1v').textContent='KES '+(nl*nights).toLocaleString();
-  document.getElementById('bks-cl').textContent='KES '+cl.toLocaleString();
-  document.getElementById('bks-sf').textContent='KES '+sf.toLocaleString();
-  document.getElementById('bks-tot').textContent='KES '+tot.toLocaleString();
-  document.getElementById('bks-tot').dataset.amt=tot;
-}
-window.calcBookStay=calcBookStay;
-
-async function startStayBooking(){
-  if(!window.currentUser){ T('Please sign in to book'); SP('signin'); return; }
-  var b=_activeBooking; if(!b||b.type!=='stay') return;
-  var checkIn=(document.getElementById('bks-in')||{}).value;
-  var checkOut=(document.getElementById('bks-out')||{}).value;
-  var guests=parseInt((document.getElementById('bks-guests')||{}).value,10)||1;
-  var phone=(document.getElementById('bks-ph')||{}).value.trim();
-  var total=Number((document.getElementById('bks-tot')||{}).dataset.amt||0);
-  if(!phone){ T('Please enter your M-Pesa phone number'); return; }
-  if(!total){ T('Please select valid check-in/check-out dates'); return; }
-  var row=REAL_PROPERTIES_CACHE[b.listingId];
-  var btn=document.getElementById('bks-submit-btn');
-  if(btn){ btn.disabled=true; btn.textContent='Creating booking…'; }
-  try{
-    var bres=await fetch('/api/bookings',{
-      method:'POST', headers:{'Content-Type':'application/json', Authorization:'Bearer '+localStorage.getItem('omari_token')},
-      body: JSON.stringify({ listing_id:b.listingId, type:'stay', check_in:checkIn, check_out:checkOut, guests:guests, total_amount:total }),
-    });
-    var bdata=await bres.json();
-    if(!bres.ok){ T(bdata.error||'Unable to create booking'); return; }
-    b.bookingId=bdata.id;
-    CM('m-book-stay');
-    startStkPayment(bdata.id, phone, total, (row?row.title:'Stay booking'));
-  } catch(err){ console.error('Failed to create booking:',err); T('Unable to submit — check your connection'); }
-  finally{ if(btn){ btn.disabled=false; btn.textContent='Pay with M-Pesa'; } }
-}
-window.startStayBooking=startStayBooking;
-
-// ── Real M-Pesa STK push + polling (no in-browser PIN -- Safaricom prompts the user's own phone) ──
-// Generalized beyond stay bookings (source_table/source_id + a custom
-// success message/callback) so the exact same modal + polling UX backs
-// rent collection and any other STK-collectible source, instead of forking
-// a near-duplicate flow per payment type.
-var _stkPollHandle=null, _stkElapsedHandle=null, _stkCurrentCheckoutId=null, _stkCurrentBookingId=null;
-var _stkCurrentSource=null, _stkOnSuccess=null, _stkSuccessMessage=null;
-
-function stkShowState(state){
-  ['stk-sending','stk-waiting','stk-result'].forEach(function(id){
-    var el=document.getElementById(id); if(el) el.style.display = id===state ? 'block' : 'none';
-  });
-}
-
-async function startStkPayment(bookingIdOrOpts, phone, amount, description){
-  var opts = (bookingIdOrOpts && typeof bookingIdOrOpts === 'object')
-    ? bookingIdOrOpts
-    : { bookingId: bookingIdOrOpts, phone: phone, amount: amount, description: description };
-
-  _stkCurrentBookingId = opts.bookingId || null;
-  _stkCurrentSource = opts.sourceTable ? { source_table: opts.sourceTable, source_id: opts.sourceId } : null;
-  _stkOnSuccess = opts.onSuccess || null;
-  _stkSuccessMessage = opts.successMessage || 'Payment confirmed! Your booking is confirmed.';
-
-  document.getElementById('stk-phone-1').textContent = opts.phone || 'the number on file';
-  document.getElementById('stk-phone-2').textContent = opts.phone || 'the number on file';
-  document.getElementById('stk-amount').textContent = 'KES '+Number(opts.amount).toLocaleString();
-  document.getElementById('stk-desc').textContent = opts.description;
-  stkShowState('stk-sending');
-  OM2('m-stk');
-  try{
-    var body = opts.sourceTable
-      ? { phone: opts.phone, description: opts.description, source_table: opts.sourceTable, source_id: opts.sourceId }
-      : { phone: opts.phone, amount: opts.amount, description: opts.description, booking_id: opts.bookingId };
-    var res=await fetch('/api/mpesa/stk',{
-      method:'POST', headers:{'Content-Type':'application/json', Authorization:'Bearer '+localStorage.getItem('omari_token')},
-      body: JSON.stringify(body),
-    });
-    var data=await res.json();
-    if(!res.ok || !data.success){
-      stkFinish(false, data.error||'Unable to send payment request');
-      return;
-    }
-    _stkCurrentCheckoutId=data.checkout_request_id;
-    stkShowState('stk-waiting');
-    stkStartElapsedCounter();
-    pollStkStatus(data.checkout_request_id, opts.bookingId);
-  } catch(err){
-    console.error('STK push failed:',err);
-    stkFinish(false, 'Unable to reach M-Pesa — check your connection');
-  }
+// The real M-Pesa STK push + polling (no in-browser PIN -- Safaricom prompts
+// the user's own phone) now live in booking-payment.js too, including every
+// internal caller (pollStkStatus, retryStkQuery, resumeStkPayment). This is
+// a two-line pass-through, not a duplicate: tests/no-fake-payment-flow.test.js
+// (P0 regression guard against the old fake M-Pesa PIN-pad modal) asserts
+// `function startStkPayment(` exists literally in this file's own source, so
+// the name/shape has to stay here even though the implementation doesn't.
+// It's also the actual call target for this file's own three remaining
+// direct callers -- payForServiceRequest() and paySvcBooking() (services
+// marketplace) and ldpCollectRentMpesa() (landlord rent collection) -- all
+// outside booking-payment.js, so they can't call the real function directly.
+function startStkPayment(bookingIdOrOpts, phone, amount, description){
+  return bpStartStkPayment(bookingIdOrOpts, phone, amount, description);
 }
 window.startStkPayment=startStkPayment;
-
-function stkStartElapsedCounter(){
-  var start=Date.now();
-  if(_stkElapsedHandle) clearInterval(_stkElapsedHandle);
-  _stkElapsedHandle=setInterval(function(){
-    var el=document.getElementById('stk-elapsed');
-    if(el) el.textContent=Math.floor((Date.now()-start)/1000);
-  }, 1000);
-}
-
-function stkFinish(success, message){
-  if(_stkPollHandle){ clearTimeout(_stkPollHandle); _stkPollHandle=null; }
-  if(_stkElapsedHandle){ clearInterval(_stkElapsedHandle); _stkElapsedHandle=null; }
-  document.getElementById('stk-result-icon').textContent = success ? '✅' : (message==='timeout' ? '⏳' : '❌');
-  document.getElementById('stk-result-msg').textContent = success
-    ? (_stkSuccessMessage || 'Payment confirmed! Your booking is confirmed.')
-    : (message==='timeout'
-        ? "We couldn't confirm this payment yet. If you completed it on your phone, it may still be processing."
-        : (message || 'Payment was not completed.'));
-  var retryBtn=document.getElementById('stk-retry-btn');
-  if(retryBtn) retryBtn.style.display = success ? 'none' : 'inline-flex';
-  stkShowState('stk-result');
-  if(success && !_stkCurrentSource && typeof renderBookings==='function') renderBookings();
-  if(success && typeof _stkOnSuccess==='function') _stkOnSuccess();
-}
-
-function pollStkStatus(checkoutId, bookingId, attempt){
-  attempt = attempt || 0;
-  if(attempt >= 45){ stkFinish(false, 'timeout'); return; }
-  _stkPollHandle = setTimeout(async function(){
-    try{
-      var res=await fetch('/api/mpesa/query',{
-        method:'POST', headers:{'Content-Type':'application/json', Authorization:'Bearer '+localStorage.getItem('omari_token')},
-        body: JSON.stringify({ checkout_request_id: checkoutId }),
-      });
-      if(!res.ok){
-        // Safaricom's own query endpoint errors while genuinely still pending --
-        // that's the expected/common case, just keep polling.
-        pollStkStatus(checkoutId, bookingId, attempt+1);
-        return;
-      }
-      var data=await res.json();
-      var code=String(data.result_code);
-      var desc=String(data.result_desc||'');
-      if(code==='0'){ stkFinish(true); return; }
-      // Safaricom can report "still processing" as a normal 200 response with a
-      // non-zero result code, not only as a thrown/500 error -- either shape
-      // means "keep polling," not a real failure.
-      if(/process/i.test(desc)){ pollStkStatus(checkoutId, bookingId, attempt+1); return; }
-      // Any other definitive result code (cancelled, timeout, insufficient funds, etc.) is terminal.
-      stkFinish(false, desc || 'Payment was not completed.');
-    } catch(err){
-      pollStkStatus(checkoutId, bookingId, attempt+1);
-    }
-  }, 4000);
-}
-
-async function retryStkQuery(){
-  if(!_stkCurrentCheckoutId) return;
-  stkShowState('stk-waiting');
-  stkStartElapsedCounter();
-  pollStkStatus(_stkCurrentCheckoutId, _stkCurrentBookingId);
-}
-window.retryStkQuery=retryStkQuery;
-
-// `onSuccess` is optional and exists so a caller outside the Bookings page can
-// refresh its own view once the payment actually confirms. stkFinish() already
-// re-renders the Bookings page itself on success, but the buyer dashboard's
-// "Your Bookings" panel is a second live surface showing the same rows, and it
-// would otherwise keep showing "Amount due" on a booking that just got paid.
-async function resumeStkPayment(bookingId, onSuccess){
-  if(!window.currentUser){ T('Please sign in'); SP('signin'); return; }
-  try{
-    var res=await fetch('/api/bookings',{headers:{Authorization:'Bearer '+localStorage.getItem('omari_token')}});
-    var rows=await res.json();
-    var row=rows.find(function(r){return r.id===bookingId;});
-    if(!row){ T('Booking not found'); return; }
-    var phone=prompt('Enter your M-Pesa phone number to complete payment:');
-    if(!phone) return;
-    // Object form of startStkPayment() -- identical request body to the
-    // positional form it replaces (no source_table, so it still posts
-    // booking_id/amount), just with somewhere to hang onSuccess.
-    startStkPayment({
-      bookingId: bookingId,
-      phone: phone.trim(),
-      amount: row.total_amount,
-      description: row.listing_title||'Booking payment',
-      onSuccess: typeof onSuccess==='function' ? onSuccess : null,
-    });
-  } catch(err){ T('Unable to resume payment — check your connection'); }
-}
-window.resumeStkPayment=resumeStkPayment;
 
 // OS()/adjH()/calcSvc() (the fake category quick-book modal, #m-svc) and
 // goMpesa()/pf()/doPayComplete() (the fake M-Pesa PIN pad, #m-mpesa) were
@@ -1384,6 +1146,9 @@ function calcMortg(){
 // file, so it's deferred to that follow-on pass rather than done half-safely
 // here.
 
+// Called from booking-payment.js via window.SP(...), not an ES import --
+// see ui-primitives.js's header comment for why (SP is too large/stateful
+// to move to that shared leaf module, unlike OM2/CM/T).
 function SP(id,btn){
   var requiredRole = ROLE_DASHBOARD_PAGES[id];
   if(requiredRole){
@@ -2768,100 +2533,10 @@ async function renderRequests(){
 }
 window.renderRequests = renderRequests;
 
-var BOOKING_STATUS_PILL = {pending:'spp', confirmed:'spc', completed:'spk', cancelled:'spx'};
-var BOOKING_STATUS_LABEL = {pending:'Pending', confirmed:'Confirmed', completed:'Completed', cancelled:'Cancelled'};
-
-function bookingFields(row){
-  var loc = (row.listing_town||row.listing_county||'');
-  if(row.type==='stay'){
-    return [
-      ['Property', row.listing_title||'Listing'],
-      ['Check-in', row.check_in ? new Date(row.check_in).toLocaleDateString('en-KE',{day:'numeric',month:'short',year:'numeric'}) : '—'],
-      ['Check-out', row.check_out ? new Date(row.check_out).toLocaleDateString('en-KE',{day:'numeric',month:'short',year:'numeric'}) : '—'],
-      [row.payment_status==='paid'?'Total Paid':'Total Due', row.total_amount ? 'KES '+Number(row.total_amount).toLocaleString() : '—'],
-    ];
-  }
-  if(row.type==='rent'){
-    return [
-      ['Property', row.listing_title||'Listing'],
-      ['Move-in', row.check_in ? new Date(row.check_in).toLocaleDateString('en-KE',{day:'numeric',month:'short',year:'numeric'}) : '—'],
-      ['Payment Status', row.payment_status==='paid'?'Paid':'Unpaid'],
-      [row.payment_status==='paid'?'Deposit Paid':'Deposit Due', row.total_amount ? 'KES '+Number(row.total_amount).toLocaleString() : '—'],
-    ];
-  }
-  // buy
-  return [
-    ['Property', row.listing_title||'Listing'],
-    ['Type', 'Viewing Scheduled'],
-    ['Date', row.check_in ? new Date(row.check_in).toLocaleDateString('en-KE',{day:'numeric',month:'short',year:'numeric'}) : '—'],
-    ['Notes', row.notes ? row.notes.split('\n')[0] : '—'],
-  ];
-}
-
-function bookingActions(row){
-  var btns='';
-  if((row.type==='stay'||row.type==='rent') && row.payment_status!=='paid' && row.status!=='cancelled'){
-    btns += '<button class="btn bp" onclick="resumeStkPayment('+row.id+')">Pay via M-Pesa</button>';
-  }
-  if(row.status!=='cancelled' && row.status!=='completed'){
-    var label=(row.listing_title||'this booking').replace(/'/g,"\\'");
-    btns += '<button class="btn bda" onclick="openCancelModal('+row.id+',\''+label+'\')">Cancel</button>';
-  }
-  return btns;
-}
-
-function openCancelModal(id, label){
-  _cancelBookingId=id;
-  var el=document.getElementById('cx-n'); if(el) el.textContent=label;
-  OM2('m-cancel');
-}
-window.openCancelModal=openCancelModal;
-
-async function renderBookings(){
-  var list=document.getElementById('bk-list'), emp=document.getElementById('bk-emp');
-  if(!list) return;
-  var token=localStorage.getItem('omari_token');
-  if(!token){
-    list.innerHTML='';
-    if(emp){ emp.style.display='block'; emp.querySelector('div:nth-child(2)').textContent='Sign in to view your bookings'; }
-    return;
-  }
-  var rows=[];
-  try{
-    var res=await fetch('/api/bookings',{headers:{Authorization:'Bearer '+token}});
-    if(res.ok) rows=await res.json();
-  } catch(err){ console.error('Failed to load bookings:',err); }
-  if(rows.length===0){
-    list.innerHTML='';
-    if(emp) emp.style.display='block';
-    return;
-  }
-  if(emp) emp.style.display='none';
-  list.innerHTML=rows.map(function(row){
-    var pill=BOOKING_STATUS_PILL[row.status]||'spp';
-    var label=BOOKING_STATUS_LABEL[row.status]||row.status;
-    var fields=bookingFields(row);
-    return '<div class="bkc">'
-      +'<div class="bkt"><div class="bkid">'+row.reference+'</div><div class="sp '+pill+'">'+label+'</div></div>'
-      +'<div class="bkg">'+fields.map(function(f){return '<div><div class="bkl">'+f[0]+'</div><div class="bkv">'+f[1]+'</div></div>';}).join('')+'</div>'
-      +'<div class="bka">'+bookingActions(row)+'</div>'
-    +'</div>';
-  }).join('');
-}
-window.renderBookings=renderBookings;
-
-async function confirmCancelBooking(){
-  var id=_cancelBookingId; if(!id) return;
-  try{
-    var res=await fetch('/api/bookings/'+id+'/cancel',{method:'PATCH',headers:{Authorization:'Bearer '+localStorage.getItem('omari_token')}});
-    var data=await res.json();
-    CM('m-cancel');
-    if(!res.ok){ T(data.error||'Unable to cancel booking'); return; }
-    T('Booking cancelled');
-    renderBookings();
-  } catch(err){ CM('m-cancel'); T('Unable to cancel — check your connection'); }
-}
-window.confirmCancelBooking=confirmCancelBooking;
+// BOOKING_STATUS_PILL/BOOKING_STATUS_LABEL, bookingFields()/bookingActions(),
+// openCancelModal(), renderBookings() and confirmCancelBooking() -- the "My
+// Bookings" panel's status display, pay/cancel actions -- now live in
+// booking-payment.js (imported above).
 
 // ── Wire new pages into renderAll and SP ─────────────────────────
 // (SP consolidated)
@@ -5428,20 +5103,8 @@ window.getSavedListingsCount = function() { return SAVED_LISTING_IDS.size + wish
 // UTILITY FUNCTIONS — required by 80+ onclick handlers in HTML
 // ══════════════════════════════════════════════════════════════
 
-// Toast notification (called 80+ times across the app)
-function T(msg){
-  var t=document.getElementById('toast');
-  if(!t){
-    t=document.createElement('div');
-    t.id='toast';
-    t.className='toast';
-    document.body.appendChild(t);
-  }
-  t.textContent=msg;
-  t.classList.add('show');
-  clearTimeout(t._tid);
-  t._tid=setTimeout(function(){t.classList.remove('show');},3200);
-}
+// Toast notification -- now defined in ui-primitives.js (imported at this
+// file's top), same reason as OM2/CM above.
 
 // Filter chip toggle (called 47+ times on every filter bar)
 // Chips on #prop-filters mix location names in with property-type/status
@@ -5908,10 +5571,10 @@ window.clearAdv=clearAdv;
 window.saveAlert=saveAlert;
 window.SP=SP;
 window.OProp=OProp;
-window.OBuy=OBuy;
-window.ORent=ORent;
+// OBuy/ORent/OS_stay are exposed up top, alongside the rest of the
+// booking-payment.js import -- OLand (the separate legacy PROPS-mock
+// version) is the only one of this family still defined in this file.
 window.OLand=OLand;
-window.OS_stay=OS_stay;
 window.OAgent=OAgent;
 window.T=T;
 window.setF=setF;
