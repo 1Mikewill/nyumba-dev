@@ -71,3 +71,8 @@ services:
         sync: false
       - key: VAPID_CONTACT_EMAIL
         sync: false
+      # Sentry error monitoring + logs (optional -- server/instrument.js
+      # no-ops if unset). Sentry -> Settings -> Projects -> (project) ->
+      # Client Keys (DSN).
+      - key: SENTRY_DSN
+        sync: false
