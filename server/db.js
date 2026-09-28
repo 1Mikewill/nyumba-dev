@@ -87,6 +87,37 @@ export async function initDB() {
     });
   }
 
+  // WI-15: POST /api/bookings had no check at all for an existing/overlapping
+  // 'stay' booking on the same listing -- proven live, 10/10 concurrent
+  // trials both succeeded and created duplicate bookings for identical dates.
+  // An app-level "check then insert" would still race (two requests can both
+  // pass the check before either commits, the exact scenario just proven) --
+  // only a real DB-level constraint closes that gap, since Postgres enforces
+  // it atomically as part of the insert itself, not as a separate query the
+  // app has to remember to run first. Scoped to type='stay' only: that's the
+  // only booking type with real, always-populated check_in/check_out dates
+  // (rent/land/buy bookings don't collect a date range in this schema at
+  // all, so "overlapping dates" isn't a meaningful check for them -- a rental
+  // unit being double-let is a listing-availability problem, not a date-
+  // range problem, and is out of scope here). Cancelled bookings are excluded
+  // so cancelling one always frees the dates for a new booking.
+  if (await has('bookings')) {
+    await db.raw('CREATE EXTENSION IF NOT EXISTS btree_gist');
+    const hasConstraint = await db.raw(`
+      SELECT 1 FROM pg_constraint WHERE conname = 'bookings_no_overlapping_stay_dates'
+    `);
+    if (hasConstraint.rows.length === 0) {
+      await db.raw(`
+        ALTER TABLE bookings ADD CONSTRAINT bookings_no_overlapping_stay_dates
+        EXCLUDE USING gist (
+          listing_id WITH =,
+          daterange(check_in, check_out, '[)') WITH &&
+        )
+        WHERE (type = 'stay' AND status != 'cancelled')
+      `);
+    }
+  }
+
   // Landlord-set per listing -- previously hardcoded to 2x monthly rent for
   // every rental with no way to override it. Null means "not set yet"; the
   // booking flow falls back to that same 2x estimate for such listings.

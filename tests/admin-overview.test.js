@@ -28,9 +28,12 @@ describe('GET /api/admin/overview', () => {
     ]);
 
     const [{ id: listingId }] = await db('listings').where({ status: 'live' }).limit(1).select('id');
+    // Distinct, non-overlapping check_in/check_out -- bookings_no_overlapping_stay_dates
+    // (server/db.js) rejects two 'stay' rows on the same listing with overlapping (or,
+    // as here, both-null/both-infinite) date ranges, same as it would in real usage.
     await db('bookings').insert([
-      { reference: 'OV-1-' + Date.now(), user_id: agent.user.id, listing_id: listingId, type: 'stay', status: 'confirmed', payment_status: 'paid', total_amount: 5000 },
-      { reference: 'OV-2-' + Date.now(), user_id: agent.user.id, listing_id: listingId, type: 'stay', status: 'pending', payment_status: 'unpaid', total_amount: 7000 },
+      { reference: 'OV-1-' + Date.now(), user_id: agent.user.id, listing_id: listingId, type: 'stay', status: 'confirmed', payment_status: 'paid', total_amount: 5000, check_in: '2030-01-01', check_out: '2030-01-03' },
+      { reference: 'OV-2-' + Date.now(), user_id: agent.user.id, listing_id: listingId, type: 'stay', status: 'pending', payment_status: 'unpaid', total_amount: 7000, check_in: '2030-02-01', check_out: '2030-02-03' },
     ]);
 
     const res = await request(app).get('/api/admin/overview').set('Authorization', `Bearer ${token}`);
@@ -65,9 +68,11 @@ describe('GET /api/admin/overview', () => {
     }).returning('id');
     // Two bookings today, none yesterday -- confirms today's count aggregates
     // correctly and yesterday isn't silently dropped from the 30-day window.
+    // Distinct, non-overlapping check_in/check_out -- see the comment on the
+    // identical pattern above (bookings_no_overlapping_stay_dates).
     await db('bookings').insert([
-      { reference: 'TR-1-' + Date.now(), user_id: agent.user.id, listing_id: listingId, type: 'stay', total_amount: 1000 },
-      { reference: 'TR-2-' + Date.now(), user_id: agent.user.id, listing_id: listingId, type: 'stay', total_amount: 1000 },
+      { reference: 'TR-1-' + Date.now(), user_id: agent.user.id, listing_id: listingId, type: 'stay', total_amount: 1000, check_in: '2030-03-01', check_out: '2030-03-03' },
+      { reference: 'TR-2-' + Date.now(), user_id: agent.user.id, listing_id: listingId, type: 'stay', total_amount: 1000, check_in: '2030-04-01', check_out: '2030-04-03' },
     ]);
 
     const res = await request(app).get('/api/admin/overview').set('Authorization', `Bearer ${token}`);

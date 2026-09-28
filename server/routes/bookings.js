@@ -6,8 +6,15 @@ import { reverseLedgerTransaction } from '../ledger.js';
 
 const router = Router();
 
+// Timestamp alone collides under real concurrency -- two requests landing in
+// the same millisecond (proven while testing WI-15's booking-conflict fix:
+// two simultaneous bookings can both reach this point) would otherwise both
+// generate an identical reference and the loser would fail on
+// bookings_reference_unique with a raw 500, masking the real 409 conflict
+// response below. The random suffix makes that collision astronomically
+// unlikely without changing the reference's format.
 function ref() {
-  return 'NYM-' + Date.now().toString(36).toUpperCase();
+  return 'NYM-' + Date.now().toString(36).toUpperCase() + Math.random().toString(36).slice(2, 6).toUpperCase();
 }
 
 // GET /api/bookings — my bookings
@@ -122,7 +129,17 @@ router.post('/', requireAuth, async (req, res) => {
     }
 
     res.status(201).json({ id, reference: (await db('bookings').where({ id }).first()).reference });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) {
+    // 23P01 = exclusion_violation -- the bookings_no_overlapping_stay_dates
+    // constraint (server/db.js) rejected this insert because it overlaps an
+    // existing, non-cancelled 'stay' booking for the same listing. This is
+    // the expected, correct outcome of a real double-booking attempt, not a
+    // server error -- surfaced as a real conflict response, not a 500.
+    if (err.code === '23P01') {
+      return res.status(409).json({ error: 'Those dates are no longer available for this listing.' });
+    }
+    res.status(500).json({ error: err.message });
+  }
 });
 
 // PATCH /api/bookings/:id/cancel
