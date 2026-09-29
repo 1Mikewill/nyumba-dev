@@ -83,3 +83,22 @@ export function normalizeKenyanPhone(phone){
   else if(digits.length === 9 && /^[17]/.test(digits)) digits = '254' + digits;
   return digits;
 }
+
+// Five more app.js-owned crossings, added for the authentication/session
+// extraction (WI-21). window.currentUser and localStorage's 'omari_token'
+// themselves need no wrapper at all -- unlike REAL_PROPERTIES_CACHE, neither
+// ever had an app.js module-scoped ES binding to begin with; every file in
+// this app, app.js included, has only ever read/written them as bare
+// globals, so auth.js reading/writing them directly is consistent with the
+// existing convention everywhere else, not a new crossing to guard. These
+// five are different: each is a real app.js module-scoped function (or, for
+// resetSavedListingIds, a small setter added alongside one) that auth.js's
+// moved handleSignOut()/persistAuthSession()/restoreSession() need to call
+// but that stay owned by app.js -- same reasoning listings.js's header
+// comment already gives for why the SAVED_LISTING_IDS trio didn't move with
+// the functions that now call it from a different file.
+export function resetSessionScopedCaches(){ return window.resetSessionScopedCaches(); }
+export function loadSavedListingIdsCache(){ return window.loadSavedListingIdsCache(); }
+export function refreshSavedHeartIcons(){ return window.refreshSavedHeartIcons(); }
+export function resetSavedListingIds(){ return window.resetSavedListingIds(); }
+export function updateProfileDisplay(){ return window.updateProfileDisplay(); }
