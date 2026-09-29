@@ -102,3 +102,48 @@ export function loadSavedListingIdsCache(){ return window.loadSavedListingIdsCac
 export function refreshSavedHeartIcons(){ return window.refreshSavedHeartIcons(); }
 export function resetSavedListingIds(){ return window.resetSavedListingIds(); }
 export function updateProfileDisplay(){ return window.updateProfileDisplay(); }
+
+// Four more app.js-owned crossings, added for the Landlord Portal extraction
+// (WI-22). Unlike the five above, all four are pure DOM/state helpers with no
+// landlord-specific meaning of their own -- they're shared across features
+// app.js still owns (the main site's own notification bell alongside this
+// portal's; all four sidebar portals' scroll lock/mobile drawer), which is
+// exactly why they stay in app.js rather than moving with landlord.js, per
+// that file's own header comment on what didn't move and why.
+export function loadNotifications(){ return window.loadNotifications(); }
+export function renderNotifList(){ return window.renderNotifList(); }
+export function unlockBodyScroll(){ return window.unlockBodyScroll(); }
+export function closePortalSidebar(){ return window.closePortalSidebar(); }
+
+// crmAuthHeaders() (Bearer header from localStorage's omari_token, the same
+// shape as notifAuthHeaders() but with a Content-Type default too) is a pure,
+// zero-DOM, zero-app-state helper -- exactly the normalizeKenyanPhone case
+// above, not a window.X wrapper case: needed verbatim by both app.js's own
+// (not yet extracted) Agent CRM code and the new landlord.js, with nothing
+// landlord- or CRM-specific about its own behavior. Moved here in full during
+// the landlord.js extraction (WI-22) rather than duplicated or reached via a
+// window.X crossing.
+export function crmAuthHeaders(){
+  const token = localStorage.getItem('omari_token');
+  const headers = { 'Content-Type': 'application/json' };
+  if (token) headers.Authorization = 'Bearer ' + token;
+  return headers;
+}
+
+// timeAgo() (a pure, zero-DOM "Posted Xm/h/d ago" formatter) -- the same
+// shared-pure-helper case as crmAuthHeaders() above. Moved here from app.js
+// during a code-review fix to the landlord.js extraction (WI-22): the moved
+// ldpRenderActivity() called the bare timeAgo identifier, which worked while
+// it shared app.js's module scope and threw ReferenceError the moment it
+// didn't -- caught by review, not by the test suite (no test exercises this
+// render path with real activity data). app.js's own two call sites
+// (requestSummary's sibling render and the notification-list renderer) now
+// import it from here too, rather than leaving two copies.
+export function timeAgo(dateStr){
+  var mins = Math.floor((Date.now() - new Date(dateStr).getTime()) / 60000);
+  if(mins < 1) return 'Posted just now';
+  if(mins < 60) return 'Posted '+mins+'m ago';
+  var hours = Math.floor(mins/60);
+  if(hours < 24) return 'Posted '+hours+'h ago';
+  return 'Posted '+Math.floor(hours/24)+'d ago';
+}

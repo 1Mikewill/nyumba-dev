@@ -1,0 +1,1293 @@
+// ── Landlord Portal — rendering, state, and interaction logic ───────────
+// Extracted from src/js/app.js. Fourth of the Phase 4 app.js splits called
+// for in IMPLEMENTATION_PLAN.md ("Split app.js into authentication,
+// listings, booking/payment, dashboards, marketplace, landlord, routing,
+// and UI utility modules"). Same leaf-module shape as booking-payment.js
+// (WI-19), listings.js (WI-20), and auth.js (WI-21): real state, real fetch
+// calls, and real DOM updates live here; app.js imports what it still needs
+// and re-exposes anything an inline onclick="" attribute (in
+// src/js/pages/landlord-dashboard.js's static markup, or in a template
+// string this file itself builds) calls by name, since those always run
+// against the global scope.
+//
+// Covers: opening/closing the portal, tenant management, rent collection
+// (including M-Pesa collection from a tenant), maintenance requests, the
+// Rent Collection Premium subscription banner/subscribe/cancel, analytics,
+// the income statement (view + CSV export), document uploads and listing-
+// verification uploads, the Properties tab, and the portal's own message
+// threads and notification-bell dropdown.
+//
+// This is NOT src/js/landlord-portal.js, which already existed before this
+// extraction and stays exactly as it was: pure presentation logic (no DOM/
+// window access) covering just subscriptionBanner()/topbarFor(), kept
+// unit-testable without importing this file's side-effect bundle. This file
+// imports subscriptionBanner()/topbarFor() from it below, the same as app.js
+// already did. app.js ends up importing from both files for different
+// reasons -- that's intentional, not a conflict.
+//
+// ── State ownership (LDP_*) ──────────────────────────────────────────────
+// LDP_TENANTS/LDP_RENT/LDP_MAINTENANCE/LDP_PROPERTIES/LDP_OVERVIEW/
+// LDP_MESSAGES/etc. move here as real module-scoped state, not window.X
+// crossings back into app.js -- matching this brief's own description of
+// them as "real state... live there", and the booking-payment.js/listings.js
+// shape generally. Two call sites outside this file still need to reach this
+// state, so two small exported functions handle them (the same kind of
+// decision WI-21 made for SAVED_LISTING_IDS with a new resetSavedListingIds()
+// setter, rather than reaching back in via window.X):
+//
+//  - resetLandlordPortalCaches() -- app.js's resetSessionScopedCaches()
+//    (triggered by auth.js's handleSignOut()/persistAuthSession() on both
+//    edges of a session) also resets CRM_* state, which isn't this module's
+//    concern, so that function stays in app.js and now just delegates the
+//    landlord-portal half of its job to this one export, imported directly
+//    (a normal one-directional import -- app.js already imports plenty from
+//    this file, so this adds no cycle).
+//  - getLandlordAIContext() -- app.js's own AI-assistant bridge
+//    (getAIReplyFull(), which feeds src/js/ai-assistant.js) used to read
+//    LDP_TENANTS/LDP_RENT/LDP_MAINTENANCE/LDP_PROPERTIES/LDP_OVERVIEW and
+//    call ldpPropTitle directly as app.js module-scoped bindings. Now that
+//    they're private to this file, this one export hands over the same
+//    snapshot in one call, imported directly the same way.
+//
+// ── What stayed in app.js, and why ───────────────────────────────────────
+// Several things live right next to the ~55 ldp*-prefixed functions in the
+// original app.js source but are NOT landlord-portal-specific, so they did
+// not move -- the same kind of non-contiguous boundary WI-19/20/21 each
+// found in their own extractions:
+//
+//  - togglePortalSidebar()/closePortalSidebar()/toggleNavGroup() and
+//    lockBodyScroll()/unlockBodyScroll() -- explicitly shared by all four
+//    sidebar portals (Landlord, Agent CRM, Provider, Admin) and, for the
+//    scroll lock, the public-site hamburger menu too (see app.js's own
+//    comments on them). closeLandlordPortal() below calls
+//    unlockBodyScroll()/closePortalSidebar() via two new ui-primitives.js
+//    wrappers (rule: any app.js crossing gets one named wrapper there).
+//  - toggleLpDepositField() -- despite the "Lp" in its name, this toggles a
+//    field on the generic "List a Property" form (index.html's
+//    #lp-listing-type), used by agents and landlords alike. Nothing to do
+//    with the Landlord Portal itself.
+//  - assignProviderForProblem() (and its PROBLEM_SERVICE_MAP/
+//    SERVICE_SKILL_NAMES tables) -- only ever triggered from this file's own
+//    ldpRenderMaintFull() markup ("🔧 Find Provider →"), but its own body is
+//    almost entirely services-marketplace routing (setSvcTab/
+//    filterProvidersBySkill, neither landlord-specific), so it stayed with
+//    that feature. No crossing was needed either way: it's referenced only
+//    from an onclick="" string built by this file's markup, which always
+//    resolves against the global scope regardless of which module defines
+//    the function -- the same reason openShareModal() (also only
+//    onclick="" -referenced from this file) needed no import either.
+//  - crmAuthHeaders() -- a pure, zero-DOM helper (Bearer header from
+//    localStorage's omari_token) every fetch call below uses, but it's
+//    needed by app.js's own (not yet extracted) Agent CRM code too, exactly
+//    the two-leaf-modules-need-the-same-pure-helper case ui-primitives.js
+//    exists for -- moved there in this extraction (like normalizeKenyanPhone
+//    in WI-20), not duplicated or reached via a window.X wrapper.
+//  - The shared notification data layer (NOTIFS, loadNotifications(),
+//    renderNotifList(), handleNotif(), clearAllNotifs(), the main site's own
+//    closeNotifications()/closeNotifOutside()) -- deliberately reused by
+//    this portal's own bell dropdown rather than standing up a second
+//    notification concept (NOTIF_LIST_TARGETS/NOTIF_EXTRA_BADGE_TARGETS
+//    already list this portal's #ldp-notif-list/#ldp-notif-dot/
+//    #ldp-notif-count targets). Only the three functions that decide *which*
+//    panel to open/close -- ldpToggleNotifications()/ldpCloseNotifOutside()/
+//    ldpCloseNotifications() -- are landlord-portal-specific and moved here;
+//    loadNotifications()/renderNotifList() are reached via two new
+//    ui-primitives.js wrappers, and app.js's handleNotif() (which the shared
+//    renderNotifList() markup calls via onclick="handleNotif(...)" for
+//    every bell, this portal's included) now imports ldpCloseNotifications()
+//    directly from this file to keep closing both panels unconditionally,
+//    exactly as it did when everything lived in one file.
+//  - ldpTenantInitials() -- exported and imported straight back into app.js,
+//    because the Agent CRM's own agpUpdateBadges() (an unrelated feature,
+//    not part of this extraction) reuses this exact "initials from a full
+//    name" helper for its own avatar rather than duplicating it.
+//  - A vestigial ldpRenderMaintFullFixed() alias and its
+//    `window.ldpRenderMaintFull = ldpRenderMaintFullFixed;` line, found near
+//    app.js's AI-assistant section, far from the rest of this code, were
+//    removed rather than moved: ldpRenderMaintFull() (the real function,
+//    which now lives here) has no onclick="" or other caller that ever read
+//    window.ldpRenderMaintFull -- confirmed by grep -- so the alias was
+//    already dead code, and keeping it would have meant re-importing
+//    ldpRenderMaintFull back into app.js for two lines nothing calls.
+//
+// ── M-Pesa overlap with booking-payment.js ───────────────────────────────
+// ldpCollectRentMpesa() (a landlord manually collecting rent from a tenant
+// via STK push) is a genuinely separate flow from booking-payment.js's own
+// buyer-facing OS_stay/ORent bookings, but both ultimately fire the same
+// underlying M-Pesa STK push + polling engine. That real implementation
+// lives in booking-payment.js (startStkPayment(), generalized with a
+// sourceTable/sourceId option exactly for cases like this one) -- imported
+// directly from that sibling leaf module below, not from app.js's own local
+// two-line startStkPayment() pass-through (kept there only to satisfy
+// tests/no-fake-payment-flow.test.js's regex pin on app.js's own source
+// text; this file has no such pin and no reason to detour through it).
+//
+// ── Hoisting/timing trap (see WI-21's own header comment for the full
+// story: a boot-time IIFE that called navigate() -> window.SP, a runtime-
+// only assignment, before app.js had run far enough to make it, aborting the
+// whole module graph) -- checked explicitly for this extraction and does
+// NOT apply here. Every function below runs only from an onclick="" handler,
+// an onchange="", an async fetch callback, or another function in that same
+// call chain -- never from this module's own top-level evaluation. There is
+// no IIFE, no bare top-level function call, and no top-level statement here
+// beyond plain `var`/`let` initializations to static literals.
+//
+// OM2/CM (unused here -- the portal is a full-screen overlay toggled by CSS
+// classes, not the OM2/CM modal pattern) are not imported. T (toast,
+// ldpToast()'s fallback if it's ever called before this module finishes
+// evaluating -- it never is, but the original code guarded for it and this
+// keeps that guard meaningful), navigate() (wraps window.SP, used once, by
+// closeLandlordPortal()), normalizeKenyanPhone, crmAuthHeaders,
+// getPropertyCache (REAL_PROPERTIES_CACHE stays owned by app.js -- see
+// listings.js's own header comment for why -- reached the same way
+// listings.js already does), loadNotifications, renderNotifList,
+// unlockBodyScroll, and closePortalSidebar all come from ui-primitives.js.
+
+import {
+  T, navigate, normalizeKenyanPhone, crmAuthHeaders, getPropertyCache,
+  loadNotifications, renderNotifList, unlockBodyScroll, closePortalSidebar,
+  timeAgo,
+} from './ui-primitives.js';
+import { escapeHtml } from './rendering.js';
+import { startStkPayment } from './booking-payment.js';
+import { subscriptionBanner, topbarFor } from './landlord-portal.js';
+
+// ══════════════════════════════════════════════════════════════
+// LANDLORD PORTAL — Full JS
+// ══════════════════════════════════════════════════════════════
+
+// ── Data — loaded from /api/landlord/* and /api/listings/mine ────────────────
+var LDP_TENANTS = [];
+var LDP_DOCS = [];
+var LDP_RENT = [];
+var LDP_MAINTENANCE = [];
+var LDP_PROPERTIES = [];
+var LDP_OVERVIEW = { total_properties: 0, occupied_units: 0, monthly_income: 0, outstanding: 0, income_trend: [] };
+var LDP_MESSAGES = []; // raw /api/messages rows
+var LDP_ACTIVITY = []; // GET /api/landlord/activity rows -- feeds the Recent Activity card
+var LDP_NOTIF_PREFS = null; // GET /api/landlord/notification-preferences
+var LDP_INCOME_STATEMENT = null; // GET /api/landlord/income-statement?year=&property_id= -- fetched lazily on nav, not part of ldpLoadAll()
+var LDP_LOADED = false;
+var LDP_SEARCH_FILTER = ''; // lowercased topbar search query; '' means unfiltered
+
+var _ldpActiveMsgThread = null;
+
+async function ldpLoadAll(force) {
+  if (LDP_LOADED && !force) return;
+  try {
+    const [overviewRes, tenantsRes, rentRes, maintRes, docsRes, propsRes, msgsRes, activityRes, prefsRes] = await Promise.all([
+      fetch('/api/landlord/overview', { headers: crmAuthHeaders() }),
+      fetch('/api/landlord/tenants', { headers: crmAuthHeaders() }),
+      fetch('/api/landlord/rent', { headers: crmAuthHeaders() }),
+      fetch('/api/maintenance', { headers: crmAuthHeaders() }),
+      fetch('/api/landlord/documents', { headers: crmAuthHeaders() }),
+      fetch('/api/listings/mine', { headers: crmAuthHeaders() }),
+      fetch('/api/messages', { headers: crmAuthHeaders() }),
+      fetch('/api/landlord/activity?limit=8', { headers: crmAuthHeaders() }),
+      fetch('/api/landlord/notification-preferences', { headers: crmAuthHeaders() }),
+    ]);
+    LDP_OVERVIEW    = overviewRes.ok ? await overviewRes.json() : LDP_OVERVIEW;
+    LDP_TENANTS     = tenantsRes.ok ? await tenantsRes.json() : [];
+    LDP_RENT        = rentRes.ok ? await rentRes.json() : [];
+    LDP_MAINTENANCE = maintRes.ok ? await maintRes.json() : [];
+    LDP_DOCS        = docsRes.ok ? await docsRes.json() : [];
+    LDP_PROPERTIES  = propsRes.ok ? await propsRes.json() : [];
+    // Same reason as loadCRMData()'s identical line -- openShareModal()/
+    // shareTo*() read a real listing from REAL_PROPERTIES_CACHE by id.
+    LDP_PROPERTIES.forEach(function (p) { getPropertyCache()[p.id] = p; });
+    LDP_MESSAGES    = msgsRes.ok ? await msgsRes.json() : [];
+    LDP_ACTIVITY    = activityRes.ok ? (await activityRes.json()).data : [];
+    LDP_NOTIF_PREFS = prefsRes.ok ? await prefsRes.json() : null;
+    LDP_LOADED = true;
+  } catch (err) {
+    console.error('Failed to load landlord data:', err);
+    ldpToast('Unable to load your portfolio — check your connection');
+  }
+}
+
+// ── Open / Close ─────────────────────────────────────────────
+// force=true bypasses ldpLoadAll()'s LDP_LOADED cache -- every real visit to
+// the dashboard should reflect current data (e.g. a property just listed),
+// not whatever was cached the first time this landlord's session loaded it.
+export async function openLandlordPortal(force) {
+  await ldpLoadAll(force);
+  ldpRenderOccChart();
+  ldpRenderTenants();
+  ldpRenderRentFull();
+  ldpRenderMaintFull();
+  ldpRenderAnalytics();
+  ldpRenderDocs();
+  ldpRenderProperties();
+  ldpRenderMsgThreads();
+  ldpRenderActivity();
+  ldpUpdateSummaries();
+  ldpPopulateSelects();
+  ldpLoadBalance();
+  ldpLoadSubscription();
+}
+
+function ldpUpdateSummaries() {
+  var set = function(id, v) { var el = document.getElementById(id); if (el) el.textContent = v; };
+  var o = LDP_OVERVIEW;
+
+  set('ldp-badge-props', o.total_properties);
+  set('ldp-badge-rent', LDP_RENT.filter(function(r) { return r.status !== 'paid'; }).length);
+  set('ldp-badge-maint', LDP_MAINTENANCE.filter(function(m) { return m.status !== 'completed' && m.status !== 'done'; }).length);
+
+  var name = (window.currentUser && window.currentUser.name) || 'Landlord';
+  set('ldp-user-name', name);
+  set('ldp-user-avatar', ldpTenantInitials(name));
+
+  // WI-22: the portal opens straight onto #ldp-dashboard without going through
+  // ldpNav(), so the topbar kept whatever the static markup said until the
+  // landlord clicked a nav item. Paint it here from the real session instead.
+  ldpApplyTopbar('ldp-dashboard');
+
+  // Same defect, separate element: the Messages view's own header hardcoded
+  // "Inbox · 2 unread" for everyone.
+  var unread = ldpThreads().filter(function(t) { return t.unread; }).length;
+  set('ldp-msgs-inbox-sub', 'Inbox · ' + unread + ' unread');
+
+  set('ldp-stat-props', o.total_properties);
+  set('ldp-stat-occupied', o.occupied_units + ' / ' + o.total_properties);
+  set('ldp-stat-income', 'KES ' + o.monthly_income.toLocaleString());
+  set('ldp-stat-outstanding', 'KES ' + o.outstanding.toLocaleString());
+
+  var occPct = o.total_properties > 0 ? Math.round((o.occupied_units / o.total_properties) * 100) : 0;
+  set('ldp-an-occupancy', occPct + '%');
+  var ytd = (o.income_trend || []).filter(function(t) { return t.period.startsWith(String(new Date().getFullYear())); })
+    .reduce(function(s, t) { return s + t.total; }, 0);
+  set('ldp-an-ytd', 'KES ' + ytd.toLocaleString());
+
+  set('ldp-tenants-sub', LDP_TENANTS.filter(function(t) { return t.status === 'active'; }).length + ' active tenant(s) across ' + o.total_properties + ' propert' + (o.total_properties === 1 ? 'y' : 'ies'));
+  set('ldp-rent-sub', 'KES ' + o.monthly_income.toLocaleString() + ' collected this month · KES ' + o.outstanding.toLocaleString() + ' outstanding');
+  set('ldp-maint-sub', LDP_MAINTENANCE.filter(function(m) { return m.status !== 'completed' && m.status !== 'done'; }).length + ' open request(s)');
+  set('ldp-props-sub', o.total_properties + ' propert' + (o.total_properties === 1 ? 'y' : 'ies') + ' listed');
+  set('ldp-props-summary-sub', o.total_properties + ' propert' + (o.total_properties === 1 ? 'y' : 'ies'));
+
+  var pills = document.getElementById('ldp-rent-status-pills');
+  if (pills) {
+    var paid = LDP_RENT.filter(function(r) { return r.status === 'paid'; }).length;
+    var pending = LDP_RENT.filter(function(r) { return r.status === 'pending'; }).length;
+    var overdue = LDP_RENT.filter(function(r) { return r.status === 'overdue'; }).length;
+    pills.innerHTML = '<span class="ldp-pill high" style="font-size:11px;">Paid: '+paid+'</span>'
+      + '<span class="ldp-pill mid" style="font-size:11px;">Due: '+pending+'</span>'
+      + '<span class="ldp-pill low" style="font-size:11px;">Overdue: '+overdue+'</span>';
+  }
+
+  var propsBody = document.getElementById('ldp-props-summary-body');
+  if (propsBody) {
+    propsBody.innerHTML = LDP_PROPERTIES.slice(0, 5).map(function(p) {
+      var occupied = LDP_TENANTS.some(function(t) { return t.listing_id === p.id && t.status === 'active'; });
+      return '<tr><td><div class="ldp-prop-name">'+p.title+'</div><div class="ldp-prop-loc">📍 '+(p.area||p.town)+'</div></td>'
+        + '<td><span class="ldp-pill '+(occupied?'high':'low')+'"><span class="ldp-dot2"></span>'+(occupied?'Occupied':'Vacant')+'</span></td>'
+        + '<td>KES '+Number(p.price).toLocaleString()+'</td>'
+        + '<td><span class="ldp-pill '+(p.status==='live'?'high':'mid')+'">'+(p.status==='live'?'Active':'Pending')+'</span></td></tr>';
+    }).join('') || '<tr><td colspan="4" style="text-align:center;color:#8B8880;padding:16px;">No properties yet</td></tr>';
+  }
+
+  var rentSummary = document.getElementById('ldp-rent-summary');
+  if (rentSummary) {
+    var top5 = LDP_RENT.slice(0, 5);
+    rentSummary.innerHTML = top5.length ? top5.map(function(p) {
+      var d = p.due_date ? new Date(p.due_date) : null;
+      return '<div class="ldp-pay-item">'
+        + '<div class="ldp-pay-date"><div class="ldp-pay-day">'+(d?String(d.getDate()).padStart(2,'0'):'—')+'</div><div class="ldp-pay-month">'+(d?d.toLocaleDateString('en-KE',{month:'short'}):'')+'</div></div>'
+        + '<div class="ldp-pay-info"><div class="ldp-pay-tenant">'+p.tenant_name+'</div><div class="ldp-pay-prop">'+(p.unit_label||'')+'</div></div>'
+        + '<span class="ldp-pay-status '+(p.status==='pending'?'due':p.status)+'">'+(p.status==='paid'?'Paid':p.status==='overdue'?'Overdue':'Due')+'</span>'
+        + '<div class="ldp-pay-amt">'+Number(p.amount).toLocaleString()+'</div></div>';
+    }).join('') : '<div style="text-align:center;padding:16px;color:#8B8880;font-size:12.5px;">No rent charges yet</div>';
+  }
+
+  var maintSummary = document.getElementById('ldp-maint-summary');
+  if (maintSummary) {
+    var mtop5 = LDP_MAINTENANCE.slice(0, 5);
+    maintSummary.innerHTML = mtop5.length ? mtop5.map(function(item) {
+      var badge = item.status === 'completed' || item.status === 'done' ? 'done' : item.status === 'new' ? 'new' : 'prog';
+      return '<div class="ldp-maint-item"><div class="ldp-maint-bar '+(item.priority||'medium')+'"></div>'
+        + '<div style="flex:1"><div class="ldp-maint-title">'+item.title+'</div><div class="ldp-maint-meta">'+ldpPropTitle(item.listing_id)+'</div></div>'
+        + '<span class="ldp-maint-badge '+badge+'">'+(badge==='done'?'Done':badge==='new'?'New':'In Progress')+'</span></div>';
+    }).join('') : '<div style="text-align:center;padding:16px;color:#8B8880;font-size:12.5px;">No maintenance requests</div>';
+  }
+
+  var nameInput = document.getElementById('ldp-set-name');
+  var emailInput = document.getElementById('ldp-set-email');
+  var phoneInput = document.getElementById('ldp-set-phone');
+  if (nameInput && window.currentUser) {
+    nameInput.value = window.currentUser.name || '';
+    emailInput.value = window.currentUser.email || '';
+    phoneInput.value = window.currentUser.phone || '';
+  }
+
+  if (LDP_NOTIF_PREFS) {
+    Object.keys(LDP_NOTIF_PREFS).forEach(function(key) {
+      var box = document.getElementById('ldp-pref-' + key);
+      if (box) box.checked = !!LDP_NOTIF_PREFS[key];
+    });
+  }
+}
+
+function ldpPopulateSelects() {
+  var listingSel = document.getElementById('ldp-nt-listing');
+  if (listingSel) {
+    listingSel.innerHTML = '<option value="">Select property…</option>'
+      + LDP_PROPERTIES.map(function(p) { return '<option value="'+p.id+'">'+p.title+'</option>'; }).join('');
+  }
+  var tenantSel = document.getElementById('ldp-maint-tenant');
+  if (tenantSel) {
+    tenantSel.innerHTML = '<option value="">Select tenant…</option>'
+      + LDP_TENANTS.map(function(t) { return '<option value="'+t.id+'" data-listing="'+t.listing_id+'">'+t.name+'</option>'; }).join('');
+  }
+  // Income Statement's property filter -- preserves whatever was already
+  // selected across a re-populate (ldpPopulateSelects runs on every
+  // ldpLoadAll(), not just the first), so switching properties doesn't get
+  // silently reset back to "All properties" under the landlord.
+  var isPropertySel = document.getElementById('ldp-is-property');
+  if (isPropertySel) {
+    var keepVal = isPropertySel.value;
+    isPropertySel.innerHTML = '<option value="">All properties</option>'
+      + LDP_PROPERTIES.map(function(p) { return '<option value="'+p.id+'">'+escapeHtml(p.title)+'</option>'; }).join('');
+    isPropertySel.value = keepVal;
+  }
+}
+
+// Landlord Portal bell dropdown (WI-34) -- same NOTIFS/loadNotifications()/
+// renderNotifList()/handleNotif() data layer as the main site's own bell
+// above, just a second mounted panel (see NOTIF_LIST_TARGETS/
+// NOTIF_EXTRA_BADGE_TARGETS) since #notif-panel itself sits behind the
+// portal's full-screen overlay (z-index) and would never be visible while
+// the portal is open.
+export function ldpToggleNotifications(e){
+  if(e)e.stopPropagation();
+  var panel=document.getElementById('ldp-notif-panel');
+  if(!panel)return;
+  if(panel.classList.contains('open')){ldpCloseNotifications();return;}
+  loadNotifications().then(renderNotifList);
+  panel.classList.add('open');
+  setTimeout(function(){
+    document.addEventListener('click',ldpCloseNotifOutside,{once:true});
+  },0);
+}
+
+function ldpCloseNotifOutside(e){
+  var panel=document.getElementById('ldp-notif-panel');
+  var btn=document.getElementById('ldp-notif-btn');
+  if(panel&&!panel.contains(e.target)&&(!btn||!btn.contains(e.target))){
+    panel.classList.remove('open');
+  }
+}
+
+// Exported: app.js's own handleNotif() (the shared renderNotifList() markup's
+// onclick="handleNotif(...)" target, for every mounted bell) calls this
+// directly to keep closing both panels unconditionally, exactly as it did
+// when everything lived in one file.
+export function ldpCloseNotifications(){
+  var panel=document.getElementById('ldp-notif-panel');
+  if(panel)panel.classList.remove('open');
+}
+
+export function closeLandlordPortal() {
+  document.getElementById('landlord-portal')?.classList.remove('open');
+  document.body.classList.remove('landlord-mode');
+  unlockBodyScroll();
+  closePortalSidebar();
+  if (document.getElementById('landlord-dashboard')?.classList.contains('act')) {
+    navigate('home');
+  }
+}
+
+// ── Navigation ────────────────────────────────────────────────
+
+// Topbar title/subtitle for each portal view. Extracted from ldpNav() (WI-22)
+// because the portal's *initial* view never went through ldpNav at all:
+// openLandlordPortal() switches nothing, so whatever was in the static markup
+// stayed on screen until the landlord happened to click a nav item. That markup
+// read "Good morning, James · April 2026" -- someone else's first name and a
+// hardcoded month -- so every landlord was greeted as James until they
+// navigated. Now both the initial render (ldpUpdateSummaries) and every
+// subsequent nav read from this one place, so they cannot disagree.
+function ldpApplyTopbar(viewId) {
+  var info = document.getElementById('ldp-topbar-info');
+  var t = topbarFor(viewId, {
+    userName: window.currentUser && window.currentUser.name,
+    overview: LDP_OVERVIEW,
+    tenants: LDP_TENANTS,
+    maintenance: LDP_MAINTENANCE,
+    unreadMessages: ldpThreads().filter(function(t) { return t.unread; }).length,
+  });
+  if (!info || !t) return;
+  info.innerHTML = '<div class="ldp-topbar-title">'+escapeHtml(t.title)+'</div>'
+    +'<div class="ldp-topbar-sub">'+escapeHtml(t.sub)+'</div>';
+}
+
+export function ldpNav(navEl, viewId) {
+  closePortalSidebar(); // tapping a nav item closes the mobile drawer
+  // Update sidebar active state
+  if (navEl) {
+    document.querySelectorAll('.ldp-nav-item').forEach(function(n) { n.classList.remove('ldp-active'); });
+    navEl.classList.add('ldp-active');
+    var grp = navEl.closest('.ldp-nav-group'); if (grp) grp.classList.remove('collapsed');
+  }
+  // Switch view
+  document.querySelectorAll('.ldp-view').forEach(function(v) { v.classList.remove('active'); });
+  var target = document.getElementById(viewId);
+  if (target) target.classList.add('active');
+  // Update topbar title/subtitle (shared with the initial render -- see ldpApplyTopbar)
+  ldpApplyTopbar(viewId);
+  // Scroll to top
+  var ca = document.getElementById('ldp-content-area');
+  if (ca) ca.scrollTop = 0;
+}
+
+// ── Tabs ─────────────────────────────────────────────────────
+export function ldpTab(el) {
+  el.closest('.ldp-tabs').querySelectorAll('.ldp-tab').forEach(function(t) { t.classList.remove('ldp-active'); });
+  el.classList.add('ldp-active');
+}
+
+// ── Toast ─────────────────────────────────────────────────────
+export function ldpToast(msg) {
+  // Reuse OMARI's T() toast
+  if (typeof T === 'function') { T(msg); return; }
+  var el = document.createElement('div');
+  el.style.cssText = 'position:fixed;bottom:24px;right:24px;background:#252420;border:1px solid rgba(212,175,55,.3);color:#E8E5DF;padding:12px 18px;border-radius:8px;font-size:13px;z-index:99999;font-family:"DM Sans",sans-serif;box-shadow:0 8px 32px rgba(0,0,0,.5);';
+  el.textContent = msg;
+  document.body.appendChild(el);
+  setTimeout(function() { el.remove(); }, 2800);
+}
+
+// ── Search ────────────────────────────────────────────────────
+function ldpPropertyMatchesFilter(p) {
+  return (p.title||'').toLowerCase().includes(LDP_SEARCH_FILTER)
+    || (p.area||'').toLowerCase().includes(LDP_SEARCH_FILTER)
+    || (p.town||'').toLowerCase().includes(LDP_SEARCH_FILTER);
+}
+function ldpTenantMatchesFilter(t) {
+  return (t.name||'').toLowerCase().includes(LDP_SEARCH_FILTER)
+    || (t.unit_label||'').toLowerCase().includes(LDP_SEARCH_FILTER);
+}
+// Searches both properties and tenants (matching the topbar's own "Search
+// properties, tenants…" placeholder -- the old version only ever checked
+// tenants, silently ignoring the half of its own promise). Actually filters
+// the relevant tab's rendered rows rather than just toasting a claim about
+// results the user never sees.
+export function ldpSearch(q) {
+  LDP_SEARCH_FILTER = (q || '').trim().toLowerCase();
+  if (!LDP_SEARCH_FILTER) { ldpRenderProperties(); ldpRenderTenants(); return; }
+  var propMatches = LDP_PROPERTIES.filter(ldpPropertyMatchesFilter);
+  var tenantMatches = LDP_TENANTS.filter(ldpTenantMatchesFilter);
+  if (propMatches.length) {
+    ldpNav(null, 'ldp-properties');
+    ldpRenderProperties();
+    ldpToast(propMatches.length + ' propert' + (propMatches.length === 1 ? 'y' : 'ies') + ' match "' + q + '"');
+  } else if (tenantMatches.length) {
+    ldpNav(null, 'ldp-tenants');
+    ldpRenderTenants();
+    ldpToast(tenantMatches.length + ' tenant' + (tenantMatches.length === 1 ? '' : 's') + ' match "' + q + '"');
+  } else {
+    ldpToast('No results for "' + q + '" — try a tenant name or property');
+  }
+}
+
+// ── Render: Recent Activity ────────────────────────────────────
+// Real feed from GET /api/landlord/activity (server/routes/landlord.js),
+// written to by logLandlordActivity() from the rent/maintenance/tenant write
+// paths -- replaces the old static "Activity feed coming soon" card.
+var LDP_ACTIVITY_ICONS = {
+  rent_charged: '💳', rent_paid: '💰',
+  maintenance_created: '🔧', maintenance_status_change: '✅',
+  tenant_added: '👤', tenant_updated: '✏️', tenant_ended: '🚪',
+};
+var LDP_ACTIVITY_LABELS = {
+  rent_charged: function(p) { return 'Generated ' + (p.created || 0) + ' rent charge(s) for ' + (p.period || ''); },
+  rent_paid: function(p) {
+    var t = LDP_TENANTS.find(function(x) { return x.id === p.tenant_id; });
+    return 'Rent marked paid' + (t ? ' — ' + t.name : '') + (p.amount ? ' (KES ' + Number(p.amount).toLocaleString() + ')' : '');
+  },
+  maintenance_created: function(p) { return 'New maintenance request: "' + (p.title || '') + '"'; },
+  maintenance_status_change: function(p) {
+    var done = p.to === 'completed' || p.to === 'done';
+    return 'Maintenance "' + (p.title || '') + '" ' + (done ? 'marked done' : 'status changed to ' + (p.to || ''));
+  },
+  tenant_added: function(p) { return 'Added tenant ' + (p.name || ''); },
+  tenant_updated: function(p) { return 'Updated tenant ' + (p.name || ''); },
+  tenant_ended: function(p) { return 'Ended tenancy for ' + (p.name || ''); },
+};
+function ldpRenderActivity() {
+  var el = document.getElementById('ldp-activity-feed'); if (!el) return;
+  if (!LDP_ACTIVITY.length) {
+    el.innerHTML = '<div style="text-align:center;padding:20px;color:var(--stone);font-size:12.5px;">No activity yet — actions on rent, maintenance, and tenants will show up here.</div>';
+    return;
+  }
+  el.innerHTML = LDP_ACTIVITY.map(function(a) {
+    var icon = LDP_ACTIVITY_ICONS[a.type] || '•';
+    var labelFn = LDP_ACTIVITY_LABELS[a.type];
+    var text = labelFn ? labelFn(a.payload || {}) : a.type;
+    return '<div class="ldp-maint-item"><div style="width:26px;text-align:center;flex-shrink:0;">' + icon + '</div>'
+      + '<div style="flex:1;min-width:0;"><div class="ldp-maint-title">' + escapeHtml(text) + '</div>'
+      + '<div class="ldp-maint-meta">' + timeAgo(a.created_at) + '</div></div></div>';
+  }).join('');
+}
+
+// Re-fetches just the activity feed and repaints it -- called after any
+// mutating landlord action that doesn't already go through a full
+// ldpLoadAll(true), so Recent Activity reflects what the landlord just did
+// without a second full-portal reload.
+async function ldpRefreshActivity() {
+  try {
+    const res = await fetch('/api/landlord/activity?limit=8', { headers: crmAuthHeaders() });
+    if (res.ok) LDP_ACTIVITY = (await res.json()).data;
+  } catch (err) { console.error('Failed to refresh activity feed:', err); }
+  ldpRenderActivity();
+}
+
+// ── Render: Occupancy ──────────────────────────────────────────
+// No historical occupancy is tracked, so this shows the current
+// snapshot rather than fabricating an 8-month trend.
+function ldpRenderOccChart() {
+  var el = document.getElementById('ldp-occ-chart'); if (!el) return;
+  var occupied = LDP_OVERVIEW.occupied_units || 0;
+  var total    = LDP_OVERVIEW.total_properties || 0;
+  var pct      = total > 0 ? Math.round((occupied / Math.max(total, 1)) * 100) : 0;
+  el.innerHTML = '<div style="text-align:center;padding:12px 0;">'
+    + '<div style="font-family:\'Playfair Display\',serif;font-size:32px;font-weight:700;color:var(--gold);">' + pct + '%</div>'
+    + '<div style="font-size:12px;color:#8B8880;margin-top:4px;">' + occupied + ' active tenant' + (occupied === 1 ? '' : 's') + ' across ' + total + ' propert' + (total === 1 ? 'y' : 'ies') + '</div>'
+  + '</div>';
+}
+
+// ── Render: Tenants ──────────────────────────────────────────
+function ldpPropTitle(listingId) {
+  var p = LDP_PROPERTIES.find(function(x) { return x.id === listingId; });
+  return p ? p.title : 'Unknown property';
+}
+export function ldpTenantInitials(name) {
+  return (name || '?').split(' ').map(function(w) { return w[0]; }).join('').slice(0, 2).toUpperCase();
+}
+function ldpTenantRentStatus(tenantId) {
+  var rows = LDP_RENT.filter(function(r) { return r.tenant_id === tenantId; })
+    .sort(function(a, b) { return (b.period || '').localeCompare(a.period || ''); });
+  return rows[0] || null;
+}
+function ldpRenderTenants() {
+  var el = document.getElementById('ldp-tenant-grid'); if (!el) return;
+  var list = LDP_SEARCH_FILTER ? LDP_TENANTS.filter(ldpTenantMatchesFilter) : LDP_TENANTS;
+  if (!LDP_TENANTS.length) {
+    el.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:40px;color:#8B8880;font-size:13px;">No tenants yet. Add your first tenant to a property.</div>';
+    return;
+  }
+  if (!list.length) {
+    el.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:40px;color:#8B8880;font-size:13px;">No tenants match "'+LDP_SEARCH_FILTER+'".</div>';
+    return;
+  }
+  var statusColor = { paid: '#27AE60', pending: '#E67E22', overdue: '#C0392B' };
+  var statusLabel = { paid: 'Paid', pending: 'Pending', overdue: 'Overdue' };
+  el.innerHTML = list.map(function(t) {
+    var rent = ldpTenantRentStatus(t.id);
+    var rs = rent ? rent.status : null;
+    var waDigits = normalizeKenyanPhone(t.phone);
+    return '<div class="ldp-tenant-card">'
+      +'<div class="ldp-tenant-av" style="background:#C8A84B">'+ldpTenantInitials(t.name)+'</div>'
+      +'<div style="flex:1;min-width:0;">'
+        +'<div class="ldp-tenant-name">'+t.name+'</div>'
+        +'<div class="ldp-tenant-unit">'+ldpPropTitle(t.listing_id)+(t.unit_label ? ' · '+t.unit_label : '')+'</div>'
+        +'<div class="ldp-tenant-row">Rent: <span>KES '+Number(t.monthly_rent).toLocaleString()+'</span></div>'
+        +'<div class="ldp-tenant-row" style="margin-top:2px;">Lease: <span>'+(t.lease_start || '—')+' – '+(t.lease_end || 'ongoing')+'</span></div>'
+        +'<div style="display:flex;gap:6px;margin-top:7px;flex-wrap:wrap;">'
+          +(rs ? '<span style="font-size:10.5px;font-weight:600;padding:2px 9px;border-radius:20px;background:'+statusColor[rs]+'1F;color:'+statusColor[rs]+'">'+statusLabel[rs]+'</span>' : '<span style="font-size:10.5px;color:#8B8880;">No charge this period</span>')
+          +(waDigits ? '<button class="ldp-wa-btn" onclick="event.stopPropagation();window.open(\'https://wa.me/'+waDigits+'\',\'_blank\')">WhatsApp</button>' : '')
+        +'</div>'
+      +'</div>'
+    +'</div>';
+  }).join('');
+}
+
+export async function ldpSubmitTenant() {
+  var listing_id = document.getElementById('ldp-nt-listing')?.value;
+  var name = document.getElementById('ldp-nt-name')?.value.trim();
+  var phone = document.getElementById('ldp-nt-phone')?.value.trim();
+  var unit_label = document.getElementById('ldp-nt-unit')?.value.trim();
+  var monthly_rent = Number(document.getElementById('ldp-nt-rent')?.value);
+  var lease_start = document.getElementById('ldp-nt-lease-start')?.value || null;
+  if (!listing_id || !name || !phone || !monthly_rent) { ldpToast('Property, name, phone and rent are required'); return; }
+  try {
+    const res = await fetch('/api/landlord/tenants', {
+      method: 'POST', headers: crmAuthHeaders(),
+      body: JSON.stringify({ listing_id, name, phone, unit_label, monthly_rent, lease_start }),
+    });
+    const data = await res.json();
+    if (!res.ok) { ldpToast(data.error || 'Failed to add tenant'); return; }
+    ldpToast('Tenant added ✓');
+    document.getElementById('ldp-tenant-form').style.display = 'none';
+    await ldpLoadAll(true);
+    ldpRenderTenants();
+    ldpUpdateSummaries();
+    ldpPopulateSelects();
+  } catch (err) { console.error(err); ldpToast('Unable to add tenant — check your connection'); }
+}
+
+export async function ldpSubmitMaintenance() {
+  var tenantSel = document.getElementById('ldp-maint-tenant');
+  var tenant_id = tenantSel?.value;
+  var listing_id = tenantSel?.selectedOptions[0]?.dataset.listing;
+  var title = document.getElementById('ldp-maint-title')?.value.trim();
+  var priority = document.getElementById('ldp-maint-priority')?.value;
+  if (!title) { ldpToast('Issue title is required'); return; }
+  try {
+    const res = await fetch('/api/maintenance', {
+      method: 'POST', headers: crmAuthHeaders(),
+      body: JSON.stringify({ listing_id: listing_id || undefined, tenant_id: tenant_id || undefined, title, priority }),
+    });
+    const data = await res.json();
+    if (!res.ok) { ldpToast(data.error || 'Failed to log request'); return; }
+    ldpToast('Maintenance request logged ✓');
+    document.getElementById('ldp-maint-form').style.display = 'none';
+    const maintRes = await fetch('/api/maintenance', { headers: crmAuthHeaders() });
+    if (maintRes.ok) LDP_MAINTENANCE = await maintRes.json();
+    ldpRenderMaintFull();
+    ldpUpdateSummaries();
+    ldpRefreshActivity();
+  } catch (err) { console.error(err); ldpToast('Unable to log request — check your connection'); }
+}
+
+var LDP_NOTIF_PREF_KEYS = ['rent_payment_received', 'rent_overdue_alert', 'maintenance_request', 'new_tenant_message', 'lease_expiry'];
+
+export async function ldpSaveNotificationPreferences() {
+  var updates = {};
+  LDP_NOTIF_PREF_KEYS.forEach(function(key) {
+    var box = document.getElementById('ldp-pref-' + key);
+    if (box) updates[key] = box.checked;
+  });
+  try {
+    const res = await fetch('/api/landlord/notification-preferences', {
+      method: 'PUT', headers: crmAuthHeaders(), body: JSON.stringify(updates),
+    });
+    const data = await res.json();
+    if (!res.ok) { ldpToast(data.error || 'Failed to save preferences'); return; }
+    LDP_NOTIF_PREFS = data;
+    ldpToast('Notification preferences saved ✓');
+  } catch (err) { console.error(err); ldpToast('Unable to save — check your connection'); }
+}
+
+export async function ldpSaveProfile() {
+  var name = document.getElementById('ldp-set-name')?.value.trim();
+  var phone = document.getElementById('ldp-set-phone')?.value.trim();
+  try {
+    const res = await fetch('/api/auth/me', {
+      method: 'PUT', headers: crmAuthHeaders(), body: JSON.stringify({ name, phone }),
+    });
+    const data = await res.json();
+    if (!res.ok) { ldpToast(data.error || 'Failed to save'); return; }
+    window.currentUser = data;
+    ldpUpdateSummaries();
+    ldpToast('Profile saved ✓');
+  } catch (err) { console.error(err); ldpToast('Unable to save — check your connection'); }
+}
+
+// ── Render: Full Rent Collection view ─────────────────────────
+function ldpRenderRentFull() {
+  var el = document.getElementById('ldp-rent-full'); if (!el) return;
+  if (!LDP_RENT.length) {
+    el.innerHTML = '<div style="text-align:center;padding:40px;color:#8B8880;font-size:13px;">No rent charges yet. Generate this month\'s rent from the button above.</div>';
+    return;
+  }
+  el.innerHTML = LDP_RENT.map(function(p) {
+    var d = p.due_date ? new Date(p.due_date) : null;
+    var day = d ? String(d.getDate()).padStart(2, '0') : '—';
+    var mon = d ? d.toLocaleDateString('en-KE', { month: 'short' }) : '';
+    var displayStatus = p.status === 'pending' && d && d < new Date() ? 'overdue' : p.status;
+    return '<div class="ldp-pay-item">'
+      +'<div class="ldp-pay-date"><div class="ldp-pay-day">'+day+'</div><div class="ldp-pay-month">'+mon+'</div></div>'
+      +'<div class="ldp-pay-info"><div class="ldp-pay-tenant">'+p.tenant_name+'</div><div class="ldp-pay-prop">'+(p.unit_label||'')+' · '+p.period+'</div></div>'
+      +'<span class="ldp-pay-status '+(displayStatus==='pending'?'due':displayStatus)+'">'+(p.status==='paid'?'Paid':displayStatus==='overdue'?'Overdue':'Due')+'</span>'
+      +(p.status!=='paid'?'<button class="ldp-remind-btn" style="margin-right:6px;" onclick="ldpCollectRentMpesa('+p.id+')">📲 Collect via M-Pesa</button>':'')
+      +(p.status!=='paid'?'<button class="ldp-remind-btn" onclick="ldpMarkRentPaid('+p.id+')">✓ Mark Paid</button>':'')
+      +'<div class="ldp-pay-amt">'+Number(p.amount).toLocaleString()+'</div>'
+    +'</div>';
+  }).join('');
+}
+
+export async function ldpGenerateRent() {
+  var period = new Date().toISOString().slice(0, 7);
+  try {
+    const res = await fetch('/api/landlord/rent/generate', {
+      method: 'POST', headers: crmAuthHeaders(), body: JSON.stringify({ period }),
+    });
+    const data = await res.json();
+    if (!res.ok) { ldpToast(data.error || 'Failed to generate rent'); return; }
+    ldpToast(data.message);
+    await ldpLoadAll(true);
+    ldpRenderRentFull();
+    ldpRenderTenants();
+    ldpRenderOccChart();
+  } catch (err) { console.error(err); ldpToast('Unable to generate rent — check your connection'); }
+}
+
+export async function ldpMarkRentPaid(id) {
+  try {
+    const res = await fetch('/api/landlord/rent/'+id+'/paid', {
+      method: 'PATCH', headers: crmAuthHeaders(), body: JSON.stringify({}),
+    });
+    const data = await res.json();
+    if (!res.ok) { ldpToast(data.error || 'Failed to mark as paid'); return; }
+    const row = LDP_RENT.find(function(r) { return r.id === id; });
+    if (row) { row.status = 'paid'; row.paid_date = new Date().toISOString().split('T')[0]; }
+    ldpRenderRentFull();
+    ldpRenderTenants();
+    ldpRefreshActivity();
+    ldpToast('Marked as paid ✓');
+  } catch (err) { console.error(err); ldpToast('Unable to update — check your connection'); }
+}
+
+// Fires a real STK push at the tenant's own phone on file (the server
+// derives it from tenants.phone -- see /api/mpesa/stk -- so this never needs
+// to ask the landlord for it). Reuses the same modal/polling UX as stay
+// booking payments via startStkPayment's generalized source_table option.
+export function ldpCollectRentMpesa(id) {
+  var row = LDP_RENT.find(function(r) { return r.id === id; });
+  if (!row) return;
+  startStkPayment({
+    sourceTable: 'rent_payments', sourceId: id,
+    phone: row.tenant_phone || null,
+    amount: row.amount,
+    description: 'Rent — ' + (row.unit_label || row.tenant_name || ''),
+    successMessage: 'Payment confirmed! Rent has been recorded as paid.',
+    onSuccess: async function() { await ldpLoadAll(true); ldpRenderRentFull(); ldpRenderTenants(); ldpUpdateSummaries(); },
+  });
+}
+
+// ── Balance / Withdraw (payment ledger) ───────────────────────
+async function ldpLoadBalance() {
+  try {
+    const res = await fetch('/api/payouts/balance', { headers: crmAuthHeaders() });
+    if (!res.ok) return;
+    const bal = await res.json();
+    const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = 'KES ' + Number(v).toLocaleString(); };
+    set('ldp-balance-available', bal.available);
+    set('ldp-balance-pending', bal.pending);
+  } catch (err) { console.error('Failed to load balance:', err); }
+}
+
+export async function ldpWithdraw() {
+  const availEl = document.getElementById('ldp-balance-available');
+  const amountStr = prompt('Withdraw how much? (KES)' + (availEl ? '\nAvailable: ' + availEl.textContent : ''));
+  if (!amountStr) return;
+  const amount = Number(amountStr);
+  if (!Number.isFinite(amount) || amount <= 0) { ldpToast('Enter a valid amount'); return; }
+  try {
+    const res = await fetch('/api/payouts', { method: 'POST', headers: crmAuthHeaders(), body: JSON.stringify({ amount }) });
+    const data = await res.json();
+    if (!res.ok) { ldpToast(data.error || 'Unable to withdraw'); return; }
+    ldpToast(data.status === 'pending_approval' ? 'Withdrawal submitted — awaiting admin approval ✓' : 'Withdrawal initiated ✓');
+    ldpLoadBalance();
+  } catch (err) { console.error(err); ldpToast('Unable to reach the server — check your connection'); }
+}
+
+// ── Rent Collection Premium subscription ──────────────────────
+// WI-22: the Landlord Portal dashboard had a hardcoded "Portfolio Manager ·
+// Active Subscription · Renews May 1, 2026" banner that every landlord saw
+// whether or not they had ever subscribed. The real state was already being
+// fetched here, but only rendered into #ldp-subscription-body over in
+// Settings, so the two views of the same fact disagreed. Both are now painted
+// from this one response, so they cannot drift again.
+function ldpRenderSubscriptionBanner(state, sub) {
+  const el = document.getElementById('ldp-sub-banner');
+  if (!el) return;
+  const b = subscriptionBanner(state, sub);
+  const muted = b.status === 'active' ? '' : ' style="background:var(--sur2);color:var(--stone);"';
+  const gotoSettings = 'ldpNav(document.querySelector(\'.ldp-nav-item:last-child\'),\'ldp-settings\')';
+  const button = b.action === 'manage'
+    ? '<button class="ldp-btn-outline" onclick="' + gotoSettings + '">Manage →</button>'
+    : b.action === 'plans'
+      ? '<button class="ldp-btn-outline" onclick="' + gotoSettings + '">See plans →</button>'
+      : '';
+  el.style.display = '';
+  el.innerHTML = '<div class="ldp-sub-badge"' + muted + '>' + escapeHtml(b.badge) + '</div>'
+    + '<div style="flex:1">'
+      + '<div style="font-size:13.5px;font-weight:600;color:var(--dark);">' + escapeHtml(b.title) + '</div>'
+      + '<div style="font-size:12px;color:var(--stone);margin-top:2px;">' + escapeHtml(b.detail) + '</div>'
+    + '</div>'
+    + button;
+}
+
+async function ldpLoadSubscription() {
+  const el = document.getElementById('ldp-subscription-body');
+  try {
+    const res = await fetch('/api/landlord/subscription', { headers: crmAuthHeaders() });
+    if (!res.ok) {
+      if (el) el.innerHTML = '<div style="color:var(--stone);font-size:13px;">Unable to load subscription status.</div>';
+      ldpRenderSubscriptionBanner('error');
+      return;
+    }
+    const sub = await res.json();
+    ldpRenderSubscriptionBanner('ok', sub);
+    if (!el) return;
+    if (sub.active) {
+      const next = sub.next_charge_at ? new Date(sub.next_charge_at).toLocaleDateString('en-KE', { year: 'numeric', month: 'short', day: 'numeric' }) : '—';
+      el.innerHTML = '<div><span class="ldp-pill high">Active</span></div>'
+        + '<div style="font-size:13px;color:var(--dark);">KES ' + Number(sub.amount).toLocaleString() + '/month · next charge ' + next + '</div>'
+        + '<button class="ldp-btn-outline" style="margin-left:auto;" onclick="ldpCancelSubscription()">Cancel</button>';
+    } else {
+      el.innerHTML = '<div style="font-size:13px;color:var(--stone);flex:1;min-width:220px;">Not subscribed. Subscribing unlocks nothing extra today — rent collection already works — this is OMARI\'s recurring fee for the feature.</div>'
+        + '<button class="ldp-btn-gold" onclick="ldpSubscribeToPremium()">Subscribe</button>';
+    }
+  } catch (err) {
+    console.error('Failed to load subscription:', err);
+    if (el) el.innerHTML = '<div style="color:var(--stone);font-size:13px;">Unable to reach the server — check your connection.</div>';
+    ldpRenderSubscriptionBanner('error');
+  }
+}
+
+export async function ldpSubscribeToPremium() {
+  try {
+    const res = await fetch('/api/landlord/subscription/subscribe', { method: 'POST', headers: crmAuthHeaders() });
+    const data = await res.json();
+    if (!res.ok) { ldpToast(data.error || 'Unable to subscribe'); return; }
+    ldpToast('Subscribed ✓');
+    ldpLoadSubscription();
+  } catch (err) { console.error(err); ldpToast('Unable to reach the server — check your connection'); }
+}
+
+export async function ldpCancelSubscription() {
+  if (!confirm('Cancel your Rent Collection Premium subscription?')) return;
+  try {
+    const res = await fetch('/api/landlord/subscription/cancel', { method: 'POST', headers: crmAuthHeaders() });
+    const data = await res.json();
+    if (!res.ok) { ldpToast(data.error || 'Unable to cancel'); return; }
+    ldpToast('Subscription cancelled');
+    ldpLoadSubscription();
+  } catch (err) { console.error(err); ldpToast('Unable to reach the server — check your connection'); }
+}
+
+// ── Render: Full Maintenance view ─────────────────────────────
+function ldpRenderMaintFull() {
+  var el = document.getElementById('ldp-maint-full'); if (!el) return;
+  if (!LDP_MAINTENANCE.length) {
+    el.innerHTML = '<div style="text-align:center;padding:40px;color:#8B8880;font-size:13px;">No maintenance requests yet.</div>';
+    return;
+  }
+  var validPriority = ['urgent', 'high', 'medium', 'low'];
+  el.innerHTML = LDP_MAINTENANCE.map(function(item) {
+    var priority = validPriority.includes(item.priority) ? item.priority : 'medium';
+    var badge = item.status === 'completed' || item.status === 'done' ? 'done' : item.status === 'new' ? 'new' : 'prog';
+    var badgeLabel = badge === 'done' ? 'Done' : badge === 'new' ? 'New' : (item.status || 'In Progress');
+    var when = item.created_at ? new Date(item.created_at).toLocaleDateString('en-KE', { month: 'short', day: 'numeric' }) : '';
+    return '<div class="ldp-maint-item">'
+      +'<div class="ldp-maint-bar '+priority+'"></div>'
+      +'<div style="flex:1;">'
+        +'<div class="ldp-maint-title">'+item.title+'</div>'
+        +'<div class="ldp-maint-meta">'+ldpPropTitle(item.listing_id)+' · Submitted '+when+(item.assigned_to?' · Assigned to '+item.assigned_to:'')+'</div>'
+        +(badge!=='done'?'<button class="ldp-remind-btn" style="background:var(--gold);color:#0F0E0A;border:none;" onclick="assignProviderForProblem(\''+item.title.replace(/'/g,"\\'")+'\')">🔧 Find Provider →</button>':'')
+        +(badge!=='done'?'<button class="ldp-remind-btn" onclick="ldpMarkMaintDone('+item.id+')">✓ Mark Done</button>':'')
+      +'</div>'
+      +'<span class="ldp-maint-badge '+badge+'">'+badgeLabel+'</span>'
+    +'</div>';
+  }).join('');
+}
+
+export async function ldpMarkMaintDone(id) {
+  try {
+    const res = await fetch('/api/maintenance/'+id, {
+      method: 'PATCH', headers: crmAuthHeaders(), body: JSON.stringify({ status: 'completed' }),
+    });
+    const data = await res.json();
+    if (!res.ok) { ldpToast(data.error || 'Failed to update'); return; }
+    const row = LDP_MAINTENANCE.find(function(r) { return r.id === id; });
+    if (row) row.status = 'completed';
+    ldpRenderMaintFull();
+    ldpRefreshActivity();
+    ldpToast('Marked as done ✓');
+  } catch (err) { console.error(err); ldpToast('Unable to update — check your connection'); }
+}
+
+// ── Render: Analytics ────────────────────────────────────────
+function ldpRenderAnalytics() {
+  var el = document.getElementById('ldp-income-chart-wrap'); if (!el) return;
+  var trend = LDP_OVERVIEW.income_trend || [];
+  if (!trend.length) {
+    el.innerHTML = '<div style="text-align:center;padding:40px;color:#8B8880;font-size:13px;">No paid rent yet — income trend will appear once rent is collected.</div>';
+    return;
+  }
+  var totals = trend.map(function(t) { return t.total; });
+  var maxInc = Math.max.apply(null, totals, 1);
+  var best   = trend.reduce(function(a, b) { return b.total > a.total ? b : a; });
+  var avg    = totals.reduce(function(a, b) { return a + b; }, 0) / totals.length;
+  var ytd    = trend.filter(function(t) { return t.period.startsWith(String(new Date().getFullYear())); })
+    .reduce(function(s, t) { return s + t.total; }, 0);
+
+  var chartHtml = '<div class="ldp-income-chart">'
+    + trend.map(function(t, i) {
+        var h = Math.round((t.total / maxInc) * 72);
+        return '<div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;">'
+          +'<div class="ldp-income-bar'+(i === trend.length - 1 ? ' this' : '')+'" style="height:'+h+'px;width:100%;" title="KES '+t.total.toLocaleString()+'"></div>'
+          +'<div class="ldp-income-lbl">'+t.period+'</div>'
+        +'</div>';
+      }).join('')
+  + '</div>';
+  chartHtml += '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:16px;">'
+    + '<div style="background:#252420;border-radius:8px;padding:12px;border:1px solid rgba(255,255,255,.07);"><div style="font-size:10px;color:#8B8880;text-transform:uppercase;letter-spacing:.08em;margin-bottom:4px;">Best Period</div><div style="font-family:\'Playfair Display\',serif;font-size:18px;color:#FAFAF8;">'+best.period+'</div><div style="font-size:11px;color:#27AE60;">KES '+best.total.toLocaleString()+'</div></div>'
+    + '<div style="background:#252420;border-radius:8px;padding:12px;border:1px solid rgba(255,255,255,.07);"><div style="font-size:10px;color:#8B8880;text-transform:uppercase;letter-spacing:.08em;margin-bottom:4px;">Period Avg</div><div style="font-family:\'Playfair Display\',serif;font-size:18px;color:#FAFAF8;">KES '+Math.round(avg).toLocaleString()+'</div></div>'
+    + '<div style="background:#252420;border-radius:8px;padding:12px;border:1px solid rgba(255,255,255,.07);"><div style="font-size:10px;color:#8B8880;text-transform:uppercase;letter-spacing:.08em;margin-bottom:4px;">YTD Total</div><div style="font-family:\'Playfair Display\',serif;font-size:18px;color:#FAFAF8;">KES '+ytd.toLocaleString()+'</div></div>'
+  + '</div>';
+  el.innerHTML = chartHtml;
+}
+
+// ── Income Statement (WI-35) ───────────────────────────────────
+// Lazily fetched (not part of ldpLoadAll()) since it's a per-year report, not
+// dashboard-summary data every portal open needs -- loaded on first nav into
+// the view and again whenever the year/property picker changes.
+function ldpIncomeStatementQuery() {
+  var yearSel = document.getElementById('ldp-is-year');
+  var propSel = document.getElementById('ldp-is-property');
+  var year = yearSel && yearSel.value ? yearSel.value : new Date().getFullYear();
+  var propertyId = propSel ? propSel.value : '';
+  return 'year=' + encodeURIComponent(year) + (propertyId ? '&property_id=' + encodeURIComponent(propertyId) : '');
+}
+
+export async function ldpLoadIncomeStatement() {
+  try {
+    const res = await fetch('/api/landlord/income-statement?' + ldpIncomeStatementQuery(), { headers: crmAuthHeaders() });
+    if (!res.ok) { ldpToast('Unable to load income statement'); return; }
+    LDP_INCOME_STATEMENT = await res.json();
+    ldpRenderIncomeStatement();
+  } catch (err) { console.error(err); ldpToast('Unable to reach the server — check your connection'); }
+}
+
+function ldpRenderIncomeStatement() {
+  var data = LDP_INCOME_STATEMENT;
+  if (!data) return;
+  var setTxt = function(id, v) { var el = document.getElementById(id); if (el) el.textContent = v; };
+  var kes = function(n) { return 'KES ' + Number(n || 0).toLocaleString(); };
+
+  setTxt('ldp-is-income', kes(data.summary.income));
+  setTxt('ldp-is-expenses', kes(data.summary.expenses));
+  setTxt('ldp-is-net', kes(data.summary.net));
+
+  var subNote = document.getElementById('ldp-is-sub-note');
+  if (subNote) {
+    subNote.textContent = data.summary.subscription_expense > 0
+      ? 'Includes ' + kes(data.summary.subscription_expense) + ' in OMARI subscription premium — a platform-wide cost billed once per landlord, not attributed to any single property below.'
+      : '';
+  }
+
+  var monthlyBody = document.getElementById('ldp-is-monthly-body');
+  if (monthlyBody) {
+    var periods = Object.keys(data.monthly_breakdown).sort();
+    monthlyBody.innerHTML = periods.map(function(period) {
+      var m = data.monthly_breakdown[period];
+      return '<tr><td>'+period+'</td><td>'+kes(m.income)+'</td><td>'+kes(m.maintenance_expense)+'</td>'
+        +'<td>'+kes(m.subscription_expense)+'</td><td>'+kes(m.expenses)+'</td>'
+        +'<td style="color:'+(m.net>=0?'#27AE60':'#E74C3C')+';">'+kes(m.net)+'</td></tr>';
+    }).join('');
+  }
+
+  var propBody = document.getElementById('ldp-is-property-body');
+  if (propBody) {
+    propBody.innerHTML = data.per_property.length ? data.per_property.map(function(p) {
+      return '<tr><td>'+escapeHtml(p.title)+'</td><td>'+kes(p.income)+'</td><td>'+kes(p.maintenance_expense)+'</td>'
+        +'<td style="color:'+(p.net>=0?'#27AE60':'#E74C3C')+';">'+kes(p.net)+'</td></tr>';
+    }).join('') : '<tr><td colspan="4" style="text-align:center;color:#8B8880;padding:16px;">No income or expenses recorded for this year yet</td></tr>';
+  }
+}
+
+export async function ldpExportIncomeStatementCsv() {
+  var qs = ldpIncomeStatementQuery();
+  try {
+    const res = await fetch('/api/landlord/income-statement.csv?' + qs, { headers: crmAuthHeaders() });
+    if (!res.ok) { ldpToast('Unable to export CSV'); return; }
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const yearSel = document.getElementById('ldp-is-year');
+    const year = yearSel && yearSel.value ? yearSel.value : new Date().getFullYear();
+    const a = document.createElement('a');
+    a.href = url; a.download = 'omari-income-statement-' + year + '.csv';
+    document.body.appendChild(a); a.click(); a.remove();
+    URL.revokeObjectURL(url);
+  } catch (err) { console.error(err); ldpToast('Unable to export — check your connection'); }
+}
+
+// ── Render: Documents ────────────────────────────────────────
+var LDP_DOC_ICONS = { lease: '📄', id: '🪪', receipt: '🧾', compliance: '📋', other: '📁' };
+function ldpFileSize(bytes) {
+  if (!bytes) return '';
+  if (bytes < 1024) return bytes + ' B';
+  if (bytes < 1024 * 1024) return Math.round(bytes / 1024) + ' KB';
+  return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
+}
+function ldpRenderDocs() {
+  var el = document.getElementById('ldp-docs-list'); if (!el) return;
+  var body = !LDP_DOCS.length
+    ? '<div style="text-align:center;padding:40px;color:#8B8880;font-size:13px;">No documents uploaded yet.</div>'
+    : LDP_DOCS.map(function(d) {
+        var when = d.created_at ? new Date(d.created_at).toLocaleDateString('en-KE', { year: 'numeric', month: 'short', day: 'numeric' }) : '';
+        return '<div class="ldp-doc-item">'
+          +'<div class="ldp-doc-icon">'+(LDP_DOC_ICONS[d.category] || '📁')+'</div>'
+          +'<div style="flex:1;cursor:pointer;" onclick="ldpDownloadDocument('+d.id+',\''+d.filename.replace(/'/g,"\\'")+'\')"><div class="ldp-doc-name">'+d.filename+'</div><div class="ldp-doc-meta">'+d.category+' · '+when+' · '+ldpFileSize(d.file_size)+'</div></div>'
+          +'<div class="ldp-doc-dl" onclick="ldpDownloadDocument('+d.id+',\''+d.filename.replace(/'/g,"\\'")+'\')">↓ Download</div>'
+          +'<button class="ldp-wa-btn" style="margin-left:8px;" onclick="ldpDeleteDocument('+d.id+')">✕</button>'
+        +'</div>';
+      }).join('');
+  el.innerHTML = '<div class="ldp-card-hdr"><div class="ldp-card-title">All Documents</div>'
+    +'<span class="ldp-card-act" onclick="document.getElementById(\'ldp-doc-file-input\').click()">＋ Upload</span></div>'
+    +'<div class="ldp-card-body" style="padding-top:6px;padding-bottom:6px;">'+body+'</div>';
+}
+
+export async function ldpDownloadDocument(id, filename) {
+  try {
+    const res = await fetch('/api/landlord/documents/'+id+'/file', { headers: crmAuthHeaders() });
+    if (!res.ok) { ldpToast('Unable to download document'); return; }
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = filename;
+    document.body.appendChild(a); a.click(); a.remove();
+    URL.revokeObjectURL(url);
+  } catch (err) { console.error(err); ldpToast('Unable to download — check your connection'); }
+}
+
+export async function ldpUploadDocumentFile(file) {
+  if (!file) return;
+  const body = new FormData();
+  body.append('file', file);
+  body.append('category', 'other');
+  try {
+    const token = localStorage.getItem('omari_token');
+    const res = await fetch('/api/landlord/documents', {
+      method: 'POST',
+      headers: token ? { Authorization: 'Bearer ' + token } : {},
+      body,
+    });
+    const data = await res.json();
+    if (!res.ok) { ldpToast(data.error || 'Upload failed'); return; }
+    ldpToast('Document uploaded ✓');
+    const docsRes = await fetch('/api/landlord/documents', { headers: crmAuthHeaders() });
+    if (docsRes.ok) LDP_DOCS = await docsRes.json();
+    ldpRenderDocs();
+  } catch (err) { console.error(err); ldpToast('Unable to upload — check your connection'); }
+}
+
+// ── Listing ownership verification upload ─────────────────────
+// The shared hidden file input isn't tied to a listing by itself, so the
+// button that opens it records which listing this upload is for first.
+var LDP_VERIFY_TARGET_LISTING_ID = null;
+export function ldpStartVerificationUpload(listingId) {
+  LDP_VERIFY_TARGET_LISTING_ID = listingId;
+  var input = document.getElementById('ldp-verify-file-input');
+  if (input) input.click();
+}
+
+export async function ldpUploadVerificationFile(file) {
+  if (!file || !LDP_VERIFY_TARGET_LISTING_ID) return;
+  var listingId = LDP_VERIFY_TARGET_LISTING_ID;
+  const body = new FormData();
+  body.append('document', file);
+  body.append('document_type', 'title_deed');
+  try {
+    const token = localStorage.getItem('omari_token');
+    const res = await fetch('/api/listings/'+listingId+'/verification', {
+      method: 'POST',
+      headers: token ? { Authorization: 'Bearer ' + token } : {},
+      body,
+    });
+    const data = await res.json();
+    if (!res.ok) { ldpToast(data.error || 'Upload failed'); return; }
+    ldpToast('Verification document submitted ✓');
+    await ldpLoadAll(true);
+    ldpRenderProperties();
+  } catch (err) { console.error(err); ldpToast('Unable to upload — check your connection'); }
+}
+
+export async function ldpDeleteDocument(id) {
+  try {
+    const res = await fetch('/api/landlord/documents/'+id, { method: 'DELETE', headers: crmAuthHeaders() });
+    const data = await res.json();
+    if (!res.ok) { ldpToast(data.error || 'Delete failed'); return; }
+    LDP_DOCS = LDP_DOCS.filter(function(d) { return d.id !== id; });
+    ldpRenderDocs();
+    ldpToast('Document deleted');
+  } catch (err) { console.error(err); ldpToast('Unable to delete — check your connection'); }
+}
+
+// ── Render: Properties full view ─────────────────────────────
+function ldpRenderProperties() {
+  var el = document.getElementById('ldp-props-full'); if (!el) return;
+  var list = LDP_SEARCH_FILTER ? LDP_PROPERTIES.filter(ldpPropertyMatchesFilter) : LDP_PROPERTIES;
+  if (!LDP_PROPERTIES.length) {
+    el.innerHTML = '<div style="text-align:center;padding:40px;color:#8B8880;font-size:13px;">No properties listed yet. Use "Add Property" to list your first one.</div>';
+    return;
+  }
+  if (!list.length) {
+    el.innerHTML = '<div style="text-align:center;padding:40px;color:#8B8880;font-size:13px;">No properties match "'+LDP_SEARCH_FILTER+'".</div>';
+    return;
+  }
+  el.innerHTML = '<div style="overflow-x:auto;"><table class="ldp-table"><thead><tr>'
+    +'<th>Property</th><th>Occupancy</th><th>Price</th><th>Status</th><th>Actions</th>'
+  +'</tr></thead><tbody>'
+  + list.map(function(p) {
+      var occupied = LDP_TENANTS.some(function(t) { return t.listing_id === p.id && t.status === 'active'; });
+      var st = p.status === 'live' ? 'Active' : p.status === 'pending' ? 'Pending Review' : p.status;
+      var tier = p.verification_tier;
+      var verifyCell = tier === 'verified'
+        ? '<span class="ldp-pill high"><span class="ldp-dot2"></span>Verified</span>'
+        : tier === 'pending'
+        ? '<span class="ldp-pill mid"><span class="ldp-dot2"></span>Pending Review</span>'
+        : tier === 'rejected'
+        ? '<span class="ldp-pill low"><span class="ldp-dot2"></span>Rejected</span> <span class="ldp-card-act" onclick="ldpStartVerificationUpload('+p.id+')">Resubmit</span>'
+        : '<span class="ldp-card-act" onclick="ldpStartVerificationUpload('+p.id+')">Submit for Verification</span>';
+      return '<tr>'
+        +'<td><div class="ldp-prop-name">'+p.title+'</div><div class="ldp-prop-loc">📍 '+(p.area || p.town)+', '+p.county+'</div></td>'
+        +'<td><span class="ldp-pill '+(occupied ? 'high' : 'low')+'"><span class="ldp-dot2"></span>'+(occupied ? 'Occupied' : 'Vacant')+'</span></td>'
+        +'<td>KES '+Number(p.price).toLocaleString()+'</td>'
+        +'<td><span class="ldp-pill '+(p.status==='live'?'high':'mid')+'">'+st+'</span></td>'
+        +'<td>'+verifyCell+' <span class="ldp-card-act" onclick="openShareModal('+p.id+')">📢 Share</span></td>'
+      +'</tr>';
+    }).join('')
+  +'</tbody></table></div>';
+}
+
+// ── Render: Message threads ───────────────────────────────────
+// /api/messages is generic (sender/recipient ids, no names) -- group into
+// threads by counterpart id client-side, same approach as the buyer-facing
+// messages page.
+function ldpThreads() {
+  var myId = window.currentUser && window.currentUser.id;
+  var byContact = {};
+  LDP_MESSAGES.forEach(function(m) {
+    var contactId = m.sender_id === myId ? m.recipient_id : m.sender_id;
+    if (!byContact[contactId]) byContact[contactId] = [];
+    byContact[contactId].push(m);
+  });
+  return Object.keys(byContact).map(function(cid) {
+    var msgs = byContact[cid].sort(function(a, b) { return new Date(a.created_at) - new Date(b.created_at); });
+    var last = msgs[msgs.length - 1];
+    var unread = msgs.some(function(m) { return !m.read && m.recipient_id === myId; });
+    return { contactId: Number(cid), msgs: msgs, last: last, unread: unread };
+  }).sort(function(a, b) { return new Date(b.last.created_at) - new Date(a.last.created_at); });
+}
+function ldpRenderMsgThreads() {
+  var el = document.getElementById('ldp-msg-threads'); if (!el) return;
+  var threads = ldpThreads();
+  if (!threads.length) {
+    el.innerHTML = '<div style="padding:24px;text-align:center;color:#8B8880;font-size:13px;">No messages yet.</div>';
+    return;
+  }
+  el.innerHTML = threads.map(function(t) {
+    var time = new Date(t.last.created_at).toLocaleDateString('en-KE', { month: 'short', day: 'numeric' });
+    var active = t.contactId === _ldpActiveMsgThread;
+    return '<div onclick="ldpOpenThread('+t.contactId+')" style="padding:12px 14px;border-bottom:1px solid var(--bdr);cursor:pointer;display:flex;gap:9px;align-items:center;background:'+(active?'var(--sur2)':'var(--sur)')+';">'
+      +'<div style="width:34px;height:34px;border-radius:50%;background:#C8A84B;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:12px;color:#0F0E0A;flex-shrink:0;">#'+t.contactId+'</div>'
+      +'<div style="flex:1;min-width:0;">'
+        +'<div style="display:flex;justify-content:space-between;margin-bottom:2px;">'
+          +'<span style="font-size:12.5px;font-weight:'+(t.unread?'600':'400')+';color:var(--dark);">Contact #'+t.contactId+'</span>'
+          +(t.unread?'<span style="width:7px;height:7px;border-radius:50%;background:var(--gold);flex-shrink:0;margin-top:5px;"></span>':'<span style="font-size:10px;color:var(--stone);">'+time+'</span>')
+        +'</div>'
+        +'<div style="font-size:11.5px;color:var(--stone);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">'+escapeHtml(t.last.body)+'</div>'
+      +'</div>'
+    +'</div>';
+  }).join('');
+  // Only auto-select on the very first render -- ldpOpenThread() itself
+  // calls back into this function to refresh the list's read/unread state,
+  // and this call unconditionally re-opening a thread every time created an
+  // infinite mutual-recursion loop (ldpOpenThread -> ldpRenderMsgThreads ->
+  // ldpOpenThread -> ...) that crashed the tab the moment any thread was
+  // opened -- a real, pre-existing bug this specific test finally surfaced.
+  if (!_ldpActiveMsgThread) ldpOpenThread(threads[0].contactId, false);
+}
+
+// Below 700px (see main.css), the thread list and the active conversation
+// take turns filling the whole width -- same fix as the main My Messages
+// page. userInitiated defaults true (a real tap on a thread) so the
+// unmodified onclick="ldpOpenThread(id)" calls above still switch to the
+// conversation view; the initial auto-load call above passes false so a
+// mobile visitor lands on the thread list first, not straight into a chat.
+export function ldpCloseMobileThread(){
+  var grid = document.getElementById('ldp-msg-grid');
+  if (grid) grid.classList.remove('conversation-active');
+}
+
+export function ldpOpenThread(contactId, userInitiated) {
+  _ldpActiveMsgThread = contactId;
+  var myId = window.currentUser && window.currentUser.id;
+  var thread = ldpThreads().find(function(t) { return t.contactId === contactId; });
+  var body = document.getElementById('ldp-msg-body'); if (!body || !thread) return;
+  if (userInitiated !== false) {
+    var grid = document.getElementById('ldp-msg-grid');
+    if (grid) grid.classList.add('conversation-active');
+  }
+  body.style.alignItems = 'flex-start';
+  body.style.padding = '16px';
+  body.innerHTML = thread.msgs.map(function(m) {
+    var isMe = m.sender_id === myId;
+    var time = new Date(m.created_at).toLocaleString('en-KE', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+    return '<div style="display:flex;'+(isMe?'justify-content:flex-end':'justify-content:flex-start')+';margin-bottom:10px;">'
+      +'<div style="max-width:75%;background:'+(isMe?'rgba(212,175,55,.14)':'#252420')+';border-radius:10px;padding:10px 13px;font-size:12.5px;line-height:1.55;color:'+(isMe?'var(--gold)':'#E8E5DF')+';">'
+        +'<div>'+escapeHtml(m.body)+'</div>'
+        +'<div style="font-size:10px;color:#8B8880;margin-top:4px;text-align:'+(isMe?'right':'left')+';">'+time+'</div>'
+      +'</div>'
+    +'</div>';
+  }).join('');
+  body.scrollTop = body.scrollHeight;
+
+  // Mark unread messages from this contact as read
+  thread.msgs.filter(function(m) { return !m.read && m.recipient_id === myId; }).forEach(function(m) {
+    fetch('/api/messages/'+m.id+'/read', { method: 'PATCH', headers: crmAuthHeaders() }).catch(function() {});
+    m.read = true;
+  });
+  ldpRenderMsgThreads();
+}
+
+export async function ldpSendMsg() {
+  var inp = document.getElementById('ldp-msg-input'); if (!inp || !inp.value.trim()) return;
+  var text = inp.value.trim();
+  if (!_ldpActiveMsgThread) return;
+  try {
+    const res = await fetch('/api/messages', {
+      method: 'POST', headers: crmAuthHeaders(),
+      body: JSON.stringify({ recipient_id: _ldpActiveMsgThread, body: text }),
+    });
+    const data = await res.json();
+    if (!res.ok) { ldpToast(data.error || 'Failed to send'); return; }
+    inp.value = '';
+    LDP_MESSAGES.push({
+      id: data.id, sender_id: window.currentUser.id, recipient_id: _ldpActiveMsgThread,
+      body: text, read: true, created_at: new Date().toISOString(),
+    });
+    ldpOpenThread(_ldpActiveMsgThread);
+  } catch (err) { console.error(err); ldpToast('Unable to send — check your connection'); }
+}
+
+// ── Session-lifecycle reset, called from app.js ──────────────────────────
+// See this file's header comment for why app.js's resetSessionScopedCaches()
+// stays in app.js but delegates the landlord-portal half of its job here.
+export function resetLandlordPortalCaches(){
+  LDP_TENANTS = []; LDP_DOCS = []; LDP_RENT = []; LDP_MAINTENANCE = []; LDP_PROPERTIES = [];
+  LDP_OVERVIEW = { total_properties: 0, occupied_units: 0, monthly_income: 0, outstanding: 0, income_trend: [] };
+  LDP_MESSAGES = []; LDP_LOADED = false;
+  // Code-review fix (WI-22): this function already cleared the *data* caches
+  // above, but left five more pieces of session-scoped state untouched --
+  // a real leak class, same shape as the tenant/rent leak this function
+  // exists to prevent (see this file's header comment), just not caught the
+  // first time because it's a different set of variables. Concretely proven
+  // for _ldpActiveMsgThread: without this reset, landlord B signing in after
+  // landlord A on the same tab sees A's real message-thread text still
+  // painted in #ldp-msg-body until B happens to click a different thread,
+  // because ldpRenderMsgThreads()'s auto-open-first-thread guard
+  // (`if (!_ldpActiveMsgThread) ...`) stays falsy from A's stale value.
+  // LDP_INCOME_STATEMENT is the same shape of risk with real financial data.
+  LDP_ACTIVITY = []; LDP_NOTIF_PREFS = null; LDP_INCOME_STATEMENT = null; LDP_SEARCH_FILTER = '';
+  _ldpActiveMsgThread = null;
+}
+
+// ── AI-assistant bridge, called from app.js's getAIReplyFull() ──────────
+// See this file's header comment. One function, not five separate getters,
+// since app.js only ever needs the whole snapshot at once, at the moment a
+// chat message is actually sent.
+export function getLandlordAIContext(){
+  return {
+    tenants: LDP_TENANTS,
+    rent: LDP_RENT,
+    maintenance: LDP_MAINTENANCE,
+    properties: LDP_PROPERTIES,
+    overview: LDP_OVERVIEW,
+    propTitle: ldpPropTitle,
+  };
+}
