@@ -1,0 +1,445 @@
+// ── Authentication / session ─────────────────────────────────────────────
+// Extracted from src/js/app.js. Third of the Phase 4 app.js splits called
+// for in IMPLEMENTATION_PLAN.md ("Split app.js into authentication,
+// listings, booking/payment, dashboards, marketplace, landlord, routing,
+// and UI utility modules"). Same leaf-module shape as booking-payment.js
+// (WI-19) and listings.js (WI-20): real state, real fetch calls, and real
+// DOM updates live here; app.js imports what it still needs and re-exposes
+// anything an inline onclick="" attribute in index.html calls by name,
+// since those always run against the global scope.
+//
+// Covers: sign-in, sign-up, sign-out, forgot/reset password, Google
+// Sign-In (including the stuck-popup escape hatch), the password-strength
+// hint shown while typing, and session restore/persistence on page load.
+//
+// window.currentUser and localStorage's 'omari_token' need no ui-primitives
+// wrapper at all, unlike REAL_PROPERTIES_CACHE in the WI-19/WI-20
+// extractions -- neither one ever had an app.js module-scoped ES binding to
+// begin with. Every file in this app, app.js included, has only ever read
+// and written them as bare globals (booking-payment.js and listings.js
+// already do -- see their own source), so this file doing the same is
+// consistent with the existing convention everywhere else, not a new
+// crossing that needs guarding. This module owns *setting* them (on
+// sign-in/sign-up/Google sign-in/sign-out/session-restore); nothing about
+// that requires them to be anything other than what they already are.
+//
+// Two close relatives stay behind in app.js on purpose -- not because
+// they're unrelated, but because their own real dependencies point at state
+// this module has no natural claim to, the same reasoning listings.js's
+// header comment gives for why REAL_PROPERTIES_CACHE/realPropCard() and the
+// SAVED_LISTING_IDS trio stayed put during that extraction:
+//
+//  - resetSessionScopedCaches() stays in app.js because its entire body is
+//    reassigning LDP_*/CRM_* module-scoped variables (Landlord Portal and
+//    Agent CRM cached data) that belong to those features, not to auth --
+//    this function just happens to be *triggered* by sign-in/sign-out, the
+//    same way handleSignOut() triggers refreshSavedHeartIcons() without
+//    SAVED_LISTING_IDS belonging to this module either. Reached here via
+//    ui-primitives.js's resetSessionScopedCaches() wrapper.
+//  - updateProfileDisplay() stays in app.js for the identical reason: past
+//    updating the nav button (now this module's updateNavAuthButton(),
+//    called directly since app.js imports it from here), the rest of its
+//    body calls loadNotifications() (the notifications feature's own
+//    fetch-and-render, used by two other bell dropdowns that have nothing
+//    to do with auth) and updateDashboardLabels() (the dashboard-menu-label
+//    feature). Moving it here would mean this module reaching *back* into
+//    two more app.js-owned features just to satisfy one function's body --
+//    more crossings for no cohesion gain. Reached via ui-primitives.js's
+//    updateProfileDisplay() wrapper.
+//
+// The SAVED_LISTING_IDS trio itself (loadSavedListingIdsCache(),
+// refreshSavedHeartIcons(), and a small new resetSavedListingIds() setter
+// added alongside them) also stays in app.js, per listings.js's own header
+// comment on why they didn't move there either -- reached here via three
+// more ui-primitives.js wrappers of the same shape.
+//
+// RESET_TOKEN moves here from its previous home near the top of app.js: it
+// exists purely to hand handleResetPassword() the ?reset_token=... query
+// param a password-reset email link lands on, which is exactly this
+// module's business. app.js's own SP() router still needs to know whether a
+// token is present (to bounce a token-less visit to /reset-password away
+// again) -- reached via this file's exported hasResetToken(), a normal
+// one-directional import (app.js already imports plenty from this file),
+// not a crossing back into app.js.
+//
+// T (toast) and navigate() (page router, wrapping window.SP) come from
+// ui-primitives.js rather than a direct window.X reference scattered
+// through this file -- see that file's header comment for why every app.js
+// crossing point gets a named wrapper there instead. This file has no OM2/
+// CM (modal open/close) calls at all: none of the moved auth flows open or
+// close a modal.
+
+import {
+  T, navigate,
+  resetSessionScopedCaches, loadSavedListingIdsCache, refreshSavedHeartIcons,
+  resetSavedListingIds, updateProfileDisplay,
+} from './ui-primitives.js';
+import { escapeHtml } from './rendering.js';
+
+// ── Password-reset deep link ─────────────────────────────────────────────
+// Holds the raw token from a password-reset email link (?reset_token=...)
+// for the duration of the reset-password page visit only.
+let RESET_TOKEN = null;
+
+// A reset link lands on a fresh browser tab with no app state, so the token
+// has to be read straight off the URL before anything else runs.
+//
+// The pre-extraction version of this IIFE called SP('reset-password')
+// directly -- safe at any point in app.js's own execution because a
+// `function SP(){...}` declaration is fully hoisted, body included, so the
+// identifier was always callable regardless of source order. navigate()
+// here instead reads window.SP (ui-primitives.js), a plain property that
+// app.js only assigns via a runtime statement (window.SP=SP, near the end
+// of its body) -- not hoisted, so it doesn't exist yet at the point this
+// runs. And this file runs *before* that point unconditionally: as a
+// static dependency of app.js, auth.js's own top-level code (this IIFE
+// included) finishes evaluating before app.js's body starts, let alone
+// reaches its window.SP assignment near the end. Calling navigate()
+// synchronously here -- as the original code's `else openResetPage()`
+// branch did -- throws immediately for every real password-reset link
+// visit and aborts the whole module graph before app.js's body (and every
+// window.X exposure in it) ever runs, breaking the entire app, not just
+// this page. Deferred with the same setTimeout(fn,0) idiom app.js's own
+// bootstrapRouteFromUrl/captureNotifLinkFromUrl IIFEs already use -- though
+// for a different underlying reason (those two call the hoisted bare SP
+// identifier, safe regardless of order; they defer because they read a
+// let/const declared later in app.js, not because of window.SP). Deferring
+// here works for the same structural reason theirs does: by the time the
+// callback actually runs, the full synchronous module-evaluation chain
+// (auth.js, then app.js -- including window.SP=SP -- then main.js) has
+// finished, whatever each callback turns out to need from it.
+(function captureResetTokenFromUrl(){
+  const params = new URLSearchParams(window.location.search);
+  const token = params.get('reset_token');
+  if (!token) return;
+  RESET_TOKEN = token;
+  window.history.replaceState({}, '', window.location.pathname);
+  const openResetPage = () => navigate('reset-password');
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', openResetPage);
+  else setTimeout(openResetPage, 0);
+})();
+
+// app.js's SP() router reads this to bounce a token-less /reset-password
+// visit back to /forgot-password -- see this file's header comment.
+export function hasResetToken(){ return RESET_TOKEN !== null; }
+
+// ══════════════════════════════════════════════════════════════
+// SESSION RESTORATION — restore user from localStorage on page load
+// ══════════════════════════════════════════════════════════════
+export async function restoreSession(attempt){
+  attempt = attempt || 0;
+  updateNavAuthButton(); // set the correct default immediately, before the async check below resolves
+  const token = localStorage.getItem('omari_token');
+  if(!token) return;
+  try {
+    const res = await fetch('/api/auth/me', {
+      headers: { 'Authorization': 'Bearer ' + token }
+    });
+    if(res.ok) {
+      const user = await res.json();
+      window.currentUser = user;
+      updateProfileDisplay();
+    } else if(res.status === 401 || res.status === 403) {
+      // The two responses that genuinely mean "log out" -- requireAuth
+      // returns 401 for a missing/expired/revoked token, and 403
+      // specifically (only) for a suspended account. Neither is transient.
+      localStorage.removeItem('omari_token');
+      window.currentUser = null;
+      updateNavAuthButton();
+    } else if(attempt < 2) {
+      // Anything else (a burst rate limit, a momentary 5xx) is a transient
+      // server-side hiccup, not evidence the session is actually invalid --
+      // previously this branch logged the user out regardless, which also
+      // meant a single failed request permanently stuck every role-dependent
+      // check on the page (e.g. List a Property's role gate) in the wrong
+      // state for the rest of that page view, with no way to recover short of
+      // a manual refresh. Retry a couple of times before giving up.
+      await new Promise(r => setTimeout(r, 1000));
+      return restoreSession(attempt + 1);
+    }
+  } catch(err) {
+    if(attempt < 2){
+      await new Promise(r => setTimeout(r, 1000));
+      return restoreSession(attempt + 1);
+    }
+    console.error('Session restore failed:', err);
+  }
+}
+
+export function updateNavAuthButton(){
+  const loggedIn = !!window.currentUser;
+  const label = loggedIn ? '👤 Account' : 'Login / Sign Up';
+  const mobileLabel = loggedIn ? '👤 My Account' : '🔑 Login / Sign Up';
+  const target = loggedIn ? 'account' : 'signin';
+
+  const btn = document.getElementById('nav-account-btn');
+  if(btn){ btn.textContent = label; btn.onclick = () => navigate(target); }
+
+  const mBtn = document.getElementById('nav-account-btn-mobile');
+  if(mBtn){
+    mBtn.textContent = mobileLabel;
+    mBtn.onclick = () => { navigate(target); mBtn.closest('#mm')?.classList.remove('op'); };
+  }
+
+  // These only make sense once signed in -- a guest has nothing saved, booked,
+  // listed, or to be notified about yet.
+  ['nl-wishlist', 'nav-bookings-btn', 'nav-list-btn', 'notif-btn', 'nav-agentcrm-btn'].forEach(function(id){
+    const el = document.getElementById(id);
+    if(el) el.style.display = loggedIn ? '' : 'none';
+  });
+
+  // Beyond "signed in or not", these three are role-specific actions, not
+  // universal ones -- an admin (or a provider) has no personal bookings to
+  // view, no CRM pipeline unless they're also an agent, and isn't the one who
+  // lists properties. Previously any signed-in role saw all three regardless,
+  // which is real, unnecessary noise on the one dashboard (Admin) that's
+  // meant to be a focused back-office view.
+  var role = window.currentUser && window.currentUser.role;
+  var roleVisibility = {
+    'nav-bookings-btn': ['buyer', 'agent', 'landlord'],
+    'nav-agentcrm-btn': ['agent'],
+    'nav-list-btn': ['agent', 'landlord', 'admin'],
+  };
+  Object.keys(roleVisibility).forEach(function(id){
+    if (!loggedIn) return; // already hidden above
+    var el = document.getElementById(id);
+    if (el) el.style.display = roleVisibility[id].includes(role) ? '' : 'none';
+  });
+}
+
+export function handleSignOut(){
+  localStorage.removeItem('omari_token');
+  window.currentUser = null;
+  resetSavedListingIds();
+  resetSessionScopedCaches();
+  refreshSavedHeartIcons();
+  updateNavAuthButton();
+  T('Signed out ✓');
+  navigate('signin');
+}
+
+function redirectToRoleDashboard(){
+  const role = window.currentUser && window.currentUser.role;
+  if(!role){ navigate('home'); return; }
+  if(role==='agent') navigate('agent-dashboard');
+  else if(role==='landlord') navigate('landlord-dashboard');
+  else if(role==='provider') navigate('provider-dashboard');
+  else if(role==='admin') navigate('admin-dashboard');
+  else navigate('user-dashboard');
+}
+
+async function persistAuthSession(data, successMessage){
+  if(!data?.token){ return false; }
+  localStorage.setItem('omari_token', data.token);
+  window.currentUser = data.user || null;
+  resetSessionScopedCaches();
+  await loadSavedListingIdsCache();
+  refreshSavedHeartIcons();
+  updateProfileDisplay();
+  if(successMessage){ T(successMessage); }
+  redirectToRoleDashboard();
+  return true;
+}
+
+async function handleGoogleCredential(response){
+  try {
+    const res = await fetch('/api/auth/google', {
+      method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({ credential: response.credential }),
+    });
+    const data = await res.json();
+    if(!res.ok){ T(data.error || 'Google sign-in failed'); return; }
+    await persistAuthSession(data, 'Signed in with Google ✓');
+  } catch(err){ console.error(err); T('Unable to sign in with Google — check your connection'); }
+}
+
+export function initGoogleSignIn(retriesLeft){
+  if (retriesLeft === undefined) retriesLeft = 50;
+  const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
+  if (!clientId) return; // not configured yet -- button container just stays empty
+  if (!window.google?.accounts?.id) {
+    if (retriesLeft <= 0) return;
+    setTimeout(() => initGoogleSignIn(retriesLeft - 1), 100);
+    return;
+  }
+  // Google's own gsi/client script can throw internally (observed in production
+  // as an uncaught "gis is not defined" from inside their bundle, not ours --
+  // reproducible even with the button request itself blocked, so it's a
+  // third-party SDK/FedCM interaction, not something this app controls). Never
+  // let a third-party script failure surface as an uncaught page error.
+  try {
+    window.google.accounts.id.initialize({ client_id: clientId, callback: handleGoogleCredential });
+    const container = document.getElementById('google-signin-btn');
+    if (container) {
+      window.google.accounts.id.renderButton(container, { theme: 'outline', size: 'large', width: 320, text: 'continue_with' });
+    }
+  } catch (err) {
+    console.error('Google Sign-In failed to initialize:', err);
+  }
+}
+
+// Safety net for a stuck Google Sign-In popup (observed in production: the
+// popup opens to a blank accounts.google.com screen and never resolves,
+// e.g. an unauthorized-origin misconfiguration on Google's side). This app
+// has no handle on that popup -- it's a separate, cross-origin window Google
+// opens itself, not something opened via a window.open() call we control, so
+// it can't be inspected or closed directly. The achievable fix is a visible
+// escape hatch on our own page: clicking the Google button blurs this
+// window; if focus doesn't come back within a few seconds and the user still
+// isn't signed in, assume the popup is stuck and surface the email/password
+// fallback. A toast wouldn't be seen here since the user's attention is on
+// the other window, so this uses a persistent on-page hint instead.
+let _googlePopupStuckTimer = null;
+function armGooglePopupStuckWatch(){
+  clearTimeout(_googlePopupStuckTimer);
+  _googlePopupStuckTimer = setTimeout(() => {
+    if (!window.currentUser) {
+      const hint = document.getElementById('google-signin-stuck-hint');
+      if (hint) hint.style.display = 'block';
+    }
+  }, 8000);
+}
+window.addEventListener('blur', () => {
+  const signinPage = document.getElementById('signin');
+  if (signinPage && signinPage.classList.contains('act')) armGooglePopupStuckWatch();
+});
+window.addEventListener('focus', () => {
+  clearTimeout(_googlePopupStuckTimer);
+});
+
+export function togglePasswordVisibility(inputId, btn){
+  var input = document.getElementById(inputId);
+  if(!input) return;
+  var showing = input.type === 'text';
+  input.type = showing ? 'password' : 'text';
+  btn.textContent = showing ? '👁' : '🙈';
+  btn.setAttribute('aria-label', showing ? 'Show password' : 'Hide password');
+}
+
+// Mirrors server/passwordStrength.js's rules exactly, for live, before-
+// submit guidance only -- the server is still the one real, enforced gate
+// (a client-side check is trivially bypassable and must never be trusted as
+// the actual gate; this only helps a real user meet it on the first try).
+var COMMON_WEAK_PASSWORDS = new Set(['password','password1','password123','12345678','123456789','1234567890','qwerty123','qwertyui','letmein1','welcome1','admin123','iloveyou1','sunshine1','princess1','football1','monkey123','dragon123','master123','abc123456','123123123','passw0rd','p@ssw0rd','trustno1','baseball1','superman1','starwars1','11111111','00000000','changeme1','default1']);
+
+function checkPasswordStrengthClient(pw){
+  pw = pw || '';
+  var lengthOk = pw.length >= 8;
+  var classes = [/[a-z]/,/[A-Z]/,/[0-9]/,/[^A-Za-z0-9]/].filter(function(re){ return re.test(pw); }).length;
+  var classesOk = classes >= 3;
+  var commonOk = !COMMON_WEAK_PASSWORDS.has(pw.toLowerCase());
+  var score = (lengthOk?1:0) + (classesOk?1:0) + (commonOk?1:0);
+  return { lengthOk:lengthOk, classesOk:classesOk, commonOk:commonOk, score:score, valid: lengthOk && classesOk && commonOk };
+}
+
+// Updates the small strength bar + guidance line under a password field as
+// the user types -- wired via oninput on sign-up's and reset-password's new-
+// password fields (not sign-in, which enters an existing password, and not
+// a confirm-password field, which only needs to match).
+export function updatePasswordStrengthHint(inputId, hintId){
+  var input = document.getElementById(inputId);
+  var hint = document.getElementById(hintId);
+  if(!input || !hint) return;
+  var pw = input.value;
+  if(!pw){ hint.innerHTML = ''; return; }
+  var s = checkPasswordStrengthClient(pw);
+  var labels = ['Weak','Weak','Fair','Strong'];
+  var colors = ['#E63946','#E63946','#C8A84B','#2A9D8F'];
+  var label = labels[s.score];
+  var color = colors[s.score];
+  var pct = (s.score / 3 * 100).toFixed(0);
+  var missing = [];
+  if(!s.lengthOk) missing.push('at least 8 characters');
+  if(!s.classesOk) missing.push('a mix of upper/lowercase, numbers, and symbols');
+  if(!s.commonOk) missing.push('not a commonly used password');
+  hint.innerHTML =
+    '<div style="height:4px;background:var(--sur2);border-radius:3px;overflow:hidden;margin-top:6px;">'
+      + '<div style="height:100%;width:'+pct+'%;background:'+color+';transition:width .2s,background .2s;"></div>'
+    + '</div>'
+    + '<div style="font-size:11px;margin-top:4px;color:'+color+';font-weight:600;">'+escapeHtml(label)+(missing.length ? ' — needs ' + escapeHtml(missing.join(', ')) : '')+'</div>';
+}
+
+export async function handleSignIn(){
+  var email=document.getElementById('si-email')?.value.trim();
+  var password=document.getElementById('si-password')?.value;
+  var stuckHint=document.getElementById('google-signin-stuck-hint');
+  if(stuckHint) stuckHint.style.display='none';
+  if(!email||!password){ T('Enter both email and password'); return; }
+  try {
+    var res=await fetch('/api/auth/login',{ method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ email, password }) });
+    var data=await res.json();
+    if(!res.ok){ T(data.error||'Sign in failed'); return; }
+    await persistAuthSession(data, 'Signed in successfully ✓');
+  } catch(err){ console.error(err); T('Unable to sign in — check your connection'); }
+}
+
+export async function handleForgotPassword(){
+  const email = document.getElementById('fp-email')?.value.trim();
+  if(!email){ T('Please enter your email'); return; }
+  try {
+    await fetch('/api/auth/forgot-password', {
+      method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({ email }),
+    });
+  } catch(err) {
+    console.error('Forgot-password request failed:', err);
+  }
+  // Same confirmation regardless of outcome -- matches the backend, which
+  // never reveals whether the email actually belongs to an account.
+  const form = document.getElementById('fp-form');
+  const sent = document.getElementById('fp-sent');
+  if(form) form.style.display = 'none';
+  if(sent) sent.style.display = '';
+}
+
+export async function handleResetPassword(){
+  const pw1 = document.getElementById('rp-password')?.value;
+  const pw2 = document.getElementById('rp-password2')?.value;
+  if(!pw1 || pw1.length < 8){ T('Password must be at least 8 characters'); return; }
+  if(pw1 !== pw2){ T('Passwords do not match'); return; }
+  if(!RESET_TOKEN){ T('This reset link is invalid — please request a new one'); return; }
+  try {
+    const res = await fetch('/api/auth/reset-password', {
+      method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({ token: RESET_TOKEN, password: pw1 }),
+    });
+    const data = await res.json();
+    if(!res.ok){ T(data.error || 'Unable to reset password'); return; }
+    RESET_TOKEN = null;
+    T('Password reset — please sign in');
+    navigate('signin');
+  } catch(err){ console.error(err); T('Unable to reset password — check your connection'); }
+}
+
+export function toggleAgentFields(role){
+  var agentEls=document.querySelectorAll('.agent-only');
+  var providerEls=document.querySelectorAll('.provider-only');
+  agentEls.forEach(function(e){ e.style.display = (role==='agent') ? 'block' : 'none'; });
+  providerEls.forEach(function(e){ e.style.display = (role==='provider') ? 'block' : 'none'; });
+}
+
+export async function handleSignUp(){
+  var name=document.getElementById('su-name')?.value.trim();
+  var email=document.getElementById('su-email')?.value.trim();
+  var phone=document.getElementById('su-phone')?.value.trim();
+  var role=document.getElementById('su-role')?.value || 'buyer';
+  var license=document.getElementById('su-license')?.value.trim();
+  var agency=document.getElementById('su-agency')?.value.trim();
+  var skills=document.getElementById('su-skills')?.value.trim().split(',').map(function(s){ return s.trim(); }).filter(Boolean);
+  var hourly_rate=parseFloat(document.getElementById('su-hourly-rate')?.value||0);
+  var location=document.getElementById('su-location')?.value.trim();
+  var password=document.getElementById('su-password')?.value;
+  if(!name||!email||!password){ T('Name, email and password are required'); return; }
+  try {
+    var body={ name, email, phone, role, license_number:license, agency_name:agency, password };
+    if(role==='provider'){
+      body.skills=skills;
+      body.hourly_rate=hourly_rate;
+      body.location=location;
+    }
+    var res=await fetch('/api/auth/register',{ method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body) });
+    var data=await res.json();
+    if(!res.ok){ T(data.error||'Sign up failed'); return; }
+    await persistAuthSession(data, 'Account created ✓');
+  } catch(err){ console.error(err); T('Unable to create account — check your connection'); }
+}
