@@ -97,10 +97,15 @@
 //    every bell, this portal's included) now imports ldpCloseNotifications()
 //    directly from this file to keep closing both panels unconditionally,
 //    exactly as it did when everything lived in one file.
-//  - ldpTenantInitials() -- exported and imported straight back into app.js,
-//    because the Agent CRM's own agpUpdateBadges() (an unrelated feature,
-//    not part of this extraction) reuses this exact "initials from a full
-//    name" helper for its own avatar rather than duplicating it.
+//  - ldpTenantInitials() -- exported for reuse elsewhere, because the Agent
+//    CRM's own agpUpdateBadges() (an unrelated feature, not part of this
+//    extraction) reuses this exact "initials from a full name" helper for its
+//    own avatar rather than duplicating it. At the time of this extraction
+//    (WI-22) that meant importing it back into app.js, since agpUpdateBadges()
+//    still lived there; since the Agent CRM extraction (WI-23) moved
+//    agpUpdateBadges() into src/js/agent-crm.js, that sibling leaf module now
+//    imports ldpTenantInitials directly from here instead, and app.js no
+//    longer needs its own import of it.
 //  - A vestigial ldpRenderMaintFullFixed() alias and its
 //    `window.ldpRenderMaintFull = ldpRenderMaintFullFixed;` line, found near
 //    app.js's AI-assistant section, far from the rest of this code, were

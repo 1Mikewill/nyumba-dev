@@ -118,11 +118,10 @@ export function closePortalSidebar(){ return window.closePortalSidebar(); }
 // crmAuthHeaders() (Bearer header from localStorage's omari_token, the same
 // shape as notifAuthHeaders() but with a Content-Type default too) is a pure,
 // zero-DOM, zero-app-state helper -- exactly the normalizeKenyanPhone case
-// above, not a window.X wrapper case: needed verbatim by both app.js's own
-// (not yet extracted) Agent CRM code and the new landlord.js, with nothing
-// landlord- or CRM-specific about its own behavior. Moved here in full during
-// the landlord.js extraction (WI-22) rather than duplicated or reached via a
-// window.X crossing.
+// above, not a window.X wrapper case: needed verbatim by both landlord.js and
+// the Agent CRM's agent-crm.js (WI-23), with nothing landlord- or CRM-specific
+// about its own behavior. Moved here in full during the landlord.js extraction
+// (WI-22) rather than duplicated or reached via a window.X crossing.
 export function crmAuthHeaders(){
   const token = localStorage.getItem('omari_token');
   const headers = { 'Content-Type': 'application/json' };
@@ -147,3 +146,19 @@ export function timeAgo(dateStr){
   if(hours < 24) return 'Posted '+hours+'h ago';
   return 'Posted '+Math.floor(hours/24)+'d ago';
 }
+
+// Two more app.js-owned crossings, added for the Agent CRM extraction
+// (WI-23). Both are read-only reaches into data app.js still owns outright --
+// PROPS (a large hardcoded demo/showcase property object app.js uses across
+// dozens of unrelated features) and fmtM (a pure KES-shorthand number
+// formatter, e.g. "1.2M"/"340K", app.js calls directly in several places that
+// have nothing to do with Agent CRM). Neither is a two-leaf-modules-only pure
+// helper the way normalizeKenyanPhone/crmAuthHeaders/timeAgo were, so neither
+// moved wholesale -- same treatment as getPropertyCache()/renderPropertyCard()
+// above. PROPS had no window binding before this extraction (every existing
+// read of it in app.js is a bare in-module reference); a new
+// `window.PROPS = PROPS;` line was added right after its own definition in
+// app.js to back this wrapper, the same shape as REAL_PROPERTIES_CACHE's own
+// unconditional top-level assignment. fmtM was already window-exposed.
+export function getDemoProperties(){ return window.PROPS; }
+export function fmtM(n){ return window.fmtM(n); }

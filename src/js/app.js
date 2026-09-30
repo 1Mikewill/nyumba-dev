@@ -100,10 +100,11 @@ window.toggleAgentFields = toggleAgentFields;
 // lockBodyScroll()/unlockBodyScroll() stay here (shared by all four portals,
 // not landlord-specific), and how LDP_* state and the ldpCloseNotifications()
 // bell-panel closer -- called from this file's own handleNotif(), a few
-// hundred lines below -- were handled. ldpTenantInitials is imported back for
-// one more reason: the Agent CRM's own agpUpdateBadges() (unrelated feature,
-// not part of this extraction) reuses this exact "initials from a full name"
-// helper for its own avatar, rather than duplicating three lines of logic.
+// hundred lines below -- were handled. ldpTenantInitials is NOT imported back
+// here (unlike during WI-22): its one call site, the Agent CRM's own
+// agpUpdateBadges(), moved to src/js/agent-crm.js in the Agent CRM extraction
+// (WI-23) below, and that sibling leaf module imports ldpTenantInitials
+// directly from landlord.js instead.
 import {
   openLandlordPortal, closeLandlordPortal, ldpCloseNotifications,
   ldpToggleNotifications, ldpNav, ldpTab, ldpToast, ldpSearch,
@@ -113,7 +114,7 @@ import {
   ldpMarkMaintDone, ldpLoadIncomeStatement, ldpExportIncomeStatementCsv,
   ldpDownloadDocument, ldpUploadDocumentFile, ldpStartVerificationUpload,
   ldpUploadVerificationFile, ldpDeleteDocument,
-  ldpOpenThread, ldpCloseMobileThread, ldpSendMsg, ldpTenantInitials,
+  ldpOpenThread, ldpCloseMobileThread, ldpSendMsg,
   resetLandlordPortalCaches, getLandlordAIContext,
 } from './landlord.js';
 
@@ -146,6 +147,51 @@ window.ldpDeleteDocument = ldpDeleteDocument;
 window.ldpOpenThread = ldpOpenThread;
 window.ldpCloseMobileThread = ldpCloseMobileThread;
 window.ldpSendMsg = ldpSendMsg;
+
+// Agent CRM / Portal (WI-23 extraction out of this file -- see
+// agent-crm.js's own header comment for the full rationale, including why
+// closeProviderPortal()/closeAdminPortal() and the shared sidebar/scroll-lock
+// helpers stay here, and how CRM_* state and the AI-assistant bridge were
+// handled). Unlike the Landlord Portal, there is no openAgentPortal() to
+// import: the Agent Portal's open sequence is inlined in this file's own
+// SP() router (the id==='agent-dashboard' branch further down), which now
+// just calls the imported setCRMTab() instead of a local one.
+import {
+  setCRMTab, closeAgentPortal, agpSearchLeads, renderKanban, moveLeadForward,
+  waLeadChat, renderLeadsList, filterLeads, filterLeadsByStage, filterLeadsBySource,
+  openLeadDetail, openAddLeadModal, submitNewLead, renderViewings, scheduleViewing,
+  markViewingStatus, calcCommissionPreview, renderCommissions, recordCommission,
+  commWithdraw, renderPerformance, submitEARBLicence, runCMAReport,
+  resetAgentCrmCaches, getAgentAIContext,
+} from './agent-crm.js';
+
+// Same reasoning as the blocks above: these are referenced from inline
+// onclick=""/oninput=""/onchange="" markup (index.html and
+// src/js/pages/agent-dashboard.js, plus template strings this file's sibling
+// modules build), which always resolves against the global scope.
+window.setCRMTab = setCRMTab;
+window.closeAgentPortal = closeAgentPortal;
+window.agpSearchLeads = agpSearchLeads;
+window.renderKanban = renderKanban;
+window.moveLeadForward = moveLeadForward;
+window.waLeadChat = waLeadChat;
+window.renderLeadsList = renderLeadsList;
+window.filterLeads = filterLeads;
+window.filterLeadsByStage = filterLeadsByStage;
+window.filterLeadsBySource = filterLeadsBySource;
+window.openLeadDetail = openLeadDetail;
+window.openAddLeadModal = openAddLeadModal;
+window.submitNewLead = submitNewLead;
+window.renderViewings = renderViewings;
+window.scheduleViewing = scheduleViewing;
+window.markViewingStatus = markViewingStatus;
+window.calcCommissionPreview = calcCommissionPreview;
+window.renderCommissions = renderCommissions;
+window.recordCommission = recordCommission;
+window.commWithdraw = commWithdraw;
+window.renderPerformance = renderPerformance;
+window.submitEARBLicence = submitEARBLicence;
+window.runCMAReport = runCMAReport;
 
 // Was a bare top-level call right after initGoogleSignIn()'s own definition
 // before this extraction; kept as the same one-time bootstrap call, just
@@ -342,6 +388,14 @@ const PROPS={
   land5:{n:'5-Acre Farm — Nakuru',l:'Nakuru County',p:'KES 3,200,000',s:'',bdg:'Land',bc:'bbl',ic:'ip',beds:null,baths:null,sz:'5 Acres',ag:'agt-dk',t:'land',raw:3200000,zoning:'Agricultural',feat:['Ready Title','Fertile Land','River Access','Farm Buildings','Electricity','Water Borehole','Near Nakuru Town','Ideal for Dairy']},
   land6:{n:'Commercial Plot — CBD',l:'Kisumu CBD',p:'KES 18,500,000',s:'',bdg:'Land',bc:'bbl',ic:'ik',beds:null,baths:null,sz:'0.25 Acres',ag:'agt-ro',t:'land',raw:18500000,zoning:'Commercial',feat:['CBD Location','Ready Title','High Footfall','Road Frontage','Ideal for Retail','Electricity','Water','Drainage']}
 };
+// Exposed for agent-crm.js's runCMAReport(), reached via ui-primitives.js's
+// getDemoProperties() wrapper (WI-23) -- PROPS had no window binding before
+// that extraction; every other read of it in this file is a bare in-module
+// reference and needed no change. Safe as a live reference for the same
+// reason REAL_PROPERTIES_CACHE's own window binding is: assigned here as an
+// unconditional top-level statement, before renderAll() (the earliest point
+// anything could call in) runs, and never reassigned afterward.
+window.PROPS = PROPS;
 
 const AGENTS={
   'agt-ak':{i:'AK',n:'Amina Kamau',tx:'Senior Property Consultant',loc:'Nairobi',avc:'a1',cov:'ac1',sales:48,r:'4.9',exp:'8 yrs',tags:['Karen','Westlands','Luxury'],phone:'+254 711 234 567'},
@@ -1284,14 +1338,14 @@ function SP(id,btn){
 // Reset on both edges of a session -- reached from auth.js's
 // handleSignOut()/persistAuthSession() via ui-primitives.js's
 // resetSessionScopedCaches() wrapper. This function itself stays here (not
-// auth.js) because its whole job is resetting Landlord Portal and CRM
-// state that belongs to those features, not to auth -- CRM_* directly, since
-// that state is still owned by this file, and LDP_* via
+// auth.js) because its whole job is delegating to the two features whose
+// session-scoped state this is, neither of which is auth's concern: LDP_* via
 // resetLandlordPortalCaches(), imported from landlord.js (WI-22 extraction),
-// since that state now lives there instead.
+// and CRM_* via resetAgentCrmCaches(), imported from agent-crm.js (WI-23
+// extraction) -- neither array lives in this file anymore.
 function resetSessionScopedCaches(){
   resetLandlordPortalCaches();
-  CRM_LEADS = []; CRM_VIEWINGS = []; CRM_COMMISSIONS = []; CRM_LISTINGS = []; CRM_LOADED = false;
+  resetAgentCrmCaches();
 }
 window.resetSessionScopedCaches = resetSessionScopedCaches;
 
@@ -4180,7 +4234,6 @@ window.renderMsgThreads=renderMsgThreads;
 window.renderDecor=renderDecor;
 window.renderRequests=renderRequests;
 window.renderAgentDashboard=renderAgentDashboard;
-window.renderKanban=renderKanban;
 window.renderWish=renderWish;
 window.setTgl=setTgl;
 window.getPid=getPid;
@@ -4206,8 +4259,6 @@ window.filterSvcs=filterSvcs;
 window.bookProvider=bookProvider;
 window.openJoinAsProvider=openJoinAsProvider;
 window.openEmergencyBooking=openEmergencyBooking;
-window.submitEARBLicence=submitEARBLicence;
-window.runCMAReport=runCMAReport;
 window.setShareTab=setShareTab;
 window.updateShareCopy=updateShareCopy;
 window.copyShareText=copyShareText;
@@ -4244,665 +4295,6 @@ renderAll();
 calcMortg();
 updateAccSaved();
 loadSavedListingIdsCache().then(refreshSavedHeartIcons);
-// ═══════════════════════════════════════════════════════════════════════════
-// AGENT CRM — Lead Pipeline, Viewings, Commissions, EARB, Performance
-// ═══════════════════════════════════════════════════════════════════════════
-
-// ── CRM state ──────────────────────────────────────────────────────────────
-const CRM_STAGES = [
-  { id: 'new_inquiry',   label: 'New Inquiry',    color: '#6B7280' },
-  { id: 'qualified',     label: 'Qualified',      color: '#2563EB' },
-  { id: 'viewing_booked',label: 'Viewing Booked', color: '#7C3AED' },
-  { id: 'viewed',        label: 'Viewed',         color: '#D97706' },
-  { id: 'offer_made',    label: 'Offer Made',     color: '#DC2626' },
-  { id: 'closed',        label: 'Closed ✓',       color: '#059669' },
-  { id: 'lost',          label: 'Lost',           color: '#9CA3AF' },
-];
-
-const NEXT_ACTION = {
-  new_inquiry:    '📞 Call within 1 hour to qualify',
-  qualified:      '📅 Schedule a property viewing',
-  viewing_booked: '📱 Send reminder 24h before viewing',
-  viewed:         '💬 Follow up — send 3 similar listings',
-  offer_made:     '📄 Prepare offer letter via DocuSeal',
-  closed:         '🎉 Record commission & request referral',
-  lost:           '📝 Log reason — add to nurture list',
-};
-
-// CRM data — loaded from /api/crm/*
-let CRM_LEADS = [];
-let CRM_VIEWINGS = [];
-let CRM_COMMISSIONS = [];
-let CRM_LISTINGS = [];
-let CRM_LOADED = false;
-
-async function loadCRMData(force) {
-  if (CRM_LOADED && !force) return;
-  try {
-    const [leadsRes, viewingsRes, commRes, listingsRes] = await Promise.all([
-      fetch('/api/crm/leads', { headers: crmAuthHeaders() }),
-      fetch('/api/crm/viewings', { headers: crmAuthHeaders() }),
-      fetch('/api/crm/commissions', { headers: crmAuthHeaders() }),
-      fetch('/api/listings/mine', { headers: crmAuthHeaders() }),
-    ]);
-    CRM_LEADS = leadsRes.ok ? await leadsRes.json() : [];
-    CRM_VIEWINGS = viewingsRes.ok ? await viewingsRes.json() : [];
-    const commData = commRes.ok ? await commRes.json() : { commissions: [] };
-    CRM_COMMISSIONS = commData.commissions || [];
-    CRM_LISTINGS = listingsRes.ok ? await listingsRes.json() : [];
-    // Feeds openShareModal()/shareTo*() -- they all read a real listing from
-    // REAL_PROPERTIES_CACHE by id. Without this, sharing one of the agent's
-    // own listings from "My Listings" would have nothing real to find.
-    CRM_LISTINGS.forEach(function (l) { REAL_PROPERTIES_CACHE[l.id] = l; });
-    CRM_LOADED = true;
-  } catch (err) {
-    console.error('Failed to load CRM data:', err);
-    T('Unable to load CRM data — check your connection');
-  }
-}
-
-// ── Tab switcher ────────────────────────────────────────────────────────────
-async function setCRMTab(tab, navEl) {
-  closePortalSidebar(); // tapping a nav item closes the mobile drawer
-  // navEl is omitted on programmatic calls (e.g. the initial default tab) --
-  // in that case leave whatever's currently marked active alone, matching ldpNav().
-  if (navEl) {
-    document.querySelectorAll('#agent-portal .ldp-nav-item').forEach(t => t.classList.remove('ldp-active'));
-    navEl.classList.add('ldp-active');
-    const grp = navEl.closest('.ldp-nav-group'); if (grp) grp.classList.remove('collapsed');
-  }
-  ['pipeline','leads','viewings','commission','earb','performance','market','listings'].forEach(p => {
-    const el = document.getElementById('crm-panel-' + p);
-    if (el) el.style.display = p === tab ? '' : 'none';
-  });
-  // force:true -- every real tab switch should reflect current data (a newly
-  // recorded commission, a lead added from another device), not whatever was
-  // cached the first time this session's dashboard loaded (same fix as the
-  // Landlord Portal's openLandlordPortal()).
-  await loadCRMData(true);
-  agpUpdateBadges();
-  if (tab === 'pipeline')    renderKanban();
-  if (tab === 'leads')       renderLeadsList(CRM_LEADS);
-  if (tab === 'viewings')    renderViewings();
-  if (tab === 'commission')  { renderCommissions(); commLoadBalance(); }
-  if (tab === 'performance') renderPerformance();
-  if (tab === 'earb')        loadEARBStatus();
-  if (tab === 'listings')    renderMyListings();
-}
-
-// Status pill colors mirror the ones already used for booking/verification
-// statuses elsewhere in the CRM -- gold for pending review, green for live,
-// red for rejected, matching the platform's own moderation vocabulary
-// (server/routes/admin/listings.js: pending/live/rejected).
-var LISTING_STATUS_STYLE = {
-  pending:  { bg: '#FFF3CD', color: '#7A5B00', label: 'Pending Review' },
-  live:     { bg: '#E3F5EE', color: '#1D7A5F', label: 'Live' },
-  rejected: { bg: '#FBE3E3', color: '#A32020', label: 'Rejected' },
-};
-
-function renderMyListings() {
-  var list = document.getElementById('agp-listings-list');
-  if (!list) return;
-  if (!CRM_LISTINGS.length) {
-    list.innerHTML = '<div style="background:var(--sur2);border-radius:var(--r);padding:16px;border:1px solid var(--bdr);font-size:13px;color:var(--stone);">You haven\'t listed any properties yet.</div>';
-    return;
-  }
-  list.innerHTML = CRM_LISTINGS.map(function (row) {
-    var st = LISTING_STATUS_STYLE[row.status] || { bg: 'var(--sur2)', color: 'var(--stone)', label: row.status };
-    var priceLabel = 'KES ' + Number(row.price).toLocaleString() + (row.type === 'rent' ? '/mo' : row.type === 'stay' ? '/night' : '');
-    var cover = row.cover_photo ? '<img src="' + row.cover_photo + '" style="width:64px;height:52px;object-fit:cover;border-radius:8px;flex-shrink:0;">' : '<div style="width:64px;height:52px;border-radius:8px;background:var(--sur2);display:flex;align-items:center;justify-content:center;font-size:20px;flex-shrink:0;">🏠</div>';
-    return '<div style="display:flex;align-items:center;gap:14px;background:var(--sur);border:1px solid var(--bdr);border-radius:12px;padding:12px 14px;margin-bottom:10px;">'
-      + cover
-      + '<div style="flex:1;min-width:0;">'
-        + '<div style="font-size:13.5px;font-weight:700;color:var(--dark);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + escapeHtml(row.title) + '</div>'
-        + '<div style="font-size:12px;color:var(--stone);margin-top:2px;">' + escapeHtml(row.town || row.area || '') + (row.county ? ', ' + escapeHtml(row.county) : '') + ' · ' + priceLabel + '</div>'
-      + '</div>'
-      + '<div style="font-size:11px;font-weight:700;padding:4px 10px;border-radius:20px;background:' + st.bg + ';color:' + st.color + ';white-space:nowrap;">' + st.label + '</div>'
-      + '<button class="btn bg" style="font-size:11px;padding:6px 10px;flex-shrink:0;" onclick="openShareModal(' + row.id + ')" title="Share this listing">📢 Share</button>'
-    + '</div>';
-  }).join('');
-}
-
-function agpUpdateBadges() {
-  const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
-  set('agp-badge-leads', CRM_LEADS.filter(l => l.stage === 'new_inquiry').length);
-  set('agp-badge-viewings', CRM_VIEWINGS.filter(v => v.status === 'pending').length);
-  const name = (window.currentUser && window.currentUser.name) || 'Agent';
-  set('agp-user-name', name);
-  set('agp-user-avatar', ldpTenantInitials(name));
-}
-
-function agpSearchLeads(q) {
-  if (!q.trim()) return;
-  setCRMTab('leads', document.getElementById('agp-nav-leads'));
-  const leadSearchInput = document.getElementById('lead-search');
-  if (leadSearchInput) leadSearchInput.value = q;
-  filterLeads(q);
-}
-
-function closeAgentPortal() {
-  document.getElementById('agent-portal')?.classList.remove('open');
-  document.body.classList.remove('agent-mode');
-  unlockBodyScroll();
-  closePortalSidebar();
-  if (document.getElementById('agent-dashboard')?.classList.contains('act')) {
-    SP('home');
-  }
-}
-
-function closeProviderPortal() {
-  document.getElementById('provider-portal')?.classList.remove('open');
-  document.body.classList.remove('provider-mode');
-  unlockBodyScroll();
-  closePortalSidebar();
-  if (document.getElementById('provider-dashboard')?.classList.contains('act')) {
-    SP('home');
-  }
-}
-window.closeProviderPortal = closeProviderPortal;
-
-function closeAdminPortal() {
-  document.getElementById('admin-portal')?.classList.remove('open');
-  document.body.classList.remove('admin-mode');
-  unlockBodyScroll();
-  closePortalSidebar();
-  if (document.getElementById('admin-dashboard')?.classList.contains('act')) {
-    SP('home');
-  }
-}
-window.closeAdminPortal = closeAdminPortal;
-
-// ── KANBAN PIPELINE ─────────────────────────────────────────────────────────
-function renderKanban() {
-  const board = document.getElementById('kanban-board');
-  if (!board) return;
-  board.innerHTML = CRM_STAGES.map(stage => {
-    const leads = CRM_LEADS.filter(l => l.stage === stage.id);
-    const cards = leads.map(l => `
-      <div style="background:var(--bg);border:1px solid var(--bdr);border-radius:10px;padding:10px;margin-bottom:8px;cursor:pointer;" onclick="openLeadDetail(${l.id})">
-        <div style="font-size:12.5px;font-weight:600;color:var(--dark);margin-bottom:3px;">${escapeHtml(l.name)}</div>
-        <div style="font-size:11px;color:var(--stone);margin-bottom:6px;">${escapeHtml(l.phone)} · ${escapeHtml(l.source)}</div>
-        ${l.preferred_location ? `<div style="font-size:11px;color:var(--stone);">📍 ${escapeHtml(l.preferred_location)}</div>` : ''}
-        ${l.budget_max ? `<div style="font-size:11px;color:var(--stone);">💰 Up to ${fmtM(l.budget_max)}</div>` : ''}
-        <div style="display:flex;gap:5px;margin-top:8px;flex-wrap:wrap;">
-          ${stage.id !== 'closed' && stage.id !== 'lost' ? `<button onclick="event.stopPropagation();moveLeadForward(${l.id})" style="flex:1;padding:4px 6px;font-size:10px;background:${stage.color};color:#fff;border:none;border-radius:5px;cursor:pointer;">→ Next</button>` : ''}
-          <button onclick="event.stopPropagation();waLeadChat(${l.id})" style="flex:1;padding:4px 6px;font-size:10px;background:#25D366;color:#fff;border:none;border-radius:5px;cursor:pointer;">📱 WA</button>
-        </div>
-      </div>`).join('');
-    return `
-      <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:12px;padding:12px;min-height:200px;">
-        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
-          <div style="font-size:11px;font-weight:700;color:${stage.color};text-transform:uppercase;letter-spacing:.05em;">${stage.label}</div>
-          <div style="background:${stage.color};color:#fff;border-radius:10px;padding:1px 7px;font-size:10px;font-weight:700;">${leads.length}</div>
-        </div>
-        <div style="font-size:10px;color:var(--stone);margin-bottom:10px;padding:6px;background:var(--sur2);border-radius:6px;line-height:1.4;">${NEXT_ACTION[stage.id] || ''}</div>
-        ${cards || '<div style="font-size:11px;color:var(--stone);text-align:center;padding:20px 0;">No leads</div>'}
-      </div>`;
-  }).join('');
-}
-
-async function moveLeadForward(leadId) {
-  const lead = CRM_LEADS.find(l => l.id === leadId);
-  if (!lead) return;
-  const stages = CRM_STAGES.map(s => s.id);
-  const idx = stages.indexOf(lead.stage);
-  if (idx < stages.length - 2) { // don't auto-advance past 'offer_made'
-    const newStage = stages[idx + 1];
-    try {
-      const res = await fetch(`/api/crm/leads/${leadId}/stage`, {
-        method: 'PATCH', headers: crmAuthHeaders(), body: JSON.stringify({ stage: newStage }),
-      });
-      const data = await res.json();
-      if (!res.ok) { T(data.error || 'Failed to update lead'); return; }
-      lead.stage = newStage;
-      renderKanban();
-      T(`${lead.name} moved to ${CRM_STAGES[idx+1].label}`);
-    } catch (err) { console.error(err); T('Unable to update lead — check your connection'); }
-  }
-}
-
-function waLeadChat(leadId) {
-  const lead = CRM_LEADS.find(l => l.id === leadId);
-  if (!lead) return;
-  const phone = normalizeKenyanPhone(lead.phone);
-  if (!phone) { T('No valid phone number on file for this lead'); return; }
-  const msg = encodeURIComponent(`Hi ${lead.name.split(' ')[0]}, following up on your property inquiry from OMARI. Do you have time for a quick call?`);
-  window.open(`https://wa.me/${phone}?text=${msg}`, '_blank');
-}
-
-// ── LEADS LIST ──────────────────────────────────────────────────────────────
-function renderLeadsList(leads) {
-  const el = document.getElementById('leads-list');
-  if (!el) return;
-  if (!leads.length) {
-    el.innerHTML = `<div style="text-align:center;padding:40px;"><div style="font-size:36px;margin-bottom:10px;">👥</div><div style="font-weight:600;margin-bottom:6px;">No leads yet</div><button class="btn bp" onclick="openAddLeadModal()">Add First Lead</button></div>`;
-    return;
-  }
-  el.innerHTML = leads.map(l => {
-    const stage = CRM_STAGES.find(s => s.id === l.stage) || CRM_STAGES[0];
-    return `
-    <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:12px;padding:14px;margin-bottom:10px;display:flex;align-items:center;gap:14px;flex-wrap:wrap;">
-      <div style="width:38px;height:38px;border-radius:50%;background:${stage.color};display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;color:#fff;flex-shrink:0;">${escapeHtml((l.name || '?').charAt(0))}</div>
-      <div style="flex:1;min-width:160px;">
-        <div style="font-size:13px;font-weight:600;margin-bottom:2px;">${escapeHtml(l.name)}</div>
-        <div style="font-size:12px;color:var(--stone);">${escapeHtml(l.phone)} · <span style="color:${stage.color};font-weight:600;">${escapeHtml(stage.label)}</span></div>
-        <div style="font-size:11.5px;color:var(--stone);margin-top:3px;">${escapeHtml(l.preferred_location || '—')} · ${escapeHtml(l.property_type || 'Any')} · Budget: ${l.budget_max ? 'KES '+fmtM(l.budget_max) : '—'}</div>
-      </div>
-      <div style="font-size:11px;color:var(--stone);text-align:right;min-width:70px;">${escapeHtml(l.source)}<br>${escapeHtml(l.created_at || '')}</div>
-      <div style="display:flex;gap:6px;">
-        <button onclick="waLeadChat(${l.id})" style="padding:6px 10px;font-size:11px;background:#25D366;color:#fff;border:none;border-radius:7px;cursor:pointer;">📱 WA</button>
-        <button onclick="openLeadDetail(${l.id})" style="padding:6px 10px;font-size:11px;background:var(--sur2);color:var(--dark);border:1px solid var(--bdr);border-radius:7px;cursor:pointer;">View →</button>
-      </div>
-    </div>`;
-  }).join('');
-}
-
-function filterLeads(q) {
-  const filtered = CRM_LEADS.filter(l =>
-    l.name.toLowerCase().includes(q.toLowerCase()) || l.phone.includes(q));
-  renderLeadsList(filtered);
-}
-function filterLeadsByStage(stage) {
-  renderLeadsList(stage ? CRM_LEADS.filter(l => l.stage === stage) : CRM_LEADS);
-}
-function filterLeadsBySource(src) {
-  renderLeadsList(src ? CRM_LEADS.filter(l => l.source === src) : CRM_LEADS);
-}
-
-function openLeadDetail(leadId) {
-  const lead = CRM_LEADS.find(l => l.id === leadId);
-  if (!lead) return;
-  const stage = CRM_STAGES.find(s => s.id === lead.stage);
-  T(`${lead.name} — ${stage?.label}. ${NEXT_ACTION[lead.stage] || ''}`);
-}
-
-function openAddLeadModal() { OM2('m-add-lead'); }
-
-async function submitNewLead() {
-  const name  = document.getElementById('nl-name')?.value.trim();
-  const phone = document.getElementById('nl-phone')?.value.trim();
-  if (!name || !phone) { T('Name and phone are required'); return; }
-  const payload = {
-    name, phone,
-    email:              document.getElementById('nl-email')?.value.trim(),
-    source:             document.getElementById('nl-source')?.value,
-    property_type:      document.getElementById('nl-ptype')?.value,
-    preferred_location: document.getElementById('nl-location')?.value.trim(),
-    budget_min:         Number(document.getElementById('nl-bmin')?.value) || null,
-    budget_max:         Number(document.getElementById('nl-bmax')?.value) || null,
-    notes:              document.getElementById('nl-notes')?.value.trim(),
-  };
-  try {
-    const res = await fetch('/api/crm/leads', { method: 'POST', headers: crmAuthHeaders(), body: JSON.stringify(payload) });
-    const data = await res.json();
-    if (!res.ok) { T(data.error || 'Failed to add lead'); return; }
-    CRM_LEADS.unshift({ id: data.id, stage: 'new_inquiry', created_at: new Date().toISOString(), ...payload });
-    CM('m-add-lead');
-    T(`Lead added: ${name} ✓`);
-    // Refresh visible tab
-    if (document.getElementById('crm-panel-pipeline')?.style.display !== 'none') renderKanban();
-    if (document.getElementById('crm-panel-leads')?.style.display !== 'none')    renderLeadsList(CRM_LEADS);
-  } catch (err) { console.error(err); T('Unable to add lead — check your connection'); }
-}
-
-// ── VIEWINGS ────────────────────────────────────────────────────────────────
-function renderViewings() {
-  const el = document.getElementById('viewings-list');
-  if (!el) return;
-  const leadSelect = document.getElementById('view-lead-id');
-  if (leadSelect) {
-    leadSelect.innerHTML = '<option value="">Select lead…</option>' +
-      CRM_LEADS.filter(l => !['closed','lost'].includes(l.stage))
-        .map(l => `<option value="${l.id}">${l.name} — ${l.stage.replace('_',' ')}</option>`).join('');
-  }
-  el.innerHTML = CRM_VIEWINGS.map(v => {
-    const lead = CRM_LEADS.find(l => l.id === v.lead_id);
-    const dt   = new Date(v.scheduled_at);
-    const statusColor = { confirmed: '#2A9D8F', pending: '#C8A84B', completed: '#6B7280', ghosted: '#E63946' };
-    return `
-    <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:12px;padding:14px;margin-bottom:10px;">
-      <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:8px;">
-        <div>
-          <div style="font-size:13px;font-weight:600;">${lead?.name || 'Unknown Lead'}</div>
-          <div style="font-size:12px;color:var(--stone);">Listing #${v.listing_id} · ${dt.toLocaleDateString('en-KE',{weekday:'short',month:'short',day:'numeric'})} at ${dt.toLocaleTimeString('en-KE',{hour:'2-digit',minute:'2-digit'})}</div>
-        </div>
-        <div style="display:flex;align-items:center;gap:8px;">
-          <span style="font-size:11px;color:${statusColor[v.status] || '#666'};font-weight:600;text-transform:uppercase;">${v.status}</span>
-          ${v.deposit_paid ? '<span style="font-size:11px;background:#E8F5E9;color:#2A9D8F;padding:2px 8px;border-radius:10px;">✓ KES 500 deposit</span>' : '<span style="font-size:11px;background:#FFF3CD;color:#633806;padding:2px 8px;border-radius:10px;">⏳ No deposit</span>'}
-        </div>
-      </div>
-      <div style="margin-top:10px;display:flex;gap:6px;flex-wrap:wrap;">
-        <button onclick="markViewingStatus(${v.id},'completed')" style="font-size:11px;padding:5px 10px;background:#2A9D8F;color:#fff;border:none;border-radius:6px;cursor:pointer;">✓ Completed</button>
-        <button onclick="markViewingStatus(${v.id},'ghosted')" style="font-size:11px;padding:5px 10px;background:#E63946;color:#fff;border:none;border-radius:6px;cursor:pointer;">👻 No-show</button>
-        <button onclick="waLeadChat(${v.lead_id})" style="font-size:11px;padding:5px 10px;background:#25D366;color:#fff;border:none;border-radius:6px;cursor:pointer;">📱 Remind</button>
-      </div>
-    </div>`;
-  }).join('') || '<div style="color:var(--stone);font-size:13px;padding:20px 0;">No viewings scheduled</div>';
-
-  // Stats
-  const scheduled  = CRM_VIEWINGS.length;
-  const completed  = CRM_VIEWINGS.filter(v => v.status === 'completed').length;
-  const ghosted    = CRM_VIEWINGS.filter(v => v.status === 'ghosted').length;
-  const ghostRate  = scheduled > 0 ? Math.round((ghosted/scheduled)*100) : 0;
-  const ss = document.getElementById('v-stat-scheduled'); if(ss) ss.textContent = scheduled;
-  const sc = document.getElementById('v-stat-completed'); if(sc) sc.textContent = completed;
-  const sg = document.getElementById('v-stat-ghost');     if(sg) sg.textContent = ghostRate + '%';
-}
-
-async function scheduleViewing() {
-  const leadId   = Number(document.getElementById('view-lead-id')?.value);
-  const listingId= document.getElementById('view-listing-id')?.value.trim();
-  const datetime = document.getElementById('view-datetime')?.value;
-  if (!leadId || !listingId || !datetime) { T('Please fill all viewing fields'); return; }
-  try {
-    const res = await fetch('/api/crm/viewings', {
-      method: 'POST', headers: crmAuthHeaders(),
-      body: JSON.stringify({ lead_id: leadId, listing_id: listingId, scheduled_at: datetime }),
-    });
-    const data = await res.json();
-    if (!res.ok) { T(data.error || 'Failed to schedule viewing'); return; }
-    CRM_VIEWINGS.push({ id: data.id, lead_id: leadId, listing_id: listingId, scheduled_at: datetime, status: 'pending', deposit_paid: false, deposit_amount: 500 });
-    const lead = CRM_LEADS.find(l => l.id === leadId);
-    if (lead) lead.stage = 'viewing_booked';
-    renderViewings();
-    T('Viewing scheduled! WhatsApp reminder will be sent 24h before ✓');
-  } catch (err) { console.error(err); T('Unable to schedule viewing — check your connection'); }
-}
-
-async function markViewingStatus(viewingId, status) {
-  const v = CRM_VIEWINGS.find(x => x.id === viewingId);
-  if (!v) return;
-  try {
-    const res = await fetch(`/api/crm/viewings/${viewingId}`, {
-      method: 'PATCH', headers: crmAuthHeaders(), body: JSON.stringify({ status }),
-    });
-    const data = await res.json();
-    if (!res.ok) { T(data.error || 'Failed to update viewing'); return; }
-    v.status = status;
-    if (status === 'completed') {
-      const lead = CRM_LEADS.find(l => l.id === v.lead_id);
-      if (lead) lead.stage = 'viewed';
-    }
-    renderViewings();
-    T(status === 'completed' ? 'Viewing marked complete — lead moved to Viewed ✓' : 'Marked as no-show — deposit forfeited');
-  } catch (err) { console.error(err); T('Unable to update viewing — check your connection'); }
-}
-
-// ── COMMISSIONS ──────────────────────────────────────────────────────────────
-function calcCommissionPreview() {
-  const price = Number(document.getElementById('comm-price')?.value) || 0;
-  const rate  = Number(document.getElementById('comm-rate')?.value) / 100 || 0;
-  const comm  = Math.round(price * rate);
-  const el = document.getElementById('comm-preview');
-  if (el) el.textContent = 'KES ' + comm.toLocaleString();
-}
-
-function renderCommissions() {
-  // Stats
-  const paid    = CRM_COMMISSIONS.filter(c => c.status === 'verified');
-  const pending = CRM_COMMISSIONS.filter(c => c.status === 'pending');
-  const now     = new Date();
-  const thisMonthPaid = paid.filter(c => {
-    const d = new Date(c.paid_date || '');
-    return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
-  });
-  const thisYearPaid = paid.filter(c => new Date(c.paid_date || '').getFullYear() === now.getFullYear());
-  // commission_amount comes back from the API as a string (Postgres DECIMAL
-  // columns are returned as strings, not numbers, by the pg driver) -- Number()
-  // it before summing, or "+" silently concatenates instead of adding once
-  // more than one row is involved.
-  const monthTotal   = thisMonthPaid.reduce((s,c) => s + Number(c.commission_amount), 0);
-  const pendingTotal = pending.reduce((s,c) => s + Number(c.commission_amount), 0);
-  const ytdTotal     = thisYearPaid.reduce((s,c) => s + Number(c.commission_amount), 0);
-
-  const cm = document.getElementById('comm-month');    if(cm) cm.textContent = 'KES ' + fmtM(monthTotal);
-  const cp = document.getElementById('comm-pending');  if(cp) cp.textContent = 'KES ' + fmtM(pendingTotal);
-  const cy = document.getElementById('comm-ytd');      if(cy) cy.textContent = 'KES ' + fmtM(ytdTotal);
-  const cpipe = document.getElementById('comm-pipeline'); if(cpipe) cpipe.textContent = 'KES ' + fmtM(pendingTotal);
-
-  const el = document.getElementById('commissions-list');
-  if (!el) return;
-  el.innerHTML = CRM_COMMISSIONS.map(c => {
-    const statusColor = { verified: '#2A9D8F', pending: '#C8A84B', rejected: '#E63946' };
-    return `
-    <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:12px;padding:14px;margin-bottom:10px;">
-      <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:8px;">
-        <div>
-          <div style="font-size:13px;font-weight:600;">${c.deal_type === 'sale' ? '🏠' : c.deal_type === 'rental' ? '🔑' : '🏨'} ${c.deal_type.charAt(0).toUpperCase()+c.deal_type.slice(1)} Deal</div>
-          <div style="font-size:12px;color:var(--stone);">Property: KES ${Number(c.property_price).toLocaleString()} · Rate: ${(c.commission_rate*100).toFixed(1)}%</div>
-          ${c.status === 'rejected' && c.rejection_reason ? `<div style="font-size:11px;color:#E63946;margin-top:4px;">Reason: ${escapeHtml(c.rejection_reason)}</div>` : ''}
-        </div>
-        <div style="text-align:right;">
-          <div style="font-size:15px;font-weight:700;font-family:'Playfair Display',serif;color:var(--dark);">KES ${Number(c.commission_amount).toLocaleString()}</div>
-          <span style="font-size:11px;color:${statusColor[c.status]};font-weight:600;text-transform:uppercase;">${c.status === 'pending' ? 'Awaiting admin verification' : c.status}</span>
-        </div>
-      </div>
-    </div>`;
-  }).join('');
-}
-
-async function recordCommission() {
-  const price = Number(document.getElementById('comm-price')?.value);
-  const rate  = Number(document.getElementById('comm-rate')?.value) / 100;
-  const type  = document.getElementById('comm-deal-type')?.value;
-  const expected_date = document.getElementById('comm-date')?.value || null;
-  if (!price || !rate) { T('Please enter property price and commission rate'); return; }
-  try {
-    const res = await fetch('/api/crm/commissions', {
-      method: 'POST', headers: crmAuthHeaders(),
-      body: JSON.stringify({ deal_type: type, property_price: price, commission_rate: rate, expected_date }),
-    });
-    const data = await res.json();
-    if (!res.ok) { T(data.error || 'Failed to record commission'); return; }
-    CRM_COMMISSIONS.unshift({ id: data.id, deal_type: type, property_price: price, commission_rate: rate, commission_amount: data.commission_amount, status: 'pending', expected_date });
-    renderCommissions();
-    T('Commission deal recorded ✓');
-  } catch (err) { console.error(err); T('Unable to record commission — check your connection'); }
-}
-
-// Commissions are marked paid by real admin verification now (see
-// PATCH /api/admin/commissions/:id/verify), not agent self-report -- the old
-// markCommPaid() sent an empty-body PATCH an agent could fire on their own
-// deal with nothing actually checked. What an agent CAN do themselves is
-// withdraw whatever the ledger has already verified as their own available
-// balance, via the real payout flow below.
-async function commLoadBalance() {
-  try {
-    const res = await fetch('/api/payouts/balance', { headers: crmAuthHeaders() });
-    if (!res.ok) return;
-    const bal = await res.json();
-    const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = 'KES ' + Number(v).toLocaleString(); };
-    set('comm-balance-available', bal.available);
-    set('comm-balance-pending', bal.pending);
-  } catch (err) { console.error('Failed to load commission balance:', err); }
-}
-
-async function commWithdraw() {
-  const availEl = document.getElementById('comm-balance-available');
-  const amountStr = prompt('Withdraw how much? (KES)' + (availEl ? '\nAvailable: ' + availEl.textContent : ''));
-  if (!amountStr) return;
-  const amount = Number(amountStr);
-  if (!Number.isFinite(amount) || amount <= 0) { T('Enter a valid amount'); return; }
-  try {
-    const res = await fetch('/api/payouts', { method: 'POST', headers: crmAuthHeaders(), body: JSON.stringify({ amount }) });
-    const data = await res.json();
-    if (!res.ok) { T(data.error || 'Unable to withdraw'); return; }
-    T(data.status === 'pending_approval' ? 'Withdrawal submitted — awaiting admin approval ✓' : 'Withdrawal initiated ✓');
-    commLoadBalance();
-  } catch (err) { console.error(err); T('Unable to reach the server — check your connection'); }
-}
-window.commWithdraw = commWithdraw;
-
-// ── PERFORMANCE ──────────────────────────────────────────────────────────────
-function renderPerformance() {
-  const total    = CRM_LEADS.length;
-  const thisMonth= CRM_LEADS.filter(l => l.created_at >= new Date().toISOString().slice(0,7)).length;
-  const closed   = CRM_LEADS.filter(l => l.stage === 'closed').length;
-  const conv     = total > 0 ? ((closed/total)*100).toFixed(1) : '0.0';
-  const commEarned = CRM_COMMISSIONS.filter(c=>c.status==='verified').reduce((s,c)=>s+Number(c.commission_amount),0);
-
-  const set = (id,v) => { const el=document.getElementById(id); if(el) el.textContent=v; };
-  set('perf-total-leads', total);
-  set('perf-month-leads', thisMonth);
-  set('perf-viewings',    CRM_VIEWINGS.length);
-  set('perf-closed',      closed);
-  set('perf-conversion',  conv + '%');
-  set('perf-commission',  'KES ' + fmtM(commEarned));
-
-  // Lead sources bar chart
-  const sources = {};
-  CRM_LEADS.forEach(l => { sources[l.source] = (sources[l.source]||0)+1; });
-  const max = Math.max(...Object.values(sources), 1);
-  const srcEl = document.getElementById('perf-sources-chart');
-  if (srcEl) {
-    const srcLabels = { whatsapp:'📱 WhatsApp', referral:'👥 Referral', listing:'🏠 Listing', social:'📢 Social', direct:'🤝 Direct' };
-    srcEl.innerHTML = Object.entries(sources).map(([src,cnt]) => `
-      <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;">
-        <div style="font-size:12px;width:95px;flex-shrink:0;color:var(--stone);">${srcLabels[src]||src}</div>
-        <div style="flex:1;background:var(--sur2);border-radius:4px;height:18px;overflow:hidden;">
-          <div style="height:100%;width:${(cnt/max*100).toFixed(0)}%;background:linear-gradient(90deg,#2A9D8F,#C8A84B);border-radius:4px;display:flex;align-items:center;padding:0 6px;">
-            <span style="font-size:10px;color:#fff;font-weight:700;">${cnt}</span>
-          </div>
-        </div>
-      </div>`).join('') || '<div style="color:var(--stone);font-size:13px;">No lead data yet</div>';
-  }
-}
-
-// ── EARB ─────────────────────────────────────────────────────────────────────
-async function submitEARBLicence() {
-  const num    = document.getElementById('earb-number')?.value.trim();
-  const issue  = document.getElementById('earb-issue')?.value;
-  const expiry = document.getElementById('earb-expiry')?.value;
-  if (!num) { T('Please enter your EARB licence number'); return; }
-  try {
-    const res = await fetch('/api/crm/licence', {
-      method: 'POST', headers: crmAuthHeaders(),
-      body: JSON.stringify({ earb_number: num, issue_date: issue || null, expiry_date: expiry || null }),
-    });
-    const data = await res.json();
-    if (!res.ok) { T(data.error || 'Failed to submit licence'); return; }
-    T('EARB licence submitted for verification ✓');
-    await loadEARBStatus();
-  } catch (err) {
-    console.error('Failed to submit EARB licence:', err);
-    T('Unable to submit — check your connection');
-  }
-}
-
-async function loadEARBStatus() {
-  try {
-    const res = await fetch('/api/crm/licence', { headers: crmAuthHeaders() });
-    renderEARBStatus(res.ok ? await res.json() : { status: 'not_registered' });
-  } catch (err) {
-    console.error('Failed to load licence status:', err);
-    renderEARBStatus({ status: 'not_registered' });
-  }
-}
-
-const EARB_STATUS_UI = {
-  not_registered: { icon: '⏳', color: '#8A8070', bg: 'var(--sur2)', label: 'Not yet verified',     sub: () => 'Submit your EARB number to get the verified badge' },
-  pending:        { icon: '⏳', color: '#2A9D8F', bg: '#E8F5E9',     label: 'Verification submitted', sub: l => `Licence: ${l.earb_number} · We'll confirm within 48 hrs` },
-  verified:       { icon: '✓',  color: '#2A9D8F', bg: '#E8F5E9',     label: 'EARB Verified',          sub: l => `Licence: ${l.earb_number}` },
-  rejected:       { icon: '✕',  color: '#E63946', bg: '#FCEBEC',     label: 'Verification rejected',  sub: l => l.rejection_reason || 'Please review your details and resubmit' },
-  expired:        { icon: '⚠',  color: '#E63946', bg: '#FCEBEC',     label: 'Licence expired',        sub: () => 'Please resubmit with updated dates' },
-};
-
-function renderEARBStatus(licence) {
-  const el = document.getElementById('earb-status-display');
-  if (el) {
-    const s = EARB_STATUS_UI[licence.status] || EARB_STATUS_UI.not_registered;
-    el.innerHTML = `<div style="display:flex;align-items:center;gap:10px;padding:12px;background:${s.bg};border-radius:8px;border:1px solid ${s.color};">
-      <div style="font-size:24px;">${s.icon}</div>
-      <div><div style="font-size:13px;font-weight:600;color:${s.color};">${s.label}</div>
-      <div style="font-size:12px;color:var(--stone);">${s.sub(licence)}</div></div></div>`;
-  }
-  const numEl = document.getElementById('earb-number');
-  const issueEl = document.getElementById('earb-issue');
-  const expiryEl = document.getElementById('earb-expiry');
-  if (numEl && !numEl.value && licence.earb_number) numEl.value = licence.earb_number;
-  if (issueEl && !issueEl.value && licence.issue_date) issueEl.value = licence.issue_date.slice(0, 10);
-  if (expiryEl && !expiryEl.value && licence.expiry_date) expiryEl.value = licence.expiry_date.slice(0, 10);
-  renderEARBCountdown(licence.expiry_date);
-}
-
-function renderEARBCountdown(expiry) {
-  const el2 = document.getElementById('earb-renewal-countdown');
-  if (!el2) return;
-  if (!expiry) {
-    el2.innerHTML = '<div style="font-size:12.5px;color:var(--stone);">Enter your expiry date above to see your renewal countdown and receive automatic alerts.</div>';
-    return;
-  }
-  const days = Math.round((new Date(expiry) - new Date()) / 86400000);
-  const color = days < 30 ? '#E63946' : days < 90 ? '#C8A84B' : '#2A9D8F';
-  el2.innerHTML = `<div style="text-align:center;padding:16px;background:${color}1A;border-radius:8px;border:1px solid ${color};">
-    <div style="font-size:28px;font-weight:700;color:${color};font-family:'Playfair Display',serif;">${days}</div>
-    <div style="font-size:12px;color:${color};">days until renewal</div>
-    <div style="font-size:11px;color:var(--stone);margin-top:6px;">Expires: ${new Date(expiry).toLocaleDateString('en-KE',{year:'numeric',month:'long',day:'numeric'})}</div>
-    ${days < 90 ? `<div style="font-size:11px;color:${color};margin-top:8px;font-weight:600;">${days < 30 ? 'Urgent: ' : ''}Start renewal process now</div>` : ''}
-  </div>`;
-}
-
-// ── CMA (Market Intelligence) ─────────────────────────────────────────────
-function runCMAReport() {
-  const location = document.getElementById('cma-location')?.value;
-  if (!location) { T('Please select a location'); return; }
-
-  // Mock market data
-  const data = {
-    'Kilimani':    { avg_psm: 131000, avg_rent: 95000, trend: '+3.2%', listings: 47, type: 'Apartment' },
-    'Westlands':   { avg_psm: 208000, avg_rent: 140000, trend: '-1.4%', listings: 62, type: 'Apartment' },
-    'Karen':       { avg_psm: 178000, avg_rent: 180000, trend: '+5.6%', listings: 23, type: 'Villa' },
-    'Kileleshwa':  { avg_psm: 115000, avg_rent: 65000, trend: '+2.8%', listings: 35, type: 'Apartment' },
-    'Parklands':   { avg_psm: 145000, avg_rent: 110000, trend: '+1.9%', listings: 28, type: 'Apartment' },
-    'Ruiru':       { avg_psm: 65000,  avg_rent: 35000, trend: '+7.1%', listings: 54, type: 'House' },
-    'Ruaka':       { avg_psm: 88000,  avg_rent: 48000, trend: '+6.3%', listings: 19, type: 'Apartment' },
-    'Diani':       { avg_psm: 162000, avg_rent: 0, trend: '+8.2%', listings: 31, type: 'Villa/Stay' },
-    'Nyali':       { avg_psm: 162000, avg_rent: 85000, trend: '+4.3%', listings: 18, type: 'Villa' },
-    'Nakuru':      { avg_psm: 72000,  avg_rent: 28000, trend: '+3.8%', listings: 22, type: 'House' },
-  };
-  const d = data[location] || { avg_psm: 90000, avg_rent: 45000, trend: '+2.0%', listings: 10, type: 'Mixed' };
-  const trendColor = d.trend.startsWith('+') ? '#2A9D8F' : '#E63946';
-  const el = document.getElementById('cma-result');
-  if (el) {
-    el.style.display = '';
-    el.innerHTML = `
-      <div style="background:var(--sur2);border-radius:10px;padding:14px;">
-        <div style="font-weight:700;font-size:13px;margin-bottom:12px;">📊 CMA Report — ${location}</div>
-        <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-bottom:10px;">
-          <div style="text-align:center;background:var(--sur);border-radius:8px;padding:10px;">
-            <div style="font-size:11px;color:var(--stone);margin-bottom:4px;">Avg. Price/m²</div>
-            <div style="font-weight:700;font-size:14px;">KES ${Number(d.avg_psm).toLocaleString()}</div>
-          </div>
-          <div style="text-align:center;background:var(--sur);border-radius:8px;padding:10px;">
-            <div style="font-size:11px;color:var(--stone);margin-bottom:4px;">Avg. Monthly Rent</div>
-            <div style="font-weight:700;font-size:14px;">${d.avg_rent ? 'KES '+Number(d.avg_rent).toLocaleString() : 'N/A'}</div>
-          </div>
-          <div style="text-align:center;background:var(--sur);border-radius:8px;padding:10px;">
-            <div style="font-size:11px;color:var(--stone);margin-bottom:4px;">12-Month Trend</div>
-            <div style="font-weight:700;font-size:14px;color:${trendColor};">${d.trend}</div>
-          </div>
-        </div>
-        <div style="font-size:12px;color:var(--stone);">${d.listings} active listings · Dominant type: ${d.type} · Data: OMARI Market Index Q2 2026</div>
-        <button onclick="T('CMA report downloaded as PDF — share with your client')" style="margin-top:12px;padding:7px 14px;font-size:12px;background:var(--dark);color:var(--cream);border:none;border-radius:7px;cursor:pointer;font-weight:600;">📄 Download PDF Report →</button>
-      </div>`;
-  }
-  const compsEl = document.getElementById('cma-comparables');
-  if (compsEl) {
-    const sample = Object.entries(PROPS).filter(([k,p]) =>
-      p.l.toLowerCase().includes(location.toLowerCase())
-    ).slice(0,3);
-    if (sample.length) {
-      compsEl.innerHTML = sample.map(([k,p]) => `
-        <div style="display:flex;justify-content:space-between;align-items:center;padding:10px;border-bottom:1px solid var(--bdr);font-size:12.5px;">
-          <div><div style="font-weight:600;">${p.n}</div><div style="color:var(--stone);">${p.l}</div></div>
-          <div style="text-align:right;"><div style="font-weight:700;">${p.p}</div><div style="color:var(--stone);">${p.sz||'—'}</div></div>
-        </div>`).join('');
-    } else {
-      compsEl.innerHTML = `<div style="font-size:12.5px;color:var(--stone);padding:10px 0;">No comparable listings found in ${location} — check the Properties tab.</div>`;
-    }
-  }
-}
-
 // ═══════════════════════════════════════════════════════════════════════════
 // OMARI STAYS — Tabs, Destinations, Dynamic Pricing, KRA, Corporate
 // ═══════════════════════════════════════════════════════════════════════════
@@ -5474,7 +4866,6 @@ function openEmergencyBooking(category) {
 // ══════════════════════════════════════════════════════════════
 // FIX 1: MISSING WINDOW EXPORTS — all functions used in HTML
 // ══════════════════════════════════════════════════════════════
-window.setCRMTab            = setCRMTab;
 window.setSvcTab            = setSvcTab;
 window.filterMediumStays    = filterMediumStays;
 window.mapFilter            = mapFilter;
@@ -5482,19 +4873,7 @@ window.mapViewToggle        = mapViewToggle;
 window.mapSearchPlace       = mapSearchPlace;
 window.closeLandlordPortal  = closeLandlordPortal;
 window.togglePortalSidebar  = togglePortalSidebar;
-window.closeAgentPortal     = closeAgentPortal;
-window.agpSearchLeads       = agpSearchLeads;
 window.openLandlordPortalFromHome = openLandlordPortalFromHome;
-window.scheduleViewing      = scheduleViewing;
-window.recordCommission     = recordCommission;
-window.markViewingStatus    = markViewingStatus;
-window.filterLeads          = filterLeads;
-window.filterLeadsByStage   = filterLeadsByStage;
-window.filterLeadsBySource  = filterLeadsBySource;
-window.openLeadDetail       = openLeadDetail;
-window.openAddLeadModal     = openAddLeadModal;
-window.submitNewLead        = submitNewLead;
-window.calcCommissionPreview= calcCommissionPreview;
 window.openNotifications    = openNotifications;
 window.clearAllNotifs       = clearAllNotifs;
 window.handleNotif          = handleNotif;
@@ -5505,13 +4884,6 @@ window.generateKRAReport    = generateKRAReport;
 window.copyDirectLink       = copyDirectLink;
 window.shareDirectLinkWA    = shareDirectLinkWA;
 window.loadHostDashboard    = loadHostDashboard;
-window.renderKanban         = renderKanban;
-window.renderLeadsList      = renderLeadsList;
-window.renderViewings       = renderViewings;
-window.renderCommissions    = renderCommissions;
-window.renderPerformance    = renderPerformance;
-window.moveLeadForward      = moveLeadForward;
-window.waLeadChat           = waLeadChat;
 window.panToProperty        = panToProperty;
 window.openMpesaBooking     = openMpesaBooking;
 window.filterMediumStays    = filterMediumStays;
@@ -5647,12 +5019,7 @@ function getAIReplyFull(q) {
   return buildAIReply(q, {
     role: (window.currentUser && window.currentUser.role) || null,
     landlord: getLandlordAIContext(),
-    crm: {
-      leads:       CRM_LEADS,
-      stages:      CRM_STAGES,
-      viewings:    CRM_VIEWINGS,
-      commissions: CRM_COMMISSIONS,
-    },
+    crm: getAgentAIContext(),
     listings: {
       stays: realListingsOfType('stay'),
       land:  realListingsOfType('land'),
