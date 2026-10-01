@@ -193,6 +193,75 @@ window.renderPerformance = renderPerformance;
 window.submitEARBLicence = submitEARBLicence;
 window.runCMAReport = runCMAReport;
 
+// Services Marketplace (WI-24 extraction out of this file -- see
+// services-marketplace.js's own header comment for the full rationale,
+// including why setSvcTab()/setSvcTabFixed() stay resident below (a pinned
+// test regex-captures setSvcTab()'s own body), why bookProvider()/
+// submitServiceRequest()/openEmergencyBooking()/loadBookProviders() below are
+// two-line pass-throughs under real implementations that now live there (the
+// same shape as this file's existing startStkPayment() pass-through, a few
+// hundred lines down), how PROV_FILTERS/SVC_BOOK_FILTERS/the request-in-
+// progress/live-tracking state was handled, and how the shared getLiveSocket()
+// connection (also used by this file's own Ops Board code further down) was
+// kept a single connection rather than split into two.
+import {
+  renderProviders, filterProviders, filterProvidersBySkill, filterTopPros, filterSvcs,
+  bookProvider as _bookProvider, initServiceRequestAutocomplete, useCurrentLocationForRequest,
+  submitServiceRequest as _submitServiceRequest, payForServiceRequest, openJoinAsProvider,
+  openEmergencyBooking as _openEmergencyBooking, assignProviderForProblem,
+  svcBookingStatusBadge, loadMyServiceBookings, renderMyServiceBookings, paySvcBooking,
+  cancelSvcBooking, reviewSvcBooking, initTrackMap, updateProviderMarker, getLiveSocket,
+  openTracking, closeTracking, trackStatusLabel, applyTrackStatus,
+  startProviderLocationSharing, stopProviderLocationSharing, contactProvider,
+  loadProviders, loadBookProviders as _loadBookProviders,
+  resetServicesMarketplaceCaches,
+} from './services-marketplace.js';
+
+// Same reasoning as the blocks above: these are referenced from inline
+// onclick=""/oninput=""/onchange="" markup (src/js/pages/services.js,
+// index.html's #m-request-service/#m-track/#m-provider-contact modals, a
+// template string this file's sibling modules build, or
+// src/js/pages/provider-dashboard.js's defensive `if (window.X)` checks),
+// which always resolve against the global scope.
+window.filterProviders = filterProviders;
+window.filterProvidersBySkill = filterProvidersBySkill;
+window.filterTopPros = filterTopPros;
+window.filterSvcs = filterSvcs;
+window.useCurrentLocationForRequest = useCurrentLocationForRequest;
+window.payForServiceRequest = payForServiceRequest;
+window.openJoinAsProvider = openJoinAsProvider;
+window.assignProviderForProblem = assignProviderForProblem;
+window.paySvcBooking = paySvcBooking;
+window.cancelSvcBooking = cancelSvcBooking;
+window.reviewSvcBooking = reviewSvcBooking;
+window.getLiveSocket = getLiveSocket;
+window.openTracking = openTracking;
+window.closeTracking = closeTracking;
+window.startProviderLocationSharing = startProviderLocationSharing;
+window.stopProviderLocationSharing = stopProviderLocationSharing;
+window.contactProvider = contactProvider;
+
+// Thin same-name pass-throughs, not duplicates: tests/no-unwired-backend-fakes.test.js
+// and tests/no-fake-payment-flow.test.js each regex-match this file's own
+// source text for the bare declarations `function bookProvider(`/
+// `function submitServiceRequest(`/`function openEmergencyBooking(`/
+// `function loadBookProviders(` -- same shape as this file's existing
+// startStkPayment() pass-through. The real implementations (imported above
+// under a leading-underscore alias so these declarations don't collide with
+// them) are what every onclick="" markup reference and every window.X
+// binding above actually call. renderAll()'s own bare `loadBookProviders();`
+// boot-time call is the one bare reference in this file to any of these four
+// names -- it resolves to this pass-through, which just forwards, so no
+// behavior changes either way.
+function bookProvider(p){ return _bookProvider(p); }
+window.bookProvider = bookProvider;
+function submitServiceRequest(){ return _submitServiceRequest(); }
+window.submitServiceRequest = submitServiceRequest;
+function openEmergencyBooking(category){ return _openEmergencyBooking(category); }
+window.openEmergencyBooking = openEmergencyBooking;
+function loadBookProviders(){ return _loadBookProviders(); }
+window.loadBookProviders = loadBookProviders;
+
 // Was a bare top-level call right after initGoogleSignIn()'s own definition
 // before this extraction; kept as the same one-time bootstrap call, just
 // now against the imported function.
@@ -222,11 +291,15 @@ initGoogleSignIn();
 // when building both the URL and the real /api/listings query.
 let PROPERTY_COUNTY_FILTER = null;
 
-// Services landing-grid category filter, read by loadBookProviders() --
-// declared here (not down near its other Services-page code) because
-// renderAll() calls loadBookProviders() during initial page load, well
-// before execution would otherwise reach the later declaration.
-let SVC_BOOK_FILTERS = { skill: '' };
+// SVC_BOOK_FILTERS (the Services page's "Book a Service" tab category
+// filter) used to be declared here -- not down near its other Services-page
+// code -- specifically because renderAll() calls loadBookProviders() during
+// initial page load, well before execution would otherwise have reached a
+// declaration placed naturally alongside the rest of that feature's code.
+// Both now live in src/js/services-marketplace.js (WI-24 extraction): the
+// whole module's top-level body evaluates before any of this file's own
+// top-level code runs, so the early-placement workaround is gone along with
+// the variable itself.
 
 // A deep link (e.g. /for-sale/kiambu) lands on a fresh tab with no app state,
 // so the path has to be parsed and dispatched before anything else runs --
@@ -409,8 +482,9 @@ const AGENTS={
 // SVCS (mock category array) and PROVS (mock provider array powering the
 // old "Contact Provider" fake tel-call toast) were retired as part of the
 // P0 fake-payment fix -- see loadBookProviders()/renderProviders() and
-// contactProvider(), which use the real /api/services/market/providers
-// data everywhere a mock used to stand in for it.
+// contactProvider() (all three now in src/js/services-marketplace.js, WI-24),
+// which use the real /api/services/market/providers data everywhere a mock
+// used to stand in for it.
 
 let wishlist=new Set(), _mpType='', _stayId=null, _rentId=null;
 // _activeBooking/_cancelBookingId now live in booking-payment.js -- this
@@ -1025,14 +1099,15 @@ function OLand(id){
 // (P0 regression guard against the old fake M-Pesa PIN-pad modal) asserts
 // `function startStkPayment(` exists literally in this file's own source, so
 // the name/shape has to stay here even though the implementation doesn't.
-// It's also the actual call target for this file's own two remaining direct
-// callers -- payForServiceRequest() and paySvcBooking() (services
-// marketplace) -- outside booking-payment.js, so they can't call the real
-// function directly. ldpCollectRentMpesa() (landlord rent collection) used
-// to be a third such caller, but moved to landlord.js in the WI-22
-// extraction and now imports the real startStkPayment from booking-payment.js
-// directly -- a sibling leaf module, not this file, so no pass-through
-// detour is needed for it any more.
+// payForServiceRequest() and paySvcBooking() (services marketplace) used to
+// be its last two remaining direct callers outside booking-payment.js, the
+// same way ldpCollectRentMpesa() (landlord rent collection) was before the
+// WI-22 extraction -- both moved to src/js/services-marketplace.js in the
+// WI-24 extraction and now import the real startStkPayment from
+// booking-payment.js directly, a sibling leaf module, the same fix WI-22
+// already made for ldpCollectRentMpesa(). That leaves this pass-through with
+// no real caller left inside this file itself -- kept solely because the
+// test above pins its literal declaration to this file's source text.
 function startStkPayment(bookingIdOrOpts, phone, amount, description){
   return bpStartStkPayment(bookingIdOrOpts, phone, amount, description);
 }
@@ -1063,34 +1138,11 @@ function OAgent(agent){
   OM2('m-agent');
 }
 
-// Real contact channels for a service provider -- tel:/sms:/mailto:/wa.me
-// links that hand off to the phone's own apps, same wa.me phone-normalization
-// (strip non-digits, local 0-prefix -> 254) already proven on real listing
-// cards (realPropCard) and the public requests feed.
-function contactProvider(p){
-  const rawName = p.name || 'Provider';
-  const name = escapeHtml(rawName);
-  const skills = Array.isArray(p.skills) ? p.skills.map(escapeHtml).join(', ') : escapeHtml(p.skills || '');
-  const location = escapeHtml(p.location || '');
-  const initials = (rawName.split(' ').map(s => s[0]).join('').slice(0, 2) || 'PR').toUpperCase();
-  document.getElementById('pc-t').textContent = 'Contact ' + rawName;
-  document.getElementById('pc-inf').innerHTML = `<div style="width:48px;height:48px;border-radius:50%;background:#2A9D8F;display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:700;color:#fff;">${initials}</div><div><div style="font-weight:600;font-size:15px;">${name}</div><div style="font-size:12px;color:var(--stone);">${skills}${location ? ' · '+location : ''}</div></div>`;
-
-  const digits = normalizeKenyanPhone(p.phone);
-  const msg = encodeURIComponent(`Hi ${rawName}, I found your profile on OMARI and I'd like to enquire about your services.`);
-  const actions = [];
-  if(digits){
-    actions.push(`<a class="wa-btn" style="justify-content:center;text-decoration:none;" href="https://wa.me/${digits}?text=${msg}" target="_blank" rel="noopener">💬 WhatsApp</a>`);
-    actions.push(`<a class="btn bg" style="justify-content:center;text-decoration:none;" href="tel:+${digits}">📞 Call · ${escapeHtml(p.phone)}</a>`);
-    actions.push(`<a class="btn bg" style="justify-content:center;text-decoration:none;" href="sms:+${digits}?body=${msg}">💌 Send SMS</a>`);
-  }
-  if(p.email){
-    actions.push(`<a class="btn bg" style="justify-content:center;text-decoration:none;" href="mailto:${encodeURIComponent(p.email)}?subject=${encodeURIComponent('Enquiry via OMARI')}&body=${msg}">✉️ Email · ${escapeHtml(p.email)}</a>`);
-  }
-  document.getElementById('pc-actions').innerHTML = actions.length ? actions.join('') : '<div style="color:var(--stone);font-size:13px;text-align:center;padding:12px;">No contact details available for this provider yet.</div>';
-  OM2('m-provider-contact');
-}
-window.contactProvider = contactProvider;
+// contactProvider() (real tel:/sms:/mailto:/wa.me contact channels for a
+// service provider) moved to src/js/services-marketplace.js in the WI-24
+// extraction -- its only real caller was renderProviders()'s own "Contact"
+// button (also moved there); imported and re-exposed on window near the top
+// of this file, alongside the rest of that extraction's crossings.
 
 function openRev(n,d){
   document.getElementById('rv-n').textContent=n;
@@ -1346,6 +1398,31 @@ function SP(id,btn){
 function resetSessionScopedCaches(){
   resetLandlordPortalCaches();
   resetAgentCrmCaches();
+  resetServicesMarketplaceCaches();
+  // _pendingEmergencyBooking stays resident here rather than moving into
+  // resetServicesMarketplaceCaches() -- see its own declaration a few
+  // hundred lines below (right above setSvcTab()) for why: a test regex-
+  // captures setSvcTab()'s own body and asserts the literal bare assignment
+  // `_pendingEmergencyBooking = false;`, which only works if the identifier
+  // is a real local binding here, not an ES import. Found during this
+  // extraction's (WI-24) session-reset audit: nothing previously reset it
+  // across a sign-out/sign-in, so a user who opened the Emergency tab,
+  // picked a category, then signed out without completing a booking could
+  // leave the next signed-in user's very next "Book Now" silently
+  // pre-flagged as an emergency (50% surge charged on a normal booking).
+  _pendingEmergencyBooking = false;
+  // Code-review fix (WI-24): resetServicesMarketplaceCaches() now correctly
+  // disconnects/nulls the shared live socket on sign-out (it never did
+  // before this extraction), but that surfaced a real inconsistency here --
+  // _opsJoined (below, owned by renderOps()) tracks whether THIS socket
+  // instance already emitted 'ops:join', and was never reset in step. Left
+  // stale, the next signed-in admin's renderOps() sees a brand-new socket
+  // from getLiveSocket() but still thinks it already joined the room, so
+  // 'ops:join' never re-fires and the Ops Board silently stops receiving
+  // workitem:update/workitem:event pushes for the rest of that session
+  // (server/sockets/index.js only joins the 'ops' room on that event; no
+  // polling fallback exists). Reset here alongside the socket that owns it.
+  _opsJoined = false;
 }
 window.resetSessionScopedCaches = resetSessionScopedCaches;
 
@@ -4252,13 +4329,11 @@ window.filterStays=filterStays;
 window.setStaysTab=setStaysTab;
 window.openDestination=openDestination;
 window.renderMediumStays=renderMediumStays;
-window.filterProviders=filterProviders;
-window.filterProvidersBySkill=filterProvidersBySkill;
-window.filterTopPros=filterTopPros;
-window.filterSvcs=filterSvcs;
-window.bookProvider=bookProvider;
-window.openJoinAsProvider=openJoinAsProvider;
-window.openEmergencyBooking=openEmergencyBooking;
+// filterProviders/filterProvidersBySkill/filterTopPros/filterSvcs/bookProvider/
+// openJoinAsProvider/openEmergencyBooking were bound here before the WI-24
+// extraction; now bound once near the top of this file, alongside the rest
+// of that extraction's window crossings, matching every prior extraction's
+// convention of consolidating a moved feature's window bindings in one place.
 window.setShareTab=setShareTab;
 window.updateShareCopy=updateShareCopy;
 window.copyShareText=copyShareText;
@@ -4530,13 +4605,35 @@ function openCorporateSignup() { T('Corporate account registration — our team 
 // ═══════════════════════════════════════════════════════════════════════════
 // SERVICES MARKETPLACE — Providers, Bookings, Emergency
 // ═══════════════════════════════════════════════════════════════════════════
-
-// PROV_FILTERS tracks the current search/skill/top-pro state so the three
-// filter controls compose (e.g. "top pro" + a skill) instead of each one
-// clobbering the others, then re-queries the real backend -- this directory
-// used to filter a static MOCK_PROVIDERS array client-side; GET
-// /api/services/market/providers already supports all of these server-side.
-let PROV_FILTERS = { q: '', skill: '', top_pro: false };
+// Almost all of this feature now lives in src/js/services-marketplace.js
+// (WI-24 extraction), imported near the top of this file: renderProviders,
+// filterProviders, filterProvidersBySkill, filterTopPros, filterSvcs,
+// bookProvider, initServiceRequestAutocomplete, useCurrentLocationForRequest,
+// submitServiceRequest, payForServiceRequest, openJoinAsProvider,
+// openEmergencyBooking, assignProviderForProblem, svcBookingStatusBadge,
+// loadMyServiceBookings, renderMyServiceBookings, paySvcBooking,
+// cancelSvcBooking, reviewSvcBooking, initTrackMap, updateProviderMarker,
+// getLiveSocket, openTracking, closeTracking, trackStatusLabel,
+// applyTrackStatus, startProviderLocationSharing, stopProviderLocationSharing,
+// contactProvider, loadProviders, loadBookProviders, and the
+// PROV_FILTERS/SVC_BOOK_FILTERS/EMERGENCY_CATEGORY_SKILL/
+// PROBLEM_SERVICE_MAP/SERVICE_SKILL_NAMES state that goes with them.
+//
+// setSvcTab(tab) and _pendingEmergencyBooking are the two exceptions, staying
+// resident right here -- see services-marketplace.js's own header comment for
+// the full reasoning: tests/no-unwired-backend-fakes.test.js regex-captures
+// setSvcTab()'s own body and asserts it contains the literal bare statement
+// `_pendingEmergencyBooking = false;`, which only works if that identifier is
+// a real local binding in this file, not an ES import (an imported binding
+// can't be the target of a bare assignment from the importing module).
+// services-marketplace.js's bookProvider()/openEmergencyBooking() reach this
+// variable through the getPendingEmergencyBooking()/setPendingEmergencyBooking()
+// wrappers below, which ui-primitives.js re-exposes to that file.
+let _pendingEmergencyBooking = false;
+function getPendingEmergencyBooking(){ return _pendingEmergencyBooking; }
+window.getPendingEmergencyBooking = getPendingEmergencyBooking;
+function setPendingEmergencyBooking(v){ _pendingEmergencyBooking = v; }
+window.setPendingEmergencyBooking = setPendingEmergencyBooking;
 
 function setSvcTab(tab) {
   // Reset on every tab switch, not just when a booking consumes it -- a
@@ -4557,306 +4654,6 @@ function setSvcTab(tab) {
   if (tab === 'providers') loadProviders();
 }
 
-async function loadProviders() {
-  const el = document.getElementById('g-provs');
-  if (!el) return;
-  el.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:40px;color:var(--stone);">Loading…</div>';
-  try {
-    const qs = new URLSearchParams();
-    if (PROV_FILTERS.q) qs.set('q', PROV_FILTERS.q);
-    if (PROV_FILTERS.skill) qs.set('skill', PROV_FILTERS.skill);
-    if (PROV_FILTERS.top_pro) qs.set('top_pro', 'true');
-    const res = await fetch('/api/services/market/providers?' + qs.toString());
-    const providers = res.ok ? await res.json() : [];
-    renderProviders(providers, 'g-provs');
-  } catch (err) {
-    console.error('Failed to load providers:', err);
-    el.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:40px;color:var(--stone);">Unable to load providers — check your connection.</div>';
-  }
-}
-
-// Formerly the "Providers" tab's fake mock counterpart (SVCS/PROVS, the P0
-// fake-payment flow) rendered the "Book a Service" tab's #g-svc grid.
-// loadBookProviders() replaces that: it hits the same real endpoint as
-// loadProviders() above and renders through the same renderProviders(),
-// just into #g-svc, filtered by the category chips via SVC_BOOK_FILTERS
-// (declared near the top of this file, before renderAll()'s first call).
-// Best-effort mapping from the Book tab's category chips onto the real
-// skill values the provider marketplace already filters on (see the
-// #prov-skill-filter <select> on the Providers tab) -- 'all' and any
-// category with no clean 1:1 skill match falls back to no filter (show
-// everyone) rather than guessing a wrong category.
-const SVC_CATEGORY_SKILL = {
-  all: '', plumbing: 'plumbing', electrical: 'electrical', cleaning: 'cleaning',
-  carpentry: 'carpentry', landscaping: 'landscaping', security: 'security_cctv',
-};
-async function loadBookProviders() {
-  const el = document.getElementById('g-svc');
-  if (!el) return;
-  el.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:40px;color:var(--stone);">Loading…</div>';
-  try {
-    const qs = new URLSearchParams();
-    if (SVC_BOOK_FILTERS.skill) qs.set('skill', SVC_BOOK_FILTERS.skill);
-    const res = await fetch('/api/services/market/providers?' + qs.toString());
-    const providers = res.ok ? await res.json() : [];
-    renderProviders(providers, 'g-svc');
-  } catch (err) {
-    console.error('Failed to load providers:', err);
-    el.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:40px;color:var(--stone);">Unable to load providers — check your connection.</div>';
-  }
-}
-window.loadBookProviders = loadBookProviders;
-
-function renderProviders(providers, targetId) {
-  const el = document.getElementById(targetId || 'g-provs');
-  if (!el) return;
-  if (!providers.length) {
-    el.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:40px;color:var(--stone);">No providers match yet.</div>';
-    return;
-  }
-  el.innerHTML = providers.map(raw => {
-    const p = {
-      ...raw,
-      name: escapeHtml(raw.name),
-      location: escapeHtml(raw.location || ''),
-      skills: (Array.isArray(raw.skills) ? raw.skills : []).map(escapeHtml),
-      bio: escapeHtml(raw.bio || ''),
-    };
-    return `
-    <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:16px;">
-      <div style="display:flex;align-items:center;gap:12px;margin-bottom:12px;">
-        <div style="width:48px;height:48px;border-radius:50%;background:#2A9D8F;display:flex;align-items:center;justify-content:center;font-size:16px;font-weight:700;color:#fff;flex-shrink:0;">${p.name.split(' ').map(w=>w[0]).slice(0,2).join('')}</div>
-        <div style="flex:1;">
-          <div style="font-size:13.5px;font-weight:700;">${p.name}</div>
-          <div style="font-size:12px;color:var(--stone);">${p.skills.join(', ')}${p.location ? ' · '+p.location : ''}</div>
-          <div style="font-size:12px;">⭐ ${Number(p.rating||0).toFixed(1)} · ${p.jobs_completed||0} jobs</div>
-        </div>
-        ${p.top_pro ? '<div style="font-size:10px;background:#C8A84B;color:#fff;padding:3px 8px;border-radius:8px;font-weight:700;align-self:flex-start;">TOP PRO</div>' : ''}
-      </div>
-      ${p.bio ? `<div style="font-size:12px;color:var(--stone);margin-bottom:12px;line-height:1.5;">${p.bio}</div>` : ''}
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;font-size:12.5px;">
-        <span style="color:var(--stone);">From KES ${Number(p.hourly_rate||0).toLocaleString()}/hr</span>
-        <span style="color:${p.available?'#2A9D8F':'#E63946'};font-weight:600;">${p.available?'✓ Available':'Busy'}</span>
-      </div>
-      <div style="display:flex;gap:7px;">
-        <button class="btn bg" style="flex:1;justify-content:center;font-size:12px;" onclick='contactProvider(${JSON.stringify(raw).replace(/'/g,"&#39;")})'>📱 Contact</button>
-        <button class="btn bp" style="flex:1;justify-content:center;font-size:12px;" onclick='bookProvider(${JSON.stringify(raw).replace(/'/g,"&#39;")})'>Book Now</button>
-      </div>
-    </div>`;
-  }).join('');
-}
-
-function filterProviders(q) {
-  PROV_FILTERS.q = q;
-  loadProviders();
-}
-function filterProvidersBySkill(skill) {
-  PROV_FILTERS.skill = skill;
-  loadProviders();
-}
-function filterTopPros(checked) {
-  PROV_FILTERS.top_pro = checked;
-  loadProviders();
-}
-function filterSvcs(el, cat) {
-  document.querySelectorAll('#svc-panel-book .fb .fc').forEach(f => f.classList.remove('on'));
-  el.classList.add('on');
-  SVC_BOOK_FILTERS.skill = SVC_CATEGORY_SKILL[cat] || '';
-  loadBookProviders();
-}
-// ── Real service request flow (creates an actual service_bookings row) ──
-let _rqProvider = null;
-let _rqBookingId = null;
-let _rqQuotedAmount = null;
-let _rqPickupCoords = null; // {lat,lng} once the customer picks a precise place -- see initServiceRequestAutocomplete/useCurrentLocationForRequest
-let _rqAutocompleteInited = false;
-
-function bookProvider(p) {
-  if (!p) return;
-  if (!window.currentUser) { T('Please sign in to request a service'); SP('signin'); return; }
-  _rqProvider = p;
-  _rqBookingId = null;
-  _rqQuotedAmount = null;
-  _rqPickupCoords = null;
-
-  document.getElementById('svcrq-avatar').textContent = (p.name || '?').split(' ').map(w => w[0]).slice(0, 2).join('').toUpperCase();
-  document.getElementById('svcrq-provider-name').textContent = p.name;
-  document.getElementById('svcrq-provider-meta').textContent = (p.location ? p.location + ' · ' : '') + 'From KES ' + Number(p.hourly_rate || 0).toLocaleString() + '/hr';
-
-  const skills = Array.isArray(p.skills) ? p.skills : [];
-  const catSel = document.getElementById('svcrq-category');
-  catSel.innerHTML = skills.length
-    ? skills.map(s => `<option value="${escapeHtml(s)}">${escapeHtml(String(s).charAt(0).toUpperCase() + String(s).slice(1))}</option>`).join('')
-    : '<option value="other">Other</option>';
-
-  document.getElementById('svcrq-description').value = '';
-  document.getElementById('svcrq-location').value = '';
-  document.getElementById('svcrq-datetime').value = '';
-  document.getElementById('svcrq-hours').value = 2;
-  // Pre-check the emergency surge box only when this Book Now came from the
-  // real Emergency-tab dispatch (openEmergencyBooking); consumed once so an
-  // unrelated normal booking right after doesn't inherit it by accident.
-  document.getElementById('svcrq-emergency').checked = _pendingEmergencyBooking;
-  _pendingEmergencyBooking = false;
-  document.getElementById('svcrq-form').style.display = '';
-  document.getElementById('svcrq-result').style.display = 'none';
-  OM2('m-request-service');
-  initServiceRequestAutocomplete();
-
-  // If the customer picks a precise place (autocomplete or the location
-  // button) and then manually retypes over it without picking a new
-  // suggestion, the stale coordinates must not silently ride along with
-  // whatever text is now showing -- setting .value programmatically (as both
-  // of those do) never fires 'input', only a real keystroke does, so this
-  // only clears on a genuine manual edit.
-  const locInput = document.getElementById('svcrq-location');
-  if (locInput && !locInput.dataset.rqClearBound) {
-    locInput.addEventListener('input', function () { _rqPickupCoords = null; });
-    locInput.dataset.rqClearBound = '1';
-  }
-}
-window.bookProvider = bookProvider;
-
-// A pure enhancement over the plain text field -- if Places isn't loaded yet
-// (script still downloading, or no VITE_GOOGLE_MAPS_KEY configured at all),
-// the field just stays a normal text input, exactly as it always has been.
-// Attached once and left on the input permanently rather than re-created on
-// every bookProvider() call.
-function initServiceRequestAutocomplete() {
-  if (_rqAutocompleteInited) return;
-  if (typeof google === 'undefined' || !google.maps || !google.maps.places) return;
-  const input = document.getElementById('svcrq-location');
-  if (!input) return;
-  const autocomplete = new google.maps.places.Autocomplete(input, {
-    componentRestrictions: { country: 'ke' },
-    fields: ['geometry', 'formatted_address'],
-  });
-  autocomplete.addListener('place_changed', function () {
-    const place = autocomplete.getPlace();
-    if (place && place.geometry && place.geometry.location) {
-      _rqPickupCoords = { lat: place.geometry.location.lat(), lng: place.geometry.location.lng() };
-    }
-  });
-  _rqAutocompleteInited = true;
-}
-
-// Typing manually and picking nothing from the dropdown still works exactly
-// as before (just no precise pin captured) -- this button is the explicit,
-// opt-in shortcut for "I'm requesting this for right where I'm standing",
-// never assumed automatically, so it can't mis-place a booking made on
-// someone else's behalf or for a different address entirely.
-function useCurrentLocationForRequest() {
-  if (!navigator.geolocation) { T('Your browser does not support location access'); return; }
-  const btn = document.getElementById('svcrq-use-location-btn');
-  if (btn) { btn.disabled = true; btn.textContent = '📍 Locating…'; }
-  navigator.geolocation.getCurrentPosition(function (pos) {
-    _rqPickupCoords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
-    const input = document.getElementById('svcrq-location');
-    if (typeof google !== 'undefined' && google.maps && google.maps.Geocoder) {
-      new google.maps.Geocoder().geocode({ location: _rqPickupCoords }, function (results, status) {
-        if (input) input.value = (status === 'OK' && results[0]) ? results[0].formatted_address : (pos.coords.latitude.toFixed(5) + ', ' + pos.coords.longitude.toFixed(5));
-        if (btn) { btn.disabled = false; btn.textContent = '📍 Use my current location'; }
-      });
-    } else {
-      if (input) input.value = pos.coords.latitude.toFixed(5) + ', ' + pos.coords.longitude.toFixed(5);
-      if (btn) { btn.disabled = false; btn.textContent = '📍 Use my current location'; }
-    }
-  }, function () {
-    T('Unable to get your location — check your browser\'s location permission');
-    if (btn) { btn.disabled = false; btn.textContent = '📍 Use my current location'; }
-  }, { enableHighAccuracy: true, timeout: 10000 });
-}
-window.useCurrentLocationForRequest = useCurrentLocationForRequest;
-
-async function submitServiceRequest() {
-  const service_category = document.getElementById('svcrq-category')?.value;
-  const description = document.getElementById('svcrq-description')?.value.trim();
-  const location = document.getElementById('svcrq-location')?.value.trim();
-  const scheduled_at = document.getElementById('svcrq-datetime')?.value;
-  const estimated_hours = Number(document.getElementById('svcrq-hours')?.value) || 2;
-  const emergency = document.getElementById('svcrq-emergency')?.checked || false;
-  if (!location || !scheduled_at) { T('Location and date/time are required'); return; }
-
-  const btn = document.getElementById('svcrq-submit-btn');
-  if (btn) { btn.disabled = true; btn.textContent = 'Sending…'; }
-  try {
-    const res = await fetch('/api/services/market/bookings', {
-      method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + localStorage.getItem('omari_token') },
-      body: JSON.stringify({
-        provider_id: _rqProvider.id, service_category, description, location, scheduled_at, estimated_hours, emergency,
-        pickup_lat: _rqPickupCoords ? _rqPickupCoords.lat : null, pickup_lng: _rqPickupCoords ? _rqPickupCoords.lng : null,
-      }),
-    });
-    const data = await res.json();
-    if (!res.ok) { T(data.error || 'Unable to send request'); return; }
-    _rqBookingId = data.id;
-    _rqQuotedAmount = data.quoted_amount;
-
-    document.getElementById('svcrq-form').style.display = 'none';
-    document.getElementById('svcrq-result').style.display = '';
-    document.getElementById('svcrq-result-title').textContent = 'Request sent ✓';
-    const payBlock = document.getElementById('svcrq-pay-block');
-    if (_rqQuotedAmount) {
-      document.getElementById('svcrq-result-msg').textContent = `${_rqProvider.name} has been notified. Quoted: KES ${Number(_rqQuotedAmount).toLocaleString()}.`;
-      document.getElementById('svcrq-pay-amount').textContent = 'KES ' + Number(_rqQuotedAmount).toLocaleString();
-      document.getElementById('svcrq-pay-phone').value = (window.currentUser && window.currentUser.phone) || '';
-      payBlock.style.display = '';
-    } else {
-      document.getElementById('svcrq-result-msg').textContent = `${_rqProvider.name} will confirm a quote shortly. You'll be able to pay once it's set.`;
-      payBlock.style.display = 'none';
-    }
-  } catch (err) {
-    console.error(err);
-    T('Unable to reach the server — check your connection');
-  } finally {
-    if (btn) { btn.disabled = false; btn.textContent = 'Send Request'; }
-  }
-}
-window.submitServiceRequest = submitServiceRequest;
-
-function payForServiceRequest() {
-  const phone = document.getElementById('svcrq-pay-phone')?.value.trim();
-  if (!phone) { T('Enter the phone number to charge'); return; }
-  if (!_rqBookingId || !_rqQuotedAmount) return;
-  CM('m-request-service');
-  startStkPayment({
-    sourceTable: 'service_bookings', sourceId: _rqBookingId, phone, amount: _rqQuotedAmount,
-    description: (_rqProvider && _rqProvider.name) ? 'Service — ' + _rqProvider.name : 'Service payment',
-    successMessage: 'Payment confirmed! Your service booking is paid.',
-    onSuccess: function() { if (typeof loadMyServiceBookings === 'function') loadMyServiceBookings(); },
-  });
-}
-window.payForServiceRequest = payForServiceRequest;
-function openJoinAsProvider() {
-  T('Provider registration — complete your profile and our team will vet your qualifications within 48 hours');
-}
-
-// Real emergency dispatch -- previously just a toast claiming a provider was
-// on the way while nothing happened (see the P1 report). The real booking
-// route (POST /api/services/market/bookings) already applies the genuine
-// 50% emergency surge when emergency:true is sent (services_market.js), and
-// bookProvider()/submitServiceRequest() already are the real request flow --
-// this just routes the Emergency tab's four category buttons into that real
-// flow instead of a fake success message. Auto-picking the single nearest
-// available provider doesn't exist yet (a real matching step, not just
-// wiring); until it does, this shows the customer the same real, filtered
-// provider list the Providers tab already has and lets them pick, with the
-// emergency surge pre-checked for whichever one they choose.
-const EMERGENCY_CATEGORY_SKILL = { plumbing: 'plumbing', electrical: 'electrical', security: 'security_cctv', pest: 'pest_control' };
-let _pendingEmergencyBooking = false;
-function openEmergencyBooking(category) {
-  const labels = { plumbing:'Emergency Plumbing', electrical:'Emergency Electrical', security:'Security Issue', pest:'Pest Emergency' };
-  const skill = EMERGENCY_CATEGORY_SKILL[category] || '';
-  if (!window.currentUser) { T('Please sign in to request emergency service'); SP('signin'); return; }
-  _pendingEmergencyBooking = true;
-  T(`Showing available ${labels[category] || category} providers now — pick one to send an emergency request (50% surge applies).`);
-  setSvcTab('providers');
-  PROV_FILTERS.skill = skill;
-  const sel = document.getElementById('prov-skill-filter');
-  if (sel) sel.value = skill;
-  loadProviders();
-}
-
 // Init on first load — render pipeline if agent dashboard is visible
 (function initCRM() {
   // Pre-populate lead select in viewings
@@ -4866,7 +4663,6 @@ function openEmergencyBooking(category) {
 // ══════════════════════════════════════════════════════════════
 // FIX 1: MISSING WINDOW EXPORTS — all functions used in HTML
 // ══════════════════════════════════════════════════════════════
-window.setSvcTab            = setSvcTab;
 window.filterMediumStays    = filterMediumStays;
 window.mapFilter            = mapFilter;
 window.mapViewToggle        = mapViewToggle;
@@ -4890,104 +4686,13 @@ window.filterMediumStays    = filterMediumStays;
 window.openListOnStays      = openListOnStays;
 window.openCorporateSignup  = openCorporateSignup;
 
-// ══════════════════════════════════════════════════════════════
-// FIX 3: LANDLORD PORTAL — "Assign Plumber/Electrician" should
-//         navigate to the Services page and highlight the right provider
-// ══════════════════════════════════════════════════════════════
-
-// Map maintenance problem keywords → service skill
-var PROBLEM_SERVICE_MAP = {
-  'leaking pipe':       'plumbing',
-  'pipe':               'plumbing',
-  'water':              'plumbing',
-  'bathroom':           'plumbing',
-  'plumbing':           'plumbing',
-  'electrical':         'electrical',
-  'electric':           'electrical',
-  'power':              'electrical',
-  'wiring':             'electrical',
-  'cctv':               'electrical',
-  'socket':             'electrical',
-  'window':             'carpentry',
-  'door':               'carpentry',
-  'furniture':          'carpentry',
-  'carpentry':          'carpentry',
-  'garden':             'landscaping',
-  'gate':               'landscaping',
-  'lawn':               'landscaping',
-  'security':           'security',
-  'alarm':              'security',
-  'cleaning':           'cleaning',
-  'clean':              'cleaning',
-  'fumigation':         'cleaning',
-  'pest':               'cleaning',
-  'paint':              'carpentry',
-  'pool':               'cleaning',
-};
-
-var SERVICE_SKILL_NAMES = {
-  'plumbing':    'Plumbing',
-  'electrical':  'Electrical',
-  'carpentry':   'Carpentry & Joinery',
-  'landscaping': 'Landscaping',
-  'security':    'Security',
-  'cleaning':    'Cleaning',
-};
-
-/**
- * Interprets a problem description and navigates to the matching
- * service provider on the Services page.
- * @param {string} problemText  - description of the issue
- */
-function assignProviderForProblem(problemText) {
-  var lower = (problemText || '').toLowerCase();
-  var detectedSkill = null;
-
-  // Try keyword match
-  var keys = Object.keys(PROBLEM_SERVICE_MAP);
-  for (var i = 0; i < keys.length; i++) {
-    if (lower.indexOf(keys[i]) !== -1) {
-      detectedSkill = PROBLEM_SERVICE_MAP[keys[i]];
-      break;
-    }
-  }
-
-  if (!detectedSkill) {
-    // Generic fallback — just go to services
-    closeLandlordPortal();
-    SP('services');
-    setSvcTab('providers');
-    T('Service providers loaded — select the right specialist');
-    return;
-  }
-
-  var skillLabel = SERVICE_SKILL_NAMES[detectedSkill] || detectedSkill;
-
-  // Close portal and navigate to services → providers tab, pre-filtered
-  closeLandlordPortal();
-  SP('services');
-  setTimeout(function () {
-    setSvcTab('providers');
-    // Filter providers list to matching skill
-    filterProvidersBySkill(detectedSkill);
-    // Also highlight / toast
-    T('🔧 Showing ' + skillLabel + ' providers for your maintenance issue');
-
-    // Scroll the first matching provider into view
-    setTimeout(function () {
-      var provCards = document.querySelectorAll('#g-provs > div');
-      if (provCards.length) {
-        provCards[0].style.outline = '2px solid var(--gold)';
-        provCards[0].scrollIntoView({ behavior: 'smooth', block: 'center' });
-        setTimeout(function () { provCards[0].style.outline = ''; }, 3000);
-      }
-    }, 200);
-  }, 200);
-}
-
-// Expose to global scope
-window.assignProviderForProblem = assignProviderForProblem;
-
+// FIX 3 ("LANDLORD PORTAL — Assign Plumber/Electrician should navigate to
+// the Services page and highlight the right provider") -- assignProviderForProblem()
+// and its PROBLEM_SERVICE_MAP/SERVICE_SKILL_NAMES tables moved to
+// src/js/services-marketplace.js in the WI-24 extraction (its own body is
+// almost entirely services-marketplace routing, not landlord-specific --
+// landlord.js's own header comment already documented this same reasoning
+// for why it stayed out of that file too).
 
 // ══════════════════════════════════════════════════════════════
 // FIX 4: AI ASSISTANT — Answer about ALL app data, not just properties
@@ -5062,213 +4767,20 @@ function sendAIMsg() {
 }
 window.sendAIMsg = sendAIMsg;
 
-// ══════════════════════════════════════════════════════════════
-// "My Bookings" tab in Services — real service_bookings data via
-// GET /api/services/market/bookings, with real actions (Pay Now, Cancel,
-// Review) wired to the same routes the provider dashboard and the STK
-// modal already use. Replaces an older client-only mock array that only
-// ever recorded the separate category quick-book flow's fake payments.
-// ══════════════════════════════════════════════════════════════
-function svcBookingStatusBadge(status) {
-  var colors = { pending: '#C8A84B', confirmed: '#2563EB', in_progress: '#2563EB', completed: '#2A9D8F', cancelled: '#8B8880' };
-  var labels = { pending: 'Pending', confirmed: 'Confirmed', in_progress: 'In Progress', completed: 'Completed', cancelled: 'Cancelled' };
-  return '<span style="font-size:11px;background:' + colors[status] + '1F;color:' + colors[status] + ';padding:3px 10px;border-radius:10px;font-weight:600;">' + (labels[status] || status) + '</span>';
-}
+// "My Bookings" tab (svcBookingStatusBadge, loadMyServiceBookings,
+// renderMyServiceBookings, paySvcBooking, cancelSvcBooking, reviewSvcBooking)
+// moved to src/js/services-marketplace.js in the WI-24 extraction.
 
-async function loadMyServiceBookings() {
-  var el = document.getElementById('svc-panel-mybookings');
-  if (!el) return;
-  el.innerHTML = '<div style="text-align:center;padding:40px;color:var(--stone);">Loading…</div>';
-  try {
-    var res = await fetch('/api/services/market/bookings', { headers: { Authorization: 'Bearer ' + localStorage.getItem('omari_token') } });
-    var rows = res.ok ? await res.json() : [];
-    renderMyServiceBookings(rows);
-  } catch (err) {
-    console.error('Failed to load service bookings:', err);
-    el.innerHTML = '<div style="text-align:center;padding:40px;color:var(--stone);">Unable to load your bookings — check your connection.</div>';
-  }
-}
-
-function renderMyServiceBookings(rows) {
-  var el = document.getElementById('svc-panel-mybookings');
-  if (!el) return;
-  if (!rows.length) {
-    el.innerHTML = '<div style="text-align:center;padding:40px 20px;">'
-      + '<div style="font-size:48px;margin-bottom:12px;">📋</div>'
-      + '<div style="font-size:14px;font-weight:600;color:var(--dark);margin-bottom:6px;">No bookings yet</div>'
-      + '<div style="font-size:13px;color:var(--stone);margin-bottom:18px;">Book a service to see it here</div>'
-      + '<button class="btn bp" onclick="setSvcTab(\'providers\')">Browse Providers</button>'
-      + '</div>';
-    return;
-  }
-  el.innerHTML = rows.map(function(b) {
-    var dt = b.scheduled_at ? new Date(b.scheduled_at) : null;
-    var when = dt ? dt.toLocaleDateString('en-KE', { weekday: 'short', month: 'short', day: 'numeric' }) + ' ' + dt.toLocaleTimeString('en-KE', { hour: '2-digit', minute: '2-digit' }) : 'Unscheduled';
-    var amount = b.final_amount || b.quoted_amount;
-    var canPay = ['pending', 'confirmed', 'in_progress'].includes(b.status) && b.payment_status !== 'paid' && Number(b.quoted_amount) > 0;
-    var canCancel = ['pending', 'confirmed'].includes(b.status);
-    var canReview = b.status === 'completed' && !b.rating;
-    var canTrack = ['confirmed', 'in_progress'].includes(b.status);
-    return '<div style="background:var(--sur);border:1px solid var(--bdr);border-radius:12px;padding:14px;margin-bottom:10px;">'
-      + '<div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;">'
-        + '<div><div style="font-size:13px;font-weight:600;">' + escapeHtml((b.service_category||'').charAt(0).toUpperCase() + (b.service_category||'').slice(1)) + (b.description ? ' — ' + escapeHtml(b.description) : '') + '</div>'
-        + '<div style="font-size:12px;color:var(--stone);margin-top:2px;">' + escapeHtml(b.location || '') + ' · ' + when + '</div></div>'
-        + '<div style="text-align:right;">' + svcBookingStatusBadge(b.status) + '<div style="font-size:13px;font-weight:700;margin-top:4px;">' + (amount ? 'KES ' + Number(amount).toLocaleString() : 'Awaiting quote') + '</div>'
-        + (b.payment_status === 'paid' ? '<div style="font-size:10.5px;color:#2A9D8F;font-weight:600;">✓ Paid</div>' : '') + '</div>'
-      + '</div>'
-      + (canPay || canCancel || canReview || canTrack ? '<div style="display:flex;gap:7px;margin-top:10px;flex-wrap:wrap;">'
-        + (canTrack ? '<button class="btn bp" style="font-size:11.5px;" onclick="openTracking(' + b.id + ')">📍 Track Provider</button>' : '')
-        + (canPay ? '<button class="btn bp" style="font-size:11.5px;" onclick="paySvcBooking(' + b.id + ',' + b.quoted_amount + ',\'' + escapeHtml(b.service_category||'') + '\')">Pay Now</button>' : '')
-        + (canCancel ? '<button class="btn bg" style="font-size:11.5px;" onclick="cancelSvcBooking(' + b.id + ')">Cancel</button>' : '')
-        + (canReview ? '<button class="btn bg" style="font-size:11.5px;" onclick="reviewSvcBooking(' + b.id + ')">Leave a Review</button>' : '')
-      + '</div>' : '')
-    + '</div>';
-  }).join('');
-}
-
-function paySvcBooking(id, quotedAmount, category) {
-  var phone = prompt('Phone number to charge (M-Pesa):', (window.currentUser && window.currentUser.phone) || '');
-  if (!phone) return;
-  startStkPayment({
-    sourceTable: 'service_bookings', sourceId: id, phone: phone.trim(), amount: quotedAmount,
-    description: 'Service — ' + category, successMessage: 'Payment confirmed! Your service booking is paid.',
-    onSuccess: loadMyServiceBookings,
-  });
-}
-window.paySvcBooking = paySvcBooking;
-
-async function cancelSvcBooking(id) {
-  if (!confirm('Cancel this service request?')) return;
-  try {
-    var res = await fetch('/api/services/market/bookings/' + id + '/status', {
-      method: 'PATCH', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + localStorage.getItem('omari_token') },
-      body: JSON.stringify({ status: 'cancelled' }),
-    });
-    var data = await res.json();
-    if (!res.ok) { T(data.error || 'Unable to cancel'); return; }
-    T('Booking cancelled');
-    loadMyServiceBookings();
-  } catch (err) { console.error(err); T('Unable to reach the server — check your connection'); }
-}
-window.cancelSvcBooking = cancelSvcBooking;
-
-async function reviewSvcBooking(id) {
-  var rating = Number(prompt('Rate this provider 1-5 stars:', '5'));
-  if (!rating || rating < 1 || rating > 5) { T('Enter a rating from 1 to 5'); return; }
-  var review = prompt('Leave a short review (optional):', '') || '';
-  try {
-    var res = await fetch('/api/services/market/bookings/' + id + '/review', {
-      method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + localStorage.getItem('omari_token') },
-      body: JSON.stringify({ rating, review }),
-    });
-    var data = await res.json();
-    if (!res.ok) { T(data.error || 'Unable to submit review'); return; }
-    T('Review submitted! Thank you ⭐');
-    loadMyServiceBookings();
-  } catch (err) { console.error(err); T('Unable to reach the server — check your connection'); }
-}
-window.reviewSvcBooking = reviewSvcBooking;
-
-// ── Live Provider Tracking Map ──────────────────────────────────────────────
-// Uber-style: a real socket.io channel streams the assigned provider's GPS
-// position while a job is confirmed/in_progress, rendered as a moving marker
-// with a real driving route + ETA. Separate from the big Nairobi listings map
-// (#gmap/omariMap) elsewhere in this file.
-var _trackMap = null, _trackProviderMarker = null, _trackPickupMarker = null,
-    _trackDirRenderer = null, _trackDirService = null, _lastRouteAt = 0,
-    _trackingBookingId = null, _liveSocket = null;
-
-function initTrackMap(booking) {
-  var el = document.getElementById('track-map');
-  if (!el || typeof google === 'undefined' || !google.maps) {
-    if (el) el.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100%;color:var(--stone);font-size:13px;">Map unavailable</div>';
-    return;
-  }
-  _trackMap = new google.maps.Map(el, { center: { lat: -1.2921, lng: 36.8219 }, zoom: 13, disableDefaultUI: true, zoomControl: true });
-  _trackDirService = new google.maps.DirectionsService();
-  _trackDirRenderer = new google.maps.DirectionsRenderer({
-    map: _trackMap, suppressMarkers: true,
-    polylineOptions: { strokeColor: '#C8A84B', strokeWeight: 4 },
-  });
-
-  // Prefer the real pin captured at request time (Places Autocomplete or
-  // "Use my current location" -- see submitServiceRequest) over geocoding;
-  // only a booking made before that existed, or where the customer skipped
-  // both options, falls back to geocoding the free-text location here, which
-  // only ever resolves to a vague neighborhood centroid, not the actual job site.
-  if (booking.pickup_lat && booking.pickup_lng) {
-    var pos = { lat: Number(booking.pickup_lat), lng: Number(booking.pickup_lng) };
-    _trackPickupMarker = new google.maps.Marker({ position: pos, map: _trackMap, label: { text: '🏠', fontSize: '18px' }, title: 'Job location' });
-    _trackMap.setCenter(pos);
-    if (booking.provider && booking.provider.current_lat && booking.provider.current_lng) {
-      updateProviderMarker(booking.provider.current_lat, booking.provider.current_lng);
-    }
-  } else if (booking.location && google.maps.Geocoder) {
-    new google.maps.Geocoder().geocode({ address: booking.location + ', Kenya' }, function(results, status) {
-      if (status === 'OK' && results[0]) {
-        var pos = results[0].geometry.location;
-        _trackPickupMarker = new google.maps.Marker({ position: pos, map: _trackMap, label: { text: '🏠', fontSize: '18px' }, title: 'Job location' });
-        _trackMap.setCenter(pos);
-        if (booking.provider && booking.provider.current_lat && booking.provider.current_lng) {
-          updateProviderMarker(booking.provider.current_lat, booking.provider.current_lng);
-        }
-      }
-    });
-  }
-  if (booking.provider && booking.provider.current_lat && booking.provider.current_lng) {
-    updateProviderMarker(booking.provider.current_lat, booking.provider.current_lng);
-  }
-}
-
-function updateProviderMarker(lat, lng) {
-  if (!_trackMap) return;
-  var pos = { lat: Number(lat), lng: Number(lng) };
-  if (!_trackProviderMarker) {
-    _trackProviderMarker = new google.maps.Marker({ position: pos, map: _trackMap, label: { text: '🔧', fontSize: '16px' }, title: 'Your provider' });
-  } else {
-    _trackProviderMarker.setPosition(pos);
-  }
-  _trackMap.panTo(pos);
-
-  // Redraw the route + ETA at most every 20s to keep Directions API calls sane.
-  var now = Date.now();
-  if (_trackPickupMarker && _trackDirService && (now - _lastRouteAt > 20000)) {
-    _lastRouteAt = now;
-    _trackDirService.route({
-      origin: pos, destination: _trackPickupMarker.getPosition(), travelMode: google.maps.TravelMode.DRIVING,
-    }, function(result, status) {
-      if (status === 'OK') {
-        _trackDirRenderer.setDirections(result);
-        var etaEl = document.getElementById('tpc-eta');
-        if (etaEl && result.routes[0] && result.routes[0].legs[0]) {
-          etaEl.innerHTML = '<strong>' + result.routes[0].legs[0].duration.text + '</strong>ETA';
-        }
-      }
-    });
-  }
-}
-
-function getLiveSocket() {
-  if (_liveSocket) return _liveSocket;
-  var token = localStorage.getItem('omari_token');
-  if (!token || typeof io === 'undefined') return null;
-  _liveSocket = io({ auth: { token: token } });
-  _liveSocket.on('booking:status', function(data) {
-    if (_trackingBookingId === data.bookingId) applyTrackStatus(data);
-  });
-  _liveSocket.on('provider:location', function(data) {
-    if (_trackingBookingId === data.bookingId) updateProviderMarker(data.lat, data.lng);
-  });
-  // Ops board real-time refresh (see routes/ops.js / sockets/index.js
-  // 'ops' room). A full re-render is cheap here -- the board is a handful
-  // of admin-only work items, not a high-volume feed -- so there's no need
-  // for the kind of targeted DOM patching the map/tracking code above does.
-  _liveSocket.on('workitem:update', function(){ if (opsPageActive()) renderOps(); });
-  _liveSocket.on('workitem:event',  function(){ if (opsPageActive()) renderOps(); });
-  return _liveSocket;
-}
-window.getLiveSocket = getLiveSocket;
-
+// Live Provider Tracking Map (initTrackMap, updateProviderMarker,
+// getLiveSocket, openTracking, closeTracking, trackStatusLabel,
+// applyTrackStatus, startProviderLocationSharing, stopProviderLocationSharing)
+// moved to src/js/services-marketplace.js in the WI-24 extraction.
+// getLiveSocket() stays a SINGLE shared connection there -- three of its four
+// call sites are this feature's own; the fourth is opsPageActive()/renderOps()
+// below (Ops Board real-time refresh), reached from that file through two new
+// ui-primitives.js wrappers of the same name, rather than each side opening
+// its own competing socket. See that function's own comment for the full
+// reasoning.
 function opsPageActive() {
   // Ops Board is now an in-place admin-portal section (#ad-section-ops), not
   // its own top-level .page -- active only means something while the portal
@@ -5277,86 +4789,7 @@ function opsPageActive() {
   var el = document.getElementById('ad-section-ops');
   return !!(document.body.classList.contains('admin-mode') && el && el.classList.contains('active'));
 }
-
-// Opens the tracking modal for a booking: joins its socket room, fetches its
-// current state for the map's starting position, then live socket events
-// (booking:status / provider:location) take over from there.
-async function openTracking(bookingId) {
-  _trackingBookingId = bookingId;
-  OM2('m-track');
-  document.getElementById('track-status').innerHTML = trackStatusLabel('pending');
-  document.getElementById('track-provider-card').style.display = 'none';
-
-  var sock = getLiveSocket();
-  if (sock) sock.emit('booking:join', bookingId);
-
-  try {
-    var res = await fetch('/api/services/market/bookings/' + bookingId, { headers: { Authorization: 'Bearer ' + localStorage.getItem('omari_token') } });
-    var b = await res.json();
-    if (res.ok) {
-      applyTrackStatus({ bookingId: bookingId, status: b.status, provider: b.provider });
-      initTrackMap(b);
-    }
-  } catch (err) { console.error('Failed to load booking for tracking:', err); }
-}
-window.openTracking = openTracking;
-
-function closeTracking() {
-  var sock = getLiveSocket();
-  if (sock && _trackingBookingId) sock.emit('booking:leave', _trackingBookingId);
-  _trackingBookingId = null;
-  CM('m-track');
-}
-window.closeTracking = closeTracking;
-
-function trackStatusLabel(status) {
-  return ({
-    pending: 'Waiting for a provider to accept…',
-    confirmed: 'Provider assigned — on the way',
-    in_progress: 'Job in progress',
-    completed: 'Job completed ✓',
-    cancelled: 'Booking cancelled',
-  })[status] || status;
-}
-
-function applyTrackStatus(data) {
-  var el = document.getElementById('track-status');
-  if (el) {
-    var live = ['confirmed', 'in_progress'].indexOf(data.status) !== -1;
-    el.innerHTML = (live ? '<span class="live-dot"></span>' : '') + trackStatusLabel(data.status);
-  }
-  if (data.provider) {
-    var card = document.getElementById('track-provider-card');
-    var initials = (data.provider.name || '?').split(' ').map(function(w) { return w[0]; }).join('').slice(0, 2).toUpperCase();
-    card.innerHTML = '<div class="tpc-av">' + escapeHtml(initials) + '</div>'
-      + '<div><div class="tpc-name">' + escapeHtml(data.provider.name || '') + '</div><div class="tpc-meta">⭐ ' + (data.provider.rating ? Number(data.provider.rating).toFixed(1) : '—') + ' · ' + escapeHtml(data.provider.phone || '') + '</div></div>'
-      + '<div class="tpc-eta" id="tpc-eta"><strong>—</strong>ETA</div>';
-    card.style.display = 'flex';
-    if (data.provider.current_lat && data.provider.current_lng) updateProviderMarker(data.provider.current_lat, data.provider.current_lng);
-  }
-}
-
-// Provider side -- feeds the socket from real GPS. Called by
-// provider-dashboard.js when a job moves to/away from confirmed/in_progress.
-var _watchId = null, _lastLocEmitAt = 0;
-
-function startProviderLocationSharing(bookingId) {
-  if (!navigator.geolocation) return;
-  stopProviderLocationSharing();
-  _watchId = navigator.geolocation.watchPosition(function(pos) {
-    var now = Date.now();
-    if (now - _lastLocEmitAt < 5000) return; // throttle to ~1 update / 5s
-    _lastLocEmitAt = now;
-    var sock = getLiveSocket();
-    if (sock) sock.emit('location:update', { bookingId: bookingId, lat: pos.coords.latitude, lng: pos.coords.longitude });
-  }, function() { /* location denied -- job can still be run manually */ }, { enableHighAccuracy: true, maximumAge: 5000 });
-}
-window.startProviderLocationSharing = startProviderLocationSharing;
-
-function stopProviderLocationSharing() {
-  if (_watchId !== null && navigator.geolocation) { navigator.geolocation.clearWatch(_watchId); _watchId = null; }
-}
-window.stopProviderLocationSharing = stopProviderLocationSharing;
+window.opsPageActive = opsPageActive;
 
 // Render My Bookings when its tab is switched to.
 var _origSetSvcTab = setSvcTab;
