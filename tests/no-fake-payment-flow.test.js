@@ -17,6 +17,12 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const FILES = {
   'index.html': readFileSync(path.join(here, '..', 'index.html'), 'utf8'),
   'src/js/app.js': readFileSync(path.join(here, '..', 'src', 'js', 'app.js'), 'utf8'),
+  // The real provider-booking/payment flow moved here during the Services
+  // Marketplace extraction (WI-24) -- added so the "never reintroduces"
+  // checks below (which loop over every entry in FILES) actually scan where
+  // bookProvider/submitServiceRequest/payForServiceRequest's real bodies
+  // live now, not just app.js's thin pass-throughs.
+  'src/js/services-marketplace.js': readFileSync(path.join(here, '..', 'src', 'js', 'services-marketplace.js'), 'utf8'),
 };
 
 describe('P0 fake service-payment flow stays deleted', () => {
@@ -34,8 +40,10 @@ describe('P0 fake service-payment flow stays deleted', () => {
   });
 
   it('never reintroduces the SVCS/PROVS mock arrays that powered it', () => {
-    expect(FILES['src/js/app.js']).not.toMatch(/\bconst\s+SVCS\s*=/);
-    expect(FILES['src/js/app.js']).not.toMatch(/\bconst\s+PROVS\s*=/);
+    for (const [name, src] of Object.entries(FILES)) {
+      expect(src, `${name} should not define const SVCS`).not.toMatch(/\bconst\s+SVCS\s*=/);
+      expect(src, `${name} should not define const PROVS`).not.toMatch(/\bconst\s+PROVS\s*=/);
+    }
   });
 
   it('keeps every "Book Now"/"Book Consultation" entry point on the real flow', () => {
@@ -47,5 +55,12 @@ describe('P0 fake service-payment flow stays deleted', () => {
     expect(app).toMatch(/function\s+openDecorBooking\s*\(/);
     expect(app).toMatch(/function\s+bookProvider\s*\(/);
     expect(app).toMatch(/function\s+startStkPayment\s*\(/);
+    // loadBookProviders()/bookProvider() are now 2-line pass-throughs in
+    // app.js (WI-24 moved the real Services Marketplace flow out) -- confirm
+    // the real implementations they delegate to actually exist, not just a
+    // same-named stub that could hide a reintroduced fake behind it.
+    const svcMarketplace = FILES['src/js/services-marketplace.js'];
+    expect(svcMarketplace).toMatch(/export\s+async\s+function\s+loadBookProviders\s*\(/);
+    expect(svcMarketplace).toMatch(/export\s+function\s+bookProvider\s*\(/);
   });
 });

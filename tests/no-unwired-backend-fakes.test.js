@@ -28,6 +28,10 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const FILES = {
   'src/js/app.js': readFileSync(path.join(here, '..', 'src', 'js', 'app.js'), 'utf8'),
   'src/js/pages/services.js': readFileSync(path.join(here, '..', 'src', 'js', 'pages', 'services.js'), 'utf8'),
+  // Real Emergency Service logic moved here during the Services Marketplace
+  // extraction (WI-24) -- added so the "Emergency Service" checks below scan
+  // where the code actually lives now, not just app.js's thin pass-throughs.
+  'src/js/services-marketplace.js': readFileSync(path.join(here, '..', 'src', 'js', 'services-marketplace.js'), 'utf8'),
 };
 const BOOKINGS_ROUTE = readFileSync(path.join(here, '..', 'server', 'routes', 'bookings.js'), 'utf8');
 
@@ -57,17 +61,37 @@ describe('Stays "Host" tools stay wired to the real stays_ext.js endpoints', () 
 describe('Emergency Service stays wired to the real booking flow', () => {
   const app = FILES['src/js/app.js'];
   const services = FILES['src/js/pages/services.js'];
+  // WI-24 moved the real Emergency Service implementation out of app.js;
+  // app.js now holds only thin pass-throughs. Checks below that care about
+  // real behavior (not just a call-site signature) scan this file too.
+  const svcMarketplace = FILES['src/js/services-marketplace.js'];
 
   it('never reintroduces the fake "Dispatching..." toast with no real request', () => {
     expect(app).not.toMatch(/🚨 Dispatching \$\{labels/);
+    expect(svcMarketplace).not.toMatch(/🚨 Dispatching \$\{labels/);
   });
 
   it('routes emergency category buttons through the real provider flow', () => {
-    expect(app).toMatch(/EMERGENCY_CATEGORY_SKILL/);
+    // EMERGENCY_CATEGORY_SKILL is the real object; it moved to
+    // services-marketplace.js with the rest of the implementation (app.js
+    // only mentions the name in a comment now, which would let this
+    // assertion pass even if the real object were deleted -- check where
+    // the real thing actually lives).
+    expect(svcMarketplace).toMatch(/EMERGENCY_CATEGORY_SKILL/);
     expect(app).toMatch(/_pendingEmergencyBooking/);
     expect(app).toMatch(/function\s+openEmergencyBooking\s*\(/);
     expect(app).toMatch(/function\s+bookProvider\s*\(/);
     expect(app).toMatch(/function\s+submitServiceRequest\s*\(/);
+    // app.js's own openEmergencyBooking/bookProvider/submitServiceRequest
+    // are now 2-line pass-throughs (a test-pinning workaround, same shape as
+    // startStkPayment's) -- confirm the real implementations they delegate
+    // to actually exist in services-marketplace.js too, not just a
+    // same-named stub. (app.js imports these under a leading-underscore
+    // alias to avoid colliding with its own pass-through names -- that
+    // alias is local to app.js's import statement, not their real name.)
+    expect(svcMarketplace).toMatch(/export\s+function\s+openEmergencyBooking\s*\(/);
+    expect(svcMarketplace).toMatch(/export\s+function\s+bookProvider\s*\(/);
+    expect(svcMarketplace).toMatch(/export\s+async\s+function\s+submitServiceRequest\s*\(/);
   });
 
   it('never reintroduces the fake WhatsApp hotline number', () => {

@@ -162,3 +162,22 @@ export function timeAgo(dateStr){
 // unconditional top-level assignment. fmtM was already window-exposed.
 export function getDemoProperties(){ return window.PROPS; }
 export function fmtM(n){ return window.fmtM(n); }
+
+// Five more app.js-owned crossings, added for the Services Marketplace
+// extraction (WI-24). setSvcTab() stays a real, resident function in app.js
+// (see services-marketplace.js's own header comment for why -- a pinned test
+// regex-captures its body). getPendingEmergencyBooking()/
+// setPendingEmergencyBooking() reach app.js's own `_pendingEmergencyBooking`
+// binding, forced to stay there by that same constraint (an ES import
+// binding can't be the target of the bare `_pendingEmergencyBooking = false;`
+// assignment that test also pins). opsPageActive()/renderOps() are the Ops
+// Board's own app.js-owned functions -- services-marketplace.js's
+// getLiveSocket() needs both for its workitem:update/workitem:event
+// listeners, kept on the same shared socket connection as this feature's own
+// live-tracking events (see that function's own comment for why it wasn't
+// split instead).
+export function setSvcTab(tab){ return window.setSvcTab(tab); }
+export function getPendingEmergencyBooking(){ return window.getPendingEmergencyBooking(); }
+export function setPendingEmergencyBooking(v){ return window.setPendingEmergencyBooking(v); }
+export function opsPageActive(){ return window.opsPageActive(); }
+export function renderOps(){ return window.renderOps(); }
