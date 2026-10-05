@@ -1,6 +1,6 @@
 // ── Landlord Portal — rendering, state, and interaction logic ───────────
 // Extracted from src/js/app.js. Fourth of the Phase 4 app.js splits called
-// for in IMPLEMENTATION_PLAN.md ("Split app.js into authentication,
+// for in docs/IMPLEMENTATION_PLAN.md ("Split app.js into authentication,
 // listings, booking/payment, dashboards, marketplace, landlord, routing,
 // and UI utility modules"). Same leaf-module shape as booking-payment.js
 // (WI-19), listings.js (WI-20), and auth.js (WI-21): real state, real fetch

@@ -1,6 +1,6 @@
 // ── Real-listings grid loading, quick-view modal, and photo gallery ─────
 // Extracted from src/js/app.js. Second of the Phase 4 app.js splits called
-// for in IMPLEMENTATION_PLAN.md ("Split app.js into authentication,
+// for in docs/IMPLEMENTATION_PLAN.md ("Split app.js into authentication,
 // listings, booking/payment, dashboards, marketplace, landlord, routing,
 // and UI utility modules"). Same shape as booking-payment.js (the first
 // split, WI-19): real state, real fetch calls, real DOM updates live here;

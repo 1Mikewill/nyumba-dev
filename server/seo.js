@@ -2,7 +2,7 @@
 // sitemap.xml/robots.txt. Deliberately scoped to pages that already have
 // real, crawlable URLs (home + the static PAGE_META pages + /for-sale and
 // /for-rent, county-filtered or not) -- individual listing detail pages
-// aren't a routable concept in the frontend yet (see ROADMAP.md).
+// aren't a routable concept in the frontend yet (see docs/ROADMAP.md).
 //
 // The route-matching and title/description logic here is a hand-kept mirror
 // of pathToRoute() (src/js/routing.js) and updatePageMeta()/PAGE_META

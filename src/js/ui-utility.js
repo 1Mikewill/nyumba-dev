@@ -1,6 +1,6 @@
 // ── UI utility modals and widgets: share, currency, About, legal, search ──
 // Extracted from src/js/app.js. Seventh of the Phase 4 app.js splits called
-// for in IMPLEMENTATION_PLAN.md (WI-26), and the second-to-last of the eight
+// for in docs/IMPLEMENTATION_PLAN.md (WI-26), and the second-to-last of the eight
 // planned (routing follows, deliberately last). Same leaf-module shape as
 // booking-payment.js (WI-19), listings.js (WI-20), auth.js (WI-21),
 // landlord.js (WI-22), agent-crm.js (WI-23), and services-marketplace.js

@@ -1,6 +1,6 @@
 // ── Authentication / session ─────────────────────────────────────────────
 // Extracted from src/js/app.js. Third of the Phase 4 app.js splits called
-// for in IMPLEMENTATION_PLAN.md ("Split app.js into authentication,
+// for in docs/IMPLEMENTATION_PLAN.md ("Split app.js into authentication,
 // listings, booking/payment, dashboards, marketplace, landlord, routing,
 // and UI utility modules"). Same leaf-module shape as booking-payment.js
 // (WI-19) and listings.js (WI-20): real state, real fetch calls, and real
@@ -334,6 +334,8 @@ export function updatePasswordStrengthHint(inputId, hintId){
 export async function handleSignIn(){
   var email=document.getElementById('si-email')?.value.trim();
   var password=document.getElementById('si-password')?.value;
+
+
   if(!email||!password){ T('Enter both email and password'); return; }
   try {
     var res=await fetch('/api/auth/login',{ method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ email, password }) });

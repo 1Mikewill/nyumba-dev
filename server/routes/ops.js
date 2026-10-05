@@ -5,7 +5,7 @@ import { reportError } from '../errors.js';
 
 // Internal project/task tracker for OMARI itself (the "ops dashboard") --
 // not a customer-facing feature, so the whole router is admin-only. See
-// omari-ops-dashboard-roadmap.md for the full plan this implements step 2 of.
+// docs/omari-ops-dashboard-roadmap.md for the full plan this implements step 2 of.
 const router = Router();
 let io = null; // set by setOpsSocketIO() from server/index.js once Socket.IO is up
 
@@ -14,7 +14,7 @@ export function setOpsSocketIO(socketIO) { io = socketIO; }
 const STATUSES = ['backlog', 'in_progress', 'blocked', 'done'];
 const KINDS = ['feature', 'bug', 'chore'];
 
-// Shared-secret ingestion path documented in CLAUDE.md / omari-ops-dashboard-roadmap.md
+// Shared-secret ingestion path documented in CLAUDE.md / docs/omari-ops-dashboard-roadmap.md
 // and already assumed by scripts/ops-log.js and githooks/post-commit (both send
 // X-Ops-Token), but never actually implemented here -- every route below was gated
 // with plain requireAuth+requireRole('admin') only, so a request carrying just

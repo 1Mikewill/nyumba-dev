@@ -1152,7 +1152,7 @@ window.startStkPayment=startStkPayment;
 
 // OS()/adjH()/calcSvc() (the fake category quick-book modal, #m-svc) and
 // goMpesa()/pf()/doPayComplete() (the fake M-Pesa PIN pad, #m-mpesa) were
-// deleted as the P0 fix -- see CLAUDE.md / omari-ops-dashboard-roadmap.md
+// deleted as the P0 fix -- see CLAUDE.md / docs/omari-ops-dashboard-roadmap.md
 // zone "payments". Every "Book Now" in the app now goes through the real
 // bookProvider() -> submitServiceRequest() -> payForServiceRequest() ->
 // startStkPayment() chain, which already existed and already had full
@@ -4352,7 +4352,7 @@ console.log('[OmariKE] All fixes applied: buttons, AI agent, smart provider rout
 
 // ══════════════════════════════════════════════════════════════
 // OPS BOARD — internal project/task tracker for OMARI itself.
-// See omari-ops-dashboard-roadmap.md. This is step 3 (flat dashboard): a
+// See docs/omari-ops-dashboard-roadmap.md. This is step 3 (flat dashboard): a
 // plain kanban-by-status view per zone, backed by /api/ops/*. Step 4
 // (real-time) is wired above, inside getLiveSocket().
 // ══════════════════════════════════════════════════════════════

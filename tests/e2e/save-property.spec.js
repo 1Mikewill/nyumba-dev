@@ -4,7 +4,7 @@ import { test, expect } from '@playwright/test';
 // property, reload, and confirm the save survived -- exercises the full
 // stack (real Express API + real Postgres) through the actual DOM/onclick
 // wiring, which is the realistic testing path for this architecture (see
-// ROADMAP.md / Phase 4 notes).
+// docs/ROADMAP.md / Phase 4 notes).
 test('sign up, save a real property, and confirm it persists after reload', async ({ page }) => {
   const email = `e2e_${Date.now()}@example.com`;
 

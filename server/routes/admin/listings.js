@@ -161,7 +161,7 @@ router.get('/listings', async (req, res) => {
       .select('l.*', 'u.name as agent_name', 'u.email as agent_email', 'u.phone as agent_phone');
 
     // Fraud/plausibility signals -- computed fresh on every request, never
-    // persisted (see IMPLEMENTATION_PLAN.md: a stored flag would go stale as
+    // persisted (see docs/IMPLEMENTATION_PLAN.md: a stored flag would go stale as
     // comparables change, and could wrongly collide with real document
     // verification later). Only worth computing for the pending queue, which
     // is the only place an admin acts on them.

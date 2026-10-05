@@ -2,7 +2,7 @@
 // ── Services Marketplace — provider directory, service requests, emergency
 // dispatch, "My Bookings", live provider-location tracking ───────────────
 // Extracted from src/js/app.js. Sixth of the Phase 4 app.js splits called
-// for in IMPLEMENTATION_PLAN.md ("Split app.js into authentication,
+// for in docs/IMPLEMENTATION_PLAN.md ("Split app.js into authentication,
 // listings, booking/payment, dashboards, marketplace, landlord, routing,
 // and UI utility modules"). Same leaf-module shape as booking-payment.js
 // (WI-19), listings.js (WI-20), auth.js (WI-21), landlord.js (WI-22), and
@@ -136,7 +136,7 @@
 // source, three belong to this feature (openTracking/closeTracking/
 // startProviderLocationSharing) and only one belongs to something else --
 // app.js's own Ops Board (renderOps(), a few hundred lines below in app.js,
-// step 4 of omari-ops-dashboard-roadmap.md's real-time work). getLiveSocket()
+// step 4 of docs/omari-ops-dashboard-roadmap.md's real-time work). getLiveSocket()
 // is a single memoized connection (`if (_liveSocket) return _liveSocket;`)
 // shared by both features on purpose -- Socket.IO's own client already
 // multiplexes multiple event subscriptions over one connection, and the

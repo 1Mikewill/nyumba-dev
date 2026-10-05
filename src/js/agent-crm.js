@@ -1,7 +1,7 @@
 // ── Agent CRM / Portal — lead pipeline, viewings, commissions, performance,
 // EARB compliance, CMA market intelligence, My Listings ───────────────────
 // Extracted from src/js/app.js. Fifth of the Phase 4 app.js splits called
-// for in IMPLEMENTATION_PLAN.md. Same leaf-module shape as booking-payment.js
+// for in docs/IMPLEMENTATION_PLAN.md. Same leaf-module shape as booking-payment.js
 // (WI-19), listings.js (WI-20), auth.js (WI-21), and landlord.js (WI-22): real
 // state, real fetch calls, and real DOM updates live here; app.js imports
 // what it still needs and re-exposes anything an inline onclick="" attribute
