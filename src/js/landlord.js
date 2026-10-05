@@ -539,7 +539,7 @@ function ldpRenderActivity() {
 // mutating landlord action that doesn't already go through a full
 // ldpLoadAll(true), so Recent Activity reflects what the landlord just did
 // without a second full-portal reload.
-async function ldpRefreshActivity() {
+export async function ldpRefreshActivity() {
   try {
     const res = await fetch('/api/landlord/activity?limit=8', { headers: crmAuthHeaders() });
     if (res.ok) LDP_ACTIVITY = (await res.json()).data;

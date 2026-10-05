@@ -118,11 +118,13 @@ import {
   ldpUploadVerificationFile, ldpDeleteDocument,
   ldpOpenThread, ldpCloseMobileThread, ldpSendMsg,
   resetLandlordPortalCaches, getLandlordAIContext,
+ldpRefreshActivity,
 } from './landlord.js';
 
 // Same reasoning as the booking-payment.js/listings.js/auth.js blocks above:
 window.openLandlordPortal = openLandlordPortal;
 window.closeLandlordPortal = closeLandlordPortal;
+window.ldpRefreshActivity = ldpRefreshActivity;
 window.ldpToggleNotifications = ldpToggleNotifications;
 window.ldpNav = ldpNav;
 window.ldpTab = ldpTab;
