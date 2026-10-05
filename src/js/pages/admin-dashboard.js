@@ -14,6 +14,7 @@
 // functions and exposing the ones referenced by inline onclick="" markup
 // on `window`, since those run in global scope.
 
+import { navigate, unlockBodyScroll, closePortalSidebar } from '../ui-primitives.js';
 import { loadAdminAvatarReports } from '../admin-avatars.js';
 import { avatarHtml } from '../rendering.js';
 import { statCard, fmtKES, renderTrendChart, renderListingsByCountyChart, adminChartTooltipShow, adminChartTooltipTouch, adminChartTooltipHide, adminTrendCrosshair, adAuthHeaders } from '../admin-ui.js';
@@ -640,3 +641,17 @@ export function renderAdminDashboardPage() {
   loadAdminCommissions('pending');
   loadAdminPayouts('pending_approval');
 }
+
+// Leaves the admin portal and goes back to the public site. The Exit buttons in this file
+// call it by name. It was lost during the Agent CRM extraction, so both buttons silently
+// did nothing. Mirrors closeLandlordPortal(), which is the same pattern.
+export function closeAdminPortal() {
+  document.getElementById('admin-portal')?.classList.remove('open');
+  document.body.classList.remove('admin-mode');
+  unlockBodyScroll();
+  closePortalSidebar();
+  if (document.getElementById('admin-dashboard')?.classList.contains('act')) {
+    navigate('home');
+  }
+}
+window.closeAdminPortal = closeAdminPortal;
