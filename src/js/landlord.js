@@ -148,6 +148,7 @@
 // listings.js already does), loadNotifications, renderNotifList,
 // unlockBodyScroll, and closePortalSidebar all come from ui-primitives.js.
 
+import { avatarHtml } from './rendering.js';
 import {
   T, navigate, normalizeKenyanPhone, crmAuthHeaders, getPropertyCache,
   loadNotifications, renderNotifList, unlockBodyScroll, closePortalSidebar,
@@ -241,7 +242,7 @@ function ldpUpdateSummaries() {
 
   var name = (window.currentUser && window.currentUser.name) || 'Landlord';
   set('ldp-user-name', name);
-  set('ldp-user-avatar', ldpTenantInitials(name));
+  { const av = document.getElementById('ldp-user-avatar'); if (av) av.innerHTML = avatarHtml(name, window.currentUser?.avatar_url); }
 
   // WI-22: the portal opens straight onto #ldp-dashboard without going through
   // ldpNav(), so the topbar kept whatever the static markup said until the

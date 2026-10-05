@@ -215,6 +215,7 @@
 // sees the previous person's search text or category filter still applied
 // the moment they open Services.
 
+import { avatarHtml } from './rendering.js';
 import {
   T, OM2, CM, navigate, normalizeKenyanPhone,
   setSvcTab, getPendingEmergencyBooking, setPendingEmergencyBooking,
@@ -307,11 +308,12 @@ export function renderProviders(providers, targetId) {
     return `
     <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:16px;">
       <div style="display:flex;align-items:center;gap:12px;margin-bottom:12px;">
-        <div style="width:48px;height:48px;border-radius:50%;background:#2A9D8F;display:flex;align-items:center;justify-content:center;font-size:16px;font-weight:700;color:#fff;flex-shrink:0;">${p.name.split(' ').map(w=>w[0]).slice(0,2).join('')}</div>
+        <div style="width:48px;height:48px;border-radius:50%;background:#2A9D8F;display:flex;align-items:center;justify-content:center;font-size:16px;font-weight:700;color:#fff;flex-shrink:0;">${avatarHtml(raw.name, raw.avatar_url)}</div>
         <div style="flex:1;">
           <div style="font-size:13.5px;font-weight:700;">${p.name}</div>
           <div style="font-size:12px;color:var(--stone);">${p.skills.join(', ')}${p.location ? ' · '+p.location : ''}</div>
           <div style="font-size:12px;">⭐ ${Number(p.rating||0).toFixed(1)} · ${p.jobs_completed||0} jobs</div>
+          ${raw.avatar_url && raw.user_id ? `<div style="margin-top:4px;"><span role="button" style="font-size:11px;color:var(--stone);text-decoration:underline;cursor:pointer;" onclick="reportProfilePhoto(${Number(raw.user_id)})">Report photo</span></div>` : ''}
         </div>
         ${p.top_pro ? '<div style="font-size:10px;background:#C8A84B;color:#fff;padding:3px 8px;border-radius:8px;font-weight:700;align-self:flex-start;">TOP PRO</div>' : ''}
       </div>

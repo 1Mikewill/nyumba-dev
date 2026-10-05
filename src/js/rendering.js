@@ -33,3 +33,13 @@ export function safeInteger(value) {
 export function escapeInlineHandlerValue(value) {
   return escapeHtml(JSON.stringify(value));
 }
+
+// Avatar contents: the profile photo when there is one, otherwise the person's
+// initials. The URL goes through safeAssetUrl (http(s) or same-origin only) and
+// is escaped, so a stored value can't inject markup.
+export function avatarHtml(name, url, sizeStyle = 'width:100%;height:100%;') {
+  const src = safeAssetUrl(url);
+  if (src) return `<img src="${escapeHtml(src)}" alt="" style="${sizeStyle}object-fit:cover;border-radius:50%;display:block;">`;
+  const initials = (String(name || '').trim().split(/\s+/).map(w => w[0]).join('').slice(0, 2) || 'U').toUpperCase();
+  return escapeHtml(initials);
+}

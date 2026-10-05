@@ -143,7 +143,7 @@ export function renderAgentDashboardPage() {
         </div>
 
         <div class="ldp-user">
-          <div class="ldp-avatar" id="agp-user-avatar">—</div>
+          <div class="ldp-avatar" id="agp-user-avatar" role="button" tabindex="0" title="My account" onclick="openAccountPanel()" style="cursor:pointer;">—</div>
           <div>
             <div class="ldp-user-name" id="agp-user-name">—</div>
             <div class="ldp-user-role">Agent</div>

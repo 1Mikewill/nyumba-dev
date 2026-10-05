@@ -1,4 +1,6 @@
 /* global google */
+import { avatarHtml } from './rendering.js';
+import './account-panel.js'; // exposes window.openAccountPanel and saveAccountProfile for the dashboard avatars
 import { renderUserDashboardPage } from './pages/user-dashboard.js';
 import { renderAgentDashboardPage } from './pages/agent-dashboard.js';
 import { renderProviderDashboardPage, loadProviderDashboardData, pdLoadBalance } from './pages/provider-dashboard.js';
@@ -7,7 +9,7 @@ import { renderAdminDashboardPage } from './pages/admin-dashboard.js';
 import { renderHomePage } from './pages/home.js';
 import { renderStaysPage } from './pages/stays.js';
 import { renderServicesPage } from './pages/services.js';
-import { slugifyCounty, unslugifyCounty, pageToPath, pathToRoute, PAGE_META, updatePageMeta, ROLE_DASHBOARD_PAGES, applyListPropertyRoleGate } from './routing.js';
+import { slugifyCounty, unslugifyCounty, pageToPath, pathToRoute, PAGE_META, updatePageMeta, ROLE_DASHBOARD_PAGES, applyListPropertyRoleGate, dashboardPageForRole } from './routing.js';
 import { escapeHtml, safeAssetUrl, safeInteger, escapeInlineHandlerValue } from './rendering.js';
 import { getAIReply as buildAIReply } from './ai-assistant.js';
 import { subscriptionBanner, topbarFor } from './landlord-portal.js';
@@ -684,10 +686,13 @@ function renderAgentCard(agent, compact){
   specialties = specialties.map(escapeHtml);
   const initials = (rawName.split(' ').map(s => s[0]).join('').slice(0, 2) || 'AG').toUpperCase();
   const phone = agent.phone ? `📞 ${escapeHtml(agent.phone)}` : '';
+  const photoReport = agent.avatar_url && agent.user_id
+    ? `<div style="margin-top:4px;"><span role="button" style="font-size:11px;color:var(--stone);text-decoration:underline;cursor:pointer;" onclick="event.stopPropagation();reportProfilePhoto(${Number(agent.user_id)})">Report photo</span></div>`
+    : '';
   const compactButtons = compact
     ? `<div style="display:flex;gap:6px;padding:6px 14px 12px;margin-top:-4px;"><button class="btn bg" style="flex:1;justify-content:center;font-size:11px;padding:5px 0;" onclick="event.stopPropagation();openVirtualTour2('${name}')">🏠 Tour</button><button class="btn bg" style="flex:1;justify-content:center;font-size:11px;padding:5px 0;" onclick="event.stopPropagation();openShareModal('${name}')">📤 Share</button></div>`
     : '';
-  return `<div class="agc"><div class="agcv" style="background:linear-gradient(135deg,#C8A84B,#0F0F0D);"></div><div class="agb"><div style="width:58px;height:58px;border-radius:50%;background:var(--dark);display:flex;align-items:center;justify-content:center;font-size:19px;font-weight:700;color:#fff;border:3px solid var(--sur);position:absolute;top:-29px;left:16px;">${initials}</div><div class="agi"><div class="agn2">${name}</div><div class="agt">${title} · ${location}</div><div class="agm"><div class="agmi"><strong>${sales}</strong> Sales</div>${rating ? `<div class="agmi"><strong>⭐ ${rating}</strong></div>` : `<div class="agmi" style="color:var(--stone);">Not yet rated</div>`}<div class="agmi"><strong>${experience}</strong></div></div>${specialties.length ? `<div class="agtgs">${specialties.slice(0,4).map(t=>`<span class="atg">${t}</span>`).join('')}</div>` : ''}${phone ? `<div style="font-size:12px;color:var(--stone);margin-top:8px;">${phone}</div>` : ''}<button class="btn bp" style="width:100%;justify-content:center;font-size:12px;padding:8px;margin-top:10px;" onclick="OAgent(${JSON.stringify(agent).replace(/\"/g,'&quot;')})">Contact Agent</button>${compactButtons}</div></div></div>`;
+  return `<div class="agc"><div class="agcv" style="background:linear-gradient(135deg,#C8A84B,#0F0F0D);"></div><div class="agb"><div style="width:58px;height:58px;border-radius:50%;background:var(--dark);display:flex;align-items:center;justify-content:center;font-size:19px;font-weight:700;color:#fff;border:3px solid var(--sur);position:absolute;top:-29px;left:16px;">${avatarHtml(rawName, agent.avatar_url)}</div><div class="agi"><div class="agn2">${name}</div><div class="agt">${title} · ${location}</div>${photoReport}<div class="agm"><div class="agmi"><strong>${sales}</strong> Sales</div>${rating ? `<div class="agmi"><strong>⭐ ${rating}</strong></div>` : `<div class="agmi" style="color:var(--stone);">Not yet rated</div>`}<div class="agmi"><strong>${experience}</strong></div></div>${specialties.length ? `<div class="agtgs">${specialties.slice(0,4).map(t=>`<span class="atg">${t}</span>`).join('')}</div>` : ''}${phone ? `<div style="font-size:12px;color:var(--stone);margin-top:8px;">${phone}</div>` : ''}<button class="btn bp" style="width:100%;justify-content:center;font-size:12px;padding:8px;margin-top:10px;" onclick="OAgent(${JSON.stringify(agent).replace(/\"/g,'&quot;')})">Contact Agent</button>${compactButtons}</div></div></div>`;
 }
 
 // Real verified agents from /api/agents, kept so the AI assistant can name
@@ -1212,6 +1217,8 @@ function calcMortg(){
 // see ui-primitives.js's header comment for why (SP is too large/stateful
 // to move to that shared leaf module, unlike OM2/CM/T).
 function SP(id,btn){
+  // The old account page is gone. Account lands on the signed-in user's dashboard, and guests go to sign-in.
+  if(id==='account') id = window.currentUser ? dashboardPageForRole(window.currentUser.role) : 'signin';
   var requiredRole = ROLE_DASHBOARD_PAGES[id];
   if(requiredRole){
     if(!window.currentUser){ T('Sign in to view this page'); return SP('signin'); }
@@ -1361,11 +1368,6 @@ function SP(id,btn){
       if(bt) { bt.style.background='var(--sur)'; bt.style.color='var(--dark)'; }
     }, 50);
   }
-  if(id==='account'){
-    var as=document.getElementById('acc-saved');
-    if(as) as.textContent=wishlist.size;
-    refreshPushUI();
-  }
   if(id==='map-search'){
     (function tryResize(n){
       if(typeof google!=='undefined'&&google.maps&&omariMap){
@@ -1473,26 +1475,9 @@ function updateProfileDisplay(){
   const u = window.currentUser;
   const nameParts = (u.name || 'User').split(' ');
   const fname = nameParts[0] || 'User';
-  const lname = nameParts.slice(1).join(' ') || '';
-  const initials = (fname[0] + (lname[0] || fname[1] || '')).toUpperCase().slice(0,2);
 
-  // Update profile card
-  const profInit = document.getElementById('prof-initials');
-  const profName = document.getElementById('prof-name');
-  const profEmail = document.getElementById('prof-email');
-  const profFname = document.getElementById('prof-fname');
-  const profLname = document.getElementById('prof-lname');
-  const profEmailInput = document.getElementById('prof-email-input');
-  const profPhone = document.getElementById('prof-phone');
   const greeting = document.getElementById('user-name-greeting');
 
-  if(profInit) profInit.textContent = initials;
-  if(profName) profName.textContent = u.name || 'User';
-  if(profEmail) profEmail.textContent = u.email || '';
-  if(profFname) profFname.value = fname;
-  if(profLname) profLname.value = lname;
-  if(profEmailInput) profEmailInput.value = u.email || '';
-  if(profPhone) profPhone.value = u.phone || '';
   if(greeting) greeting.textContent = fname;
   updateDashboardLabels();
 }
@@ -3330,17 +3315,6 @@ window.getSavedListingsCount = function() { return SAVED_LISTING_IDS.size + wish
     if (firstChild) agentDash.querySelector('.sec').insertBefore(banner, firstChild);
   }
 
-  // 2. Add portal button to account page sidebar
-  var accSidebar = document.querySelector('#account .mnl');
-  if (accSidebar && accSidebar.parentElement) {
-    var portalLink = document.createElement('div');
-    portalLink.className = 'mnl';
-    portalLink.style.cssText = 'border-bottom:0.5px solid var(--bdr);padding:11px 16px;background:rgba(212,175,55,.06);color:var(--gm);font-weight:600;';
-    portalLink.innerHTML = '🏢 Dashboard';
-    portalLink.onclick = openDashboardForUser;
-    accSidebar.parentElement.insertBefore(portalLink, accSidebar.parentElement.firstChild);
-  }
-
   // 3. Add to mobile menu
   var mm = document.getElementById('mm');
   if (mm && !mm.querySelector('[data-ldp]')) {
@@ -3754,6 +3728,7 @@ async function togglePushNotifications() {
   }
 }
 window.togglePushNotifications = togglePushNotifications;
+window.refreshPushUI = refreshPushUI;
 
 // Viewing calendar day/slot selection
 function selectDay(el){
