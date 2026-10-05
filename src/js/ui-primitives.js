@@ -65,6 +65,11 @@ export function renderPropertyCard(row){ return window.realPropCard(row); }
 export function applyCurrency(){ if(typeof window.applyCurrencyToPrices==='function') window.applyCurrencyToPrices(); }
 export function openLandEnquiry(id){ return window.ORealLand(id); }
 export function openShare(id){ return window.openShareModal(id); }
+// The live search dropdown (ui-utility.js) opens a property and runs the full
+// search, both app.js-owned. Called only from click handlers, never at module
+// evaluation, so the window.X assignments in app.js are always in place.
+export function openPropertyDetail(id){ return window.OProp(id); }
+export function runFullSearch(){ return window.doSearch(); }
 
 // Kenyan phone normalization -- turns 0712 345 678 / +254712345678 / bare
 // 712345678 into the 2547XXXXXXXX shape wa.me/sms:/tel: links need. Mirrors
@@ -181,3 +186,18 @@ export function getPendingEmergencyBooking(){ return window.getPendingEmergencyB
 export function setPendingEmergencyBooking(v){ return window.setPendingEmergencyBooking(v); }
 export function opsPageActive(){ return window.opsPageActive(); }
 export function renderOps(){ return window.renderOps(); }
+
+// Two more app.js-owned crossings, added for the UI utility extraction (WI-26).
+// getDemoAgents() is the same shape as getDemoProperties() (WI-23): the AGENTS
+// demo object, read only by ui-utility.js's share modal for its legacy PROPS
+// mock branch. AGENTS had no window binding before this extraction; a
+// `window.AGENTS = AGENTS;` line was added right after its own definition in
+// app.js, backing this wrapper, the same as window.PROPS.
+// refreshPlatformStatCards() is the About modal's "By the numbers" refresh.
+// It cannot be a snapshot read like getPropertyCache(): PLATFORM_STATS is a
+// `let` that loadPlatformStats() reassigns, so the one-line decision of
+// whether to apply cached stats or fetch them has to stay in app.js next to
+// the variable it reads (see the window.refreshPlatformStatCards line below
+// loadPlatformStats() there).
+export function getDemoAgents(){ return window.AGENTS; }
+export function refreshPlatformStatCards(){ return window.refreshPlatformStatCards(); }

@@ -1,4 +1,5 @@
-import { describe, it, expect, beforeAll, beforeEach } from 'vitest';
+import { describe, it, expect, beforeAll, beforeEach, vi } from 'vitest';
+import dns from 'dns';
 import request from 'supertest';
 import { app } from './helpers/app.js';
 import { ensureTestSchema, truncateAll, db } from './helpers/db.js';
@@ -45,10 +46,21 @@ describe('POST /api/auth/register -- credible-email checks', () => {
   });
 
   it('rejects a well-formed email whose domain does not exist at all', async () => {
-    const res = await request(app).post('/api/auth/register')
-      .send({ name: 'Test User', email: 'someone@this-domain-does-not-exist-omari-test-9182.com', password: 'Omari9!Falcon2' });
-    expect(res.status).toBe(400);
-    expect(res.body.error).toMatch(/domain/i);
+    // Stand in a definite "no such domain" answer from DNS so the test checks
+    // our logic, not the live internet (a real lookup can be slow under load,
+    // and the validator then fails open by design).
+    const nxdomain = () => Promise.reject(Object.assign(new Error('ENOTFOUND'), { code: 'ENOTFOUND' }));
+    const mx = vi.spyOn(dns.promises, 'resolveMx').mockImplementation(nxdomain);
+    const lookup = vi.spyOn(dns.promises, 'lookup').mockImplementation(nxdomain);
+    try {
+      const res = await request(app).post('/api/auth/register')
+        .send({ name: 'Test User', email: 'someone@this-domain-does-not-exist-omari-test-9182.com', password: 'Omari9!Falcon2' });
+      expect(res.status).toBe(400);
+      expect(res.body.error).toMatch(/domain/i);
+    } finally {
+      mx.mockRestore();
+      lookup.mockRestore();
+    }
   }, 10000);
 
   it('still accepts a real, well-formed email', async () => {
