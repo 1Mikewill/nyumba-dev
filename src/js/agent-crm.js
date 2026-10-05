@@ -135,6 +135,7 @@ import { avatarHtml } from './rendering.js';
 import {
   T, OM2, CM, navigate, normalizeKenyanPhone, crmAuthHeaders,
   getPropertyCache, getDemoProperties, fmtM, closePortalSidebar, unlockBodyScroll,
+  setAvatarVerifiedRing,
 } from './ui-primitives.js';
 import { escapeHtml } from './rendering.js';
 import { ldpTenantInitials } from './landlord.js';
@@ -217,6 +218,7 @@ export async function setCRMTab(tab, navEl) {
   // Landlord Portal's openLandlordPortal()).
   await loadCRMData(true);
   agpUpdateBadges();
+  loadAgentAvatarRing();
   if (tab === 'pipeline')    renderKanban();
   if (tab === 'leads')       renderLeadsList(CRM_LEADS);
   if (tab === 'viewings')    renderViewings();
@@ -267,6 +269,20 @@ function agpUpdateBadges() {
   set('agp-user-name', name);
   { const av = document.getElementById('agp-user-avatar'); if (av) av.innerHTML = avatarHtml(name, window.currentUser?.avatar_url); }
 }
+
+// Verified ring on the dashboard avatar. Uses the licence status, the same source admin approval
+// writes to agents.verified, so the ring matches the verified badge buyers see. Not verified, or
+// the request fails, shows the grey ring.
+async function loadAgentAvatarRing() {
+  try {
+    const res = await fetch('/api/crm/licence', { headers: crmAuthHeaders() });
+    const licence = res.ok ? await res.json() : null;
+    setAvatarVerifiedRing('agp-user-avatar', !!licence && licence.status === 'verified');
+  } catch (err) {
+    setAvatarVerifiedRing('agp-user-avatar', false);
+  }
+}
+
 
 export function agpSearchLeads(q) {
   if (!q.trim()) return;
