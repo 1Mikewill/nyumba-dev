@@ -1406,7 +1406,7 @@ function SP(id,btn){
 
 // updateNavAuthButton(), handleSignOut(), redirectToRoleDashboard(),
 // persistAuthSession(), Google Sign-In (initGoogleSignIn()/
-// handleGoogleCredential()/the stuck-popup watch), togglePasswordVisibility(),
+// handleGoogleCredential(), togglePasswordVisibility(),
 // checkPasswordStrengthClient()/updatePasswordStrengthHint(), handleSignIn(),
 // handleForgotPassword(), handleResetPassword(), toggleAgentFields(), and
 // handleSignUp() all now live in auth.js (WI-21 extraction, imported at the

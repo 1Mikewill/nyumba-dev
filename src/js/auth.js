@@ -9,7 +9,7 @@
 // since those always run against the global scope.
 //
 // Covers: sign-in, sign-up, sign-out, forgot/reset password, Google
-// Sign-In (including the stuck-popup escape hatch), the password-strength
+// Sign-In, the password-strength
 // hint shown while typing, and session restore/persistence on page load.
 //
 // window.currentUser and localStorage's 'omari_token' need no ui-primitives
@@ -279,35 +279,6 @@ export function initGoogleSignIn(retriesLeft){
   }
 }
 
-// Safety net for a stuck Google Sign-In popup (observed in production: the
-// popup opens to a blank accounts.google.com screen and never resolves,
-// e.g. an unauthorized-origin misconfiguration on Google's side). This app
-// has no handle on that popup -- it's a separate, cross-origin window Google
-// opens itself, not something opened via a window.open() call we control, so
-// it can't be inspected or closed directly. The achievable fix is a visible
-// escape hatch on our own page: clicking the Google button blurs this
-// window; if focus doesn't come back within a few seconds and the user still
-// isn't signed in, assume the popup is stuck and surface the email/password
-// fallback. A toast wouldn't be seen here since the user's attention is on
-// the other window, so this uses a persistent on-page hint instead.
-let _googlePopupStuckTimer = null;
-function armGooglePopupStuckWatch(){
-  clearTimeout(_googlePopupStuckTimer);
-  _googlePopupStuckTimer = setTimeout(() => {
-    if (!window.currentUser) {
-      const hint = document.getElementById('google-signin-stuck-hint');
-      if (hint) hint.style.display = 'block';
-    }
-  }, 8000);
-}
-window.addEventListener('blur', () => {
-  const signinPage = document.getElementById('signin');
-  if (signinPage && signinPage.classList.contains('act')) armGooglePopupStuckWatch();
-});
-window.addEventListener('focus', () => {
-  clearTimeout(_googlePopupStuckTimer);
-});
-
 export function togglePasswordVisibility(inputId, btn){
   var input = document.getElementById(inputId);
   if(!input) return;
@@ -363,8 +334,6 @@ export function updatePasswordStrengthHint(inputId, hintId){
 export async function handleSignIn(){
   var email=document.getElementById('si-email')?.value.trim();
   var password=document.getElementById('si-password')?.value;
-  var stuckHint=document.getElementById('google-signin-stuck-hint');
-  if(stuckHint) stuckHint.style.display='none';
   if(!email||!password){ T('Enter both email and password'); return; }
   try {
     var res=await fetch('/api/auth/login',{ method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ email, password }) });
