@@ -41,6 +41,31 @@ export async function initDB() {
     await db.schema.alterTable('users', t => { t.boolean('suspended').notNullable().defaultTo(false); });
   }
 
+  // Profile photos (verified agents and providers only). avatar_blocked is set after
+  // repeated admin removals; avatar_removed_count counts those removals.
+  if (await has('users') && !await db.schema.hasColumn('users', 'avatar_url')) {
+    await db.schema.alterTable('users', t => {
+      t.string('avatar_url', 500); t.string('avatar_public_id', 255);
+      t.boolean('avatar_blocked').notNullable().defaultTo(false);
+      t.integer('avatar_removed_count').notNullable().defaultTo(0);
+    });
+  }
+  if (!await has('avatar_reports')) await db.schema.createTable('avatar_reports', t => {
+    t.increments('id');
+    t.integer('owner_user_id').notNullable().references('id').inTable('users').onDelete('CASCADE');
+    t.integer('reporter_id').notNullable().references('id').inTable('users').onDelete('CASCADE');
+    t.string('reason', 200); t.string('status').notNullable().defaultTo('open'); // open | upheld | dismissed
+    t.timestamps(true, true); t.timestamp('resolved_at').nullable();
+  });
+  if (!await has('avatar_events')) await db.schema.createTable('avatar_events', t => {
+    t.increments('id');
+    t.integer('user_id').notNullable().references('id').inTable('users').onDelete('CASCADE');
+    t.integer('actor_id').nullable();
+    t.string('action').notNullable(); // uploaded | removed_by_owner | removed_by_admin
+    t.string('file_hash', 64); t.string('public_id', 255);
+    t.timestamps(true, true);
+  });
+
   if (!await has('listings')) await db.schema.createTable('listings', t => {
     t.increments('id'); t.string('slug').unique(); t.string('title').notNullable();
     t.string('type').notNullable(); t.string('property_type');

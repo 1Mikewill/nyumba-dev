@@ -1,3 +1,4 @@
+import { avatarHtml } from '../rendering.js';
 import { escapeHtml } from '../rendering.js';
 
 function pdAuthHeaders() {
@@ -470,7 +471,7 @@ export function renderProviderDashboardPage() {
         </div>
 
         <div class="ldp-user">
-          <div class="ldp-avatar" id="pd-user-avatar">—</div>
+          <div class="ldp-avatar" id="pd-user-avatar" role="button" tabindex="0" title="My account" onclick="openAccountPanel()" style="cursor:pointer;">—</div>
           <div>
             <div class="ldp-user-name" id="pd-user-name">—</div>
             <div class="ldp-user-role">Provider</div>
@@ -549,7 +550,7 @@ export function renderProviderDashboardPage() {
   var name = (window.currentUser && window.currentUser.name) || 'Provider';
   var nameEl = document.getElementById('pd-user-name'); if (nameEl) nameEl.textContent = name;
   var avEl = document.getElementById('pd-user-avatar');
-  if (avEl) avEl.textContent = name.split(' ').map(function(w) { return w[0]; }).join('').slice(0, 2).toUpperCase();
+  if (avEl) avEl.innerHTML = avatarHtml(name, window.currentUser?.avatar_url);
 
   loadProviderDashboardData();
   pdLoadBalance();

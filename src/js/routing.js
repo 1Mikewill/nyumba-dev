@@ -79,3 +79,10 @@ export function applyListPropertyRoleGate(){
   if(lpGate) lpGate.style.display = lpCanList ? 'none' : '';
   if(lpFormWrap) lpFormWrap.style.display = lpCanList ? 'grid' : 'none';
 }
+
+// The dashboard a signed-in user goes to, read from the same role map that
+// guards those pages. A role with no dashboard of its own (buyers) gets the
+// buyer dashboard.
+export function dashboardPageForRole(role){
+  return Object.keys(ROLE_DASHBOARD_PAGES).find(page => ROLE_DASHBOARD_PAGES[page] === role) || 'user-dashboard';
+}

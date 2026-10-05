@@ -75,6 +75,7 @@ import {
   resetSavedListingIds, updateProfileDisplay,
 } from './ui-primitives.js';
 import { escapeHtml } from './rendering.js';
+import { dashboardPageForRole } from './routing.js';
 
 // ── Password-reset deep link ─────────────────────────────────────────────
 // Holds the raw token from a password-reset email link (?reset_token=...)
@@ -170,7 +171,7 @@ export function updateNavAuthButton(){
   const loggedIn = !!window.currentUser;
   const label = loggedIn ? '👤 Account' : 'Login / Sign Up';
   const mobileLabel = loggedIn ? '👤 My Account' : '🔑 Login / Sign Up';
-  const target = loggedIn ? 'account' : 'signin';
+  const target = loggedIn ? dashboardPageForRole(window.currentUser.role) : 'signin';
 
   const btn = document.getElementById('nav-account-btn');
   if(btn){ btn.textContent = label; btn.onclick = () => navigate(target); }

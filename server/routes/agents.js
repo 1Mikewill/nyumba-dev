@@ -12,7 +12,7 @@ router.get('/', async (req, res) => {
     const { location, q, limit = 20 } = req.query;
     let query = db('agents')
       .join('users', 'agents.user_id', 'users.id')
-      .select('agents.*', 'users.name', 'users.email', 'users.phone')
+      .select('agents.*', 'users.name', 'users.email', 'users.phone', 'users.avatar_url')
       .where('agents.verified', true)
       .orderBy('agents.rating', 'desc')
       .limit(Number(limit));
@@ -27,7 +27,7 @@ router.get('/:id', async (req, res) => {
   try {
     const agent = await db('agents')
       .join('users', 'agents.user_id', 'users.id')
-      .select('agents.*', 'users.name', 'users.email', 'users.phone')
+      .select('agents.*', 'users.name', 'users.email', 'users.phone', 'users.avatar_url')
       .where('agents.id', req.params.id).first();
     if (!agent) return res.status(404).json({ error: 'Agent not found' });
     const listings = await db('listings')

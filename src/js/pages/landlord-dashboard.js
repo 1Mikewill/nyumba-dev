@@ -116,7 +116,7 @@ export function renderLandlordDashboardPage() {
         </div>
 
         <div class="ldp-user">
-          <div class="ldp-avatar" id="ldp-user-avatar">—</div>
+          <div class="ldp-avatar" id="ldp-user-avatar" role="button" tabindex="0" title="My account" onclick="openAccountPanel()" style="cursor:pointer;">—</div>
           <div>
             <div class="ldp-user-name" id="ldp-user-name">—</div>
             <div class="ldp-user-role">Landlord</div>

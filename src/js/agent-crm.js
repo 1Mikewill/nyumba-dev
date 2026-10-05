@@ -131,6 +131,7 @@
 // comes from landlord.js (sibling leaf module -- safe, since landlord.js does
 // not import anything from this file).
 
+import { avatarHtml } from './rendering.js';
 import {
   T, OM2, CM, navigate, normalizeKenyanPhone, crmAuthHeaders,
   getPropertyCache, getDemoProperties, fmtM, closePortalSidebar, unlockBodyScroll,
@@ -264,7 +265,7 @@ function agpUpdateBadges() {
   set('agp-badge-viewings', CRM_VIEWINGS.filter(v => v.status === 'pending').length);
   const name = (window.currentUser && window.currentUser.name) || 'Agent';
   set('agp-user-name', name);
-  set('agp-user-avatar', ldpTenantInitials(name));
+  { const av = document.getElementById('agp-user-avatar'); if (av) av.innerHTML = avatarHtml(name, window.currentUser?.avatar_url); }
 }
 
 export function agpSearchLeads(q) {

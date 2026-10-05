@@ -13,6 +13,7 @@ import landlordsRoutes from './landlords.js';
 import payoutsRoutes from './payouts.js';
 import ledgerRoutes from './ledger.js';
 import usersRoutes from './users.js';
+import avatarRoutes from './avatars.js';
 
 // The entire admin surface used to live in one 930-line server/routes/admin.js
 // -- split here into one file per resource (see the user's own audit: that
@@ -41,5 +42,6 @@ router.use(landlordsRoutes);
 router.use(payoutsRoutes);
 router.use(ledgerRoutes);
 router.use(usersRoutes);
+router.use(avatarRoutes);
 
 export default router;

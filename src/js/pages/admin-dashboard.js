@@ -14,6 +14,8 @@
 // functions and exposing the ones referenced by inline onclick="" markup
 // on `window`, since those run in global scope.
 
+import { loadAdminAvatarReports } from '../admin-avatars.js';
+import { avatarHtml } from '../rendering.js';
 import { statCard, fmtKES, renderTrendChart, renderListingsByCountyChart, adminChartTooltipShow, adminChartTooltipTouch, adminChartTooltipHide, adminTrendCrosshair, adAuthHeaders } from '../admin-ui.js';
 
 import { loadAdminListings, adminListingsPage, adminSetListingFeatured, adminSetListingStatus, adminSetTab } from '../admin-listings.js';
@@ -100,6 +102,7 @@ function adminSetSection(section, el) {
     overview: ['Overview', 'A live snapshot of users, listings, bookings, and payments across the platform.'],
     listings: ['Listings', 'Review and moderate every property listing on the platform.'],
     licences: ['Agent Licences', 'Verify EARB credentials before an agent earns a Verified badge.'],
+    avatars: ['Profile Photos', 'Photos reported by users. Remove a photo that breaks the rules, or dismiss unfounded reports.'],
     verifications: ['Listing Verifications', 'Review ownership documents and fraud/plausibility signals.'],
     providers: ['Service Providers', 'Verify service providers before they appear in the public marketplace.'],
     bookings: ['Bookings', 'Every property and stay booking made on the platform.'],
@@ -118,6 +121,7 @@ function adminSetSection(section, el) {
   }
   var ca = document.getElementById('ad-content-area');
   if (ca) ca.scrollTop = 0;
+  if (section === 'avatars') loadAdminAvatarReports();
 
   const providersEl = document.getElementById('ad-section-providers');
   const bookingsEl = document.getElementById('ad-section-bookings');
@@ -229,6 +233,10 @@ export function renderAdminDashboardPage() {
               <div class="ldp-nav-item" onclick="adminSetSection('listings', this)">
                 <span class="ldp-nav-icon">🏘</span> Listings
               </div>
+              <div class="ldp-nav-item" onclick="adminSetSection('avatars', this)">
+                <span class="ldp-nav-icon">📷</span> Profile Photos
+                <span class="ldp-badge" id="ad-avatar-report-count">0</span>
+              </div>
               <div class="ldp-nav-item" onclick="adminSetSection('licences', this)">
                 <span class="ldp-nav-icon">🎖</span> Agent Licences
                 <span class="ldp-badge" id="ad-licence-pending-count">0</span>
@@ -290,7 +298,7 @@ export function renderAdminDashboardPage() {
         </div>
 
         <div class="ldp-user">
-          <div class="ldp-avatar" id="ad-user-avatar">—</div>
+          <div class="ldp-avatar" id="ad-user-avatar" role="button" tabindex="0" title="My account" onclick="openAccountPanel()" style="cursor:pointer;">—</div>
           <div>
             <div class="ldp-user-name" id="ad-user-name">—</div>
             <div class="ldp-user-role">Admin</div>
@@ -340,6 +348,7 @@ export function renderAdminDashboardPage() {
         </div>
       </div>
 
+      <div id="ad-section-avatars" class="ldp-view"><div id="ad-avatars"></div></div>
       <div id="ad-section-licences" class="ldp-view">
         <div style="margin-bottom:24px;">
           <div class="st" style="margin-bottom:4px;">EARB Licence <span>Verification</span></div>
@@ -621,7 +630,7 @@ export function renderAdminDashboardPage() {
   var adName = (window.currentUser && window.currentUser.name) || 'Admin';
   var adNameEl = document.getElementById('ad-user-name'); if (adNameEl) adNameEl.textContent = adName;
   var adAvEl = document.getElementById('ad-user-avatar');
-  if (adAvEl) adAvEl.textContent = adName.split(' ').map(function(w) { return w[0]; }).join('').slice(0, 2).toUpperCase();
+  if (adAvEl) adAvEl.innerHTML = avatarHtml(adName, window.currentUser?.avatar_url);
 
   loadAdminOverview();
   loadAdminListings('pending');

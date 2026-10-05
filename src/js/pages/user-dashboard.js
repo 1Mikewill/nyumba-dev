@@ -1,4 +1,4 @@
-import { escapeHtml, safeAssetUrl, safeInteger } from '../rendering.js';
+import { escapeHtml, safeAssetUrl, safeInteger, avatarHtml } from '../rendering.js';
 
 export function renderUserDashboardPage() {
   const root = document.getElementById('user-dashboard');
@@ -18,6 +18,7 @@ export function renderUserDashboardPage() {
           <button class="btn bp" style="font-size:12.5px;" onclick="SP('properties');setTgl('buy')">Browse Properties</button>
           <button class="btn bg" style="font-size:12.5px;" onclick="SP('alerts')">Manage Alerts</button>
           <button class="btn bgo" style="font-size:12.5px;" onclick="SP('wishlist')">Saved Properties</button>
+          <div class="ldp-avatar" id="buyer-user-avatar" role="button" tabindex="0" title="My account" onclick="openAccountPanel()" style="cursor:pointer;">${avatarHtml(window.currentUser?.name || 'Buyer', window.currentUser?.avatar_url)}</div>
         </div>
       </div>
 

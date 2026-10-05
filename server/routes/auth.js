@@ -250,7 +250,7 @@ router.post('/google', async (req, res) => {
 router.get('/me', requireAuth, async (req, res) => {
   try {
     const user = await db('users').where({ id: req.user.id })
-      .select('id','name','email','phone','role','verified','created_at').first();
+      .select('id','name','email','phone','role','verified','avatar_url','created_at').first();
     res.json(user);
   } catch (err) {
     reportError(err, { route: 'GET /api/auth/me', userId: req.user?.id });
@@ -267,7 +267,7 @@ router.put('/me', requireAuth, async (req, res) => {
     update.updated_at = new Date();
     await db('users').where({ id: req.user.id }).update(update);
     const user = await db('users').where({ id: req.user.id })
-      .select('id', 'name', 'email', 'phone', 'role', 'verified', 'created_at').first();
+      .select('id', 'name', 'email', 'phone', 'role', 'verified', 'avatar_url', 'created_at').first();
     res.json(user);
   } catch (err) { reportError(err, { route: 'PUT /api/auth/me', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });

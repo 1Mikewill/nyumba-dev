@@ -67,7 +67,7 @@ router.get('/providers', async (req, res) => {
       .where({ 'sp.verified': true, 'sp.available': true })
       .orderBy('sp.rating', 'desc')
       .limit(Number(limit))
-      .select('sp.*', 'u.email'); // email is needed for the real contact links (WhatsApp/SMS/Email use sp.phone directly)
+      .select('sp.*', 'u.email', 'u.avatar_url'); // email is needed for the real contact links (WhatsApp/SMS/Email use sp.phone directly)
     if (location) query = query.where('sp.location', location);
     if (top_pro)  query = query.where({ 'sp.top_pro': true });
     if (q) query = query.whereLike('sp.name', `%${q}%`);
