@@ -1,3 +1,4 @@
+import { navigate, unlockBodyScroll, closePortalSidebar } from '../ui-primitives.js';
 import { avatarHtml } from '../rendering.js';
 import { escapeHtml } from '../rendering.js';
 
@@ -583,3 +584,17 @@ function pdNav(navEl, viewId) {
   if (ca) ca.scrollTop = 0;
 }
 window.pdNav = pdNav;
+
+// Leaves the provider portal and goes back to the public site. The Exit buttons in this file
+// call it by name. It was lost during the Agent CRM extraction, so both buttons silently did
+// nothing. Mirrors closeAdminPortal() and closeLandlordPortal().
+export function closeProviderPortal() {
+  document.getElementById('provider-portal')?.classList.remove('open');
+  document.body.classList.remove('provider-mode');
+  unlockBodyScroll();
+  closePortalSidebar();
+  if (document.getElementById('provider-dashboard')?.classList.contains('act')) {
+    navigate('home');
+  }
+}
+window.closeProviderPortal = closeProviderPortal;
