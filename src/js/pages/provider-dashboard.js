@@ -1,4 +1,4 @@
-import { navigate, unlockBodyScroll, closePortalSidebar } from '../ui-primitives.js';
+import { navigate, unlockBodyScroll, closePortalSidebar, setAvatarVerifiedRing } from '../ui-primitives.js';
 import { avatarHtml } from '../rendering.js';
 import { escapeHtml } from '../rendering.js';
 
@@ -372,10 +372,12 @@ export async function loadProviderDashboardData() {
     ]);
 
     if (!profileRes.ok) {
+      setAvatarVerifiedRing('pd-user-avatar', false);
       if (jobsEl) jobsEl.innerHTML = '<div style="color:var(--stone);font-size:13px;padding:20px 0;">Complete your provider profile to start receiving requests. <a href="#" onclick="openProviderProfileModal();return false;" style="color:var(--gold);font-weight:600;">Complete it now →</a></div>';
       return;
     }
     const provider = await profileRes.json();
+    setAvatarVerifiedRing('pd-user-avatar', !!provider.verified);
     _ppProviderId = provider.id;
     pdLoadVerificationStatus();
     const bookings = bookingsRes.ok ? await bookingsRes.json() : [];

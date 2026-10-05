@@ -201,3 +201,12 @@ export function renderOps(){ return window.renderOps(); }
 // loadPlatformStats() there).
 export function getDemoAgents(){ return window.AGENTS; }
 export function refreshPlatformStatCards(){ return window.refreshPlatformStatCards(); }
+
+// Verified ring around an avatar circle (styles in main.css: .ldp-avatar.ring-verified / .ring-unverified).
+// The photo, when there is one, is painted inside the same element, so the ring frames it unchanged.
+export function setAvatarVerifiedRing(elId, verified){
+  var el = document.getElementById(elId);
+  if(!el) return;
+  el.classList.toggle('ring-verified', !!verified);
+  el.classList.toggle('ring-unverified', !verified);
+}
