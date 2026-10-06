@@ -69,6 +69,12 @@ function ensurePanel() {
       </div>
     </div>`;
   document.body.appendChild(el);
+  // Clicking the dark area outside the panel closes it, as the other dialogs do.
+  el.addEventListener('click', (e) => { if (e.target === el) CM(PANEL_ID); });
+  // Escape closes it too. Registered once, because this function only builds the panel once.
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && el.classList.contains('op')) CM(PANEL_ID);
+  });
   return el;
 }
 

@@ -1,4 +1,4 @@
-import { navigate, unlockBodyScroll, closePortalSidebar, setAvatarVerifiedRing } from '../ui-primitives.js';
+import { navigate, unlockBodyScroll, closePortalSidebar, setAvatarVerifiedRing, CM } from '../ui-primitives.js';
 import { avatarHtml } from '../rendering.js';
 import { escapeHtml } from '../rendering.js';
 
@@ -600,3 +600,12 @@ export function closeProviderPortal() {
   }
 }
 window.closeProviderPortal = closeProviderPortal;
+
+// The provider profile dialog closes on a click outside it and on Escape, like the other dialogs.
+// Its markup is static in index.html, so it is wired once when this module loads.
+(function initProviderProfileDialog(){
+  const dialog = document.getElementById('m-provider-profile');
+  if (!dialog) return;
+  dialog.addEventListener('click', (e) => { if (e.target === dialog) CM('m-provider-profile'); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && dialog.classList.contains('op')) CM('m-provider-profile'); });
+})();
