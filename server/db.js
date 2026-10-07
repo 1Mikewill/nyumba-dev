@@ -82,6 +82,23 @@ export async function initDB() {
     t.timestamps(true, true);
   });
 
+  // A property is a building that can hold several unit-type listings under
+  // it (e.g. "Bedsitter" and "Single Room" at different prices in the same
+  // apartment block) -- purely additive: listings.property_id below is
+  // nullable, so every existing listing keeps behaving as one standalone
+  // unit, unchanged. Owned and reviewed the same way a listing is (agent_id,
+  // pending/live/rejected), since a building's own title/location/photos are
+  // public-facing content the same way a listing's are.
+  if (!await has('properties')) await db.schema.createTable('properties', t => {
+    t.increments('id'); t.string('title').notNullable();
+    t.string('county').notNullable(); t.string('town').notNullable(); t.string('area');
+    t.text('description');
+    t.json('photos').defaultTo('[]'); t.string('cover_photo');
+    t.decimal('lat', 10, 7); t.decimal('lng', 10, 7);
+    t.string('status').defaultTo('pending'); t.integer('agent_id');
+    t.timestamps(true, true);
+  });
+
   if (!await has('agents')) await db.schema.createTable('agents', t => {
     t.increments('id'); t.integer('user_id'); t.string('license_number');
     t.string('agency_name'); t.string('location'); t.decimal('rating', 3, 1).defaultTo(0);
@@ -148,6 +165,19 @@ export async function initDB() {
   // booking flow falls back to that same 2x estimate for such listings.
   if (await has('listings') && !await db.schema.hasColumn('listings', 'deposit_amount')) {
     await db.schema.alterTable('listings', t => { t.decimal('deposit_amount', 14, 2); });
+  }
+
+  // Groups this listing under a properties row as one of its unit types (see
+  // the properties table above) -- all three null/default means "standalone
+  // listing," exactly today's behaviour. unit_type is this listing's own
+  // label ("Bedsitter", "Single Room"), distinct from tenants.unit_label
+  // below, which names one physical instance of that type. unit_count is how
+  // many physical units of this type exist; occupancy is derived by counting
+  // active tenants against it, not stored directly.
+  if (await has('listings') && !await db.schema.hasColumn('listings', 'property_id')) {
+    await db.schema.alterTable('listings', t => {
+      t.integer('property_id'); t.string('unit_type'); t.integer('unit_count');
+    });
   }
 
   if (!await has('saved_properties')) await db.schema.createTable('saved_properties', t => {
