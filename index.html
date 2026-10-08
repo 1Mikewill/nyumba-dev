@@ -1295,6 +1295,33 @@
   </div>
 </div></div>
 
+<!-- ═══ ADD A BUILDING -- multi-unit-type buildings (docs/plans/multi-unit-type-buildings.md).
+     A new, separate flow from #lp-form-wrap above, not a rewrite of it: one
+     building (POST /api/properties), then one or more unit-type sub-forms,
+     each its own POST /api/listings with property_id set. Opened from the
+     Landlord Portal's My Properties view (openAddBuildingModal() in app.js). ═══ -->
+<div class="mo" id="m-add-building"><div class="md" style="max-width:640px;">
+  <div class="mh"><div class="mt">Add a Building</div><button class="mx" onclick="CM('m-add-building')">✕</button></div>
+  <div class="mb">
+    <div style="font-size:13px;font-weight:700;color:var(--stone);text-transform:uppercase;letter-spacing:.05em;margin-bottom:14px;">Building Details</div>
+    <div class="fg"><label class="fl">Building Name</label><input class="fi" id="ab-title" placeholder="e.g. Greenview Apartments"></div>
+    <div class="fr">
+      <div class="fg"><label class="fl">County</label><select class="fs" id="ab-county"><option value="" disabled selected>Select county</option><option>Baringo</option><option>Bomet</option><option>Bungoma</option><option>Busia</option><option>Elgeyo-Marakwet</option><option>Embu</option><option>Garissa</option><option>Homa Bay</option><option>Isiolo</option><option>Kajiado</option><option>Kakamega</option><option>Kericho</option><option>Kiambu</option><option>Kilifi</option><option>Kirinyaga</option><option>Kisii</option><option>Kisumu</option><option>Kitui</option><option>Kwale</option><option>Laikipia</option><option>Lamu</option><option>Machakos</option><option>Makueni</option><option>Mandera</option><option>Marsabit</option><option>Meru</option><option>Migori</option><option>Mombasa</option><option>Murang'a</option><option>Nairobi</option><option>Nakuru</option><option>Nandi</option><option>Narok</option><option>Nyamira</option><option>Nyandarua</option><option>Nyeri</option><option>Samburu</option><option>Siaya</option><option>Taita-Taveta</option><option>Tana River</option><option>Tharaka-Nithi</option><option>Trans-Nzoia</option><option>Turkana</option><option>Uasin Gishu</option><option>Vihiga</option><option>Wajir</option><option>West Pokot</option></select></div>
+      <div class="fg"><label class="fl">Town / Area</label><input class="fi" id="ab-town" placeholder="e.g. Kilimani"></div>
+    </div>
+    <div class="fg"><label class="fl">Description</label><textarea class="ft" id="ab-desc" placeholder="Describe the building — amenities, security, parking…"></textarea></div>
+
+    <div style="display:flex;justify-content:space-between;align-items:center;margin:20px 0 12px;">
+      <div style="font-size:13px;font-weight:700;color:var(--stone);text-transform:uppercase;letter-spacing:.05em;">Unit Types</div>
+      <button class="btn bg" style="font-size:12px;" onclick="abAddUnitType()">+ Add Unit Type</button>
+    </div>
+    <div id="ab-unit-types"></div>
+    <div style="font-size:11.5px;color:var(--stone);margin-top:4px;" id="ab-unit-types-empty">No unit types added yet — e.g. "Bedsitter" at KES 8,000, "Single Room" at KES 5,000.</div>
+
+    <button class="btn bp" id="ab-submit-btn" style="width:100%;justify-content:center;padding:13px;font-size:14px;margin-top:18px;" onclick="submitBuilding()">Submit Building for Review</button>
+  </div>
+</div></div>
+
 <!-- ═══ REAL PROPERTY PHOTO GALLERY -- an honest "Tour": the listing's actual
      uploaded photos in a lightbox, not a simulated 360°/gradient room like
      the legacy mock tour above. ═══ -->

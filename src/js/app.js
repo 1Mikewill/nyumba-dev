@@ -3155,6 +3155,161 @@ async function submitListing(){
 }
 window.submitListing = submitListing;
 
+// ── Add a Building -- multi-unit-type buildings ──────────────────────────
+// A separate flow from submitListing() above, not a variant of it: one
+// building (POST /api/properties) plus one or more unit-type sub-forms,
+// each its own real listing (POST /api/listings with property_id set), so
+// every existing single-listing code path above stays byte-for-byte
+// untouched. See docs/plans/multi-unit-type-buildings.md.
+var AB_UNIT_TYPES = []; // {id, unit_type, price, bedrooms, unit_count, photos:[File]}
+var AB_NEXT_ID = 1;
+
+function openAddBuildingModal(){
+  if(!window.currentUser){ T('Please sign in to add a building'); SP('signin'); return; }
+  var role = window.currentUser.role;
+  if(role!=='landlord' && role!=='agent' && role!=='admin'){ T('Only landlord or agent accounts can add a building'); return; }
+  AB_UNIT_TYPES = []; AB_NEXT_ID = 1;
+  ['ab-title','ab-town','ab-desc'].forEach(function(id){ var el=document.getElementById(id); if(el) el.value=''; });
+  var countySel = document.getElementById('ab-county'); if(countySel) countySel.value='';
+  abRenderUnitTypes();
+  OM2('m-add-building');
+}
+window.openAddBuildingModal = openAddBuildingModal;
+
+function abAddUnitType(){
+  AB_UNIT_TYPES.push({ id: AB_NEXT_ID++, unit_type:'', price:'', bedrooms:'', unit_count:'', photos:[] });
+  abRenderUnitTypes();
+}
+window.abAddUnitType = abAddUnitType;
+
+function abRemoveUnitType(id){
+  AB_UNIT_TYPES = AB_UNIT_TYPES.filter(function(u){ return u.id!==id; });
+  abRenderUnitTypes();
+}
+window.abRemoveUnitType = abRemoveUnitType;
+
+function abUpdateUnitType(id, field, value){
+  var u = AB_UNIT_TYPES.find(function(x){ return x.id===id; });
+  if(u) u[field] = value;
+}
+window.abUpdateUnitType = abUpdateUnitType;
+
+function abHandlePhotos(id, files){
+  var u = AB_UNIT_TYPES.find(function(x){ return x.id===id; });
+  if(!u) return;
+  u.photos = Array.prototype.slice.call(files).slice(0,10);
+  var countEl = document.getElementById('ab-photo-count-'+id);
+  if(countEl) countEl.textContent = u.photos.length + ' photo' + (u.photos.length===1?'':'s');
+}
+window.abHandlePhotos = abHandlePhotos;
+
+// Re-rendered on every add/remove -- oninput/onchange on each field write
+// straight into AB_UNIT_TYPES (abUpdateUnitType) rather than re-rendering on
+// every keystroke, so a full re-render here never fights an in-progress edit.
+function abRenderUnitTypes(){
+  var el = document.getElementById('ab-unit-types'); if(!el) return;
+  var emptyMsg = document.getElementById('ab-unit-types-empty');
+  if(emptyMsg) emptyMsg.style.display = AB_UNIT_TYPES.length ? 'none' : '';
+  el.innerHTML = AB_UNIT_TYPES.map(function(u){
+    return '<div style="background:var(--sur2);border:1px solid var(--bdr);border-radius:var(--r);padding:14px;margin-bottom:10px;">'
+      +'<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">'
+        +'<div style="font-size:12.5px;font-weight:700;color:var(--dark);">Unit Type</div>'
+        +'<span class="ldp-card-act" onclick="abRemoveUnitType('+u.id+')">Remove</span>'
+      +'</div>'
+      +'<div class="fr">'
+        +'<div class="fg"><label class="fl">Label</label><input class="fi" placeholder="e.g. Bedsitter" value="'+escapeHtml(u.unit_type)+'" oninput="abUpdateUnitType('+u.id+',\'unit_type\',this.value)"></div>'
+        +'<div class="fg"><label class="fl">Price (KES/mo)</label><input class="fi" type="number" placeholder="e.g. 8000" value="'+escapeHtml(u.price)+'" oninput="abUpdateUnitType('+u.id+',\'price\',this.value)"></div>'
+      +'</div>'
+      +'<div class="fr">'
+        +'<div class="fg"><label class="fl">Bedrooms</label><select class="fs" onchange="abUpdateUnitType('+u.id+',\'bedrooms\',this.value)">'
+          +'<option value=""'+(u.bedrooms===''?' selected':'')+'>Studio / Bedsit</option>'
+          +[1,2,3,4].map(function(n){ return '<option value="'+n+'"'+(String(u.bedrooms)===String(n)?' selected':'')+'>'+n+'</option>'; }).join('')
+        +'</select></div>'
+        +'<div class="fg"><label class="fl">How many units</label><input class="fi" type="number" min="1" placeholder="e.g. 5" value="'+escapeHtml(u.unit_count)+'" oninput="abUpdateUnitType('+u.id+',\'unit_count\',this.value)"></div>'
+      +'</div>'
+      +'<div class="fg"><label class="fl">Photos (up to 10)</label>'
+        +'<input type="file" accept="image/*" multiple style="display:none;" id="ab-photo-input-'+u.id+'" onchange="abHandlePhotos('+u.id+',this.files)">'
+        +'<button class="btn bg" style="font-size:12px;" onclick="document.getElementById(\'ab-photo-input-'+u.id+'\').click()">📷 Choose Photos</button>'
+        +'<span style="font-size:11.5px;color:var(--stone);margin-left:8px;" id="ab-photo-count-'+u.id+'">'+u.photos.length+' photo'+(u.photos.length===1?'':'s')+'</span>'
+      +'</div>'
+    +'</div>';
+  }).join('');
+}
+window.abRenderUnitTypes = abRenderUnitTypes;
+
+async function submitBuilding(){
+  var title = (document.getElementById('ab-title')||{}).value.trim();
+  var county = (document.getElementById('ab-county')||{}).value;
+  var town = (document.getElementById('ab-town')||{}).value.trim();
+  var description = (document.getElementById('ab-desc')||{}).value.trim();
+  if(!title || !county || !town){ T('Please fill in the building name, county and town'); return; }
+  if(!AB_UNIT_TYPES.length){ T('Add at least one unit type'); return; }
+  for(var i=0;i<AB_UNIT_TYPES.length;i++){
+    if(!AB_UNIT_TYPES[i].unit_type.trim() || !AB_UNIT_TYPES[i].price){ T('Each unit type needs a label and a price'); return; }
+  }
+
+  var btn = document.getElementById('ab-submit-btn');
+  if(btn){ btn.disabled = true; btn.textContent = 'Submitting…'; }
+  try{
+    var res = await fetch('/api/properties', {
+      method:'POST',
+      headers:{'Content-Type':'application/json', Authorization:'Bearer '+localStorage.getItem('omari_token')},
+      body: JSON.stringify({ title:title, county:county, town:town, description:description }),
+    });
+    var data = await res.json();
+    if(!res.ok){ T(data.error || 'Failed to submit building'); return; }
+    var propertyId = data.id;
+
+    // Sequential, not Promise.all -- these are real writes (a listing per
+    // unit type, then its own photo upload), and a partial failure needs to
+    // name exactly which unit type failed, not race several at once.
+    var failedUnits = [];
+    for(var j=0;j<AB_UNIT_TYPES.length;j++){
+      var unit = AB_UNIT_TYPES[j];
+      try{
+        var listingRes = await fetch('/api/listings', {
+          method:'POST',
+          headers:{'Content-Type':'application/json', Authorization:'Bearer '+localStorage.getItem('omari_token')},
+          body: JSON.stringify({
+            title: unit.unit_type.trim(), type:'rent', county:county, town:town, price: parseFloat(unit.price),
+            bedrooms: unit.bedrooms==='' ? 0 : parseInt(unit.bedrooms,10),
+            property_id: propertyId, unit_type: unit.unit_type.trim(),
+            unit_count: unit.unit_count ? parseInt(unit.unit_count,10) : 1,
+          }),
+        });
+        var listingData = await listingRes.json();
+        if(!listingRes.ok){ failedUnits.push(unit.unit_type); continue; }
+        if(unit.photos && unit.photos.length){
+          var photoForm = new FormData();
+          unit.photos.forEach(function(f){ photoForm.append('photos', f); });
+          var photoRes = await fetch('/api/listings/'+listingData.id+'/photos', {
+            method:'POST', headers:{Authorization:'Bearer '+localStorage.getItem('omari_token')}, body: photoForm,
+          });
+          if(!photoRes.ok) console.error('Photo upload failed for unit type', unit.unit_type);
+        }
+      } catch(unitErr){
+        console.error('Failed to submit unit type', unit.unit_type, unitErr);
+        failedUnits.push(unit.unit_type);
+      }
+    }
+
+    CM('m-add-building');
+    T(failedUnits.length
+      ? 'Building submitted, but these unit types failed: '+failedUnits.join(', ')
+      : 'Building submitted for review — you\'ll be notified once it\'s approved ✓');
+    // openLandlordPortal(true) bypasses LDP_LOADED and re-runs every render
+    // (including ldpRenderProperties/ldpPopulateSelects), the same force
+    // -refresh already used elsewhere in the portal after a write.
+    if(typeof openLandlordPortal==='function') openLandlordPortal(true);
+  } catch(err){
+    console.error('Failed to submit building:', err);
+    T('Unable to submit — check your connection');
+  } finally {
+    if(btn){ btn.disabled = false; btn.textContent = 'Submit Building for Review'; }
+  }
+}
+window.submitBuilding = submitBuilding;
+
 window.openSocialComingSoon = openSocialComingSoon;
 
 window.openPrivacyPolicy = openPrivacyPolicy;
