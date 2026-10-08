@@ -50,8 +50,12 @@ router.get('/overview', async (req, res) => {
     const landlordId = req.user.id;
     const currentPeriod = new Date().toISOString().slice(0, 7);
 
-    const [totalProperties, occupiedUnits, monthIncome, outstanding, trend] = await Promise.all([
+    const [totalProperties, totalUnits, occupiedUnits, monthIncome, outstanding, trend] = await Promise.all([
       db('listings').where({ agent_id: landlordId }).count('id as n').first(),
+      // Capacity across a landlord's listings -- a standalone listing (no
+      // unit_count) is one unit; a multi-unit-type listing counts its own
+      // unit_count. Distinct from total_properties, which is a row count.
+      db('listings').where({ agent_id: landlordId }).select(db.raw('sum(coalesce(unit_count, 1)) as n')).first(),
       db('tenants').where({ landlord_id: landlordId, status: 'active' }).count('id as n').first(),
       db('rent_payments').where({ landlord_id: landlordId, status: 'paid', period: currentPeriod }).sum('amount as total').first(),
       db('rent_payments').where({ landlord_id: landlordId }).whereIn('status', ['pending', 'overdue']).sum('amount as total').first(),
@@ -61,6 +65,7 @@ router.get('/overview', async (req, res) => {
 
     res.json({
       total_properties: Number(totalProperties.n) || 0,
+      total_units: Number(totalUnits.n) || 0,
       occupied_units: Number(occupiedUnits.n) || 0,
       monthly_income: Number(monthIncome.total) || 0,
       outstanding: Number(outstanding.total) || 0,
