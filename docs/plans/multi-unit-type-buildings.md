@@ -1,5 +1,11 @@
 # Multi-unit-type buildings for OMARI
 
+**Status: all 7 build-order steps complete** (on `feature/property-unit-types`,
+commits `8c99184`, `952a232`, `13b6c71`, `5a34713`, on top of the earlier
+schema/CRUD/listings-wiring commits). Not yet merged to `staging` -- blocked
+on a clean full-suite + e2e run (the two specs named in step 6/7's own
+verification notes below), per this repo's test-before-push rule.
+
 ## Context
 
 A landlord's apartment building contains several bedsitters and several single
