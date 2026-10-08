@@ -6,6 +6,7 @@ import { OAuth2Client } from 'google-auth-library';
 import { db } from '../db.js';
 import { requireAuth } from '../middleware/auth.js';
 import { sendMail } from '../mailer.js';
+import { renderEmailHtml, escapeHtml } from '../emailTemplates.js';
 import { isValidKenyanPhone } from '../phone.js';
 import { isDisposableEmailDomain, hasValidMailDomain } from '../emailValidation.js';
 import { passwordStrengthMessage } from '../passwordStrength.js';
@@ -165,10 +166,18 @@ router.post('/forgot-password', async (req, res) => {
     });
 
     const resetUrl = `${process.env.ALLOWED_ORIGIN || 'http://localhost:5173'}/?reset_token=${rawToken}`;
+    const safeName = escapeHtml(user.name || '');
     await sendMail({
       to: user.email,
       subject: 'Reset your OMARI password',
       text: `Hi ${user.name || ''},\n\nSomeone requested a password reset for this account. If this was you, set a new password here (link expires in 1 hour):\n${resetUrl}\n\nIf you didn't request this, you can safely ignore this email.`,
+      html: renderEmailHtml({
+        preheader: 'Reset your OMARI password — this link expires in 1 hour.',
+        heading: 'Reset your password',
+        bodyHtml: `Hi ${safeName},<br><br>Someone requested a password reset for this account. If this was you, set a new password using the button below. This link expires in 1 hour.<br><br>If you didn't request this, you can safely ignore this email.`,
+        ctaText: 'Reset Password',
+        ctaUrl: resetUrl,
+      }),
     });
 
     res.json(genericResponse);
