@@ -63,16 +63,23 @@ const uploadVerificationDoc = multer({
 // GET /api/listings
 router.get('/', async (req, res) => {
   try {
-    const { type, county, min_price, max_price, beds, q, featured, limit = 50, offset = 0 } = req.query;
+    const { type, county, min_price, max_price, beds, q, featured, building_id, limit = 50, offset = 0 } = req.query;
+    // Left join, not inner: property_id is null for every standalone listing
+    // (the overwhelming majority today), and an inner join would silently
+    // drop them from every search result. building_id is this filter's own
+    // name, never property_id -- that query key already means a listing id
+    // elsewhere (server/routes/landlord.js's income-statement route).
     let query = db('listings as l')
       .join('users as u', 'l.agent_id', 'u.id')
+      .leftJoin('properties as pr', 'l.property_id', 'pr.id')
       .where('l.status', 'live');
-    if (type)      query = query.where('l.type', type);
-    if (county)    query = query.where('l.county', county);
-    if (min_price) query = query.where('l.price', '>=', Number(min_price));
-    if (max_price) query = query.where('l.price', '<=', Number(max_price));
-    if (beds)      query = query.where('l.bedrooms', '>=', Number(beds));
-    if (featured)  query = query.where('l.featured', true);
+    if (type)        query = query.where('l.type', type);
+    if (county)       query = query.where('l.county', county);
+    if (min_price)    query = query.where('l.price', '>=', Number(min_price));
+    if (max_price)    query = query.where('l.price', '<=', Number(max_price));
+    if (beds)         query = query.where('l.bedrooms', '>=', Number(beds));
+    if (featured)     query = query.where('l.featured', true);
+    if (building_id)  query = query.where('l.property_id', building_id);
     if (q) {
       const s = `%${q}%`;
       query = query.where(b => b.whereLike('l.title', s).orWhereLike('l.area', s).orWhereLike('l.town', s));
@@ -80,7 +87,8 @@ router.get('/', async (req, res) => {
     const total = await query.clone().count('l.id as count').first();
     const rows  = await query.clone()
       .orderBy('l.created_at', 'desc').limit(Number(limit)).offset(Number(offset))
-      .select('l.*', 'u.name as agent_name', 'u.phone as agent_phone', 'u.role as agent_role');
+      .select('l.*', 'u.name as agent_name', 'u.phone as agent_phone', 'u.role as agent_role',
+        'pr.title as building_title', 'pr.cover_photo as building_cover_photo');
     res.json({ total: total.count, data: rows });
   } catch (err) { reportError(err, { route: 'GET /api/listings', userId: req.user?.id }); res.status(500).json({ error: err.message }); }
 });
@@ -107,9 +115,18 @@ router.get('/:id', async (req, res) => {
 router.post('/', requireAuth, requireRole('agent','landlord','admin'), async (req, res) => {
   try {
     const { title, type, county, town, area, price, price_unit, bedrooms, bathrooms,
-            size, description, features, zoning, nightly_rate, cleaning_fee, deposit_amount } = req.body;
+            size, description, features, zoning, nightly_rate, cleaning_fee, deposit_amount,
+            property_id, unit_type, unit_count } = req.body;
     if (!title || !type || !county || !town || !price) {
       return res.status(400).json({ error: 'title, type, county, town, price required' });
+    }
+    // Grouping this listing as one unit type under a building (see
+    // server/routes/properties.js) is opt-in and ownership-checked the same
+    // way the listing itself is: you can only add a unit type to a building
+    // you own.
+    if (property_id) {
+      const owns = await db('properties').where({ id: property_id, agent_id: req.user.id }).first();
+      if (!owns) return res.status(403).json({ error: 'Not your property' });
     }
     const slug = title.toLowerCase().replace(/[^a-z0-9]+/g,'-') + '-' + Date.now();
     const [{ id }] = await db('listings').insert({
@@ -118,6 +135,7 @@ router.post('/', requireAuth, requireRole('agent','landlord','admin'), async (re
       features: JSON.stringify(features || []),
       zoning, nightly_rate, cleaning_fee,
       deposit_amount: type === 'rent' ? deposit_amount : null,
+      property_id: property_id || null, unit_type: unit_type || null, unit_count: unit_count || null,
       agent_id: req.user.id, status: 'pending',
     }).returning('id');
     res.status(201).json({ id, slug, message: 'Listing submitted for review' });
@@ -133,10 +151,15 @@ router.put('/:id', requireAuth, async (req, res) => {
     if (row.agent_id !== req.user.id && !isAdmin) {
       return res.status(403).json({ error: 'Not your listing' });
     }
-    const allowed = ['title','price','description','features','photos','cover_photo','deposit_amount'];
+    const allowed = ['title','price','description','features','photos','cover_photo','deposit_amount',
+      'property_id','unit_type','unit_count'];
     if (isAdmin) allowed.push('status');
     const update  = {};
     allowed.forEach(k => { if (req.body[k] !== undefined) update[k] = req.body[k]; });
+    if (update.property_id) {
+      const owns = await db('properties').where({ id: update.property_id, agent_id: req.user.id }).first();
+      if (!owns && !isAdmin) return res.status(403).json({ error: 'Not your property' });
+    }
     await db('listings').where({ id: req.params.id }).update(update);
     res.json({ message: 'Updated' });
   } catch (err) { reportError(err, { route: 'PUT /api/listings/:id', userId: req.user.id }); res.status(500).json({ error: err.message }); }

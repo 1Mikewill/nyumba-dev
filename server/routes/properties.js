@@ -1,0 +1,116 @@
+import { Router } from 'express';
+import multer from 'multer';
+import { v2 as cloudinary } from 'cloudinary';
+import { db } from '../db.js';
+import { requireAuth, requireRole } from '../middleware/auth.js';
+import { reportError } from '../errors.js';
+
+const router = Router();
+
+cloudinary.config({
+  cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
+  api_key: process.env.CLOUDINARY_API_KEY,
+  api_secret: process.env.CLOUDINARY_API_SECRET,
+});
+
+// Buffers stay in memory just long enough to stream to Cloudinary -- same
+// pattern as server/routes/listings.js.
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } });
+
+function uploadToCloudinary(buffer, folder) {
+  return new Promise((resolve, reject) => {
+    const stream = cloudinary.uploader.upload_stream({ folder }, (err, result) => {
+      if (err) reject(err); else resolve(result);
+    });
+    stream.end(buffer);
+  });
+}
+
+// GET /api/properties/mine — caller's own buildings, any status. Defined
+// before GET /:id so 'mine' isn't swallowed as an :id param, same ordering
+// listings.js uses for its own /mine route.
+router.get('/mine', requireAuth, async (req, res) => {
+  try {
+    const rows = await db('properties').where({ agent_id: req.user.id }).orderBy('created_at', 'desc');
+    res.json(rows);
+  } catch (err) { reportError(err, { route: 'GET /api/properties/mine', userId: req.user.id }); res.status(500).json({ error: err.message }); }
+});
+
+// GET /api/properties/:id — public. The building plus its live unit-type
+// listings, fetched fresh rather than relying on a client-side cache that
+// may be filtered or paginated and miss a cheaper unit type.
+router.get('/:id', async (req, res) => {
+  try {
+    const row = await db('properties').where({ id: req.params.id }).first();
+    if (!row) return res.status(404).json({ error: 'Not found' });
+    const unit_types = await db('listings')
+      .where({ property_id: row.id, status: 'live' })
+      .select('id', 'title', 'unit_type', 'type', 'price', 'price_unit',
+        'bedrooms', 'bathrooms', 'size', 'unit_count', 'photos', 'cover_photo');
+    res.json({ ...row, unit_types });
+  } catch (err) { reportError(err, { route: 'GET /api/properties/:id', userId: req.user?.id }); res.status(500).json({ error: err.message }); }
+});
+
+// POST /api/properties — landlord or agent, same role list POST /api/listings
+// uses: a multi-unit development for sale is a plausible agent listing too,
+// not just a landlord rental.
+router.post('/', requireAuth, requireRole('landlord','agent','admin'), async (req, res) => {
+  try {
+    const { title, county, town, area, description, lat, lng } = req.body;
+    if (!title || !county || !town) {
+      return res.status(400).json({ error: 'title, county, town required' });
+    }
+    const [{ id }] = await db('properties').insert({
+      title, county, town, area, description, lat, lng,
+      agent_id: req.user.id, status: 'pending',
+    }).returning('id');
+    res.status(201).json({ id, message: 'Property submitted for review' });
+  } catch (err) { reportError(err, { route: 'POST /api/properties', userId: req.user.id }); res.status(500).json({ error: err.message }); }
+});
+
+// PUT /api/properties/:id
+router.put('/:id', requireAuth, async (req, res) => {
+  try {
+    const row = await db('properties').where({ id: req.params.id }).first();
+    if (!row) return res.status(404).json({ error: 'Not found' });
+    const isAdmin = req.user.role === 'admin';
+    if (row.agent_id !== req.user.id && !isAdmin) {
+      return res.status(403).json({ error: 'Not your property' });
+    }
+    const allowed = ['title', 'county', 'town', 'area', 'description', 'photos', 'cover_photo', 'lat', 'lng'];
+    if (isAdmin) allowed.push('status');
+    const update = {};
+    allowed.forEach(k => { if (req.body[k] !== undefined) update[k] = req.body[k]; });
+    await db('properties').where({ id: req.params.id }).update(update);
+    res.json({ message: 'Updated' });
+  } catch (err) { reportError(err, { route: 'PUT /api/properties/:id', userId: req.user.id }); res.status(500).json({ error: err.message }); }
+});
+
+// POST /api/properties/:id/photos — shared building photos. A separate step
+// from POST / for the same reason listings.js splits it out: that route
+// takes a plain JSON body, this one needs multipart/form-data for files.
+router.post('/:id/photos', requireAuth, upload.array('photos', 20), async (req, res) => {
+  try {
+    const property = await db('properties').where({ id: req.params.id }).first();
+    if (!property) return res.status(404).json({ error: 'Property not found' });
+    if (property.agent_id !== req.user.id && req.user.role !== 'admin') {
+      return res.status(403).json({ error: 'Not your property' });
+    }
+    if (!req.files || !req.files.length) return res.status(400).json({ error: 'No photos provided' });
+
+    const uploaded = await Promise.all(
+      req.files.map(f => uploadToCloudinary(f.buffer, `omari/properties/${property.id}`))
+    );
+    const urls = uploaded.map(u => u.secure_url);
+    const existingPhotos = Array.isArray(property.photos) ? property.photos : [];
+    const photos = existingPhotos.concat(urls);
+    const coverPhoto = property.cover_photo || urls[0];
+    await db('properties').where({ id: property.id }).update({
+      photos: JSON.stringify(photos),
+      cover_photo: coverPhoto,
+    });
+    res.json({ message: 'Photos uploaded', photos, cover_photo: coverPhoto });
+  } catch (err) { reportError(err, { route: 'POST /api/properties/:id/photos', userId: req.user.id }); res.status(500).json({ error: err.message }); }
+});
+
+export default router;
