@@ -1322,6 +1322,25 @@
   </div>
 </div></div>
 
+<!-- ═══ BUILDING DETAIL VIEW -- the public-facing counterpart to the Add a
+     Building modal above. Mirrors #m-real-view's structure; shows every
+     live unit type under one building with its own real action button,
+     fetched fresh via showBuildingQuickView() (app.js) so a filtered grid
+     page can never hide a cheaper unit type. ═══ -->
+<div class="mo" id="m-building-view"><div class="md" style="max-width:640px;">
+  <div class="mh"><div class="mt" id="bv-title">Building</div><button class="mx" onclick="CM('m-building-view')">✕</button></div>
+  <div class="mb">
+    <div style="position:relative;border-radius:var(--r);overflow:hidden;background:var(--sur2);height:220px;">
+      <img id="bv-main-img" src="" style="width:100%;height:100%;object-fit:cover;display:none;" alt="">
+      <div id="bv-no-photo" style="display:flex;align-items:center;justify-content:center;height:100%;font-size:48px;">🏢</div>
+    </div>
+    <div id="bv-loc" style="font-size:12.5px;color:var(--stone);margin:12px 0 4px;"></div>
+    <div id="bv-desc" style="font-size:13px;color:var(--stone);line-height:1.7;margin-bottom:16px;"></div>
+    <div style="font-size:13px;font-weight:700;color:var(--stone);text-transform:uppercase;letter-spacing:.05em;margin-bottom:10px;">Unit Types</div>
+    <div id="bv-unit-types"></div>
+  </div>
+</div></div>
+
 <!-- ═══ REAL PROPERTY PHOTO GALLERY -- an honest "Tour": the listing's actual
      uploaded photos in a lightbox, not a simulated 360°/gradient room like
      the legacy mock tour above. ═══ -->

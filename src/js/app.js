@@ -890,6 +890,93 @@ function realPropCard(row){
 // window.REAL_PROPERTIES_CACHE above.
 window.realPropCard = realPropCard;
 
+// A building collapses several unit-type listings (rows sharing one
+// property_id) into one grid card -- "From KES {lowest price}" rather than
+// a single price, and an "N unit types" badge in place of the standalone
+// card's photo-count pill. No per-card enquire/book action: which action
+// applies depends on which unit type a visitor actually wants, so tapping
+// always opens showBuildingQuickView() instead. Reached via listings.js's
+// renderBuildingCard() wrapper, the same window-crossing pattern as
+// realPropCard() above (see this file's own comment on why that stays a
+// live window reference).
+function buildingPropCard(group){
+  var propertyId = safeInteger(group.propertyId);
+  if(propertyId === null || !group.units.length) return '';
+  var title = escapeHtml(group.title || 'Building');
+  var first = group.units[0];
+  var loc = escapeHtml((first.town||first.area||'') + (first.county ? ', '+first.county : ''));
+  var coverPhoto = safeAssetUrl(group.coverPhoto) || safeAssetUrl(first.cover_photo);
+  var prices = group.units.map(function(u){ return Number(u.price); }).filter(function(n){ return !isNaN(n); });
+  var fromPrice = prices.length ? Math.min.apply(null, prices) : 0;
+  var priceLabel = 'From KES '+fromPrice.toLocaleString()+(first.type==='rent'?'<span>/mo</span>':first.type==='stay'?'<span>/night</span>':'');
+  var badgeText = first.type==='rent' ? 'For Rent' : first.type==='land' ? 'Land' : first.type==='stay' ? 'BnB & Stays' : 'For Sale';
+  var badgeClass = first.type==='rent' ? 'bbr' : first.type==='land' ? 'bbl' : first.type==='stay' ? 'bby' : 'bbs';
+  return '<div class="pc" data-pid="building-'+propertyId+'" onclick="showBuildingQuickView('+propertyId+')">'
+    +'<div class="pi" style="position:relative;background:var(--sur2);display:flex;align-items:center;justify-content:center;font-size:32px;overflow:hidden;">'
+      +(coverPhoto ? '<img src="'+coverPhoto+'" style="width:100%;height:100%;object-fit:cover;" alt="">' : '🏢')
+      +'<div class="plbl">'+escapeHtml(first.town||first.area||first.county||'')+'</div>'
+      +'<div class="pbdg '+badgeClass+'">'+badgeText+'</div>'
+      +'<div style="position:absolute;bottom:10px;right:10px;background:rgba(15,15,13,.7);color:#fff;font-size:11px;padding:4px 10px;border-radius:20px;">🏢 '+group.units.length+' unit type'+(group.units.length===1?'':'s')+'</div>'
+    +'</div>'
+    +'<div class="pb">'
+      +'<span class="listing-src src-agent" style="margin-bottom:5px;">👤 Agent</span>'
+      +'<div class="pn">'+title+'</div>'
+      +'<div class="plc">📍 '+loc+'</div>'
+      +'<div class="pp">'+priceLabel+'</div>'
+      +'<div class="pf">'
+        +'<span></span>'
+        +'<button class="pcta" onclick="event.stopPropagation();showBuildingQuickView('+propertyId+')">View Unit Types</button>'
+      +'</div>'
+    +'</div>'
+  +'</div>';
+}
+window.buildingPropCard = buildingPropCard;
+
+// The building detail view -- fetches GET /api/properties/:id fresh (not
+// the grid's cached row) so a filtered/paginated grid can never hide a
+// cheaper unit type that just didn't happen to load. Each unit type gets
+// its own real action button via the same realActMap dispatch realPropCard()
+// uses, since each one is a real, independent listing underneath.
+async function showBuildingQuickView(propertyId){
+  try{
+    var res = await fetch('/api/properties/'+propertyId);
+    if(!res.ok){ T('Unable to load this building'); return; }
+    var building = await res.json();
+    document.getElementById('bv-title').textContent = building.title || 'Building';
+    var loc = (building.area||building.town||'') + (building.county ? ', '+building.county : '');
+    document.getElementById('bv-loc').textContent = '📍 '+loc;
+    document.getElementById('bv-desc').textContent = building.description || '';
+    var coverUrl = safeAssetUrl(building.cover_photo);
+    var mainImg = document.getElementById('bv-main-img');
+    var noPhoto = document.getElementById('bv-no-photo');
+    if(coverUrl){ mainImg.src=coverUrl; mainImg.style.display='block'; noPhoto.style.display='none'; }
+    else { mainImg.style.display='none'; noPhoto.style.display='flex'; }
+
+    var realActMap = {stay:{label:'Book', fn:'OS_stay'}, rent:{label:'Enquire', fn:'ORent'}, buy:{label:'Schedule Viewing', fn:'OBuy'}, land:{label:'Enquire', fn:'ORealLand'}};
+    var unitTypes = building.unit_types || [];
+    document.getElementById('bv-unit-types').innerHTML = unitTypes.length
+      ? unitTypes.map(function(u){
+          var action = realActMap[u.type];
+          var priceLabel = 'KES '+Number(u.price).toLocaleString()+(u.type==='rent'?'/mo':u.type==='stay'?'/night':'');
+          var specs = [u.bedrooms?('🛏 '+u.bedrooms):'', u.bathrooms?('🚿 '+u.bathrooms):'', u.size?('📐 '+escapeHtml(u.size)):''].filter(Boolean).join(' · ');
+          var actionBtn = action
+            ? '<button class="pcta" onclick="CM(\'m-building-view\');'+action.fn+'('+u.id+')">'+action.label+'</button>'
+            : '<button class="pcta" onclick="CM(\'m-building-view\');showRealListingQuickView('+u.id+')">View</button>';
+          return '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;background:var(--sur2);border:1px solid var(--bdr);border-radius:var(--r);padding:12px 14px;margin-bottom:8px;">'
+            +'<div><div style="font-size:13px;font-weight:700;color:var(--dark);">'+escapeHtml(u.unit_type||u.title)+'</div>'
+            +'<div style="font-size:12px;color:var(--stone);margin-top:2px;">'+priceLabel+(specs?' · '+specs:'')+'</div></div>'
+            +actionBtn
+          +'</div>';
+        }).join('')
+      : '<div style="text-align:center;padding:20px;color:var(--stone);font-size:13px;">No unit types currently live.</div>';
+    OM2('m-building-view');
+  } catch(err){
+    console.error('Failed to load building:', err);
+    T('Unable to load this building — check your connection');
+  }
+}
+window.showBuildingQuickView = showBuildingQuickView;
+
 // showRealListingQuickView() (the quick-view modal), openRealPropertyGallery()
 // /rvOpenGallery()/rvOpenShare() (the real photo-gallery "Tour"), and
 // trackRealListingView() now live in listings.js (WI-20 extraction, imported
