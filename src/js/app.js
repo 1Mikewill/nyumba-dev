@@ -9,7 +9,7 @@ import { renderAdminDashboardPage } from './pages/admin-dashboard.js';
 import { renderHomePage } from './pages/home.js';
 import { renderStaysPage } from './pages/stays.js';
 import { renderServicesPage } from './pages/services.js';
-import { slugifyCounty, unslugifyCounty, pageToPath, pathToRoute, PAGE_META, updatePageMeta, ROLE_DASHBOARD_PAGES, applyListPropertyRoleGate, dashboardPageForRole } from './routing.js';
+import { slugifyCounty, unslugifyCounty, pageToPath, pathToRoute, PAGE_META, updatePageMeta, ROLE_DASHBOARD_PAGES, applyListPropertyRoleGate, dashboardPageForRole, dashboardLabelForRole } from './routing.js';
 import { escapeHtml, safeAssetUrl, safeInteger, escapeInlineHandlerValue } from './rendering.js';
 import { getAIReply as buildAIReply } from './ai-assistant.js';
 import { subscriptionBanner, topbarFor } from './landlord-portal.js';
@@ -2896,8 +2896,7 @@ function navigateNotifLink(link){
   if(!link) return;
   if(link==='my-dashboard'){
     var role=window.currentUser&&window.currentUser.role;
-    var roleDash={agent:'agent-dashboard',landlord:'landlord-dashboard',provider:'provider-dashboard',admin:'admin-dashboard'};
-    SP(roleDash[role]||'user-dashboard');
+    SP(dashboardPageForRole(role));
     return;
   }
   SP(link);
@@ -3505,21 +3504,14 @@ window.toggleNavGroup = toggleNavGroup;
 
 function openDashboardForUser(){
   if(window.currentUser && window.currentUser.role){
-    if(window.currentUser.role==='landlord') return SP('landlord-dashboard');
-    if(window.currentUser.role==='agent') return SP('agent-dashboard');
-    if(window.currentUser.role==='provider') return SP('provider-dashboard');
-    if(window.currentUser.role==='admin') return SP('admin-dashboard');
-    return SP('user-dashboard');
+    return SP(dashboardPageForRole(window.currentUser.role));
   }
   return SP('account');
 }
 
 function getDashboardLabel(){
   var role = window.currentUser && window.currentUser.role;
-  if(role==='agent')    return 'Agent Dashboard';
-  if(role==='provider') return 'Provider Dashboard';
-  if(role==='landlord') return 'Landlord Dashboard';
-  return 'Buyer Dashboard';
+  return dashboardLabelForRole(role);
 }
 
 function updateDashboardLabels(){

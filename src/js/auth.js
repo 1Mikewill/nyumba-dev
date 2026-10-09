@@ -222,11 +222,7 @@ export function handleSignOut(){
 function redirectToRoleDashboard(){
   const role = window.currentUser && window.currentUser.role;
   if(!role){ navigate('home'); return; }
-  if(role==='agent') navigate('agent-dashboard');
-  else if(role==='landlord') navigate('landlord-dashboard');
-  else if(role==='provider') navigate('provider-dashboard');
-  else if(role==='admin') navigate('admin-dashboard');
-  else navigate('user-dashboard');
+  navigate(dashboardPageForRole(role));
 }
 
 async function persistAuthSession(data, successMessage){
