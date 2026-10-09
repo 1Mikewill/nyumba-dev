@@ -304,7 +304,14 @@
         <div style="width:44px;height:44px;border-radius:50%;background:#2A9D8F;display:flex;align-items:center;justify-content:center;font-size:16px;font-weight:700;color:#fff;flex-shrink:0;" id="svcrq-avatar"></div>
         <div><div style="font-weight:600;font-size:14px;" id="svcrq-provider-name"></div><div style="font-size:12px;color:var(--stone);margin-top:1px;" id="svcrq-provider-meta"></div></div>
       </div>
-      <div class="fg"><label class="fl">Service Needed</label><select class="fs" id="svcrq-category"></select></div>
+      <!-- Only shown when the selected provider has real catalog items
+           (provider_services) -- picking one drives service_item_id, priced
+           off that item's own rate rather than the provider's flat
+           hourly_rate. Hidden (and "Service Needed" shown instead, exactly
+           as before) for the majority of providers who haven't listed any
+           items yet -- fully backward compatible. -->
+      <div class="fg" id="svcrq-item-wrap" style="display:none;"><label class="fl">What would you like to book?</label><select class="fs" id="svcrq-item"></select></div>
+      <div class="fg" id="svcrq-category-wrap"><label class="fl">Service Needed</label><select class="fs" id="svcrq-category"></select></div>
       <div class="fg"><label class="fl">Describe the job</label><textarea class="ft" id="svcrq-description" style="min-height:65px;" placeholder="What needs to be done?"></textarea></div>
       <div class="fg"><label class="fl">Address / Location</label>
         <input class="fi" id="svcrq-location" placeholder="Start typing an address…" autocomplete="off">
