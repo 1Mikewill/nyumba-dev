@@ -348,6 +348,10 @@ router.get('/bookings/:id', requireAuth, async (req, res) => {
       return res.status(403).json({ error: 'Not your booking' });
     }
 
+    const serviceItem = booking.service_item_id
+      ? await db('provider_services').where({ id: booking.service_item_id }).first()
+      : null;
+
     res.json({
       ...booking,
       provider: provider ? {
@@ -355,6 +359,7 @@ router.get('/bookings/:id', requireAuth, async (req, res) => {
         current_lat: provider.current_lat, current_lng: provider.current_lng,
         last_location_update: provider.last_location_update,
       } : null,
+      service_item: serviceItem,
     });
   } catch (err) { reportError(err, { route: 'GET /api/services/market/bookings/:id', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
@@ -362,15 +367,39 @@ router.get('/bookings/:id', requireAuth, async (req, res) => {
 // POST /api/services/market/bookings — customer books a service
 router.post('/bookings', requireAuth, async (req, res) => {
   try {
-    const { provider_id, service_category, description, location, pickup_lat, pickup_lng,
-            scheduled_at, estimated_hours = 2, emergency = false } = req.body;
-    if (!service_category || !location || !scheduled_at) {
+    let { provider_id, service_item_id, service_category, description, location, pickup_lat, pickup_lng,
+          scheduled_at, estimated_hours = 2, emergency = false } = req.body;
+    if (!location || !scheduled_at) {
+      return res.status(400).json({ error: 'location, scheduled_at required' });
+    }
+
+    // Booking a specific catalog item (a provider's "Boardroom", "Training
+    // Room", etc.) instead of the provider's one flat hourly_rate -- see
+    // provider_services. provider_id is derived from the item, not trusted
+    // from the client, so the two can never disagree; service_category
+    // defaults to the item's own name if the client didn't send one, since
+    // it already identifies what's being booked.
+    let item = null;
+    if (service_item_id) {
+      item = await db('provider_services').where({ id: service_item_id }).first();
+      if (!item) return res.status(404).json({ error: 'Service item not found' });
+      if (item.status !== 'live') return res.status(400).json({ error: 'This item is not currently bookable' });
+      provider_id = item.provider_id;
+      if (!service_category) service_category = item.name;
+    }
+    if (!service_category) {
       return res.status(400).json({ error: 'service_category, location, scheduled_at required' });
     }
 
     // Calculate quoted amount
     let quoted_amount = null;
-    if (provider_id) {
+    if (item) {
+      // 'day'/'event' items are priced flat per booking -- estimated_hours
+      // (the only duration field this schema has today) only makes sense to
+      // multiply against an hourly rate, not a day rate or a flat event fee.
+      quoted_amount = item.rate_unit === 'hour' ? Number(item.price) * estimated_hours : Number(item.price);
+      if (emergency) quoted_amount *= 1.5;
+    } else if (provider_id) {
       const provider = await db('service_providers').where({ id: provider_id }).first();
       if (provider?.hourly_rate) {
         quoted_amount = provider.hourly_rate * estimated_hours;
@@ -380,7 +409,7 @@ router.post('/bookings', requireAuth, async (req, res) => {
 
     const [{ id }] = await db('service_bookings').insert({
       reference: svcRef(), customer_id: req.user.id,
-      provider_id, service_category, description, location,
+      provider_id, service_item_id: service_item_id || null, service_category, description, location,
       pickup_lat: pickup_lat || null, pickup_lng: pickup_lng || null,
       scheduled_at, estimated_hours, quoted_amount,
       emergency, status: 'pending',
