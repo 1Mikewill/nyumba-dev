@@ -1,0 +1,112 @@
+import 'dotenv/config';
+import { test, expect } from '@playwright/test';
+
+// "Add a Building" absorbing "+ Add to OMARI"'s job (see
+// docs/plans/multi-unit-type-buildings.md's follow-up note, and
+// submitBuilding()/abRenderUnitTypes() in app.js). Before this, the modal
+// only ever created a 'rent' listing with no bathrooms/size/features/
+// deposit fields, and always wrapped it in a building record even for one
+// unit. Two things had to actually work for the old form to be safely
+// deleted, not just assumed: a real type choice (so a landlord/agent isn't
+// stuck on Rent), and the previously-missing fields actually reaching the
+// database. The host-only single-unit / 'stay'-default path is covered
+// separately in host-dashboard.spec.js.
+test.describe('Unified Add a Property modal — replacing "+ Add to OMARI"', () => {
+  test('a landlord builds a real multi-unit building with a chosen type and full per-unit fields', async ({ page, request }) => {
+    test.setTimeout(60000);
+    const email = `ldp_build_${Date.now()}@example.com`;
+    const reg = await request.post('/api/auth/register', {
+      data: { name: 'Building Test Landlord', email, password: 'Omari9!Falcon2', phone: '0700666777', role: 'landlord' },
+    }).then(r => r.json());
+
+    await page.goto('/');
+    await page.evaluate(token => localStorage.setItem('omari_token', token), reg.token);
+    await page.goto('/landlord-dashboard');
+    await page.waitForTimeout(800);
+    await page.evaluate(() => window.openLandlordPortal(true));
+    await page.waitForTimeout(800);
+    await page.evaluate(() => window.ldpNav(null, 'ldp-properties'));
+
+    await page.locator('#ldp-properties button:has-text("Add a Property")').click();
+    await expect(page.locator('#m-add-building')).toHaveClass(/op/);
+    // Unlike a host, a landlord gets a real type choice, not a hidden default.
+    await expect(page.locator('#ab-type-wrap')).toBeVisible();
+    await page.selectOption('#ab-type', 'buy');
+    await page.fill('#ab-title', 'Greenview Apartments E2E');
+    await page.selectOption('#ab-county', 'Nairobi');
+    await page.fill('#ab-town', 'Kilimani');
+
+    await page.locator('#m-add-building button:has-text("+ Add Unit Type")').click();
+    await page.locator('#m-add-building button:has-text("+ Add Unit Type")').click();
+    const cards = page.locator('#ab-unit-types > div');
+    await cards.nth(0).locator('input[placeholder="e.g. Bedsitter"]').fill('Bedsitter');
+    await cards.nth(0).locator('input[placeholder="e.g. 8000"]').fill('3500000');
+    // Two <select>s per card: Bedrooms first, Bathrooms second.
+    await cards.nth(0).locator('select').nth(1).selectOption('1');
+    await cards.nth(0).locator('input[placeholder="e.g. 120 m²"]').fill('35 m²');
+    await cards.nth(0).locator('input[placeholder="e.g. Swimming Pool, Generator, DSQ"]').fill('Solar Panels, Gated Estate');
+
+    await cards.nth(1).locator('input[placeholder="e.g. Bedsitter"]').fill('One Bedroom');
+    await cards.nth(1).locator('input[placeholder="e.g. 8000"]').fill('5200000');
+
+    await page.locator('#ab-submit-btn').click();
+    await expect(page.locator('#m-add-building')).not.toHaveClass(/op/, { timeout: 10000 });
+
+    const listings = await request.get('/api/listings/mine', { headers: { Authorization: `Bearer ${reg.token}` } }).then(r => r.json());
+    const bedsitter = listings.find(l => l.title === 'Bedsitter');
+    const oneBed = listings.find(l => l.title === 'One Bedroom');
+    expect(bedsitter).toBeTruthy();
+    expect(oneBed).toBeTruthy();
+    // Both share one building, and both actually got the chosen type -- not
+    // hardcoded 'rent' like before.
+    expect(bedsitter.property_id).toBeTruthy();
+    expect(bedsitter.property_id).toBe(oneBed.property_id);
+    expect(bedsitter.type).toBe('buy');
+    expect(oneBed.type).toBe('buy');
+    expect(Number(bedsitter.bathrooms)).toBe(1);
+    expect(bedsitter.size).toBe('35 m²');
+    expect(bedsitter.features).toContain('Solar Panels');
+    expect(bedsitter.features).toContain('Gated Estate');
+
+    const buildings = await request.get('/api/properties/mine', { headers: { Authorization: `Bearer ${reg.token}` } }).then(r => r.json());
+    expect(buildings.some(b => b.title === 'Greenview Apartments E2E')).toBe(true);
+  });
+
+  test('an agent lists a single standalone property through the list-property page, with full field parity to the old form', async ({ page, request }) => {
+    test.setTimeout(60000);
+    const email = `lp_solo_${Date.now()}@example.com`;
+    const reg = await request.post('/api/auth/register', {
+      data: { name: 'Solo Listing Agent', email, password: 'Omari9!Falcon2', phone: '0700888999', role: 'agent' },
+    }).then(r => r.json());
+
+    await page.goto('/');
+    await page.evaluate(token => localStorage.setItem('omari_token', token), reg.token);
+    await page.goto('/list-property');
+    await expect(page.locator('#lp-form-wrap')).toBeVisible({ timeout: 15000 });
+    await expect(page.locator('#lp-role-gate')).toBeHidden();
+
+    await page.locator('#lp-form-wrap button:has-text("Add a Property")').click();
+    await expect(page.locator('#m-add-building')).toHaveClass(/op/);
+    await page.selectOption('#ab-type', 'rent');
+    await page.fill('#ab-title', 'Solo Rental Unit E2E');
+    await page.selectOption('#ab-county', 'Mombasa');
+    await page.fill('#ab-town', 'Nyali');
+
+    await page.locator('#m-add-building button:has-text("+ Add Unit Type")').click();
+    const card = page.locator('#ab-unit-types > div').first();
+    await card.locator('input[placeholder="e.g. 8000"]').fill('45000');
+    await card.locator('input[placeholder*="leave blank"]').fill('90000');
+
+    await page.locator('#ab-submit-btn').click();
+    await expect(page.locator('#m-add-building')).not.toHaveClass(/op/, { timeout: 10000 });
+
+    const listings = await request.get('/api/listings/mine', { headers: { Authorization: `Bearer ${reg.token}` } }).then(r => r.json());
+    const created = listings.find(l => l.title === 'Solo Rental Unit E2E');
+    expect(created).toBeTruthy();
+    // A true standalone listing -- no building wrapper, exactly what
+    // "+ Add to OMARI" used to produce directly.
+    expect(created.property_id).toBeFalsy();
+    expect(created.type).toBe('rent');
+    expect(Number(created.deposit_amount)).toBe(90000);
+  });
+});

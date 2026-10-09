@@ -62,10 +62,6 @@
 //    comments on them). closeLandlordPortal() below calls
 //    unlockBodyScroll()/closePortalSidebar() via two new ui-primitives.js
 //    wrappers (rule: any app.js crossing gets one named wrapper there).
-//  - toggleLpDepositField() -- despite the "Lp" in its name, this toggles a
-//    field on the generic "List a Property" form (index.html's
-//    #lp-listing-type), used by agents and landlords alike. Nothing to do
-//    with the Landlord Portal itself.
 //  - assignProviderForProblem() (and its PROBLEM_SERVICE_MAP/
 //    SERVICE_SKILL_NAMES tables) -- only ever triggered from this file's own
 //    ldpRenderMaintFull() markup ("🔧 Find Provider →"), but its own body is

@@ -5,7 +5,7 @@ import { renderUserDashboardPage } from './pages/user-dashboard.js';
 import { renderAgentDashboardPage } from './pages/agent-dashboard.js';
 import { renderProviderDashboardPage, loadProviderDashboardData, pdLoadBalance } from './pages/provider-dashboard.js';
 import { renderLandlordDashboardPage } from './pages/landlord-dashboard.js';
-import { renderHostDashboardPage, loadAndRenderHostProperties, loadAndRenderHostFacilities } from './pages/host-dashboard.js';
+import { renderHostDashboardPage, loadAndRenderHostProperties, loadAndRenderHostFacilities, loadAndRenderHostLinkPicker } from './pages/host-dashboard.js';
 import { renderAdminDashboardPage } from './pages/admin-dashboard.js';
 import { renderHomePage } from './pages/home.js';
 import { renderStaysPage } from './pages/stays.js';
@@ -1404,6 +1404,7 @@ function SP(id,btn){
     if(typeof loadHostDashboard==='function') loadHostDashboard();
     if(typeof loadAndRenderHostProperties==='function') loadAndRenderHostProperties();
     if(typeof loadAndRenderHostFacilities==='function') loadAndRenderHostFacilities();
+    if(typeof loadAndRenderHostLinkPicker==='function') loadAndRenderHostLinkPicker();
   }
   if(id==='admin-dashboard') {
     var adRoot = document.getElementById('admin-dashboard');
@@ -1483,7 +1484,6 @@ function SP(id,btn){
     }(10));
   }
   if(id==='list-property') {
-    setTimeout(initPhotoUpload,50);
     applyListPropertyRoleGate();
     // A hard refresh or deep link lands here before restoreSession()'s async
     // /api/auth/me round trip resolves, so window.currentUser can still be
@@ -3095,172 +3095,16 @@ function showSkeletons(gridId, count){
   el.innerHTML=skels;
 }
 
-// ══════════════════════════════════════════════════════════════
-// PHOTO UPLOAD — list-property page real drag & drop
-// ══════════════════════════════════════════════════════════════
-function initPhotoUpload(){
-  var zone=document.getElementById('photo-drop-zone');
-  var input=document.getElementById('photo-input');
-  var preview=document.getElementById('photo-preview');
-  if(!zone||!input)return;
-  // This runs again on every visit to List a Property (SP() calls it via
-  // setTimeout on every navigation), but zone/input are the same persistent
-  // DOM elements every time in this single-page app -- without this guard,
-  // each visit stacked another full set of listeners, so selecting one photo
-  // after N visits queued N copies of it.
-  if(zone.dataset.wired==='1')return;
-  zone.dataset.wired='1';
-
-  zone.addEventListener('click',function(){input.click();});
-  zone.addEventListener('dragover',function(e){e.preventDefault();zone.style.borderColor='var(--gold)';});
-  zone.addEventListener('dragleave',function(){zone.style.borderColor='var(--bdr)';});
-  zone.addEventListener('drop',function(e){
-    e.preventDefault();
-    zone.style.borderColor='var(--bdr)';
-    handlePhotoFiles(e.dataTransfer.files);
-  });
-  input.addEventListener('change',function(){handlePhotoFiles(this.files);});
-}
-
-var uploadedPhotos=[];
-function handlePhotoFiles(files){
-  var preview=document.getElementById('photo-preview');
-  var count=document.getElementById('photo-count');
-  if(!files||!files.length)return;
-  var arr=Array.from(files).filter(function(f){return f.type.startsWith('image/');});
-  if(uploadedPhotos.length+arr.length>20){T('Max 20 photos allowed');arr=arr.slice(0,20-uploadedPhotos.length);}
-  arr.forEach(function(file){
-    var url=URL.createObjectURL(file);
-    // Keep the real File object too, not just a local preview URL -- that's
-    // what actually gets uploaded once the listing is created.
-    uploadedPhotos.push({url:url,name:file.name,size:Math.round(file.size/1024)+'KB',file:file});
-  });
-  renderPhotoPreview();
-  T(arr.length+' photo'+(arr.length>1?'s':'')+' added ✓');
-}
-
-function renderPhotoPreview(){
-  var preview=document.getElementById('photo-preview');
-  var count=document.getElementById('photo-count');
-  if(!preview)return;
-  if(count)count.textContent=uploadedPhotos.length+'/20 photos';
-  preview.innerHTML=uploadedPhotos.map(function(p,i){
-    return '<div style="position:relative;width:80px;height:64px;border-radius:8px;overflow:hidden;flex-shrink:0;border:1px solid var(--bdr);">'
-      +'<img src="'+p.url+'" style="width:100%;height:100%;object-fit:cover;">'
-      +(i===0?'<div style="position:absolute;bottom:0;left:0;right:0;background:rgba(200,168,75,.9);color:#0F0F0D;font-size:8px;font-weight:700;text-align:center;padding:2px;">COVER</div>':'')
-      +'<button onclick="removePhoto('+i+')" style="position:absolute;top:2px;right:2px;width:16px;height:16px;border-radius:50%;background:rgba(230,57,70,.9);color:#fff;border:none;font-size:9px;cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0;">✕</button>'
-    +'</div>';
-  }).join('');
-}
-
-function removePhoto(idx){
-  uploadedPhotos.splice(idx,1);
-  renderPhotoPreview();
-}
-
-// Wire photo upload after DOM ready
-// (SP consolidated)
-
-// "For Sale"/"For Rent"/etc are display labels on the form -- map them to the
-// same 'buy'|'rent'|'stay'|'land' vocabulary the rest of the app already uses
-// (HERO_MODE, setTgl, navGoProperties). Commercial doesn't cleanly fit that
-// 4-way split (a real commercial listing could be either for sale or for
-// rent) -- defaulting to 'buy' is a simplification, not a hidden distinction
-// the form actually collects.
-var LISTING_TYPE_MAP = {'For Sale':'buy','For Rent':'rent','BnB & Stay':'stay','Land / Plot':'land','Commercial':'buy'};
-
-// Deposit only makes sense for a rental -- hidden for every other listing
-// type rather than shown-but-ignored.
-function toggleLpDepositField(){
-  var typeLabel = (document.getElementById('lp-listing-type')||{}).value;
-  var wrap = document.getElementById('lp-deposit-wrap');
-  if (wrap) wrap.style.display = (typeLabel === 'For Rent') ? '' : 'none';
-}
-window.toggleLpDepositField = toggleLpDepositField;
-
-async function submitListing(){
-  if(!window.currentUser){ T('Please sign in to list a property'); SP('signin'); return; }
-  var typeLabel = (document.getElementById('lp-listing-type')||{}).value;
-  var type = LISTING_TYPE_MAP[typeLabel] || 'buy';
-  var propertyType = (document.getElementById('lp-property-type')||{}).value;
-  var title = (document.getElementById('lp-title')||{}).value.trim();
-  var county = (document.getElementById('lp-county')||{}).value;
-  var town = (document.getElementById('lp-town')||{}).value.trim();
-  var price = parseFloat((document.getElementById('lp-price')||{}).value);
-  var size = (document.getElementById('lp-size')||{}).value.trim();
-  var bedsRaw = (document.getElementById('lp-beds')||{}).value;
-  var bedrooms = bedsRaw==='Studio / Bedsit' ? 0 : (bedsRaw==='N/A (Land)' ? null : (parseInt(bedsRaw,10) || null));
-  var bathsRaw = (document.getElementById('lp-baths')||{}).value;
-  var bathrooms = bathsRaw==='N/A' ? null : (parseInt(bathsRaw,10) || null);
-  var featuresRaw = (document.getElementById('lp-features')||{}).value.trim();
-  var features = featuresRaw ? featuresRaw.split(',').map(function(f){return f.trim();}).filter(Boolean) : [];
-  var description = (document.getElementById('lp-desc')||{}).value.trim();
-
-  if(!title || !county || !town || !price){
-    T('Please fill in title, county, town, and price');
-    return;
-  }
-
-  var body = {
-    title:title, type:type, property_type:propertyType, county:county, town:town,
-    price:price, price_unit:'KES', bedrooms:bedrooms, bathrooms:bathrooms,
-    size:size, description:description, features:features,
-  };
-  if(type==='stay') body.nightly_rate = price;
-  if(type==='rent'){
-    var depositRaw = (document.getElementById('lp-deposit')||{}).value;
-    if(depositRaw) body.deposit_amount = parseFloat(depositRaw);
-  }
-
-  var btn = document.getElementById('lp-submit-btn');
-  if(btn){ btn.disabled = true; btn.textContent = 'Submitting…'; }
-  try{
-    var res = await fetch('/api/listings', {
-      method:'POST',
-      headers:{'Content-Type':'application/json', Authorization:'Bearer '+localStorage.getItem('omari_token')},
-      body: JSON.stringify(body),
-    });
-    var data = await res.json();
-    if(!res.ok){ T(data.error || 'Failed to submit listing'); return; }
-
-    var successMsg = 'Listing submitted for review — you\'ll be notified once it\'s approved ✓';
-    if(uploadedPhotos.length){
-      var photoForm = new FormData();
-      uploadedPhotos.forEach(function(p){ photoForm.append('photos', p.file); });
-      try{
-        var photoRes = await fetch('/api/listings/'+data.id+'/photos', {
-          method:'POST',
-          headers:{Authorization:'Bearer '+localStorage.getItem('omari_token')},
-          body: photoForm,
-        });
-        if(!photoRes.ok) successMsg = 'Listing submitted, but the photos didn\'t upload.';
-      } catch(photoErr){
-        console.error('Photo upload failed:', photoErr);
-        successMsg = 'Listing submitted, but the photos didn\'t upload.';
-      }
-      uploadedPhotos = [];
-      renderPhotoPreview();
-    }
-    T(successMsg);
-
-    ['lp-title','lp-town','lp-price','lp-size','lp-features','lp-desc','lp-deposit'].forEach(function(id){
-      var el = document.getElementById(id); if(el) el.value = '';
-    });
-  } catch(err){
-    console.error('Failed to submit listing:', err);
-    T('Unable to submit — check your connection');
-  } finally {
-    if(btn){ btn.disabled = false; btn.textContent = 'Submit Listing for Review'; }
-  }
-}
-window.submitListing = submitListing;
-
-// ── Add a Building -- multi-unit-type buildings ──────────────────────────
-// A separate flow from submitListing() above, not a variant of it: one
-// building (POST /api/properties) plus one or more unit-type sub-forms,
-// each its own real listing (POST /api/listings with property_id set), so
-// every existing single-listing code path above stays byte-for-byte
-// untouched. See docs/plans/multi-unit-type-buildings.md.
+// ── Add a Property -- single listings and multi-unit-type buildings ─────
+// Used to be two separate flows: this one (submitListing(), the old
+// "+ Add to OMARI" form with its own drag-and-drop photo uploader) for a
+// single listing, and the one below for a building. submitBuilding() now
+// handles both -- a single unit type submits as a plain standalone listing,
+// two or more as a real building -- so the old form and its dedicated
+// photo-upload plumbing (initPhotoUpload/handlePhotoFiles/renderPhotoPreview/
+// removePhoto, all scoped to the now-deleted #photo-input/#photo-drop-zone/
+// #photo-preview/#photo-count) were deleted rather than kept around unused.
+// See docs/plans/multi-unit-type-buildings.md.
 var AB_UNIT_TYPES = []; // {id, unit_type, price, bedrooms, unit_count, photos:[File]}
 var AB_NEXT_ID = 1;
 
@@ -3271,13 +3115,24 @@ function openAddBuildingModal(){
   AB_UNIT_TYPES = []; AB_NEXT_ID = 1;
   ['ab-title','ab-town','ab-desc'].forEach(function(id){ var el=document.getElementById(id); if(el) el.value=''; });
   var countySel = document.getElementById('ab-county'); if(countySel) countySel.value='';
+  // A host only ever lists stays, so the type choice is pre-set and hidden
+  // rather than asking them to pick the one option that's always right.
+  var typeSel = document.getElementById('ab-type');
+  var typeWrap = document.getElementById('ab-type-wrap');
+  if(role==='host'){
+    if(typeSel) typeSel.value='stay';
+    if(typeWrap) typeWrap.style.display='none';
+  } else {
+    if(typeSel) typeSel.value='rent';
+    if(typeWrap) typeWrap.style.display='';
+  }
   abRenderUnitTypes();
   OM2('m-add-building');
 }
 window.openAddBuildingModal = openAddBuildingModal;
 
 function abAddUnitType(){
-  AB_UNIT_TYPES.push({ id: AB_NEXT_ID++, unit_type:'', price:'', bedrooms:'', unit_count:'', photos:[] });
+  AB_UNIT_TYPES.push({ id: AB_NEXT_ID++, unit_type:'', price:'', bedrooms:'', bathrooms:'1', size:'', features:'', deposit:'', unit_count:'', photos:[] });
   abRenderUnitTypes();
 }
 window.abAddUnitType = abAddUnitType;
@@ -3318,15 +3173,23 @@ function abRenderUnitTypes(){
       +'</div>'
       +'<div class="fr">'
         +'<div class="fg"><label class="fl">Label</label><input class="fi" placeholder="e.g. Bedsitter" value="'+escapeHtml(u.unit_type)+'" oninput="abUpdateUnitType('+u.id+',\'unit_type\',this.value)"></div>'
-        +'<div class="fg"><label class="fl">Price (KES/mo)</label><input class="fi" type="number" placeholder="e.g. 8000" value="'+escapeHtml(u.price)+'" oninput="abUpdateUnitType('+u.id+',\'price\',this.value)"></div>'
+        +'<div class="fg"><label class="fl">Price (KES)</label><input class="fi" type="number" placeholder="e.g. 8000" value="'+escapeHtml(u.price)+'" oninput="abUpdateUnitType('+u.id+',\'price\',this.value)"></div>'
       +'</div>'
       +'<div class="fr">'
         +'<div class="fg"><label class="fl">Bedrooms</label><select class="fs" onchange="abUpdateUnitType('+u.id+',\'bedrooms\',this.value)">'
           +'<option value=""'+(u.bedrooms===''?' selected':'')+'>Studio / Bedsit</option>'
           +[1,2,3,4].map(function(n){ return '<option value="'+n+'"'+(String(u.bedrooms)===String(n)?' selected':'')+'>'+n+'</option>'; }).join('')
         +'</select></div>'
+        +'<div class="fg"><label class="fl">Bathrooms</label><select class="fs" onchange="abUpdateUnitType('+u.id+',\'bathrooms\',this.value)">'
+          +['1','2','3','4+','N/A'].map(function(v){ return '<option'+(u.bathrooms===v?' selected':'')+'>'+v+'</option>'; }).join('')
+        +'</select></div>'
+      +'</div>'
+      +'<div class="fr">'
+        +'<div class="fg"><label class="fl">Size</label><input class="fi" placeholder="e.g. 120 m²" value="'+escapeHtml(u.size)+'" oninput="abUpdateUnitType('+u.id+',\'size\',this.value)"></div>'
         +'<div class="fg"><label class="fl">How many units</label><input class="fi" type="number" min="1" placeholder="e.g. 5" value="'+escapeHtml(u.unit_count)+'" oninput="abUpdateUnitType('+u.id+',\'unit_count\',this.value)"></div>'
       +'</div>'
+      +'<div class="fg"><label class="fl">Key Features (comma-separated)</label><input class="fi" placeholder="e.g. Swimming Pool, Generator, DSQ" value="'+escapeHtml(u.features)+'" oninput="abUpdateUnitType('+u.id+',\'features\',this.value)"></div>'
+      +'<div class="fg"><label class="fl">Deposit (KES, rentals only — optional)</label><input class="fi" type="number" placeholder="leave blank to default to 2 months\' rent" value="'+escapeHtml(u.deposit)+'" oninput="abUpdateUnitType('+u.id+',\'deposit\',this.value)"></div>'
       +'<div class="fg"><label class="fl">Photos (up to 10)</label>'
         +'<input type="file" accept="image/*" multiple style="display:none;" id="ab-photo-input-'+u.id+'" onchange="abHandlePhotos('+u.id+',this.files)">'
         +'<button class="btn bg" style="font-size:12px;" onclick="document.getElementById(\'ab-photo-input-'+u.id+'\').click()">📷 Choose Photos</button>'
@@ -3337,83 +3200,127 @@ function abRenderUnitTypes(){
 }
 window.abRenderUnitTypes = abRenderUnitTypes;
 
+// unitListingBody() is shared by both branches below so a single-unit
+// standalone listing and a multi-unit building's per-unit listing carry
+// exactly the same fields -- the only difference is whether property_id/
+// unit_type get attached. isSingle controls whether the listing's own title/
+// description come from the top-level fields (there's no separate "unit"
+// concept for a true standalone listing) or from the unit's own label.
 async function submitBuilding(){
   var title = (document.getElementById('ab-title')||{}).value.trim();
   var county = (document.getElementById('ab-county')||{}).value;
   var town = (document.getElementById('ab-town')||{}).value.trim();
   var description = (document.getElementById('ab-desc')||{}).value.trim();
-  if(!title || !county || !town){ T('Please fill in the building name, county and town'); return; }
+  var type = (document.getElementById('ab-type')||{}).value || 'rent';
+  if(!title || !county || !town){ T('Please fill in the property name, county and town'); return; }
   if(!AB_UNIT_TYPES.length){ T('Add at least one unit type'); return; }
+  var isSingle = AB_UNIT_TYPES.length === 1;
   for(var i=0;i<AB_UNIT_TYPES.length;i++){
-    if(!AB_UNIT_TYPES[i].unit_type.trim() || !AB_UNIT_TYPES[i].price){ T('Each unit type needs a label and a price'); return; }
+    if(!isSingle && !AB_UNIT_TYPES[i].unit_type.trim()){ T('Each unit type needs a label'); return; }
+    if(!AB_UNIT_TYPES[i].price){ T('Each unit type needs a price'); return; }
+  }
+
+  function unitListingBody(unit, propertyId){
+    var body = {
+      title: isSingle ? title : unit.unit_type.trim(),
+      type: type, county: county, town: town, price: parseFloat(unit.price),
+      bedrooms: unit.bedrooms==='' ? 0 : parseInt(unit.bedrooms,10),
+      bathrooms: parseInt(unit.bathrooms,10) || null,
+      size: unit.size.trim(), description: isSingle ? description : '',
+      features: unit.features.trim() ? unit.features.split(',').map(function(f){return f.trim();}).filter(Boolean) : [],
+      unit_count: unit.unit_count ? parseInt(unit.unit_count,10) : 1,
+    };
+    if(type==='stay') body.nightly_rate = parseFloat(unit.price);
+    if(type==='rent' && unit.deposit) body.deposit_amount = parseFloat(unit.deposit);
+    if(propertyId){ body.property_id = propertyId; body.unit_type = unit.unit_type.trim(); }
+    return body;
   }
 
   var btn = document.getElementById('ab-submit-btn');
   if(btn){ btn.disabled = true; btn.textContent = 'Submitting…'; }
   try{
-    var res = await fetch('/api/properties', {
-      method:'POST',
-      headers:{'Content-Type':'application/json', Authorization:'Bearer '+localStorage.getItem('omari_token')},
-      body: JSON.stringify({ title:title, county:county, town:town, description:description }),
-    });
-    var data = await res.json();
-    if(!res.ok){ T(data.error || 'Failed to submit building'); return; }
-    var propertyId = data.id;
-
-    // Sequential, not Promise.all -- these are real writes (a listing per
-    // unit type, then its own photo upload), and a partial failure needs to
-    // name exactly which unit type failed, not race several at once.
-    var failedUnits = [];
-    for(var j=0;j<AB_UNIT_TYPES.length;j++){
-      var unit = AB_UNIT_TYPES[j];
-      try{
-        var listingRes = await fetch('/api/listings', {
-          method:'POST',
-          headers:{'Content-Type':'application/json', Authorization:'Bearer '+localStorage.getItem('omari_token')},
-          body: JSON.stringify({
-            title: unit.unit_type.trim(), type:'rent', county:county, town:town, price: parseFloat(unit.price),
-            bedrooms: unit.bedrooms==='' ? 0 : parseInt(unit.bedrooms,10),
-            property_id: propertyId, unit_type: unit.unit_type.trim(),
-            unit_count: unit.unit_count ? parseInt(unit.unit_count,10) : 1,
-          }),
+    if(isSingle){
+      // One unit type is just one standalone listing -- no building wrapper.
+      var unit = AB_UNIT_TYPES[0];
+      var listingRes = await fetch('/api/listings', {
+        method:'POST',
+        headers:{'Content-Type':'application/json', Authorization:'Bearer '+localStorage.getItem('omari_token')},
+        body: JSON.stringify(unitListingBody(unit, null)),
+      });
+      var listingData = await listingRes.json();
+      if(!listingRes.ok){ T(listingData.error || 'Failed to submit listing'); return; }
+      if(unit.photos && unit.photos.length){
+        var photoForm = new FormData();
+        unit.photos.forEach(function(f){ photoForm.append('photos', f); });
+        var photoRes = await fetch('/api/listings/'+listingData.id+'/photos', {
+          method:'POST', headers:{Authorization:'Bearer '+localStorage.getItem('omari_token')}, body: photoForm,
         });
-        var listingData = await listingRes.json();
-        if(!listingRes.ok){ failedUnits.push(unit.unit_type); continue; }
-        if(unit.photos && unit.photos.length){
-          var photoForm = new FormData();
-          unit.photos.forEach(function(f){ photoForm.append('photos', f); });
-          var photoRes = await fetch('/api/listings/'+listingData.id+'/photos', {
-            method:'POST', headers:{Authorization:'Bearer '+localStorage.getItem('omari_token')}, body: photoForm,
-          });
-          if(!photoRes.ok) console.error('Photo upload failed for unit type', unit.unit_type);
-        }
-      } catch(unitErr){
-        console.error('Failed to submit unit type', unit.unit_type, unitErr);
-        failedUnits.push(unit.unit_type);
+        if(!photoRes.ok) console.error('Photo upload failed for listing', listingData.id);
       }
+      CM('m-add-building');
+      T('Listing submitted for review — you\'ll be notified once it\'s approved ✓');
+    } else {
+      var res = await fetch('/api/properties', {
+        method:'POST',
+        headers:{'Content-Type':'application/json', Authorization:'Bearer '+localStorage.getItem('omari_token')},
+        body: JSON.stringify({ title:title, county:county, town:town, description:description }),
+      });
+      var data = await res.json();
+      if(!res.ok){ T(data.error || 'Failed to submit building'); return; }
+      var propertyId = data.id;
+
+      // Sequential, not Promise.all -- these are real writes (a listing per
+      // unit type, then its own photo upload), and a partial failure needs to
+      // name exactly which unit type failed, not race several at once.
+      var failedUnits = [];
+      for(var j=0;j<AB_UNIT_TYPES.length;j++){
+        var u2 = AB_UNIT_TYPES[j];
+        try{
+          var ulRes = await fetch('/api/listings', {
+            method:'POST',
+            headers:{'Content-Type':'application/json', Authorization:'Bearer '+localStorage.getItem('omari_token')},
+            body: JSON.stringify(unitListingBody(u2, propertyId)),
+          });
+          var ulData = await ulRes.json();
+          if(!ulRes.ok){ failedUnits.push(u2.unit_type); continue; }
+          if(u2.photos && u2.photos.length){
+            var pf = new FormData();
+            u2.photos.forEach(function(f){ pf.append('photos', f); });
+            var pRes = await fetch('/api/listings/'+ulData.id+'/photos', {
+              method:'POST', headers:{Authorization:'Bearer '+localStorage.getItem('omari_token')}, body: pf,
+            });
+            if(!pRes.ok) console.error('Photo upload failed for unit type', u2.unit_type);
+          }
+        } catch(unitErr){
+          console.error('Failed to submit unit type', u2.unit_type, unitErr);
+          failedUnits.push(u2.unit_type);
+        }
+      }
+
+      CM('m-add-building');
+      T(failedUnits.length
+        ? 'Building submitted, but these unit types failed: '+failedUnits.join(', ')
+        : 'Building submitted for review — you\'ll be notified once it\'s approved ✓');
     }
 
-    CM('m-add-building');
-    T(failedUnits.length
-      ? 'Building submitted, but these unit types failed: '+failedUnits.join(', ')
-      : 'Building submitted for review — you\'ll be notified once it\'s approved ✓');
     // openLandlordPortal(true) bypasses LDP_LOADED and re-runs every render
     // (including ldpRenderProperties/ldpPopulateSelects), the same force
     // -refresh already used elsewhere in the portal after a write. This
     // modal is reachable from both the Landlord and Host dashboards, each
     // with their own, completely separate rendering -- a host saving a
     // property here must refresh the Host Dashboard's list too, or the new
-    // building silently doesn't appear until the next full page load (a
+    // listing silently doesn't appear until the next full page load (a
     // real bug this exact flow's own e2e test caught before shipping).
     if(window.currentUser && window.currentUser.role==='host'){
       if(typeof loadAndRenderHostProperties==='function') loadAndRenderHostProperties();
       if(typeof loadHostDashboard==='function') loadHostDashboard();
+      if(typeof loadAndRenderHostLinkPicker==='function') loadAndRenderHostLinkPicker();
     } else if(typeof openLandlordPortal==='function') openLandlordPortal(true);
   } catch(err){
     console.error('Failed to submit building:', err);
     T('Unable to submit — check your connection');
   } finally {
-    if(btn){ btn.disabled = false; btn.textContent = 'Submit Building for Review'; }
+    if(btn){ btn.disabled = false; btn.textContent = 'Submit for Review'; }
   }
 }
 window.submitBuilding = submitBuilding;
@@ -4293,9 +4200,6 @@ window.avH=avH;
 window.fmt=fmt;
 window.fmtM=fmtM;
 window.getVerifBadge=getVerifBadge;
-window.removePhoto=removePhoto;
-window.handlePhotoFiles=handlePhotoFiles;
-window.initPhotoUpload=initPhotoUpload;
 window.mapLocate=mapLocate;
 window.mapDiag=mapDiag;
 window.updateRadius=updateRadius;
@@ -4566,14 +4470,10 @@ async function generateKRAReport() {
   }
 }
 
-function copyDirectLink() {
-  const link = 'omari.co.ke/stay/my-property-12';
-  navigator.clipboard?.writeText(link).then(() => T('Direct booking link copied! Bookings through this link pay only 3% commission ✓'));
-}
-function shareDirectLinkWA() {
-  window.open('https://wa.me/?text=Book+my+stay+directly+at+omari.co.ke/stay/my-property-12+%E2%80%94+M-Pesa+accepted%2C+instant+confirmation', '_blank');
-}
-function openListOnStays() { T('Opens the stays configuration panel — connect your listing ID to enable short/medium-term booking'); }
+// copyDirectLink()/shareDirectLinkWA()/openListOnStays() used to live here as
+// pure stubs (a hardcoded fake link, a toast with no backend call). The real
+// versions now live in pages/host-dashboard.js's "Share & Activate a
+// Listing" section, wired to the real POST /api/stays/ext/listings/:id.
 function openCorporateSignup() { T('Corporate account registration — our team will contact you within 24 hours with onboarding details'); }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -4651,13 +4551,10 @@ window.openAbout            = openAbout;
 window.renderDestinations   = renderDestinations;
 window.fetchPricingSuggestion = fetchPricingSuggestion;
 window.generateKRAReport    = generateKRAReport;
-window.copyDirectLink       = copyDirectLink;
-window.shareDirectLinkWA    = shareDirectLinkWA;
 window.loadHostDashboard    = loadHostDashboard;
 window.panToProperty        = panToProperty;
 window.openMpesaBooking     = openMpesaBooking;
 window.filterMediumStays    = filterMediumStays;
-window.openListOnStays      = openListOnStays;
 window.openCorporateSignup  = openCorporateSignup;
 
 // FIX 3 ("LANDLORD PORTAL — Assign Plumber/Electrician should navigate to

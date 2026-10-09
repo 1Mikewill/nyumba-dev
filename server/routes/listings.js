@@ -93,10 +93,17 @@ router.get('/', async (req, res) => {
   } catch (err) { reportError(err, { route: 'GET /api/listings', userId: req.user?.id }); res.status(500).json({ error: err.message }); }
 });
 
-// GET /api/listings/mine — caller's own listings, any status
+// GET /api/listings/mine — caller's own listings, any status. Left join,
+// not inner: most listings have no stays_listings row at all, and
+// direct_booking_link is null for every one of them -- same left-join-for-
+// optional-metadata idiom as the public GET /'s properties join above.
 router.get('/mine', requireAuth, async (req, res) => {
   try {
-    const rows = await db('listings').where({ agent_id: req.user.id }).orderBy('created_at', 'desc');
+    const rows = await db('listings as l')
+      .leftJoin('stays_listings as sl', 'l.id', 'sl.listing_id')
+      .where('l.agent_id', req.user.id)
+      .orderBy('l.created_at', 'desc')
+      .select('l.*', 'sl.direct_booking_link');
     res.json(rows);
   } catch (err) { reportError(err, { route: 'GET /api/listings/mine', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });

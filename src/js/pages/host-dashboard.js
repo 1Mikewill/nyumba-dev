@@ -18,6 +18,10 @@
 // this page reuses those exact ids rather than duplicating that fetch.
 
 import { escapeHtml } from '../rendering.js';
+import { T } from '../ui-primitives.js';
+import { DEFAULT_STAY_COMMISSION_RATE, formatRatePct } from '../../../shared/commission-rates.js';
+
+const COMMISSION_PCT = formatRatePct(DEFAULT_STAY_COMMISSION_RATE);
 
 export function renderHostDashboardPage() {
   const root = document.getElementById('host-dashboard');
@@ -40,6 +44,25 @@ export function renderHostDashboardPage() {
         <button class="btn bg" style="background:var(--sur2);" onclick="openAddBuildingModal()">🏢 Add a Property</button>
       </div>
       <div id="host-props-full" style="margin-bottom:32px;"></div>
+
+      <div style="font-family:'Playfair Display',serif;font-size:19px;font-weight:700;color:var(--dark);margin-bottom:16px;">Share &amp; Activate a Listing</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:32px;">
+        <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:20px;">
+          <div style="font-weight:700;font-size:14px;margin-bottom:4px;">+ List on OMARI Stays</div>
+          <div style="font-size:12.5px;color:var(--stone);margin-bottom:14px;">Pick a room type below, then activate it for short or medium-term stay bookings in one click.</div>
+          <select class="fi" id="host-link-listing" style="width:100%;margin-bottom:12px;font-size:12.5px;" onchange="onHostLinkListingChange()"></select>
+          <button class="btn bp" style="width:100%;justify-content:center;font-size:13px;" id="host-configure-btn" onclick="configureStayListing()">Configure Stay Listing →</button>
+        </div>
+        <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:20px;">
+          <div style="font-weight:700;font-size:14px;margin-bottom:4px;">🔗 Your Direct Booking Link</div>
+          <div style="font-size:12.5px;color:var(--stone);margin-bottom:12px;">Share on WhatsApp, Instagram, with repeat guests — you pay <strong>${COMMISSION_PCT} commission</strong> on every booking.</div>
+          <div style="background:var(--sur2);border-radius:8px;padding:10px 14px;font-size:12px;font-family:monospace;color:var(--dark);margin-bottom:10px;word-break:break-all;" id="direct-link-display">Select a listing above</div>
+          <div style="display:flex;gap:7px;">
+            <button class="btn bg" style="flex:1;justify-content:center;font-size:11.5px;" onclick="copyDirectLink()">📋 Copy Link</button>
+            <button class="btn bg" style="flex:1;justify-content:center;font-size:11.5px;" onclick="shareDirectLinkWA()">📱 WhatsApp</button>
+          </div>
+        </div>
+      </div>
 
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;flex-wrap:wrap;gap:10px;">
         <div style="font-family:'Playfair Display',serif;font-size:19px;font-weight:700;color:var(--dark);">Facilities</div>
@@ -71,11 +94,27 @@ export async function loadAndRenderHostProperties() {
     ]);
     const buildings = propsRes.ok ? await propsRes.json() : [];
     const listings = listingsRes.ok ? await listingsRes.json() : [];
+    // A single-unit-type submission (see submitBuilding() in app.js) creates
+    // a plain listing with no property_id at all -- a real standalone
+    // listing, not a building. Those would otherwise be invisible here.
+    const standalone = listings.filter(function(l) { return !l.property_id; });
 
-    if (!buildings.length) {
+    if (!buildings.length && !standalone.length) {
       el.innerHTML = '<div style="text-align:center;padding:40px;color:var(--stone);font-size:13px;">No properties yet. Use "Add a Property" to list your first one.</div>';
       return;
     }
+
+    const standaloneHtml = standalone.length
+      ? '<div style="background:var(--sur);border:1px solid var(--bdr);border-radius:var(--rl);margin-bottom:16px;overflow:hidden;">'
+        + '<table class="ldp-table"><tbody>' + standalone.map(function(l) {
+            const lStatus = l.status === 'live' ? 'Active' : l.status === 'pending' ? 'Pending Review' : l.status;
+            return '<tr><td>🏠 ' + escapeHtml(l.title) + '</td>'
+              + '<td>KES ' + Number(l.price).toLocaleString() + '/night</td>'
+              + '<td><span class="ldp-pill ' + (l.status === 'live' ? 'high' : 'mid') + '"><span class="ldp-dot2"></span>' + lStatus + '</span></td>'
+            + '</tr>';
+          }).join('') + '</tbody></table>'
+      + '</div>'
+      : '';
 
     el.innerHTML = buildings.map(function(b) {
       var units = listings.filter(function(l) { return l.property_id === b.id; });
@@ -102,7 +141,7 @@ export async function loadAndRenderHostProperties() {
             ? '<table class="ldp-table"><tbody>' + unitRows + '</tbody></table>'
             : '<div style="padding:14px 18px;font-size:12.5px;color:var(--stone);">No room types yet.</div>')
       + '</div>';
-    }).join('');
+    }).join('') + standaloneHtml;
   } catch (err) {
     console.error('Failed to load host properties:', err);
     el.innerHTML = '<div style="text-align:center;padding:40px;color:var(--stone);">Unable to load — check your connection</div>';
@@ -154,3 +193,108 @@ export async function loadAndRenderHostFacilities() {
   }
 }
 window.loadAndRenderHostFacilities = loadAndRenderHostFacilities;
+
+// ── Share & Activate a Listing ──────────────────────────────────────────
+// Replaces two cards that used to live on the public Stays page's Host tab
+// and were pure fakes -- copyDirectLink()/shareDirectLinkWA() copied a
+// hardcoded 'omari.co.ke/stay/my-property-12' string, and "Configure Stay
+// Listing" was a toast with no backend call behind it at all. The backend
+// for this was already real and already tested
+// (POST /api/stays/ext/listings/:id, server/routes/stays_ext.js) -- it sets
+// a listing's type to 'stay' and generates a real, deterministic
+// direct_booking_link from the listing's own title and id. It just had no
+// button wired to it. Both cards here act on whichever of the host's own
+// listings is selected in the shared #host-link-listing picker, since a
+// host can have more than one room type.
+let HOST_LINK_LISTINGS = [];
+
+function renderDirectLinkDisplay(listing) {
+  const el = document.getElementById('direct-link-display');
+  if (!el) return;
+  if (!listing) { el.textContent = 'Select a listing above'; return; }
+  el.textContent = listing.direct_booking_link
+    ? listing.direct_booking_link
+    : 'Not configured yet — click "Configure Stay Listing"';
+}
+
+export async function loadAndRenderHostLinkPicker() {
+  const sel = document.getElementById('host-link-listing');
+  if (!sel) return;
+  try {
+    const token = localStorage.getItem('omari_token');
+    const res = await fetch('/api/listings/mine', { headers: { Authorization: 'Bearer ' + token } });
+    HOST_LINK_LISTINGS = res.ok ? await res.json() : [];
+    if (!HOST_LINK_LISTINGS.length) {
+      sel.innerHTML = '<option value="">No listings yet — add a property first</option>';
+      renderDirectLinkDisplay(null);
+      return;
+    }
+    sel.innerHTML = HOST_LINK_LISTINGS.map(function(l) {
+      return '<option value="' + l.id + '">' + escapeHtml(l.unit_type || l.title) + '</option>';
+    }).join('');
+    renderDirectLinkDisplay(HOST_LINK_LISTINGS[0]);
+  } catch (err) {
+    console.error('Failed to load listings for the direct link picker:', err);
+  }
+}
+window.loadAndRenderHostLinkPicker = loadAndRenderHostLinkPicker;
+
+export function onHostLinkListingChange() {
+  const sel = document.getElementById('host-link-listing');
+  if (!sel) return;
+  const listing = HOST_LINK_LISTINGS.find(function(l) { return String(l.id) === sel.value; });
+  renderDirectLinkDisplay(listing || null);
+}
+window.onHostLinkListingChange = onHostLinkListingChange;
+
+export async function configureStayListing() {
+  const sel = document.getElementById('host-link-listing');
+  const id = sel && sel.value;
+  if (!id) { T('Add a property first, then come back to configure it for stays'); return; }
+  const btn = document.getElementById('host-configure-btn');
+  if (btn) { btn.disabled = true; btn.textContent = 'Configuring…'; }
+  try {
+    const token = localStorage.getItem('omari_token');
+    const res = await fetch('/api/stays/ext/listings/' + encodeURIComponent(id), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+      body: JSON.stringify({}),
+    });
+    const data = await res.json();
+    if (!res.ok) { T(data.error || 'Unable to configure this listing'); return; }
+    const listing = HOST_LINK_LISTINGS.find(function(l) { return String(l.id) === String(id); });
+    if (listing) listing.direct_booking_link = data.direct_booking_link;
+    renderDirectLinkDisplay(listing);
+    T('Listing activated for stay bookings ✓');
+  } catch (err) {
+    console.error('Failed to configure stay listing:', err);
+    T('Unable to reach the server — check your connection');
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = 'Configure Stay Listing →'; }
+  }
+}
+window.configureStayListing = configureStayListing;
+
+function selectedLinkListing() {
+  const sel = document.getElementById('host-link-listing');
+  if (!sel) return null;
+  return HOST_LINK_LISTINGS.find(function(l) { return String(l.id) === sel.value; }) || null;
+}
+
+export function copyDirectLink() {
+  const listing = selectedLinkListing();
+  if (!listing || !listing.direct_booking_link) { T('Configure this listing for stays first to get its link'); return; }
+  const link = listing.direct_booking_link;
+  navigator.clipboard?.writeText(link).then(function() {
+    T('Direct booking link copied! Bookings through this link pay only ' + COMMISSION_PCT + ' commission ✓');
+  });
+}
+window.copyDirectLink = copyDirectLink;
+
+export function shareDirectLinkWA() {
+  const listing = selectedLinkListing();
+  if (!listing || !listing.direct_booking_link) { T('Configure this listing for stays first to get its link'); return; }
+  const text = encodeURIComponent('Book my stay directly at ' + listing.direct_booking_link + ' — M-Pesa accepted, instant confirmation');
+  window.open('https://wa.me/?text=' + text, '_blank');
+}
+window.shareDirectLinkWA = shareDirectLinkWA;

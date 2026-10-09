@@ -301,23 +301,10 @@ export function renderStaysPage() {
           <div id="kra-report-result" style="display:none;font-size:12.5px;line-height:1.7;"></div>
         </div>
 
-        <!-- Direct booking link -->
-        <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:20px;margin-bottom:16px;">
-          <div style="font-weight:700;font-size:14px;margin-bottom:4px;">🔗 Your Direct Booking Link</div>
-          <div style="font-size:12.5px;color:var(--stone);margin-bottom:12px;">Share on WhatsApp, Instagram, with repeat guests - you pay <strong>${commissionPct} commission</strong> on every booking.</div>
-          <div style="background:var(--sur2);border-radius:8px;padding:10px 14px;font-size:12px;font-family:monospace;color:var(--dark);margin-bottom:10px;word-break:break-all;" id="direct-link-display">omari.co.ke/stay/your-property</div>
-          <div style="display:flex;gap:7px;">
-            <button class="btn bg" style="flex:1;justify-content:center;font-size:11.5px;" onclick="copyDirectLink()">📋 Copy Link</button>
-            <button class="btn bg" style="flex:1;justify-content:center;font-size:11.5px;" onclick="shareDirectLinkWA()">📱 WhatsApp</button>
-          </div>
-        </div>
-
-        <!-- List property on stays -->
-        <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:20px;">
-          <div style="font-weight:700;font-size:14px;margin-bottom:4px;">+ List on OMARI Stays</div>
-          <div style="font-size:12.5px;color:var(--stone);margin-bottom:14px;">Already have a listing? Enable it for short or medium-term stays in one click.</div>
-          <button class="btn bp" style="width:100%;justify-content:center;font-size:13px;" onclick="openListOnStays()">Configure Stay Listing →</button>
-        </div>
+        <!-- Direct booking link + stay activation now live in the Host
+             Dashboard (src/js/pages/host-dashboard.js's "Share & Activate a
+             Listing" section), wired to the host's own real listings
+             instead of a fake, un-owned placeholder. -->
       </div>
     </div>
   </div>
