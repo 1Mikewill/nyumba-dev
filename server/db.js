@@ -554,6 +554,29 @@ export async function initExtendedDB() {
     t.timestamps(true, true);
   });
 
+  // A provider's bookable catalog items -- mirrors listings.property_id's
+  // relationship to properties exactly (see that ALTER's comment above): a
+  // provider with no rows here still works exactly as before, priced off
+  // their own single hourly_rate. Born from the host role's corporate-
+  // facilities need (a hotel offering a Boardroom at one rate and a Training
+  // Room at another, as genuinely separate bookable things), but deliberately
+  // modeled as a provider-level feature, not a host-specific one -- any
+  // provider with more than one distinct offering benefits the same way a
+  // landlord with more than one unit type does.
+  if (!await has('provider_services')) await db.schema.createTable('provider_services', t => {
+    t.increments('id');
+    t.integer('provider_id').notNullable();
+    t.string('name').notNullable(); // "Boardroom", "Training Room", "Deep Cleaning"
+    t.text('description');
+    t.decimal('price', 10, 2).notNullable();
+    t.string('rate_unit').defaultTo('hour'); // hour, day, event -- a meeting room bills
+                                              // differently from an event space or a flat-fee job
+    t.integer('capacity'); // how many people the item holds, where that applies -- null if N/A
+    t.json('photos').defaultTo('[]'); t.string('cover_photo');
+    t.string('status').defaultTo('pending'); // pending, live, rejected -- same review vocabulary as listings
+    t.timestamps(true, true);
+  });
+
   // Services bookings
   if (!await has('service_bookings')) await db.schema.createTable('service_bookings', t => {
     t.increments('id');
@@ -587,6 +610,15 @@ export async function initExtendedDB() {
       t.decimal('pickup_lat', 10, 7);
       t.decimal('pickup_lng', 10, 7);
     });
+  }
+
+  // Null means "today's exact behaviour": price derived from
+  // provider.hourly_rate * estimated_hours, as it always has been. Set means
+  // this booking is for one specific catalog item (provider_services above),
+  // priced off that item's own rate instead -- additive, no existing booking
+  // or code path that ignores this column needs to change.
+  if (await has('service_bookings') && !await db.schema.hasColumn('service_bookings', 'service_item_id')) {
+    await db.schema.alterTable('service_bookings', t => { t.integer('service_item_id'); });
   }
 
   // Stays: medium-term / extended stays
