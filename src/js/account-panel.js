@@ -16,6 +16,10 @@ import { T, OM2, CM, crmAuthHeaders, normalizeKenyanPhone } from './ui-primitive
 import { avatarHtml } from './rendering.js';
 
 const PANEL_ID = 'm-account';
+// 'host' deliberately NOT included: canUploadPhoto() (server/routes/avatars.js)
+// verifies via a role-specific profile table (agents/service_providers) that
+// doesn't have a host equivalent yet in this first slice of the role -- adding
+// it here without that would show an upload button that always 403s.
 const PHOTO_ROLES = ['agent', 'provider'];
 // Every avatar circle that shows the signed-in user. Each one is repainted after a
 // photo changes, so the photo shows everywhere without a reload.

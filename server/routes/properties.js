@@ -51,10 +51,11 @@ router.get('/:id', async (req, res) => {
   } catch (err) { reportError(err, { route: 'GET /api/properties/:id', userId: req.user?.id }); res.status(500).json({ error: err.message }); }
 });
 
-// POST /api/properties — landlord or agent, same role list POST /api/listings
-// uses: a multi-unit development for sale is a plausible agent listing too,
-// not just a landlord rental.
-router.post('/', requireAuth, requireRole('landlord','agent','admin'), async (req, res) => {
+// POST /api/properties — landlord, agent, or host, same role list POST
+// /api/listings uses: a multi-unit development for sale is a plausible agent
+// listing too, not just a landlord rental, and a host's hotel/property IS a
+// building with several room types -- the exact shape this table models.
+router.post('/', requireAuth, requireRole('landlord','agent','host','admin'), async (req, res) => {
   try {
     const { title, county, town, area, description, lat, lng } = req.body;
     if (!title || !county || !town) {

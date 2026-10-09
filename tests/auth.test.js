@@ -35,6 +35,32 @@ describe('POST /api/auth/register -- email format validation', () => {
   });
 });
 
+// A role-adding audit of this codebase found no test anywhere asserting
+// POST /api/auth/register's allowedRoles check -- not even the shape of it
+// (rejects unknown, accepts each real role). The provider test elsewhere in
+// this file exercises role='provider' only incidentally, while testing
+// phone validation.
+describe('POST /api/auth/register -- role validation', () => {
+  it('rejects an unrecognized role and creates no user', async () => {
+    const email = 'role_test_bad@example.com';
+    const res = await request(app).post('/api/auth/register')
+      .send({ name: 'Role Test', email, password: 'Omari9!Falcon2', role: 'superuser' });
+    expect(res.status).toBe(400);
+    const row = await db('users').where({ email }).first();
+    expect(row).toBeUndefined();
+  });
+
+  it.each(['buyer', 'agent', 'landlord', 'provider', 'host'])(
+    'accepts role=%s', async (role) => {
+      const email = `role_test_${role}@example.com`;
+      const res = await request(app).post('/api/auth/register')
+        .send({ name: 'Role Test', email, password: 'Omari9!Falcon2', role, phone: '0700111222' });
+      expect(res.status).toBe(201);
+      expect(res.body.user.role).toBe(role);
+    },
+  );
+});
+
 describe('POST /api/auth/register -- credible-email checks', () => {
   it('rejects a disposable/temp-mail domain and creates no user', async () => {
     const res = await request(app).post('/api/auth/register')

@@ -3,6 +3,7 @@ import multer from 'multer';
 import path from 'path';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
+import { v2 as cloudinary } from 'cloudinary';
 import { db } from '../db.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { isValidKenyanPhone } from '../phone.js';
@@ -12,6 +13,24 @@ import { reportError } from '../errors.js';
 const router = Router();
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(__dirname, '..', '..');
+
+// Provider-services (catalog item) photos are public marketplace images --
+// unlike the private verification documents below, these go through
+// Cloudinary, same pattern as server/routes/properties.js/listings.js.
+cloudinary.config({
+  cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
+  api_key: process.env.CLOUDINARY_API_KEY,
+  api_secret: process.env.CLOUDINARY_API_SECRET,
+});
+const uploadItemPhotos = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } });
+function uploadToCloudinary(buffer, folder) {
+  return new Promise((resolve, reject) => {
+    const stream = cloudinary.uploader.upload_stream({ folder }, (err, result) => {
+      if (err) reject(err); else resolve(result);
+    });
+    stream.end(buffer);
+  });
+}
 
 // Provider verification documents (national ID, business permit, trade
 // certification) -- local disk, same pattern as server/routes/listings.js's
@@ -80,12 +99,16 @@ router.get('/providers', async (req, res) => {
   } catch (err) { reportError(err, { route: 'GET /api/services/market/providers', userId: req.user?.id }); res.status(500).json({ error: err.message }); }
 });
 
-// GET /api/services/market/providers/me — caller's own provider profile
+// GET /api/services/market/providers/me — caller's own provider profile.
+// Includes every catalog item regardless of status (pending/live/rejected),
+// unlike the public GET /providers/:id below which only shows live ones --
+// same live-vs-mine split as properties.js's GET /:id vs GET /mine.
 router.get('/providers/me', requireAuth, async (req, res) => {
   try {
     const provider = await db('service_providers').where({ user_id: req.user.id }).first();
     if (!provider) return res.status(404).json({ error: 'Not a provider' });
-    res.json(provider);
+    const items = await db('provider_services').where({ provider_id: provider.id }).orderBy('created_at', 'desc');
+    res.json({ ...provider, items });
   } catch (err) { reportError(err, { route: 'GET /api/services/market/providers/me', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
@@ -100,7 +123,10 @@ router.get('/providers/:id', async (req, res) => {
       .orderBy('updated_at', 'desc')
       .limit(10)
       .select('rating', 'review', 'service_category', 'updated_at');
-    res.json({ ...provider, recent_reviews });
+    // Public view: only live items, fetched fresh rather than relying on any
+    // client-side cache -- same reasoning as properties.js's GET /:id.
+    const items = await db('provider_services').where({ provider_id: provider.id, status: 'live' });
+    res.json({ ...provider, recent_reviews, items });
   } catch (err) { reportError(err, { route: 'GET /api/services/market/providers/:id', userId: req.user?.id }); res.status(500).json({ error: err.message }); }
 });
 
@@ -145,6 +171,76 @@ router.put('/providers/:id', requireAuth, async (req, res) => {
     await db('service_providers').where({ id: req.params.id }).update(update);
     res.json({ message: 'Profile updated' });
   } catch (err) { reportError(err, { route: 'PUT /api/services/market/providers/:id', userId: req.user.id }); res.status(500).json({ error: err.message }); }
+});
+
+// ── Provider catalog items (provider_services) ──────────────────────────
+// A provider's bookable offerings -- mirrors properties.js's unit-type
+// listing routes exactly (see that file). Not role-gated beyond requireAuth:
+// anyone who can self-register as a provider (any role, see POST /providers
+// above) can add items to their own profile, same openness as the profile
+// itself.
+
+// POST /api/services/market/providers/:id/items — add a catalog item
+router.post('/providers/:id/items', requireAuth, async (req, res) => {
+  try {
+    const provider = await db('service_providers').where({ id: req.params.id }).first();
+    if (!provider) return res.status(404).json({ error: 'Provider not found' });
+    if (provider.user_id !== req.user.id && req.user.role !== 'admin') {
+      return res.status(403).json({ error: 'Not your profile' });
+    }
+    const { name, description, price, rate_unit, capacity } = req.body;
+    if (!name || !price) return res.status(400).json({ error: 'name and price are required' });
+    const [{ id }] = await db('provider_services').insert({
+      provider_id: provider.id, name, description, price,
+      rate_unit: rate_unit || 'hour', capacity: capacity || null,
+    }).returning('id');
+    res.status(201).json({ id, message: 'Item submitted for review' });
+  } catch (err) { reportError(err, { route: 'POST /api/services/market/providers/:id/items', userId: req.user.id }); res.status(500).json({ error: err.message }); }
+});
+
+// PUT /api/services/market/providers/:id/items/:itemId — update an item
+router.put('/providers/:id/items/:itemId', requireAuth, async (req, res) => {
+  try {
+    const provider = await db('service_providers').where({ id: req.params.id }).first();
+    if (!provider) return res.status(404).json({ error: 'Provider not found' });
+    if (provider.user_id !== req.user.id && req.user.role !== 'admin') {
+      return res.status(403).json({ error: 'Not your profile' });
+    }
+    const item = await db('provider_services').where({ id: req.params.itemId, provider_id: provider.id }).first();
+    if (!item) return res.status(404).json({ error: 'Item not found' });
+    const allowed = ['name', 'description', 'price', 'rate_unit', 'capacity', 'photos', 'cover_photo'];
+    if (req.user.role === 'admin') allowed.push('status');
+    const update = {};
+    allowed.forEach(k => { if (req.body[k] !== undefined) update[k] = req.body[k]; });
+    await db('provider_services').where({ id: item.id }).update(update);
+    res.json({ message: 'Item updated' });
+  } catch (err) { reportError(err, { route: 'PUT /api/services/market/providers/:id/items/:itemId', userId: req.user.id }); res.status(500).json({ error: err.message }); }
+});
+
+// POST /api/services/market/providers/:id/items/:itemId/photos
+router.post('/providers/:id/items/:itemId/photos', requireAuth, uploadItemPhotos.array('photos', 10), async (req, res) => {
+  try {
+    const provider = await db('service_providers').where({ id: req.params.id }).first();
+    if (!provider) return res.status(404).json({ error: 'Provider not found' });
+    if (provider.user_id !== req.user.id && req.user.role !== 'admin') {
+      return res.status(403).json({ error: 'Not your profile' });
+    }
+    const item = await db('provider_services').where({ id: req.params.itemId, provider_id: provider.id }).first();
+    if (!item) return res.status(404).json({ error: 'Item not found' });
+    if (!req.files || !req.files.length) return res.status(400).json({ error: 'No photos provided' });
+
+    const uploaded = await Promise.all(
+      req.files.map(f => uploadToCloudinary(f.buffer, `omari/provider-services/${item.id}`))
+    );
+    const urls = uploaded.map(u => u.secure_url);
+    const existingPhotos = Array.isArray(item.photos) ? item.photos : [];
+    const photos = existingPhotos.concat(urls);
+    const coverPhoto = item.cover_photo || urls[0];
+    await db('provider_services').where({ id: item.id }).update({
+      photos: JSON.stringify(photos), cover_photo: coverPhoto,
+    });
+    res.json({ message: 'Photos uploaded', photos, cover_photo: coverPhoto });
+  } catch (err) { reportError(err, { route: 'POST /api/services/market/providers/:id/items/:itemId/photos', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 // POST /api/services/market/providers/:id/verification — submit an identity
@@ -252,6 +348,10 @@ router.get('/bookings/:id', requireAuth, async (req, res) => {
       return res.status(403).json({ error: 'Not your booking' });
     }
 
+    const serviceItem = booking.service_item_id
+      ? await db('provider_services').where({ id: booking.service_item_id }).first()
+      : null;
+
     res.json({
       ...booking,
       provider: provider ? {
@@ -259,6 +359,7 @@ router.get('/bookings/:id', requireAuth, async (req, res) => {
         current_lat: provider.current_lat, current_lng: provider.current_lng,
         last_location_update: provider.last_location_update,
       } : null,
+      service_item: serviceItem,
     });
   } catch (err) { reportError(err, { route: 'GET /api/services/market/bookings/:id', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
@@ -266,15 +367,39 @@ router.get('/bookings/:id', requireAuth, async (req, res) => {
 // POST /api/services/market/bookings — customer books a service
 router.post('/bookings', requireAuth, async (req, res) => {
   try {
-    const { provider_id, service_category, description, location, pickup_lat, pickup_lng,
-            scheduled_at, estimated_hours = 2, emergency = false } = req.body;
-    if (!service_category || !location || !scheduled_at) {
+    let { provider_id, service_item_id, service_category, description, location, pickup_lat, pickup_lng,
+          scheduled_at, estimated_hours = 2, emergency = false } = req.body;
+    if (!location || !scheduled_at) {
+      return res.status(400).json({ error: 'location, scheduled_at required' });
+    }
+
+    // Booking a specific catalog item (a provider's "Boardroom", "Training
+    // Room", etc.) instead of the provider's one flat hourly_rate -- see
+    // provider_services. provider_id is derived from the item, not trusted
+    // from the client, so the two can never disagree; service_category
+    // defaults to the item's own name if the client didn't send one, since
+    // it already identifies what's being booked.
+    let item = null;
+    if (service_item_id) {
+      item = await db('provider_services').where({ id: service_item_id }).first();
+      if (!item) return res.status(404).json({ error: 'Service item not found' });
+      if (item.status !== 'live') return res.status(400).json({ error: 'This item is not currently bookable' });
+      provider_id = item.provider_id;
+      if (!service_category) service_category = item.name;
+    }
+    if (!service_category) {
       return res.status(400).json({ error: 'service_category, location, scheduled_at required' });
     }
 
     // Calculate quoted amount
     let quoted_amount = null;
-    if (provider_id) {
+    if (item) {
+      // 'day'/'event' items are priced flat per booking -- estimated_hours
+      // (the only duration field this schema has today) only makes sense to
+      // multiply against an hourly rate, not a day rate or a flat event fee.
+      quoted_amount = item.rate_unit === 'hour' ? Number(item.price) * estimated_hours : Number(item.price);
+      if (emergency) quoted_amount *= 1.5;
+    } else if (provider_id) {
       const provider = await db('service_providers').where({ id: provider_id }).first();
       if (provider?.hourly_rate) {
         quoted_amount = provider.hourly_rate * estimated_hours;
@@ -284,7 +409,7 @@ router.post('/bookings', requireAuth, async (req, res) => {
 
     const [{ id }] = await db('service_bookings').insert({
       reference: svcRef(), customer_id: req.user.id,
-      provider_id, service_category, description, location,
+      provider_id, service_item_id: service_item_id || null, service_category, description, location,
       pickup_lat: pickup_lat || null, pickup_lng: pickup_lng || null,
       scheduled_at, estimated_hours, quoted_amount,
       emergency, status: 'pending',
