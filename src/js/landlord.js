@@ -1231,7 +1231,12 @@ function ldpRenderStandaloneRow(p) {
 function ldpRenderBuildingRows(building, units) {
   var loc = building ? (building.area || building.town) + ', ' + building.county : '';
   var title = building ? building.title : 'Building';
-  var heading = '<tr style="background:var(--sur2);"><td colspan="5"><div class="ldp-prop-name">🏢 '+escapeHtml(title)+'</div><div class="ldp-prop-loc">📍 '+escapeHtml(loc)+'</div></td></tr>';
+  // Only real, loaded buildings (not the building:null fallback case) get the
+  // add-unit-type action -- there's no property id to add against otherwise.
+  var addUnitBtn = building
+    ? '<span class="ldp-card-act" onclick="openAddUnitTypeModal('+building.id+',\''+escapeHtml(title).replace(/'/g,"\\'")+'\',\''+escapeHtml(building.county||'')+'\',\''+escapeHtml(building.town||'')+'\')">+ Add Unit Type</span>'
+    : '';
+  var heading = '<tr style="background:var(--sur2);"><td colspan="5"><div style="display:flex;justify-content:space-between;align-items:center;"><div><div class="ldp-prop-name">🏢 '+escapeHtml(title)+'</div><div class="ldp-prop-loc">📍 '+escapeHtml(loc)+'</div></div>'+addUnitBtn+'</div></td></tr>';
   var rows = units.map(function(p) {
     var occupiedCount = LDP_TENANTS.filter(function(t) { return t.listing_id === p.id && t.status === 'active'; }).length;
     var capacity = p.unit_count || 1;

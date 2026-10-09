@@ -3251,18 +3251,51 @@ window.submitListing = submitListing;
 // untouched. See docs/plans/multi-unit-type-buildings.md.
 var AB_UNIT_TYPES = []; // {id, unit_type, price, bedrooms, unit_count, photos:[File]}
 var AB_NEXT_ID = 1;
+// Set only by openAddUnitTypeModal() below -- when present, submitBuilding()
+// skips creating a new building entirely and posts straight to this existing
+// one. null means "creating a brand-new building", the original behavior.
+var AB_TARGET_PROPERTY_ID = null;
+var AB_TARGET_COUNTY = null;
+var AB_TARGET_TOWN = null;
 
 function openAddBuildingModal(){
   if(!window.currentUser){ T('Please sign in to add a building'); SP('signin'); return; }
   var role = window.currentUser.role;
   if(role!=='landlord' && role!=='agent' && role!=='admin'){ T('Only landlord or agent accounts can add a building'); return; }
   AB_UNIT_TYPES = []; AB_NEXT_ID = 1;
+  AB_TARGET_PROPERTY_ID = null; AB_TARGET_COUNTY = null; AB_TARGET_TOWN = null;
   ['ab-title','ab-town','ab-desc'].forEach(function(id){ var el=document.getElementById(id); if(el) el.value=''; });
   var countySel = document.getElementById('ab-county'); if(countySel){ countySel.value=''; countySel.dispatchEvent(new Event('change')); }
+  var titleEl = document.getElementById('ab-modal-title'); if(titleEl) titleEl.textContent = 'Add a Property';
+  var fields = document.getElementById('ab-building-fields'); if(fields) fields.style.display = '';
+  var addingTo = document.getElementById('ab-adding-to-label'); if(addingTo) addingTo.style.display = 'none';
+  var submitBtn = document.getElementById('ab-submit-btn'); if(submitBtn) submitBtn.textContent = 'Submit for Review';
   abRenderUnitTypes();
   OM2('m-add-building');
 }
 window.openAddBuildingModal = openAddBuildingModal;
+
+// Adds one or more new unit types to a building the landlord/agent already
+// has, reusing this exact same modal and all of its unit-type card
+// machinery -- the only difference from openAddBuildingModal() is that the
+// building-detail fields are skipped (the building already exists) and
+// submitBuilding() below posts straight to propertyId instead of creating
+// a new one. Called from ldpRenderBuildingRows() in landlord.js.
+function openAddUnitTypeModal(propertyId, title, county, town){
+  if(!window.currentUser){ T('Please sign in'); SP('signin'); return; }
+  AB_UNIT_TYPES = []; AB_NEXT_ID = 1;
+  AB_TARGET_PROPERTY_ID = propertyId; AB_TARGET_COUNTY = county; AB_TARGET_TOWN = town;
+  var titleEl = document.getElementById('ab-modal-title'); if(titleEl) titleEl.textContent = 'Add Unit Type';
+  var fields = document.getElementById('ab-building-fields'); if(fields) fields.style.display = 'none';
+  var addingTo = document.getElementById('ab-adding-to-label');
+  var addingToName = document.getElementById('ab-adding-to-name');
+  if(addingToName) addingToName.textContent = title || 'this building';
+  if(addingTo) addingTo.style.display = '';
+  var submitBtn = document.getElementById('ab-submit-btn'); if(submitBtn) submitBtn.textContent = 'Add Unit Type(s)';
+  abRenderUnitTypes();
+  OM2('m-add-building');
+}
+window.openAddUnitTypeModal = openAddUnitTypeModal;
 
 function abAddUnitType(){
   AB_UNIT_TYPES.push({ id: AB_NEXT_ID++, unit_type:'', price:'', bedrooms:'', unit_count:'', photos:[] });
@@ -3326,27 +3359,40 @@ function abRenderUnitTypes(){
 window.abRenderUnitTypes = abRenderUnitTypes;
 
 async function submitBuilding(){
-  var title = (document.getElementById('ab-title')||{}).value.trim();
-  var county = (document.getElementById('ab-county')||{}).value;
-  var town = (document.getElementById('ab-town')||{}).value.trim();
-  var description = (document.getElementById('ab-desc')||{}).value.trim();
-  if(!title || !county || !town){ T('Please fill in the building name, county and town'); return; }
+  var addingToExisting = !!AB_TARGET_PROPERTY_ID;
+  var title, county, town, description;
+  if(addingToExisting){
+    county = AB_TARGET_COUNTY; town = AB_TARGET_TOWN;
+  } else {
+    title = (document.getElementById('ab-title')||{}).value.trim();
+    county = (document.getElementById('ab-county')||{}).value;
+    town = (document.getElementById('ab-town')||{}).value.trim();
+    description = (document.getElementById('ab-desc')||{}).value.trim();
+    if(!title || !county || !town){ T('Please fill in the building name, county and town'); return; }
+  }
   if(!AB_UNIT_TYPES.length){ T('Add at least one unit type'); return; }
   for(var i=0;i<AB_UNIT_TYPES.length;i++){
     if(!AB_UNIT_TYPES[i].unit_type.trim() || !AB_UNIT_TYPES[i].price){ T('Each unit type needs a label and a price'); return; }
   }
 
   var btn = document.getElementById('ab-submit-btn');
-  if(btn){ btn.disabled = true; btn.textContent = 'Submitting…'; }
+  var busyLabel = addingToExisting ? 'Adding…' : 'Submitting…';
+  var doneLabel = addingToExisting ? 'Add Unit Type(s)' : 'Submit Building for Review';
+  if(btn){ btn.disabled = true; btn.textContent = busyLabel; }
   try{
-    var res = await fetch('/api/properties', {
-      method:'POST',
-      headers:{'Content-Type':'application/json', Authorization:'Bearer '+localStorage.getItem('omari_token')},
-      body: JSON.stringify({ title:title, county:county, town:town, description:description }),
-    });
-    var data = await res.json();
-    if(!res.ok){ T(data.error || 'Failed to submit building'); return; }
-    var propertyId = data.id;
+    var propertyId;
+    if(addingToExisting){
+      propertyId = AB_TARGET_PROPERTY_ID;
+    } else {
+      var res = await fetch('/api/properties', {
+        method:'POST',
+        headers:{'Content-Type':'application/json', Authorization:'Bearer '+localStorage.getItem('omari_token')},
+        body: JSON.stringify({ title:title, county:county, town:town, description:description }),
+      });
+      var data = await res.json();
+      if(!res.ok){ T(data.error || 'Failed to submit building'); return; }
+      propertyId = data.id;
+    }
 
     // Sequential, not Promise.all -- these are real writes (a listing per
     // unit type, then its own photo upload), and a partial failure needs to
@@ -3382,9 +3428,13 @@ async function submitBuilding(){
     }
 
     CM('m-add-building');
-    T(failedUnits.length
-      ? 'Building submitted, but these unit types failed: '+failedUnits.join(', ')
-      : 'Building submitted for review — you\'ll be notified once it\'s approved ✓');
+    if(failedUnits.length){
+      T((addingToExisting ? 'Added, but these unit types failed: ' : 'Building submitted, but these unit types failed: ')+failedUnits.join(', '));
+    } else {
+      T(addingToExisting
+        ? 'Unit type(s) added for review — you\'ll be notified once approved ✓'
+        : 'Building submitted for review — you\'ll be notified once it\'s approved ✓');
+    }
     // openLandlordPortal(true) bypasses LDP_LOADED and re-runs every render
     // (including ldpRenderProperties/ldpPopulateSelects), the same force
     // -refresh already used elsewhere in the portal after a write.
@@ -3393,7 +3443,7 @@ async function submitBuilding(){
     console.error('Failed to submit building:', err);
     T('Unable to submit — check your connection');
   } finally {
-    if(btn){ btn.disabled = false; btn.textContent = 'Submit Building for Review'; }
+    if(btn){ btn.disabled = false; btn.textContent = doneLabel; }
   }
 }
 window.submitBuilding = submitBuilding;

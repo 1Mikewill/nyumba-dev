@@ -1301,8 +1301,13 @@
      each its own POST /api/listings with property_id set. Opened from the
      Landlord Portal's My Properties view (openAddBuildingModal() in app.js). ═══ -->
 <div class="mo" id="m-add-building"><div class="md" style="max-width:640px;">
-  <div class="mh"><div class="mt">Add a Building</div><button class="mx" onclick="CM('m-add-building')">✕</button></div>
+  <div class="mh"><div class="mt" id="ab-modal-title">Add a Building</div><button class="mx" onclick="CM('m-add-building')">✕</button></div>
   <div class="mb">
+    <!-- Adding unit type(s) to a building the landlord already has (openAddUnitTypeModal())
+         shows this instead of the fields below -- same modal, same unit-type card
+         machinery, just skipping building creation since the building already exists. -->
+    <div id="ab-adding-to-label" style="display:none;font-size:13.5px;color:var(--stone);background:var(--sur2);border-radius:var(--r);padding:10px 14px;margin-bottom:16px;">Adding unit types to <b id="ab-adding-to-name" style="color:var(--dark);"></b></div>
+    <div id="ab-building-fields">
     <div style="font-size:13px;font-weight:700;color:var(--stone);text-transform:uppercase;letter-spacing:.05em;margin-bottom:14px;">Building Details</div>
     <div class="fg"><label class="fl">Building Name</label><input class="fi" id="ab-title" placeholder="e.g. Greenview Apartments"></div>
     <div class="fr">
@@ -1310,6 +1315,7 @@
       <div class="fg"><label class="fl">Town / Area</label><input class="fi" id="ab-town" placeholder="e.g. Kilimani"></div>
     </div>
     <div class="fg"><label class="fl">Description</label><textarea class="ft" id="ab-desc" placeholder="Describe the building — amenities, security, parking…"></textarea></div>
+    </div>
 
     <div style="display:flex;justify-content:space-between;align-items:center;margin:20px 0 12px;">
       <div style="font-size:13px;font-weight:700;color:var(--stone);text-transform:uppercase;letter-spacing:.05em;">Unit Types</div>
