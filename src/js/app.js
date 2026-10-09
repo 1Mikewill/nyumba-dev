@@ -14,6 +14,7 @@ import { escapeHtml, safeAssetUrl, safeInteger, escapeInlineHandlerValue } from 
 import { getAIReply as buildAIReply } from './ai-assistant.js';
 import { subscriptionBanner, topbarFor } from './landlord-portal.js';
 import { OM2, CM, T, normalizeKenyanPhone, crmAuthHeaders, timeAgo } from './ui-primitives.js';
+import { initCountyTypeahead } from './county-typeahead.js';
 // Booking creation + M-Pesa payment (WI-19 extraction out of this file --
 // see booking-payment.js's own header comment for the full rationale,
 // including the two functions -- ORealLand/submitLandEnquiry -- that stay
@@ -3257,7 +3258,7 @@ function openAddBuildingModal(){
   if(role!=='landlord' && role!=='agent' && role!=='admin'){ T('Only landlord or agent accounts can add a building'); return; }
   AB_UNIT_TYPES = []; AB_NEXT_ID = 1;
   ['ab-title','ab-town','ab-desc'].forEach(function(id){ var el=document.getElementById(id); if(el) el.value=''; });
-  var countySel = document.getElementById('ab-county'); if(countySel) countySel.value='';
+  var countySel = document.getElementById('ab-county'); if(countySel){ countySel.value=''; countySel.dispatchEvent(new Event('change')); }
   abRenderUnitTypes();
   OM2('m-add-building');
 }
@@ -3410,6 +3411,11 @@ window.openTermsOfService = openTermsOfService;
 updateNotifBadge();
 // Init search overlay
 setTimeout(initSearchOverlay, 300);
+// Type-to-filter county dropdowns -- the advanced search filter, the List a
+// Property form, and the Add a Building modal. All three are static markup
+// in index.html, already in the DOM at this point (same assumption the
+// footer-link patch just below already relies on).
+['adv-loc', 'lp-county', 'ab-county'].forEach(initCountyTypeahead);
 // Patch footer About/Careers links
 document.querySelectorAll('.fln').forEach(function(l){
   var t=l.textContent.trim();
@@ -3747,7 +3753,14 @@ function clearAdv(){
     var e=document.getElementById(id);if(e)e.value='';
   });
   ['adv-type','adv-beds','adv-loc','adv-src','adv-am','adv-near'].forEach(function(id){
-    var e=document.getElementById(id);if(e)e.selectedIndex=0;
+    var e=document.getElementById(id);if(e){
+      e.selectedIndex=0;
+      // selectedIndex doesn't fire 'change' on its own -- adv-loc's typeahead
+      // (county-typeahead.js) listens for it to re-sync its visible text
+      // input with the real underlying select value. Harmless no-op for the
+      // other ids here, which have no listener.
+      e.dispatchEvent(new Event('change'));
+    }
   });
   T('Filters cleared');
   PROPERTY_COUNTY_FILTER = null;
