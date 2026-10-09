@@ -5,7 +5,7 @@ import { renderUserDashboardPage } from './pages/user-dashboard.js';
 import { renderAgentDashboardPage } from './pages/agent-dashboard.js';
 import { renderProviderDashboardPage, loadProviderDashboardData, pdLoadBalance } from './pages/provider-dashboard.js';
 import { renderLandlordDashboardPage } from './pages/landlord-dashboard.js';
-import { renderHostDashboardPage, loadAndRenderHostProperties } from './pages/host-dashboard.js';
+import { renderHostDashboardPage, loadAndRenderHostProperties, loadAndRenderHostFacilities } from './pages/host-dashboard.js';
 import { renderAdminDashboardPage } from './pages/admin-dashboard.js';
 import { renderHomePage } from './pages/home.js';
 import { renderStaysPage } from './pages/stays.js';
@@ -1403,6 +1403,7 @@ function SP(id,btn){
     if(typeof renderHostDashboardPage==='function') renderHostDashboardPage();
     if(typeof loadHostDashboard==='function') loadHostDashboard();
     if(typeof loadAndRenderHostProperties==='function') loadAndRenderHostProperties();
+    if(typeof loadAndRenderHostFacilities==='function') loadAndRenderHostFacilities();
   }
   if(id==='admin-dashboard') {
     var adRoot = document.getElementById('admin-dashboard');
@@ -3416,6 +3417,184 @@ async function submitBuilding(){
   }
 }
 window.submitBuilding = submitBuilding;
+
+// ── Add a Facility -- a host's/provider's bookable corporate facilities ──
+// Mirrors the Add-a-Building modal's "skip the shell fields if it already
+// exists" pattern exactly, for provider_services instead of properties/
+// listings. Modeled as a general provider feature, not host-specific --
+// FAC_PROVIDER_ID is discovered fresh each time the modal opens (not passed
+// in like openAddUnitTypeModal's propertyId), since any signed-in user might
+// already have a provider profile from a completely separate flow (the
+// existing self-serve POST /providers any role can already reach).
+var FAC_ITEMS = []; // {id, name, price, rate_unit, capacity, photos:[File]}
+var FAC_NEXT_ID = 1;
+var FAC_PROVIDER_ID = null;
+
+async function openAddFacilityModal(){
+  if(!window.currentUser){ T('Please sign in'); SP('signin'); return; }
+  FAC_ITEMS = []; FAC_NEXT_ID = 1;
+  var titleEl = document.getElementById('fac-modal-title');
+  var fields = document.getElementById('fac-profile-fields');
+  var addingTo = document.getElementById('fac-adding-to-label');
+  var addingToName = document.getElementById('fac-adding-to-name');
+  ['fac-name','fac-phone','fac-location'].forEach(function(id){ var el=document.getElementById(id); if(el) el.value=''; });
+  try{
+    var res = await fetch('/api/services/market/providers/me', { headers:{ Authorization:'Bearer '+localStorage.getItem('omari_token') } });
+    if(res.ok){
+      var provider = await res.json();
+      FAC_PROVIDER_ID = provider.id;
+      if(titleEl) titleEl.textContent = 'Add Facility';
+      if(fields) fields.style.display = 'none';
+      if(addingToName) addingToName.textContent = provider.name;
+      if(addingTo) addingTo.style.display = '';
+    } else {
+      FAC_PROVIDER_ID = null;
+      if(titleEl) titleEl.textContent = 'Register Facilities';
+      if(fields) fields.style.display = '';
+      if(addingTo) addingTo.style.display = 'none';
+    }
+  } catch(err){
+    console.error('Failed to check facilities profile:', err);
+    FAC_PROVIDER_ID = null;
+    if(titleEl) titleEl.textContent = 'Register Facilities';
+    if(fields) fields.style.display = '';
+    if(addingTo) addingTo.style.display = 'none';
+  }
+  facRenderItems();
+  OM2('m-add-facility');
+}
+window.openAddFacilityModal = openAddFacilityModal;
+
+function facAddItem(){
+  FAC_ITEMS.push({ id: FAC_NEXT_ID++, name:'', price:'', rate_unit:'hour', capacity:'', photos:[] });
+  facRenderItems();
+}
+window.facAddItem = facAddItem;
+
+function facRemoveItem(id){
+  FAC_ITEMS = FAC_ITEMS.filter(function(u){ return u.id!==id; });
+  facRenderItems();
+}
+window.facRemoveItem = facRemoveItem;
+
+function facUpdateItem(id, field, value){
+  var u = FAC_ITEMS.find(function(x){ return x.id===id; });
+  if(u) u[field] = value;
+}
+window.facUpdateItem = facUpdateItem;
+
+function facHandlePhotos(id, files){
+  var u = FAC_ITEMS.find(function(x){ return x.id===id; });
+  if(!u) return;
+  u.photos = Array.prototype.slice.call(files).slice(0,10);
+  var countEl = document.getElementById('fac-photo-count-'+id);
+  if(countEl) countEl.textContent = u.photos.length + ' photo' + (u.photos.length===1?'':'s');
+}
+window.facHandlePhotos = facHandlePhotos;
+
+function facRenderItems(){
+  var el = document.getElementById('fac-items'); if(!el) return;
+  var emptyMsg = document.getElementById('fac-items-empty');
+  if(emptyMsg) emptyMsg.style.display = FAC_ITEMS.length ? 'none' : '';
+  el.innerHTML = FAC_ITEMS.map(function(u){
+    return '<div style="background:var(--sur2);border:1px solid var(--bdr);border-radius:var(--r);padding:14px;margin-bottom:10px;">'
+      +'<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">'
+        +'<div style="font-size:12.5px;font-weight:700;color:var(--dark);">Facility</div>'
+        +'<span class="ldp-card-act" onclick="facRemoveItem('+u.id+')">Remove</span>'
+      +'</div>'
+      +'<div class="fr">'
+        +'<div class="fg"><label class="fl">Name</label><input class="fi" placeholder="e.g. Boardroom" value="'+escapeHtml(u.name)+'" oninput="facUpdateItem('+u.id+',\'name\',this.value)"></div>'
+        +'<div class="fg"><label class="fl">Price (KES)</label><input class="fi" type="number" placeholder="e.g. 2000" value="'+escapeHtml(u.price)+'" oninput="facUpdateItem('+u.id+',\'price\',this.value)"></div>'
+      +'</div>'
+      +'<div class="fr">'
+        +'<div class="fg"><label class="fl">Billed per</label><select class="fs" onchange="facUpdateItem('+u.id+',\'rate_unit\',this.value)">'
+          +['hour','day','event'].map(function(ru){ return '<option value="'+ru+'"'+(u.rate_unit===ru?' selected':'')+'>'+ru.charAt(0).toUpperCase()+ru.slice(1)+'</option>'; }).join('')
+        +'</select></div>'
+        +'<div class="fg"><label class="fl">Capacity (people)</label><input class="fi" type="number" min="1" placeholder="e.g. 12" value="'+escapeHtml(u.capacity)+'" oninput="facUpdateItem('+u.id+',\'capacity\',this.value)"></div>'
+      +'</div>'
+      +'<div class="fg"><label class="fl">Photos (up to 10)</label>'
+        +'<input type="file" accept="image/*" multiple style="display:none;" id="fac-photo-input-'+u.id+'" onchange="facHandlePhotos('+u.id+',this.files)">'
+        +'<button class="btn bg" style="font-size:12px;" onclick="document.getElementById(\'fac-photo-input-'+u.id+'\').click()">📷 Choose Photos</button>'
+        +'<span style="font-size:11.5px;color:var(--stone);margin-left:8px;" id="fac-photo-count-'+u.id+'">'+u.photos.length+' photo'+(u.photos.length===1?'':'s')+'</span>'
+      +'</div>'
+    +'</div>';
+  }).join('');
+}
+window.facRenderItems = facRenderItems;
+
+async function submitFacility(){
+  var registeringNew = !FAC_PROVIDER_ID;
+  var name, phone, location;
+  if(registeringNew){
+    name = (document.getElementById('fac-name')||{}).value.trim();
+    phone = (document.getElementById('fac-phone')||{}).value.trim();
+    location = (document.getElementById('fac-location')||{}).value.trim();
+    if(!name || !phone){ T('Please fill in the business name and phone'); return; }
+  }
+  if(!FAC_ITEMS.length){ T('Add at least one facility'); return; }
+  for(var i=0;i<FAC_ITEMS.length;i++){
+    if(!FAC_ITEMS[i].name.trim() || !FAC_ITEMS[i].price){ T('Each facility needs a name and a price'); return; }
+  }
+
+  var btn = document.getElementById('fac-submit-btn');
+  if(btn){ btn.disabled = true; btn.textContent = 'Submitting…'; }
+  try{
+    var providerId = FAC_PROVIDER_ID;
+    if(registeringNew){
+      var res = await fetch('/api/services/market/providers', {
+        method:'POST',
+        headers:{'Content-Type':'application/json', Authorization:'Bearer '+localStorage.getItem('omari_token')},
+        body: JSON.stringify({ name:name, phone:phone, location:location, skills:['facilities'] }),
+      });
+      var data = await res.json();
+      if(!res.ok){ T(data.error || 'Failed to register facilities profile'); return; }
+      providerId = data.id;
+    }
+
+    // Sequential, not Promise.all -- same reasoning as submitBuilding(): a
+    // real write per facility, then its own photo upload, and a partial
+    // failure needs to name exactly which facility failed.
+    var failedItems = [];
+    for(var j=0;j<FAC_ITEMS.length;j++){
+      var item = FAC_ITEMS[j];
+      try{
+        var itemRes = await fetch('/api/services/market/providers/'+providerId+'/items', {
+          method:'POST',
+          headers:{'Content-Type':'application/json', Authorization:'Bearer '+localStorage.getItem('omari_token')},
+          body: JSON.stringify({
+            name: item.name.trim(), price: parseFloat(item.price), rate_unit: item.rate_unit,
+            capacity: item.capacity ? parseInt(item.capacity,10) : null,
+          }),
+        });
+        var itemData = await itemRes.json();
+        if(!itemRes.ok){ failedItems.push(item.name); continue; }
+        if(item.photos && item.photos.length){
+          var photoForm = new FormData();
+          item.photos.forEach(function(f){ photoForm.append('photos', f); });
+          var photoRes = await fetch('/api/services/market/providers/'+providerId+'/items/'+itemData.id+'/photos', {
+            method:'POST', headers:{Authorization:'Bearer '+localStorage.getItem('omari_token')}, body: photoForm,
+          });
+          if(!photoRes.ok) console.error('Photo upload failed for facility', item.name);
+        }
+      } catch(itemErr){
+        console.error('Failed to submit facility', item.name, itemErr);
+        failedItems.push(item.name);
+      }
+    }
+
+    CM('m-add-facility');
+    T(failedItems.length
+      ? 'Submitted, but these facilities failed: '+failedItems.join(', ')
+      : 'Submitted for review — you\'ll be notified once approved ✓');
+    if(typeof loadAndRenderHostFacilities==='function') loadAndRenderHostFacilities();
+  } catch(err){
+    console.error('Failed to submit facility:', err);
+    T('Unable to submit — check your connection');
+  } finally {
+    if(btn){ btn.disabled = false; btn.textContent = 'Submit for Review'; }
+  }
+}
+window.submitFacility = submitFacility;
 
 window.openSocialComingSoon = openSocialComingSoon;
 

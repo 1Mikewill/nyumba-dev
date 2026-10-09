@@ -1341,6 +1341,38 @@
   </div>
 </div></div>
 
+<!-- ═══ ADD A FACILITY -- a host's bookable corporate facilities (meeting
+     rooms, event spaces), mirroring the Add a Building modal's own "skip
+     the shell fields if it already exists" pattern exactly: if the caller
+     already has a service_providers profile, this skips straight to adding
+     catalog items to it; otherwise it registers the profile first, in the
+     same submit. See docs on provider_services -- modeled as a general
+     provider feature, not host-specific, even though the host role's
+     corporate-facilities need is what built it. ═══ -->
+<div class="mo" id="m-add-facility"><div class="md" style="max-width:640px;">
+  <div class="mh"><div class="mt" id="fac-modal-title">Register Facilities</div><button class="mx" onclick="CM('m-add-facility')">✕</button></div>
+  <div class="mb">
+    <div id="fac-adding-to-label" style="display:none;font-size:13.5px;color:var(--stone);background:var(--sur2);border-radius:var(--r);padding:10px 14px;margin-bottom:16px;">Adding facilities to <b id="fac-adding-to-name" style="color:var(--dark);"></b></div>
+    <div id="fac-profile-fields">
+    <div style="font-size:13px;font-weight:700;color:var(--stone);text-transform:uppercase;letter-spacing:.05em;margin-bottom:14px;">Facilities Profile</div>
+    <div class="fg"><label class="fl">Business / Facilities Name</label><input class="fi" id="fac-name" placeholder="e.g. Greenview Hotel Conferencing"></div>
+    <div class="fr">
+      <div class="fg"><label class="fl">Phone</label><input class="fi" id="fac-phone" placeholder="07xx xxx xxx"></div>
+      <div class="fg"><label class="fl">Location</label><input class="fi" id="fac-location" placeholder="e.g. Westlands, Nairobi"></div>
+    </div>
+    </div>
+
+    <div style="display:flex;justify-content:space-between;align-items:center;margin:20px 0 12px;">
+      <div style="font-size:13px;font-weight:700;color:var(--stone);text-transform:uppercase;letter-spacing:.05em;">Facilities</div>
+      <button class="btn bg" style="font-size:12px;" onclick="facAddItem()">+ Add Facility</button>
+    </div>
+    <div id="fac-items"></div>
+    <div style="font-size:11.5px;color:var(--stone);margin-top:4px;" id="fac-items-empty">No facilities added yet — e.g. "Boardroom" at KES 2,000/hr, "Event Garden" at KES 15,000/event.</div>
+
+    <button class="btn bp" id="fac-submit-btn" style="width:100%;justify-content:center;padding:13px;font-size:14px;margin-top:18px;" onclick="submitFacility()">Submit for Review</button>
+  </div>
+</div></div>
+
 <!-- ═══ REAL PROPERTY PHOTO GALLERY -- an honest "Tour": the listing's actual
      uploaded photos in a lightbox, not a simulated 360°/gradient room like
      the legacy mock tour above. ═══ -->

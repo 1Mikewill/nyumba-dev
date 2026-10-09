@@ -39,7 +39,13 @@ export function renderHostDashboardPage() {
         <div style="font-family:'Playfair Display',serif;font-size:19px;font-weight:700;color:var(--dark);">My Properties</div>
         <button class="btn bg" style="background:var(--sur2);" onclick="openAddBuildingModal()">🏢 Add a Property</button>
       </div>
-      <div id="host-props-full"></div>
+      <div id="host-props-full" style="margin-bottom:32px;"></div>
+
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;flex-wrap:wrap;gap:10px;">
+        <div style="font-family:'Playfair Display',serif;font-size:19px;font-weight:700;color:var(--dark);">Facilities</div>
+        <button class="btn bg" style="background:var(--sur2);" onclick="openAddFacilityModal()">🤝 Add a Facility</button>
+      </div>
+      <div id="host-facilities-full"></div>
     </div>
   `;
 }
@@ -103,3 +109,48 @@ export async function loadAndRenderHostProperties() {
   }
 }
 window.loadAndRenderHostProperties = loadAndRenderHostProperties;
+
+// Fetches the caller's own provider_services catalog (if they've registered
+// one -- registering is optional and separate from having a host account,
+// see openAddFacilityModal() in app.js) and renders every item regardless
+// of review status, same "owner sees everything, public sees only live"
+// split as loadAndRenderHostProperties() above.
+export async function loadAndRenderHostFacilities() {
+  const el = document.getElementById('host-facilities-full');
+  if (!el) return;
+  el.innerHTML = '<div style="text-align:center;padding:40px;color:var(--stone);">Loading…</div>';
+  try {
+    const token = localStorage.getItem('omari_token');
+    const res = await fetch('/api/services/market/providers/me', { headers: { Authorization: 'Bearer ' + token } });
+    if (res.status === 404) {
+      el.innerHTML = '<div style="text-align:center;padding:40px;color:var(--stone);font-size:13px;">No facilities registered yet. Use "Add a Facility" to list your first one — a meeting room, event space, or other bookable extra.</div>';
+      return;
+    }
+    if (!res.ok) { el.innerHTML = '<div style="text-align:center;padding:40px;color:var(--stone);">Unable to load — check your connection</div>'; return; }
+    const provider = await res.json();
+    const items = provider.items || [];
+
+    if (!items.length) {
+      el.innerHTML = '<div style="text-align:center;padding:40px;color:var(--stone);font-size:13px;">Registered as <b>' + escapeHtml(provider.name) + '</b> — no facilities added yet. Use "Add a Facility" to list your first one.</div>';
+      return;
+    }
+
+    const rows = items.map(function(it) {
+      const status = it.status === 'live' ? 'Active' : it.status === 'pending' ? 'Pending Review' : it.status;
+      const rateLabel = 'KES ' + Number(it.price).toLocaleString() + '/' + it.rate_unit;
+      return '<tr><td>' + escapeHtml(it.name) + (it.capacity ? ' <span style="color:var(--stone);font-size:11.5px;">(' + it.capacity + ' people)</span>' : '') + '</td>'
+        + '<td>' + rateLabel + '</td>'
+        + '<td><span class="ldp-pill ' + (it.status === 'live' ? 'high' : 'mid') + '"><span class="ldp-dot2"></span>' + status + '</span></td>'
+      + '</tr>';
+    }).join('');
+
+    el.innerHTML = '<div style="background:var(--sur);border:1px solid var(--bdr);border-radius:var(--rl);overflow:hidden;">'
+      + '<div style="padding:14px 18px;background:var(--sur2);font-weight:700;color:var(--dark);">🤝 ' + escapeHtml(provider.name) + '</div>'
+      + '<table class="ldp-table"><tbody>' + rows + '</tbody></table>'
+    + '</div>';
+  } catch (err) {
+    console.error('Failed to load host facilities:', err);
+    el.innerHTML = '<div style="text-align:center;padding:40px;color:var(--stone);">Unable to load — check your connection</div>';
+  }
+}
+window.loadAndRenderHostFacilities = loadAndRenderHostFacilities;
