@@ -23,7 +23,7 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 router.post('/register', async (req, res) => {
   try {
     const { name, email, phone, password, role = 'buyer', license_number, agency_name, skills, hourly_rate, location } = req.body;
-    const allowedRoles = ['buyer', 'agent', 'landlord', 'provider'];
+    const allowedRoles = ['buyer', 'agent', 'landlord', 'provider', 'host'];
     if (!name || !email || !password) {
       return res.status(400).json({ error: 'name, email and password are required' });
     }

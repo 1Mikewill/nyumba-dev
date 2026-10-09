@@ -64,7 +64,7 @@ export function updatePageMeta(id, ctx){
 export var ROLE_DASHBOARD_PAGES = {
   'user-dashboard': 'buyer', 'agent-dashboard': 'agent',
   'landlord-dashboard': 'landlord', 'provider-dashboard': 'provider',
-  'admin-dashboard': 'admin',
+  'host-dashboard': 'host', 'admin-dashboard': 'admin',
 };
 
 // Shows the real form for an agent/landlord/admin, or the "you don't have
@@ -73,7 +73,7 @@ export var ROLE_DASHBOARD_PAGES = {
 // see the sessionRestorePromise.then(...) call at its call site in app.js.
 export function applyListPropertyRoleGate(){
   var lpRole = window.currentUser && window.currentUser.role;
-  var lpCanList = lpRole==='agent' || lpRole==='landlord' || lpRole==='admin';
+  var lpCanList = lpRole==='agent' || lpRole==='landlord' || lpRole==='host' || lpRole==='admin';
   var lpGate = document.getElementById('lp-role-gate');
   var lpFormWrap = document.getElementById('lp-form-wrap');
   if(lpGate) lpGate.style.display = lpCanList ? 'none' : '';
@@ -99,7 +99,7 @@ export function dashboardPageForRole(role){
 // at once and hoping none were missed.
 export var ROLE_DASHBOARD_LABELS = {
   agent: 'Agent Dashboard', provider: 'Provider Dashboard',
-  landlord: 'Landlord Dashboard', admin: 'Admin Dashboard',
+  landlord: 'Landlord Dashboard', host: 'Host Dashboard', admin: 'Admin Dashboard',
 };
 export function dashboardLabelForRole(role){
   return ROLE_DASHBOARD_LABELS[role] || 'Buyer Dashboard';

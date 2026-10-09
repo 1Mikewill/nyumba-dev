@@ -902,7 +902,7 @@
     <div class="fg"><label class="fl">Full Name</label><input class="fi" id="su-name" type="text" placeholder="Jane Doe"></div>
     <div class="fg"><label class="fl">Email</label><input class="fi" id="su-email" type="email" placeholder="you@example.com"></div>
     <div class="fg"><label class="fl">Phone</label><input class="fi" id="su-phone" type="tel" placeholder="07xx xxx xxx"></div>
-    <div class="fg"><label class="fl">Role</label><select class="fi" id="su-role" onchange="toggleAgentFields(this.value)"><option value="buyer">User</option><option value="agent">Agent</option><option value="landlord">Landlord</option><option value="provider">Service Provider</option></select></div>
+    <div class="fg"><label class="fl">Role</label><select class="fi" id="su-role" onchange="toggleAgentFields(this.value)"><option value="buyer">User</option><option value="agent">Agent</option><option value="landlord">Landlord</option><option value="provider">Service Provider</option><option value="host">Host (Hotel / Corporate Stays)</option></select></div>
     <div class="fg agent-only" style="display:none;"><label class="fl">Licence Number</label><input class="fi" id="su-license" type="text" placeholder="Licence #"></div>
     <div class="fg agent-only" style="display:none;"><label class="fl">Agency Name</label><input class="fi" id="su-agency" type="text" placeholder="Agency Ltd"></div>
     <div class="fg provider-only" style="display:none;"><label class="fl">Service Skills</label><input class="fi" id="su-skills" type="text" placeholder="Plumbing, Electrical, Cleaning"></div>
@@ -1374,6 +1374,9 @@
 
 <!-- ═══ LANDLORD DASHBOARD ROUTE HOLDER ═══ -->
 <div id="landlord-dashboard" class="page"></div>
+
+<!-- ═══ HOST DASHBOARD ROUTE HOLDER ═══ -->
+<div id="host-dashboard" class="page"></div>
 
 <!-- ═══ ADMIN DASHBOARD ═══ -->
 <div id="admin-dashboard" class="page"></div>

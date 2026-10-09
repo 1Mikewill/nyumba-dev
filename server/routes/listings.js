@@ -111,8 +111,9 @@ router.get('/:id', async (req, res) => {
   } catch (err) { reportError(err, { route: 'GET /api/listings/:id', userId: req.user?.id }); res.status(500).json({ error: err.message }); }
 });
 
-// POST /api/listings — agent or landlord only
-router.post('/', requireAuth, requireRole('agent','landlord','admin'), async (req, res) => {
+// POST /api/listings — agent, landlord, or host (a host's room types are
+// real listings under their building, same as a landlord's units)
+router.post('/', requireAuth, requireRole('agent','landlord','host','admin'), async (req, res) => {
   try {
     const { title, type, county, town, area, price, price_unit, bedrooms, bathrooms,
             size, description, features, zoning, nightly_rate, cleaning_fee, deposit_amount,

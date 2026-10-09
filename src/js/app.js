@@ -5,6 +5,7 @@ import { renderUserDashboardPage } from './pages/user-dashboard.js';
 import { renderAgentDashboardPage } from './pages/agent-dashboard.js';
 import { renderProviderDashboardPage, loadProviderDashboardData, pdLoadBalance } from './pages/provider-dashboard.js';
 import { renderLandlordDashboardPage } from './pages/landlord-dashboard.js';
+import { renderHostDashboardPage, loadAndRenderHostProperties } from './pages/host-dashboard.js';
 import { renderAdminDashboardPage } from './pages/admin-dashboard.js';
 import { renderHomePage } from './pages/home.js';
 import { renderStaysPage } from './pages/stays.js';
@@ -1390,6 +1391,18 @@ function SP(id,btn){
     if (portal) portal.classList.add('open');
     document.body.classList.add('landlord-mode');
     lockBodyScroll();
+  }
+  // Deliberately a plain page, not a full-screen portal overlay like the
+  // landlord/agent/provider/admin dashboards above -- this first slice of
+  // the host role is scoped to rooms management only (no tenants/rent/
+  // maintenance sections a hotel operator has no use for), so it doesn't
+  // need their sidebar/backdrop/lockBodyScroll machinery. Revisit if a
+  // later slice (corporate facilities, a bookings calendar) grows this
+  // past what a normal top-nav page comfortably holds.
+  if(id==='host-dashboard') {
+    if(typeof renderHostDashboardPage==='function') renderHostDashboardPage();
+    if(typeof loadHostDashboard==='function') loadHostDashboard();
+    if(typeof loadAndRenderHostProperties==='function') loadAndRenderHostProperties();
   }
   if(id==='admin-dashboard') {
     var adRoot = document.getElementById('admin-dashboard');
@@ -3253,7 +3266,7 @@ var AB_NEXT_ID = 1;
 function openAddBuildingModal(){
   if(!window.currentUser){ T('Please sign in to add a building'); SP('signin'); return; }
   var role = window.currentUser.role;
-  if(role!=='landlord' && role!=='agent' && role!=='admin'){ T('Only landlord or agent accounts can add a building'); return; }
+  if(role!=='landlord' && role!=='agent' && role!=='host' && role!=='admin'){ T('Only landlord, agent, or host accounts can add a building'); return; }
   AB_UNIT_TYPES = []; AB_NEXT_ID = 1;
   ['ab-title','ab-town','ab-desc'].forEach(function(id){ var el=document.getElementById(id); if(el) el.value=''; });
   var countySel = document.getElementById('ab-county'); if(countySel) countySel.value='';
@@ -3385,8 +3398,16 @@ async function submitBuilding(){
       : 'Building submitted for review — you\'ll be notified once it\'s approved ✓');
     // openLandlordPortal(true) bypasses LDP_LOADED and re-runs every render
     // (including ldpRenderProperties/ldpPopulateSelects), the same force
-    // -refresh already used elsewhere in the portal after a write.
-    if(typeof openLandlordPortal==='function') openLandlordPortal(true);
+    // -refresh already used elsewhere in the portal after a write. This
+    // modal is reachable from both the Landlord and Host dashboards, each
+    // with their own, completely separate rendering -- a host saving a
+    // property here must refresh the Host Dashboard's list too, or the new
+    // building silently doesn't appear until the next full page load (a
+    // real bug this exact flow's own e2e test caught before shipping).
+    if(window.currentUser && window.currentUser.role==='host'){
+      if(typeof loadAndRenderHostProperties==='function') loadAndRenderHostProperties();
+      if(typeof loadHostDashboard==='function') loadHostDashboard();
+    } else if(typeof openLandlordPortal==='function') openLandlordPortal(true);
   } catch(err){
     console.error('Failed to submit building:', err);
     T('Unable to submit — check your connection');
