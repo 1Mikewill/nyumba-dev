@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { db } from '../../db.js';
 import { sendMail } from '../../mailer.js';
+import { renderEmailHtml, escapeHtml } from '../../emailTemplates.js';
 import { slugifyCounty } from '../../seo.js';
 import { notifyUser } from '../../notify.js';
 import { createLeadForAgent } from '../../leads.js';
@@ -66,10 +67,21 @@ async function notifyMatchingAlerts(listing, siteOrigin) {
     const channels = Array.isArray(alert.notify_via) ? alert.notify_via : ['email'];
     if (!channels.includes('email')) continue; // only email is actually wired up today -- sms/whatsapp/push are UI-only
     try {
+      const priceLabel = `KES ${Number(listing.price).toLocaleString()}`;
+      const locationLabel = `${listing.town || listing.area || ''}, ${listing.county}`;
       await sendMail({
         to: alert.email,
         subject: `New match for your alert "${alert.name}"`,
-        text: `Hi ${alert.user_name || ''},\n\nA new listing just went live that matches your alert "${alert.name}":\n\n${listing.title}\nKES ${Number(listing.price).toLocaleString()} · ${listing.town || listing.area || ''}, ${listing.county}\n\nSee it here: ${listingsUrl}\n\nManage or pause this alert anytime from your dashboard.`,
+        text: `Hi ${alert.user_name || ''},\n\nA new listing just went live that matches your alert "${alert.name}":\n\n${listing.title}\n${priceLabel} · ${locationLabel}\n\nSee it here: ${listingsUrl}\n\nManage or pause this alert anytime from your dashboard.`,
+        html: renderEmailHtml({
+          preheader: `New match for "${alert.name}": ${listing.title}`,
+          heading: 'A new listing matches your alert',
+          bodyHtml: `Hi ${escapeHtml(alert.user_name || '')},<br><br>A new listing just went live that matches your alert "${escapeHtml(alert.name)}":<br><br>`
+            + `<strong>${escapeHtml(listing.title)}</strong><br>${escapeHtml(priceLabel)} &middot; ${escapeHtml(locationLabel)}<br><br>`
+            + `Manage or pause this alert anytime from your dashboard.`,
+          ctaText: 'View Listing',
+          ctaUrl: listingsUrl,
+        }),
       });
     } catch (err) {
       console.error(`Failed to send alert-match email for alert ${alert.id}:`, err.message || err);

@@ -1,15 +1,12 @@
 import 'dotenv/config';
 import { test, expect } from '@playwright/test';
-import path from 'path';
-import { fileURLToPath } from 'url';
 import knex from 'knex';
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const TEST_PHOTO = path.join(__dirname, 'fixtures', 'test-photo.png');
-
-// Three previously-open QA findings, each fixed and verified here against the
-// real running app: a role-gate race on a hard refresh of List a Property, a
-// duplicate photo-upload listener bug, and Map Search's dead action button.
+// Two previously-open QA findings, each fixed and verified here against the
+// real running app: a role-gate race on a hard refresh of List a Property,
+// and Map Search's dead action button. (A third, a duplicate photo-upload
+// listener bug, protected a form that no longer exists -- see the comment
+// below where that test used to be.)
 
 test('an agent hard-navigating directly to List a Property sees the real form, not the permission gate', async ({ page, request }) => {
   test.setTimeout(60000);
@@ -32,35 +29,17 @@ test('an agent hard-navigating directly to List a Property sees the real form, n
   await db.destroy();
 });
 
-test('selecting one photo after multiple visits to List a Property queues exactly one, not a stacked duplicate per visit', async ({ page, request }) => {
-  test.setTimeout(60000);
-  const db = knex({ client: 'pg', connection: process.env.DATABASE_URL });
-  const email = `qa_fix_photo_${Date.now()}@example.com`;
-  const reg = await request.post('/api/auth/register', {
-    data: { name: 'QA Fix Photo Agent', email, password: 'Omari9!Falcon2', phone: '0700333444', role: 'agent' },
-  }).then(r => r.json());
-
-  await page.goto('/');
-  await page.evaluate(token => localStorage.setItem('omari_token', token), reg.token);
-  await page.goto('/list-property');
-  await expect(page.locator('#lp-form-wrap')).toBeVisible({ timeout: 15000 });
-
-  // Three ordinary in-app round trips away and back, no reloads -- the exact
-  // repro shape from the original finding.
-  for (let i = 0; i < 3; i++) {
-    await page.evaluate(() => window.SP('home'));
-    await page.waitForTimeout(150);
-    await page.evaluate(() => window.SP('list-property'));
-    await page.waitForTimeout(150);
-  }
-
-  await page.locator('#photo-input').setInputFiles(TEST_PHOTO);
-  await expect(page.locator('#photo-count')).toHaveText('1/20 photos');
-  await expect(page.locator('#photo-preview > div')).toHaveCount(1);
-
-  await db('users').where({ id: reg.user.id }).delete();
-  await db.destroy();
-});
+// The duplicate-photo-listener test that used to live here is gone, not
+// just updated: it protected initPhotoUpload()'s re-wiring guard on the old
+// "+ Add to OMARI" form's own drag-and-drop uploader
+// (#photo-input/#photo-drop-zone/#photo-preview/#photo-count). That form, and
+// that uploader, were deleted outright when "Add a Building" was made a full
+// replacement for it (single unit type = a plain standalone listing, no
+// building wrapper) -- see submitBuilding()/abHandlePhotos() in app.js. The
+// Add a Building modal's own per-unit photo picker (abRenderUnitTypes()) is
+// a plain re-rendered <input type="file">, not a persistent drag-zone with
+// its own listener-stacking risk, so there's no equivalent bug surface left
+// to test here.
 
 test('Map Search\'s primary action button on a sample card gives clear feedback instead of doing nothing', async ({ page }) => {
   test.setTimeout(30000);

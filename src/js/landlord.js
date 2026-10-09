@@ -62,10 +62,6 @@
 //    comments on them). closeLandlordPortal() below calls
 //    unlockBodyScroll()/closePortalSidebar() via two new ui-primitives.js
 //    wrappers (rule: any app.js crossing gets one named wrapper there).
-//  - toggleLpDepositField() -- despite the "Lp" in its name, this toggles a
-//    field on the generic "List a Property" form (index.html's
-//    #lp-listing-type), used by agents and landlords alike. Nothing to do
-//    with the Landlord Portal itself.
 //  - assignProviderForProblem() (and its PROBLEM_SERVICE_MAP/
 //    SERVICE_SKILL_NAMES tables) -- only ever triggered from this file's own
 //    ldpRenderMaintFull() markup ("🔧 Find Provider →"), but its own body is
@@ -168,6 +164,7 @@ var LDP_DOCS = [];
 var LDP_RENT = [];
 var LDP_MAINTENANCE = [];
 var LDP_PROPERTIES = [];
+var LDP_BUILDINGS = []; // GET /api/properties/mine -- buildings grouping several unit-type LDP_PROPERTIES rows
 var LDP_OVERVIEW = { total_properties: 0, occupied_units: 0, monthly_income: 0, outstanding: 0, income_trend: [] };
 var LDP_MESSAGES = []; // raw /api/messages rows
 var LDP_ACTIVITY = []; // GET /api/landlord/activity rows -- feeds the Recent Activity card
@@ -181,13 +178,14 @@ var _ldpActiveMsgThread = null;
 async function ldpLoadAll(force) {
   if (LDP_LOADED && !force) return;
   try {
-    const [overviewRes, tenantsRes, rentRes, maintRes, docsRes, propsRes, msgsRes, activityRes, prefsRes] = await Promise.all([
+    const [overviewRes, tenantsRes, rentRes, maintRes, docsRes, propsRes, buildingsRes, msgsRes, activityRes, prefsRes] = await Promise.all([
       fetch('/api/landlord/overview', { headers: crmAuthHeaders() }),
       fetch('/api/landlord/tenants', { headers: crmAuthHeaders() }),
       fetch('/api/landlord/rent', { headers: crmAuthHeaders() }),
       fetch('/api/maintenance', { headers: crmAuthHeaders() }),
       fetch('/api/landlord/documents', { headers: crmAuthHeaders() }),
       fetch('/api/listings/mine', { headers: crmAuthHeaders() }),
+      fetch('/api/properties/mine', { headers: crmAuthHeaders() }),
       fetch('/api/messages', { headers: crmAuthHeaders() }),
       fetch('/api/landlord/activity?limit=8', { headers: crmAuthHeaders() }),
       fetch('/api/landlord/notification-preferences', { headers: crmAuthHeaders() }),
@@ -198,6 +196,7 @@ async function ldpLoadAll(force) {
     LDP_MAINTENANCE = maintRes.ok ? await maintRes.json() : [];
     LDP_DOCS        = docsRes.ok ? await docsRes.json() : [];
     LDP_PROPERTIES  = propsRes.ok ? await propsRes.json() : [];
+    LDP_BUILDINGS   = buildingsRes.ok ? await buildingsRes.json() : [];
     // Same reason as loadCRMData()'s identical line -- openShareModal()/
     // shareTo*() read a real listing from REAL_PROPERTIES_CACHE by id.
     LDP_PROPERTIES.forEach(function (p) { getPropertyCache()[p.id] = p; });
@@ -254,12 +253,19 @@ function ldpUpdateSummaries() {
   var unread = ldpThreads().filter(function(t) { return t.unread; }).length;
   set('ldp-msgs-inbox-sub', 'Inbox · ' + unread + ' unread');
 
+  // Denominator is total_units, not total_properties -- a single listing
+  // row can now represent several physical units (unit_count on a building's
+  // unit-type listing), so dividing occupied tenants by row count would read
+  // over 100% the moment any building exists. total_units already falls
+  // back to 1 per row server-side (coalesce(unit_count, 1)), so this is
+  // identical to the old ratio for every landlord with no buildings.
+  var totalUnits = o.total_units != null ? o.total_units : o.total_properties;
   set('ldp-stat-props', o.total_properties);
-  set('ldp-stat-occupied', o.occupied_units + ' / ' + o.total_properties);
+  set('ldp-stat-occupied', o.occupied_units + ' / ' + totalUnits);
   set('ldp-stat-income', 'KES ' + o.monthly_income.toLocaleString());
   set('ldp-stat-outstanding', 'KES ' + o.outstanding.toLocaleString());
 
-  var occPct = o.total_properties > 0 ? Math.round((o.occupied_units / o.total_properties) * 100) : 0;
+  var occPct = totalUnits > 0 ? Math.round((o.occupied_units / totalUnits) * 100) : 0;
   set('ldp-an-occupancy', occPct + '%');
   var ytd = (o.income_trend || []).filter(function(t) { return t.period.startsWith(String(new Date().getFullYear())); })
     .reduce(function(s, t) { return s + t.total; }, 0);
@@ -283,12 +289,31 @@ function ldpUpdateSummaries() {
 
   var propsBody = document.getElementById('ldp-props-summary-body');
   if (propsBody) {
-    propsBody.innerHTML = LDP_PROPERTIES.slice(0, 5).map(function(p) {
-      var occupied = LDP_TENANTS.some(function(t) { return t.listing_id === p.id && t.status === 'active'; });
-      return '<tr><td><div class="ldp-prop-name">'+p.title+'</div><div class="ldp-prop-loc">📍 '+(p.area||p.town)+'</div></td>'
-        + '<td><span class="ldp-pill '+(occupied?'high':'low')+'"><span class="ldp-dot2"></span>'+(occupied?'Occupied':'Vacant')+'</span></td>'
-        + '<td>KES '+Number(p.price).toLocaleString()+'</td>'
-        + '<td><span class="ldp-pill '+(p.status==='live'?'high':'mid')+'">'+(p.status==='live'?'Active':'Pending')+'</span></td></tr>';
+    // A building collapses to one aggregate row here (sum of occupied/
+    // capacity across its unit types, "From KES {lowest price}") -- this
+    // widget only has 4 columns and shows 5 rows total, so one row per
+    // *building* (not per unit type) keeps it a portfolio-level glance, not
+    // a duplicate of the Properties tab's own per-unit-type table.
+    propsBody.innerHTML = ldpGroupedProperties(LDP_PROPERTIES).slice(0, 5).map(function(g) {
+      if (g.kind === 'standalone') {
+        var p = g.listing;
+        var occupied = LDP_TENANTS.some(function(t) { return t.listing_id === p.id && t.status === 'active'; });
+        return '<tr><td><div class="ldp-prop-name">'+p.title+'</div><div class="ldp-prop-loc">📍 '+(p.area||p.town)+'</div></td>'
+          + '<td><span class="ldp-pill '+(occupied?'high':'low')+'"><span class="ldp-dot2"></span>'+(occupied?'Occupied':'Vacant')+'</span></td>'
+          + '<td>KES '+Number(p.price).toLocaleString()+'</td>'
+          + '<td><span class="ldp-pill '+(p.status==='live'?'high':'mid')+'">'+(p.status==='live'?'Active':'Pending')+'</span></td></tr>';
+      }
+      var units = g.units;
+      var occupiedTotal = units.reduce(function(sum, p) { return sum + LDP_TENANTS.filter(function(t) { return t.listing_id === p.id && t.status === 'active'; }).length; }, 0);
+      var capacityTotal = units.reduce(function(sum, p) { return sum + (p.unit_count || 1); }, 0);
+      var fromPrice = Math.min.apply(null, units.map(function(p) { return Number(p.price); }));
+      var title = g.building ? g.building.title : 'Building';
+      var loc = g.building ? (g.building.area || g.building.town) : '';
+      var allLive = units.every(function(p) { return p.status === 'live'; });
+      return '<tr><td><div class="ldp-prop-name">🏢 '+escapeHtml(title)+'</div><div class="ldp-prop-loc">📍 '+escapeHtml(loc||'')+'</div></td>'
+        + '<td><span class="ldp-pill '+(occupiedTotal>=capacityTotal?'high':occupiedTotal>0?'mid':'low')+'">'+occupiedTotal+' of '+capacityTotal+' occupied</span></td>'
+        + '<td>From KES '+fromPrice.toLocaleString()+'</td>'
+        + '<td><span class="ldp-pill '+(allLive?'high':'mid')+'">'+(allLive?'Active':'Pending')+'</span></td></tr>';
     }).join('') || '<tr><td colspan="4" style="text-align:center;color:#8B8880;padding:16px;">No properties yet</td></tr>';
   }
 
@@ -333,11 +358,48 @@ function ldpUpdateSummaries() {
   }
 }
 
+// Groups LDP_PROPERTIES (listing rows) into standalone listings and
+// building clusters, preserving the original array's order (first
+// appearance of a property_id decides where its whole building sits).
+// Shared by every render that needs to tell "one plain listing" apart from
+// "several unit-type listings under one building" -- the select-dropdown
+// grouping, the full properties table, and the dashboard summary card.
+function ldpGroupedProperties(list) {
+  var groups = [];
+  var indexByBuildingId = {};
+  list.forEach(function(p) {
+    if (!p.property_id) { groups.push({ kind: 'standalone', listing: p }); return; }
+    if (indexByBuildingId[p.property_id] === undefined) {
+      var building = LDP_BUILDINGS.find(function(b) { return b.id === p.property_id; });
+      indexByBuildingId[p.property_id] = groups.length;
+      groups.push({ kind: 'building', building: building, units: [p] });
+    } else {
+      groups[indexByBuildingId[p.property_id]].units.push(p);
+    }
+  });
+  return groups;
+}
+
 function ldpPopulateSelects() {
   var listingSel = document.getElementById('ldp-nt-listing');
   if (listingSel) {
+    // Standalone listings stay plain <option>s exactly as before; a
+    // building's unit-type listings nest under one <optgroup> labelled with
+    // the building's title, each option still just "{unit_type||title} —
+    // KES {price}" with the listing's own id as the value, so the add-tenant
+    // flow downstream (tenants.unit_label/monthly_rent) needs no change.
     listingSel.innerHTML = '<option value="">Select property…</option>'
-      + LDP_PROPERTIES.map(function(p) { return '<option value="'+p.id+'">'+p.title+'</option>'; }).join('');
+      + ldpGroupedProperties(LDP_PROPERTIES).map(function(g) {
+          if (g.kind === 'standalone') {
+            return '<option value="'+g.listing.id+'">'+escapeHtml(g.listing.title)+'</option>';
+          }
+          var label = g.building ? g.building.title : 'Building';
+          return '<optgroup label="'+escapeHtml(label)+'">'
+            + g.units.map(function(p) {
+                return '<option value="'+p.id+'">'+escapeHtml(p.unit_type || p.title)+' — KES '+Number(p.price).toLocaleString()+'</option>';
+              }).join('')
+          + '</optgroup>';
+        }).join('');
   }
   var tenantSel = document.getElementById('ldp-maint-tenant');
   if (tenantSel) {
@@ -1128,26 +1190,63 @@ function ldpRenderProperties() {
   el.innerHTML = '<div style="overflow-x:auto;"><table class="ldp-table"><thead><tr>'
     +'<th>Property</th><th>Occupancy</th><th>Price</th><th>Status</th><th>Actions</th>'
   +'</tr></thead><tbody>'
-  + list.map(function(p) {
-      var occupied = LDP_TENANTS.some(function(t) { return t.listing_id === p.id && t.status === 'active'; });
-      var st = p.status === 'live' ? 'Active' : p.status === 'pending' ? 'Pending Review' : p.status;
-      var tier = p.verification_tier;
-      var verifyCell = tier === 'verified'
-        ? '<span class="ldp-pill high"><span class="ldp-dot2"></span>Verified</span>'
-        : tier === 'pending'
-        ? '<span class="ldp-pill mid"><span class="ldp-dot2"></span>Pending Review</span>'
-        : tier === 'rejected'
-        ? '<span class="ldp-pill low"><span class="ldp-dot2"></span>Rejected</span> <span class="ldp-card-act" onclick="ldpStartVerificationUpload('+p.id+')">Resubmit</span>'
-        : '<span class="ldp-card-act" onclick="ldpStartVerificationUpload('+p.id+')">Submit for Verification</span>';
-      return '<tr>'
-        +'<td><div class="ldp-prop-name">'+p.title+'</div><div class="ldp-prop-loc">📍 '+(p.area || p.town)+', '+p.county+'</div></td>'
-        +'<td><span class="ldp-pill '+(occupied ? 'high' : 'low')+'"><span class="ldp-dot2"></span>'+(occupied ? 'Occupied' : 'Vacant')+'</span></td>'
-        +'<td>KES '+Number(p.price).toLocaleString()+'</td>'
-        +'<td><span class="ldp-pill '+(p.status==='live'?'high':'mid')+'">'+st+'</span></td>'
-        +'<td>'+verifyCell+' <span class="ldp-card-act" onclick="openShareModal('+p.id+')">📢 Share</span></td>'
-      +'</tr>';
+  + ldpGroupedProperties(list).map(function(g) {
+      return g.kind === 'standalone' ? ldpRenderStandaloneRow(g.listing) : ldpRenderBuildingRows(g.building, g.units);
     }).join('')
   +'</tbody></table></div>';
+}
+
+// A plain, ungrouped listing (property_id is null) -- rendered identically
+// to before this file supported buildings at all, so nothing already
+// working changes for a landlord with no multi-unit-type buildings.
+function ldpRenderStandaloneRow(p) {
+  var occupied = LDP_TENANTS.some(function(t) { return t.listing_id === p.id && t.status === 'active'; });
+  var st = p.status === 'live' ? 'Active' : p.status === 'pending' ? 'Pending Review' : p.status;
+  var tier = p.verification_tier;
+  var verifyCell = tier === 'verified'
+    ? '<span class="ldp-pill high"><span class="ldp-dot2"></span>Verified</span>'
+    : tier === 'pending'
+    ? '<span class="ldp-pill mid"><span class="ldp-dot2"></span>Pending Review</span>'
+    : tier === 'rejected'
+    ? '<span class="ldp-pill low"><span class="ldp-dot2"></span>Rejected</span> <span class="ldp-card-act" onclick="ldpStartVerificationUpload('+p.id+')">Resubmit</span>'
+    : '<span class="ldp-card-act" onclick="ldpStartVerificationUpload('+p.id+')">Submit for Verification</span>';
+  return '<tr>'
+    +'<td><div class="ldp-prop-name">'+p.title+'</div><div class="ldp-prop-loc">📍 '+(p.area || p.town)+', '+p.county+'</div></td>'
+    +'<td><span class="ldp-pill '+(occupied ? 'high' : 'low')+'"><span class="ldp-dot2"></span>'+(occupied ? 'Occupied' : 'Vacant')+'</span></td>'
+    +'<td>KES '+Number(p.price).toLocaleString()+'</td>'
+    +'<td><span class="ldp-pill '+(p.status==='live'?'high':'mid')+'">'+st+'</span></td>'
+    +'<td>'+verifyCell+' <span class="ldp-card-act" onclick="openShareModal('+p.id+')">📢 Share</span></td>'
+  +'</tr>';
+}
+
+// A building heading row followed by one row per unit-type listing it
+// contains. Occupancy here is real headcount against capacity ("2 of 5
+// occupied"), not the standalone row's occupied/vacant boolean -- capacity
+// is a soft signal (see the plan), so going over it is shown plainly
+// rather than clamped or flagged as an error.
+function ldpRenderBuildingRows(building, units) {
+  var loc = building ? (building.area || building.town) + ', ' + building.county : '';
+  var title = building ? building.title : 'Building';
+  // Only real, loaded buildings (not the building:null fallback case) get the
+  // add-unit-type action -- there's no property id to add against otherwise.
+  var addUnitBtn = building
+    ? '<span class="ldp-card-act" onclick="openAddUnitTypeModal('+building.id+',\''+escapeHtml(title).replace(/'/g,"\\'")+'\',\''+escapeHtml(building.county||'')+'\',\''+escapeHtml(building.town||'')+'\')">+ Add Unit Type</span>'
+    : '';
+  var heading = '<tr style="background:var(--sur2);"><td colspan="5"><div style="display:flex;justify-content:space-between;align-items:center;"><div><div class="ldp-prop-name">🏢 '+escapeHtml(title)+'</div><div class="ldp-prop-loc">📍 '+escapeHtml(loc)+'</div></div>'+addUnitBtn+'</div></td></tr>';
+  var rows = units.map(function(p) {
+    var occupiedCount = LDP_TENANTS.filter(function(t) { return t.listing_id === p.id && t.status === 'active'; }).length;
+    var capacity = p.unit_count || 1;
+    var st = p.status === 'live' ? 'Active' : p.status === 'pending' ? 'Pending Review' : p.status;
+    var fillPill = occupiedCount >= capacity ? 'high' : occupiedCount > 0 ? 'mid' : 'low';
+    return '<tr>'
+      +'<td style="padding-left:28px;"><div class="ldp-prop-name">'+escapeHtml(p.unit_type || p.title)+'</div></td>'
+      +'<td><span class="ldp-pill '+fillPill+'"><span class="ldp-dot2"></span>'+occupiedCount+' of '+capacity+' occupied</span></td>'
+      +'<td>KES '+Number(p.price).toLocaleString()+'</td>'
+      +'<td><span class="ldp-pill '+(p.status==='live'?'high':'mid')+'">'+st+'</span></td>'
+      +'<td><span class="ldp-card-act" onclick="openShareModal('+p.id+')">📢 Share</span></td>'
+    +'</tr>';
+  }).join('');
+  return heading + rows;
 }
 
 // ── Render: Message threads ───────────────────────────────────
@@ -1265,8 +1364,8 @@ export async function ldpSendMsg() {
 // See this file's header comment for why app.js's resetSessionScopedCaches()
 // stays in app.js but delegates the landlord-portal half of its job here.
 export function resetLandlordPortalCaches(){
-  LDP_TENANTS = []; LDP_DOCS = []; LDP_RENT = []; LDP_MAINTENANCE = []; LDP_PROPERTIES = [];
-  LDP_OVERVIEW = { total_properties: 0, occupied_units: 0, monthly_income: 0, outstanding: 0, income_trend: [] };
+  LDP_TENANTS = []; LDP_DOCS = []; LDP_RENT = []; LDP_MAINTENANCE = []; LDP_PROPERTIES = []; LDP_BUILDINGS = [];
+  LDP_OVERVIEW = { total_properties: 0, total_units: 0, occupied_units: 0, monthly_income: 0, outstanding: 0, income_trend: [] };
   LDP_MESSAGES = []; LDP_LOADED = false;
   // Code-review fix (WI-22): this function already cleared the *data* caches
   // above, but left five more pieces of session-scoped state untouched --

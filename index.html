@@ -304,7 +304,14 @@
         <div style="width:44px;height:44px;border-radius:50%;background:#2A9D8F;display:flex;align-items:center;justify-content:center;font-size:16px;font-weight:700;color:#fff;flex-shrink:0;" id="svcrq-avatar"></div>
         <div><div style="font-weight:600;font-size:14px;" id="svcrq-provider-name"></div><div style="font-size:12px;color:var(--stone);margin-top:1px;" id="svcrq-provider-meta"></div></div>
       </div>
-      <div class="fg"><label class="fl">Service Needed</label><select class="fs" id="svcrq-category"></select></div>
+      <!-- Only shown when the selected provider has real catalog items
+           (provider_services) -- picking one drives service_item_id, priced
+           off that item's own rate rather than the provider's flat
+           hourly_rate. Hidden (and "Service Needed" shown instead, exactly
+           as before) for the majority of providers who haven't listed any
+           items yet -- fully backward compatible. -->
+      <div class="fg" id="svcrq-item-wrap" style="display:none;"><label class="fl">What would you like to book?</label><select class="fs" id="svcrq-item"></select></div>
+      <div class="fg" id="svcrq-category-wrap"><label class="fl">Service Needed</label><select class="fs" id="svcrq-category"></select></div>
       <div class="fg"><label class="fl">Describe the job</label><textarea class="ft" id="svcrq-description" style="min-height:65px;" placeholder="What needs to be done?"></textarea></div>
       <div class="fg"><label class="fl">Address / Location</label>
         <input class="fi" id="svcrq-location" placeholder="Start typing an address…" autocomplete="off">
@@ -692,53 +699,11 @@
     <button class="btn bp" onclick="SP('signup')">Create an Agent / Landlord Account</button>
   </div>
   <div id="lp-form-wrap" style="display:grid;grid-template-columns:1.5fr 1fr;gap:24px;">
-    <div>
-      <div style="font-size:13px;font-weight:700;color:var(--stone);text-transform:uppercase;letter-spacing:.05em;margin-bottom:14px;">Property Details</div>
-      <div class="fr">
-        <div class="fg"><label class="fl">Listing Type</label><select class="fs" id="lp-listing-type" onchange="toggleLpDepositField()"><option>For Sale</option><option>For Rent</option><option>BnB &amp; Stay</option><option>Land / Plot</option><option>Commercial</option></select></div>
-        <div class="fg"><label class="fl">Property Type</label><select class="fs" id="lp-property-type"><option>Apartment</option><option>Villa / House</option><option>Townhouse</option><option>Maisonette</option><option>Land / Plot</option><option>Commercial</option></select></div>
-      </div>
-      <div class="fg"><label class="fl">Property Title / Name</label><input class="fi" id="lp-title" placeholder="e.g. Modern 3-Bed Apartment - Westlands"></div>
-      <div class="fr">
-        <div class="fg"><label class="fl">County</label><select class="fs" id="lp-county"><option>Nairobi</option><option>Mombasa</option><option>Kisumu</option><option>Kiambu</option><option>Nakuru</option><option>Kajiado</option></select></div>
-        <div class="fg"><label class="fl">Town / Area</label><input class="fi" id="lp-town" placeholder="e.g. Westlands"></div>
-      </div>
-      <div class="fr">
-        <div class="fg"><label class="fl">Price (KES)</label><input class="fi" type="number" id="lp-price" placeholder="e.g. 25,000,000"></div>
-        <div class="fg"><label class="fl">Size</label><input class="fi" id="lp-size" placeholder="e.g. 120 m² or 1/8 Acre"></div>
-      </div>
-      <div class="fg" id="lp-deposit-wrap" style="display:none;"><label class="fl">Deposit Amount (KES)</label><input class="fi" type="number" id="lp-deposit" placeholder="e.g. 100,000 — leave blank to default to 2 months' rent"></div>
-      <div class="fr">
-        <div class="fg"><label class="fl">Bedrooms</label><select class="fs" id="lp-beds"><option>Studio / Bedsit</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5+</option><option>N/A (Land)</option></select></div>
-        <div class="fg"><label class="fl">Bathrooms</label><select class="fs" id="lp-baths"><option>1</option><option>2</option><option>3</option><option>4+</option><option>N/A</option></select></div>
-      </div>
-      <div class="fg"><label class="fl">Key Features (comma-separated)</label><input class="fi" id="lp-features" placeholder="e.g. Swimming Pool, Generator, DSQ, Solar Panels"></div>
-      <div class="fg"><label class="fl">Description</label><textarea class="ft" id="lp-desc" placeholder="Describe the property - location advantages, condition, nearby amenities…"></textarea></div>
-      <div class="fg"><label class="fl">Upload Photos (up to 20)</label>
-        <input type="file" id="photo-input" accept="image/*" multiple style="display:none;">
-        <div id="photo-drop-zone" style="border:2px dashed var(--bdr);border-radius:var(--r);padding:24px;text-align:center;cursor:pointer;transition:border-color .2s;" onmouseenter="this.style.borderColor='var(--gold)'" onmouseleave="this.style.borderColor='var(--bdr)'">
-          <div style="font-size:28px;margin-bottom:8px;">📷</div>
-          <div style="font-size:13.5px;font-weight:600;color:var(--dark);margin-bottom:3px;">Drag &amp; drop photos here</div>
-          <div style="font-size:12px;color:var(--stone);margin-bottom:10px;">PNG, JPG up to 10MB · First photo is the cover · Max 20</div>
-          <button class="btn bg" style="font-size:12.5px;" onclick="event.stopPropagation();document.getElementById('photo-input').click()">Browse Files</button>
-        </div>
-        <div style="display:flex;gap:8px;align-items:center;margin-top:10px;font-size:12px;color:var(--stone);">
-          <span id="photo-count">0/20 photos</span>
-        </div>
-        <div id="photo-preview" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;"></div>
-      </div>
-      <div class="fr">
-        <div class="fg"><label class="fl">Your Name</label><input class="fi" id="lp-name" placeholder="Full name"></div>
-        <div class="fg"><label class="fl">Phone</label><input class="fi" id="lp-phone" placeholder="07xx xxx xxx"></div>
-      </div>
-      <div class="fg"><label class="fl">You are listing as</label>
-        <div style="display:flex;gap:14px;margin-top:4px;font-size:13px;">
-          <label style="display:flex;align-items:center;gap:7px;cursor:pointer;"><input type="radio" name="src" checked> Property Owner</label>
-          <label style="display:flex;align-items:center;gap:7px;cursor:pointer;"><input type="radio" name="src"> Licensed Agent</label>
-          <label style="display:flex;align-items:center;gap:7px;cursor:pointer;"><input type="radio" name="src"> Developer</label>
-        </div>
-      </div>
-      <button class="btn bp" id="lp-submit-btn" style="width:100%;justify-content:center;padding:13px;font-size:14px;" onclick="submitListing()">Submit Listing for Review</button>
+    <div style="background:var(--sur2);border:1px solid var(--bdr);border-radius:var(--rl);padding:36px 28px;text-align:center;align-self:start;">
+      <div style="font-size:34px;margin-bottom:12px;">🏠</div>
+      <div style="font-size:16px;font-weight:700;color:var(--dark);margin-bottom:8px;">Ready to list?</div>
+      <div style="font-size:13px;color:var(--stone);margin-bottom:20px;max-width:360px;margin-left:auto;margin-right:auto;">One form handles a single listing or a whole multi-unit building — add as many unit types as you need, or just one.</div>
+      <button class="btn bp" style="padding:12px 22px;font-size:14px;" onclick="openAddBuildingModal()">+ Add a Property</button>
     </div>
     <div>
       <div style="font-size:13px;font-weight:700;color:var(--stone);text-transform:uppercase;letter-spacing:.05em;margin-bottom:14px;">Listing Plans</div>
@@ -902,7 +867,7 @@
     <div class="fg"><label class="fl">Full Name</label><input class="fi" id="su-name" type="text" placeholder="Jane Doe"></div>
     <div class="fg"><label class="fl">Email</label><input class="fi" id="su-email" type="email" placeholder="you@example.com"></div>
     <div class="fg"><label class="fl">Phone</label><input class="fi" id="su-phone" type="tel" placeholder="07xx xxx xxx"></div>
-    <div class="fg"><label class="fl">Role</label><select class="fi" id="su-role" onchange="toggleAgentFields(this.value)"><option value="buyer">User</option><option value="agent">Agent</option><option value="landlord">Landlord</option><option value="provider">Service Provider</option></select></div>
+    <div class="fg"><label class="fl">Role</label><select class="fi" id="su-role" onchange="toggleAgentFields(this.value)"><option value="buyer">User</option><option value="agent">Agent</option><option value="landlord">Landlord</option><option value="provider">Service Provider</option><option value="host">Host (Hotel / Corporate Stays)</option></select></div>
     <div class="fg agent-only" style="display:none;"><label class="fl">Licence Number</label><input class="fi" id="su-license" type="text" placeholder="Licence #"></div>
     <div class="fg agent-only" style="display:none;"><label class="fl">Agency Name</label><input class="fi" id="su-agency" type="text" placeholder="Agency Ltd"></div>
     <div class="fg provider-only" style="display:none;"><label class="fl">Service Skills</label><input class="fi" id="su-skills" type="text" placeholder="Plumbing, Electrical, Cleaning"></div>
@@ -1295,6 +1260,92 @@
   </div>
 </div></div>
 
+<!-- ═══ ADD A BUILDING -- multi-unit-type buildings (docs/plans/multi-unit-type-buildings.md).
+     A new, separate flow from #lp-form-wrap above, not a rewrite of it: one
+     building (POST /api/properties), then one or more unit-type sub-forms,
+     each its own POST /api/listings with property_id set. Opened from the
+     Landlord Portal's My Properties view (openAddBuildingModal() in app.js). ═══ -->
+<div class="mo" id="m-add-building"><div class="md" style="max-width:640px;">
+  <div class="mh"><div class="mt" id="ab-modal-title">Add a Property</div><button class="mx" onclick="CM('m-add-building')">✕</button></div>
+  <div class="mb">
+    <!-- Adding unit type(s) to a building the landlord/host already has
+         (openAddUnitTypeModal()) shows this instead of the fields below --
+         same modal, same unit-type card machinery, just skipping building
+         creation since the building (and its type) already exists. -->
+    <div id="ab-adding-to-label" style="display:none;font-size:13.5px;color:var(--stone);background:var(--sur2);border-radius:var(--r);padding:10px 14px;margin-bottom:16px;">Adding unit types to <b id="ab-adding-to-name" style="color:var(--dark);"></b></div>
+    <div id="ab-building-fields">
+    <div style="font-size:13px;font-weight:700;color:var(--stone);text-transform:uppercase;letter-spacing:.05em;margin-bottom:14px;">Property Details</div>
+    <div class="fg" id="ab-type-wrap"><label class="fl">Listing Type</label><select class="fs" id="ab-type"><option value="rent">For Rent</option><option value="buy">For Sale</option><option value="land">Land / Plot</option><option value="stay">BnB & Stay</option></select></div>
+    <div class="fg"><label class="fl">Property Name</label><input class="fi" id="ab-title" placeholder="e.g. Greenview Apartments"></div>
+    <div class="fr">
+      <div class="fg"><label class="fl">County</label><select class="fs" id="ab-county"><option value="" disabled selected>Select county</option><option>Baringo</option><option>Bomet</option><option>Bungoma</option><option>Busia</option><option>Elgeyo-Marakwet</option><option>Embu</option><option>Garissa</option><option>Homa Bay</option><option>Isiolo</option><option>Kajiado</option><option>Kakamega</option><option>Kericho</option><option>Kiambu</option><option>Kilifi</option><option>Kirinyaga</option><option>Kisii</option><option>Kisumu</option><option>Kitui</option><option>Kwale</option><option>Laikipia</option><option>Lamu</option><option>Machakos</option><option>Makueni</option><option>Mandera</option><option>Marsabit</option><option>Meru</option><option>Migori</option><option>Mombasa</option><option>Murang'a</option><option>Nairobi</option><option>Nakuru</option><option>Nandi</option><option>Narok</option><option>Nyamira</option><option>Nyandarua</option><option>Nyeri</option><option>Samburu</option><option>Siaya</option><option>Taita-Taveta</option><option>Tana River</option><option>Tharaka-Nithi</option><option>Trans-Nzoia</option><option>Turkana</option><option>Uasin Gishu</option><option>Vihiga</option><option>Wajir</option><option>West Pokot</option></select></div>
+      <div class="fg"><label class="fl">Town / Area</label><input class="fi" id="ab-town" placeholder="e.g. Kilimani"></div>
+    </div>
+    <div class="fg"><label class="fl">Description</label><textarea class="ft" id="ab-desc" placeholder="Describe the property — amenities, security, parking…"></textarea></div>
+    </div>
+
+    <div style="display:flex;justify-content:space-between;align-items:center;margin:20px 0 12px;">
+      <div style="font-size:13px;font-weight:700;color:var(--stone);text-transform:uppercase;letter-spacing:.05em;">Unit Types</div>
+      <button class="btn bg" style="font-size:12px;" onclick="abAddUnitType()">+ Add Unit Type</button>
+    </div>
+    <div id="ab-unit-types"></div>
+    <div style="font-size:11.5px;color:var(--stone);margin-top:4px;" id="ab-unit-types-empty">Add one unit type for a single, standalone listing, or several — e.g. "Bedsitter" at KES 8,000, "Single Room" at KES 5,000 — to group them under one property.</div>
+
+    <button class="btn bp" id="ab-submit-btn" style="width:100%;justify-content:center;padding:13px;font-size:14px;margin-top:18px;" onclick="submitBuilding()">Submit for Review</button>
+  </div>
+</div></div>
+
+<!-- ═══ BUILDING DETAIL VIEW -- the public-facing counterpart to the Add a
+     Building modal above. Mirrors #m-real-view's structure; shows every
+     live unit type under one building with its own real action button,
+     fetched fresh via showBuildingQuickView() (app.js) so a filtered grid
+     page can never hide a cheaper unit type. ═══ -->
+<div class="mo" id="m-building-view"><div class="md" style="max-width:640px;">
+  <div class="mh"><div class="mt" id="bv-title">Building</div><button class="mx" onclick="CM('m-building-view')">✕</button></div>
+  <div class="mb">
+    <div style="position:relative;border-radius:var(--r);overflow:hidden;background:var(--sur2);height:220px;">
+      <img id="bv-main-img" src="" style="width:100%;height:100%;object-fit:cover;display:none;" alt="">
+      <div id="bv-no-photo" style="display:flex;align-items:center;justify-content:center;height:100%;font-size:48px;">🏢</div>
+    </div>
+    <div id="bv-loc" style="font-size:12.5px;color:var(--stone);margin:12px 0 4px;"></div>
+    <div id="bv-desc" style="font-size:13px;color:var(--stone);line-height:1.7;margin-bottom:16px;"></div>
+    <div style="font-size:13px;font-weight:700;color:var(--stone);text-transform:uppercase;letter-spacing:.05em;margin-bottom:10px;">Unit Types</div>
+    <div id="bv-unit-types"></div>
+  </div>
+</div></div>
+
+<!-- ═══ ADD A FACILITY -- a host's bookable corporate facilities (meeting
+     rooms, event spaces), mirroring the Add a Building modal's own "skip
+     the shell fields if it already exists" pattern exactly: if the caller
+     already has a service_providers profile, this skips straight to adding
+     catalog items to it; otherwise it registers the profile first, in the
+     same submit. See docs on provider_services -- modeled as a general
+     provider feature, not host-specific, even though the host role's
+     corporate-facilities need is what built it. ═══ -->
+<div class="mo" id="m-add-facility"><div class="md" style="max-width:640px;">
+  <div class="mh"><div class="mt" id="fac-modal-title">Register Facilities</div><button class="mx" onclick="CM('m-add-facility')">✕</button></div>
+  <div class="mb">
+    <div id="fac-adding-to-label" style="display:none;font-size:13.5px;color:var(--stone);background:var(--sur2);border-radius:var(--r);padding:10px 14px;margin-bottom:16px;">Adding facilities to <b id="fac-adding-to-name" style="color:var(--dark);"></b></div>
+    <div id="fac-profile-fields">
+    <div style="font-size:13px;font-weight:700;color:var(--stone);text-transform:uppercase;letter-spacing:.05em;margin-bottom:14px;">Facilities Profile</div>
+    <div class="fg"><label class="fl">Business / Facilities Name</label><input class="fi" id="fac-name" placeholder="e.g. Greenview Hotel Conferencing"></div>
+    <div class="fr">
+      <div class="fg"><label class="fl">Phone</label><input class="fi" id="fac-phone" placeholder="07xx xxx xxx"></div>
+      <div class="fg"><label class="fl">Location</label><input class="fi" id="fac-location" placeholder="e.g. Westlands, Nairobi"></div>
+    </div>
+    </div>
+
+    <div style="display:flex;justify-content:space-between;align-items:center;margin:20px 0 12px;">
+      <div style="font-size:13px;font-weight:700;color:var(--stone);text-transform:uppercase;letter-spacing:.05em;">Facilities</div>
+      <button class="btn bg" style="font-size:12px;" onclick="facAddItem()">+ Add Facility</button>
+    </div>
+    <div id="fac-items"></div>
+    <div style="font-size:11.5px;color:var(--stone);margin-top:4px;" id="fac-items-empty">No facilities added yet — e.g. "Boardroom" at KES 2,000/hr, "Event Garden" at KES 15,000/event.</div>
+
+    <button class="btn bp" id="fac-submit-btn" style="width:100%;justify-content:center;padding:13px;font-size:14px;margin-top:18px;" onclick="submitFacility()">Submit for Review</button>
+  </div>
+</div></div>
+
 <!-- ═══ REAL PROPERTY PHOTO GALLERY -- an honest "Tour": the listing's actual
      uploaded photos in a lightbox, not a simulated 360°/gradient room like
      the legacy mock tour above. ═══ -->
@@ -1328,6 +1379,9 @@
 
 <!-- ═══ LANDLORD DASHBOARD ROUTE HOLDER ═══ -->
 <div id="landlord-dashboard" class="page"></div>
+
+<!-- ═══ HOST DASHBOARD ROUTE HOLDER ═══ -->
+<div id="host-dashboard" class="page"></div>
 
 <!-- ═══ ADMIN DASHBOARD ═══ -->
 <div id="admin-dashboard" class="page"></div>

@@ -1,0 +1,199 @@
+// Covers the new /api/properties routes (a building that can group several
+// unit-type listings under it, e.g. Bedsitter vs Single Room at different
+// prices) and the additive property_id/unit_type/unit_count wiring on
+// /api/listings. Every existing listings-ownership test keeps covering the
+// standalone-listing path unchanged; this file is specifically the new,
+// grouped path.
+import { describe, it, expect, beforeAll, beforeEach } from 'vitest';
+import request from 'supertest';
+import { app } from './helpers/app.js';
+import { ensureTestSchema, truncateAll, db } from './helpers/db.js';
+import { makeAuthedUser } from './helpers/auth.js';
+
+beforeAll(async () => { await ensureTestSchema(); });
+beforeEach(async () => { await truncateAll(); });
+
+async function makeProperty(agentId, overrides = {}) {
+  const [{ id }] = await db('properties').insert({
+    title: 'Test Building', county: 'Nairobi', town: 'Westlands',
+    agent_id: agentId, status: 'pending', ...overrides,
+  }).returning('id');
+  return id;
+}
+
+async function makeListing(agentId, overrides = {}) {
+  const [{ id }] = await db('listings').insert({
+    slug: 'test-' + Date.now() + Math.random(), title: 'Test Unit', type: 'rent',
+    county: 'Nairobi', town: 'Westlands', price: 8000, agent_id: agentId, status: 'live', ...overrides,
+  }).returning('id');
+  return id;
+}
+
+describe('POST /api/properties', () => {
+  it('lets a landlord create a property', async () => {
+    const { user, token } = await makeAuthedUser({ role: 'landlord' });
+    const res = await request(app).post('/api/properties').set('Authorization', `Bearer ${token}`)
+      .send({ title: 'Greenview Apartments', county: 'Nairobi', town: 'Kilimani' });
+    expect(res.status).toBe(201);
+    const row = await db('properties').where({ id: res.body.id }).first();
+    expect(row.agent_id).toBe(user.id);
+    expect(row.status).toBe('pending'); // not auto-live, same review gate as a listing
+  });
+
+  it('also lets an agent create a property', async () => {
+    const { token } = await makeAuthedUser({ role: 'agent' });
+    const res = await request(app).post('/api/properties').set('Authorization', `Bearer ${token}`)
+      .send({ title: 'New Development', county: 'Nairobi', town: 'Kilimani' });
+    expect(res.status).toBe(201);
+  });
+
+  it('blocks a buyer from creating a property', async () => {
+    const { token } = await makeAuthedUser({ role: 'buyer' });
+    const res = await request(app).post('/api/properties').set('Authorization', `Bearer ${token}`)
+      .send({ title: 'Greenview Apartments', county: 'Nairobi', town: 'Kilimani' });
+    expect(res.status).toBe(403);
+  });
+
+  it('requires title, county and town', async () => {
+    const { token } = await makeAuthedUser({ role: 'landlord' });
+    const res = await request(app).post('/api/properties').set('Authorization', `Bearer ${token}`).send({ title: 'No location' });
+    expect(res.status).toBe(400);
+  });
+});
+
+describe('GET /api/properties/mine', () => {
+  it('returns only the caller\'s own properties', async () => {
+    const mine = await makeAuthedUser({ role: 'landlord' });
+    const other = await makeAuthedUser({ role: 'landlord' });
+    await makeProperty(mine.user.id, { title: 'Mine' });
+    await makeProperty(other.user.id, { title: 'Not mine' });
+    const res = await request(app).get('/api/properties/mine').set('Authorization', `Bearer ${mine.token}`);
+    expect(res.status).toBe(200);
+    expect(res.body).toHaveLength(1);
+    expect(res.body[0].title).toBe('Mine');
+  });
+});
+
+describe('GET /api/properties/:id', () => {
+  it('is public and includes only its LIVE unit-type listings, not pending ones', async () => {
+    const { user } = await makeAuthedUser({ role: 'landlord' });
+    const propertyId = await makeProperty(user.id, { status: 'live' });
+    await makeListing(user.id, { property_id: propertyId, unit_type: 'Bedsitter', price: 8000, status: 'live' });
+    await makeListing(user.id, { property_id: propertyId, unit_type: 'Single Room', price: 5000, status: 'pending' });
+
+    const res = await request(app).get(`/api/properties/${propertyId}`); // no auth header -- public
+    expect(res.status).toBe(200);
+    expect(res.body.unit_types).toHaveLength(1);
+    expect(res.body.unit_types[0].unit_type).toBe('Bedsitter');
+  });
+
+  it('404s for a property that doesn\'t exist', async () => {
+    const res = await request(app).get('/api/properties/999999');
+    expect(res.status).toBe(404);
+  });
+});
+
+describe('PUT /api/properties/:id -- ownership', () => {
+  it('lets the owner edit their own property', async () => {
+    const { user, token } = await makeAuthedUser({ role: 'landlord' });
+    const propertyId = await makeProperty(user.id);
+    const res = await request(app).put(`/api/properties/${propertyId}`).set('Authorization', `Bearer ${token}`)
+      .send({ title: 'Renamed' });
+    expect(res.status).toBe(200);
+    const row = await db('properties').where({ id: propertyId }).first();
+    expect(row.title).toBe('Renamed');
+  });
+
+  it('blocks a different user from editing someone else\'s property', async () => {
+    const owner = await makeAuthedUser({ role: 'landlord' });
+    const attacker = await makeAuthedUser({ role: 'landlord' });
+    const propertyId = await makeProperty(owner.user.id);
+    const res = await request(app).put(`/api/properties/${propertyId}`).set('Authorization', `Bearer ${attacker.token}`)
+      .send({ title: 'Hijacked' });
+    expect(res.status).toBe(403);
+  });
+
+  it('lets an admin edit any property, including its status', async () => {
+    const owner = await makeAuthedUser({ role: 'landlord' });
+    const admin = await makeAuthedUser({ role: 'admin' });
+    const propertyId = await makeProperty(owner.user.id);
+    const res = await request(app).put(`/api/properties/${propertyId}`).set('Authorization', `Bearer ${admin.token}`)
+      .send({ status: 'live' });
+    expect(res.status).toBe(200);
+    const row = await db('properties').where({ id: propertyId }).first();
+    expect(row.status).toBe('live');
+  });
+});
+
+describe('POST /api/properties/:id/photos -- ownership', () => {
+  it('blocks a different user from uploading photos to someone else\'s property', async () => {
+    const owner = await makeAuthedUser({ role: 'landlord' });
+    const attacker = await makeAuthedUser({ role: 'landlord' });
+    const propertyId = await makeProperty(owner.user.id);
+    const res = await request(app).post(`/api/properties/${propertyId}/photos`)
+      .set('Authorization', `Bearer ${attacker.token}`)
+      .attach('photos', Buffer.from('not-a-real-image'), 'test.jpg');
+    expect(res.status).toBe(403);
+  });
+});
+
+describe('POST /api/listings with property_id -- grouping a unit type under a building', () => {
+  it('lets the owner add a unit-type listing to their own property', async () => {
+    const { user, token } = await makeAuthedUser({ role: 'landlord' });
+    const propertyId = await makeProperty(user.id);
+    const res = await request(app).post('/api/listings').set('Authorization', `Bearer ${token}`).send({
+      title: 'Bedsitter', type: 'rent', county: 'Nairobi', town: 'Westlands', price: 8000,
+      property_id: propertyId, unit_type: 'Bedsitter', unit_count: 5,
+    });
+    expect(res.status).toBe(201);
+    const row = await db('listings').where({ id: res.body.id }).first();
+    expect(row.property_id).toBe(propertyId);
+    expect(row.unit_type).toBe('Bedsitter');
+    expect(row.unit_count).toBe(5);
+  });
+
+  it('blocks adding a unit-type listing to a property owned by someone else', async () => {
+    const owner = await makeAuthedUser({ role: 'landlord' });
+    const attacker = await makeAuthedUser({ role: 'landlord' });
+    const propertyId = await makeProperty(owner.user.id);
+    const res = await request(app).post('/api/listings').set('Authorization', `Bearer ${attacker.token}`).send({
+      title: 'Bedsitter', type: 'rent', county: 'Nairobi', town: 'Westlands', price: 8000, property_id: propertyId,
+    });
+    expect(res.status).toBe(403);
+  });
+
+  it('leaves property_id/unit_type/unit_count null for a plain standalone listing', async () => {
+    const { token } = await makeAuthedUser({ role: 'landlord' });
+    const res = await request(app).post('/api/listings').set('Authorization', `Bearer ${token}`).send({
+      title: 'Standalone House', type: 'rent', county: 'Nairobi', town: 'Westlands', price: 30000,
+    });
+    expect(res.status).toBe(201);
+    const row = await db('listings').where({ id: res.body.id }).first();
+    expect(row.property_id).toBeNull();
+    expect(row.unit_type).toBeNull();
+    expect(row.unit_count).toBeNull();
+  });
+});
+
+describe('GET /api/listings -- building_id filter and standalone listings stay unaffected', () => {
+  it('a standalone listing (no property_id) still appears in plain search results', async () => {
+    const { user } = await makeAuthedUser({ role: 'agent' });
+    await makeListing(user.id, { status: 'live' });
+    const res = await request(app).get('/api/listings');
+    expect(res.status).toBe(200);
+    expect(res.body.data).toHaveLength(1);
+    expect(res.body.data[0].building_title).toBeNull(); // left join, no building
+  });
+
+  it('building_id filters to only that building\'s live unit-type listings', async () => {
+    const { user } = await makeAuthedUser({ role: 'landlord' });
+    const propertyId = await makeProperty(user.id, { title: 'Greenview', status: 'live' });
+    await makeListing(user.id, { property_id: propertyId, unit_type: 'Bedsitter', status: 'live' });
+    await makeListing(user.id, { status: 'live' }); // unrelated standalone listing
+
+    const res = await request(app).get(`/api/listings?building_id=${propertyId}`);
+    expect(res.status).toBe(200);
+    expect(res.body.data).toHaveLength(1);
+    expect(res.body.data[0].building_title).toBe('Greenview');
+  });
+});

@@ -6,7 +6,7 @@
 import { escapeHtml } from './rendering.js';
 import { adAuthHeaders, adminIsAuthError, adminShowAuthRequired, renderAdminListSummary, renderAdminTable } from './admin-ui.js';
 
-export const USER_ROLES = ['buyer', 'agent', 'landlord', 'provider', 'admin'];
+export const USER_ROLES = ['buyer', 'agent', 'landlord', 'provider', 'host', 'admin'];
 let ADMIN_USERS = [];
 let ADMIN_USERS_TOTAL = 0;
 const ADMIN_USERS_LIMIT = 20;

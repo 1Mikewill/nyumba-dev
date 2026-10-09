@@ -14,7 +14,8 @@ import { initSockets } from './sockets/index.js';
 
 import authRoutes        from './routes/auth.js';
 import listingsRoutes    from './routes/listings.js';
-import agentsRoutes      from './routes/agents.js';
+import propertiesRoutes  from './routes/properties.js';
+import agentsRoutes      from './routes/agents.js';
 import avatarRoutes      from './routes/avatars.js';
 import bookingsRoutes    from './routes/bookings.js';
 import alertsRoutes      from './routes/alerts.js';
@@ -140,6 +141,7 @@ app.use('/api/mpesa/', rateLimit({ windowMs: 60 * 1000, max: Number(process.env.
 // ── Routes ───────────────────────────────────────────────────
 app.use('/api/auth',        authRoutes);
 app.use('/api/listings',    listingsRoutes);
+app.use('/api/properties',  propertiesRoutes);
 app.use('/api/agents',      agentsRoutes);
 app.use('/api/avatars',     avatarRoutes);
 app.use('/api/bookings',    bookingsRoutes);

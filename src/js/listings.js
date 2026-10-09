@@ -83,7 +83,7 @@
 
 import {
   OM2, CM, T, normalizeKenyanPhone,
-  getPropertyCache, renderPropertyCard, applyCurrency, openLandEnquiry, openShare,
+  getPropertyCache, renderPropertyCard, renderBuildingCard, applyCurrency, openLandEnquiry, openShare,
 } from './ui-primitives.js';
 import { escapeHtml, safeAssetUrl } from './rendering.js';
 import { OS_stay, ORent, OBuy } from './booking-payment.js';
@@ -241,6 +241,30 @@ export function rvOpenShare(){ if(_rvId != null) openShare(_rvId); }
 // Rent Properties page, Land page, Stays page, corporate-stays tab, and the
 // home page's featured/stays strips) -- one shared implementation instead of
 // a near-duplicate per page.
+// Clusters fetched listing rows that share a property_id under one entry,
+// preserving first-appearance order -- a standalone row (property_id null)
+// stays its own entry and renders through renderPropertyCard() exactly as
+// before buildings existed. building_title/building_cover_photo come from
+// GET /api/listings' own left join onto properties, so no extra fetch is
+// needed just to show the grouped card.
+function partitionRowsByBuilding(rows){
+  var groups = [];
+  var indexByBuildingId = {};
+  rows.forEach(function(r){
+    if(!r.property_id){ groups.push({ kind:'standalone', row:r }); return; }
+    if(indexByBuildingId[r.property_id] === undefined){
+      indexByBuildingId[r.property_id] = groups.length;
+      groups.push({
+        kind:'building', propertyId:r.property_id,
+        title:r.building_title, coverPhoto:r.building_cover_photo, units:[r],
+      });
+    } else {
+      groups[indexByBuildingId[r.property_id]].units.push(r);
+    }
+  });
+  return groups;
+}
+
 export async function loadListingsGrid(gridId, mode, county, extra, emptyNoun){
   var grid = document.getElementById(gridId);
   if(!grid) return;
@@ -258,8 +282,9 @@ export async function loadListingsGrid(gridId, mode, county, extra, emptyNoun){
     var rows = data.data || [];
     var cache = getPropertyCache();
     rows.forEach(function(r){ cache[r.id]=r; });
-    grid.innerHTML = rows.length
-      ? rows.map(renderPropertyCard).join('')
+    var groups = partitionRowsByBuilding(rows);
+    grid.innerHTML = groups.length
+      ? groups.map(function(g){ return g.kind==='standalone' ? renderPropertyCard(g.row) : renderBuildingCard(g); }).join('')
       : '<div style="grid-column:1/-1;text-align:center;padding:40px;color:var(--stone);">No '+(emptyNoun||'listings')+' found'+(county?' in '+county:'')+' yet.</div>';
     // applyCurrencyToPrices is an app.js-owned display helper, reached via
     // ui-primitives.js's applyCurrency() -- see that file's header comment

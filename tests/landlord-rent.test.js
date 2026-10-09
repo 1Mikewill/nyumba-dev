@@ -18,11 +18,11 @@ async function makeLandlord() {
   return { landlord: user, token };
 }
 
-async function makeListing(ownerId) {
+async function makeListing(ownerId, overrides = {}) {
   seq += 1;
   const [{ id }] = await db('listings').insert({
     slug: `ll-listing-${Date.now()}-${seq}`, title: `Rental ${seq}`, type: 'rent',
-    county: 'Nairobi', town: 'Kilimani', price: 50000, agent_id: ownerId, status: 'live',
+    county: 'Nairobi', town: 'Kilimani', price: 50000, agent_id: ownerId, status: 'live', ...overrides,
   }).returning('id');
   return id;
 }
@@ -229,9 +229,21 @@ describe('GET /api/landlord/overview', () => {
     const res = await request(app).get('/api/landlord/overview').set('Authorization', `Bearer ${token}`);
     expect(res.status).toBe(200);
     expect(res.body).toMatchObject({
-      total_properties: 0, occupied_units: 0, monthly_income: 0, outstanding: 0,
+      total_properties: 0, total_units: 0, occupied_units: 0, monthly_income: 0, outstanding: 0,
     });
     expect(res.body.income_trend).toEqual([]);
+  });
+
+  it('counts total_units from unit_count, not just a row per listing', async () => {
+    const { landlord, token } = await makeLandlord();
+    await makeListing(landlord.id); // standalone, no unit_count -> counts as 1
+    await makeListing(landlord.id, { unit_type: 'Bedsitter', unit_count: 5 });
+    await makeListing(landlord.id, { unit_type: 'Single Room', unit_count: 3 });
+
+    const res = await request(app).get('/api/landlord/overview').set('Authorization', `Bearer ${token}`);
+    expect(res.status).toBe(200);
+    expect(res.body.total_properties).toBe(3); // row count, unchanged meaning
+    expect(res.body.total_units).toBe(9);       // 1 + 5 + 3
   });
 
   it("never counts another landlord's income", async () => {

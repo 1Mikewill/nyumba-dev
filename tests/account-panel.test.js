@@ -21,6 +21,7 @@ describe('dashboardPageForRole', () => {
     expect(dashboardPageForRole('agent')).toBe('agent-dashboard');
     expect(dashboardPageForRole('landlord')).toBe('landlord-dashboard');
     expect(dashboardPageForRole('provider')).toBe('provider-dashboard');
+    expect(dashboardPageForRole('host')).toBe('host-dashboard');
     expect(dashboardPageForRole('admin')).toBe('admin-dashboard');
   });
 

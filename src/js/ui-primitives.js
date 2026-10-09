@@ -62,6 +62,11 @@ export function navigate(id, btn){ return window.SP(id, btn); }
 // same live one every module (including app.js itself) sees.
 export function getPropertyCache(){ return window.REAL_PROPERTIES_CACHE; }
 export function renderPropertyCard(row){ return window.realPropCard(row); }
+// Multi-unit-type buildings (docs/plans/multi-unit-type-buildings.md) --
+// buildingPropCard() is co-located with realPropCard() in app.js for the
+// same reason: a card renderer belongs next to its sibling, not split
+// across modules just because this file exists.
+export function renderBuildingCard(group){ return window.buildingPropCard(group); }
 export function applyCurrency(){ if(typeof window.applyCurrencyToPrices==='function') window.applyCurrencyToPrices(); }
 export function openLandEnquiry(id){ return window.ORealLand(id); }
 export function openShare(id){ return window.openShareModal(id); }

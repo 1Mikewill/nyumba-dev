@@ -5,7 +5,7 @@ import { reportError } from '../../errors.js';
 
 const router = Router();
 
-const USER_ROLES = ['buyer', 'agent', 'landlord', 'provider', 'admin'];
+const USER_ROLES = ['buyer', 'agent', 'landlord', 'provider', 'host', 'admin'];
 
 // GET /api/admin/users?search=&role=&suspended=&limit=&offset= — user directory
 router.get('/users', async (req, res) => {

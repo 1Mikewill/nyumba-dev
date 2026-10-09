@@ -536,6 +536,7 @@ export function renderAdminDashboardPage() {
             <option value="agent">Agent</option>
             <option value="landlord">Landlord</option>
             <option value="provider">Provider</option>
+            <option value="host">Host</option>
             <option value="admin">Admin</option>
           </select>
           <select class="fi" style="width:auto;" onchange="adminUsersFilterSuspended(this.value)">

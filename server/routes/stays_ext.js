@@ -55,7 +55,7 @@ router.get('/listings', async (req, res) => {
 });
 
 // POST /api/stays/ext/listings/:listing_id — add stay metadata to a listing
-router.post('/listings/:listing_id', requireAuth, requireRole('agent','landlord','admin'), async (req, res) => {
+router.post('/listings/:listing_id', requireAuth, requireRole('agent','landlord','host','admin'), async (req, res) => {
   try {
     const { stay_category = 'short', weekly_rate, monthly_rate, target_guest,
             min_nights = 1, max_nights = 90, wifi_speed_mbps,

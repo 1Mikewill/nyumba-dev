@@ -384,6 +384,34 @@ let _rqQuotedAmount = null;
 let _rqPickupCoords = null; // {lat,lng} once the customer picks a precise place -- see initServiceRequestAutocomplete/useCurrentLocationForRequest
 let _rqAutocompleteInited = false;
 
+// Kept separate from bookProvider() below (not inlined as an await inside
+// it) specifically so that function's own signature stays exactly
+// `function bookProvider(` -- tests/no-unwired-backend-fakes.test.js and
+// tests/no-fake-payment-flow.test.js both regex-match that literal text
+// (`/export\s+function\s+bookProvider\s*\(/`), which an `async` keyword
+// inserted between export and function would silently break.
+async function loadServiceItemPickerForProvider(providerId) {
+  const itemWrap = document.getElementById('svcrq-item-wrap');
+  const catWrap = document.getElementById('svcrq-category-wrap');
+  const itemSel = document.getElementById('svcrq-item');
+  itemWrap.style.display = 'none';
+  catWrap.style.display = '';
+  itemSel.innerHTML = '';
+  try {
+    const res = await fetch('/api/services/market/providers/' + providerId);
+    if (!res.ok) return;
+    const fresh = await res.json();
+    const items = fresh.items || [];
+    if (items.length) {
+      itemSel.innerHTML = items.map(it =>
+        `<option value="${it.id}">${escapeHtml(it.name)} — KES ${Number(it.price).toLocaleString()}/${escapeHtml(it.rate_unit)}</option>`
+      ).join('');
+      itemWrap.style.display = '';
+      catWrap.style.display = 'none';
+    }
+  } catch (err) { console.error('Failed to load provider items:', err); }
+}
+
 export function bookProvider(p) {
   if (!p) return;
   if (!window.currentUser) { T('Please sign in to request a service'); navigate('signin'); return; }
@@ -401,6 +429,14 @@ export function bookProvider(p) {
   catSel.innerHTML = skills.length
     ? skills.map(s => `<option value="${escapeHtml(s)}">${escapeHtml(String(s).charAt(0).toUpperCase() + String(s).slice(1))}</option>`).join('')
     : '<option value="other">Other</option>';
+
+  // Fetched fresh rather than trusting the grid card's own snapshot (which
+  // embeds the provider as it looked when the list last loaded, with no
+  // items at all) -- a provider with real catalog items (provider_services)
+  // gets a "what would you like to book?" picker instead of the generic
+  // skill dropdown; one with none keeps today's exact flow, fully backward
+  // compatible.
+  loadServiceItemPickerForProvider(p.id);
 
   document.getElementById('svcrq-description').value = '';
   document.getElementById('svcrq-location').value = '';
@@ -480,7 +516,13 @@ export function useCurrentLocationForRequest() {
 }
 
 export async function submitServiceRequest() {
-  const service_category = document.getElementById('svcrq-category')?.value;
+  // The item picker and the skill-category dropdown are mutually exclusive
+  // (bookProvider() shows exactly one, based on whether this provider has
+  // real catalog items) -- only the visible one's value is ever sent.
+  const itemWrap = document.getElementById('svcrq-item-wrap');
+  const service_item_id = (itemWrap && itemWrap.style.display !== 'none')
+    ? document.getElementById('svcrq-item')?.value : null;
+  const service_category = service_item_id ? undefined : document.getElementById('svcrq-category')?.value;
   const description = document.getElementById('svcrq-description')?.value.trim();
   const location = document.getElementById('svcrq-location')?.value.trim();
   const scheduled_at = document.getElementById('svcrq-datetime')?.value;
@@ -494,7 +536,7 @@ export async function submitServiceRequest() {
     const res = await fetch('/api/services/market/bookings', {
       method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + localStorage.getItem('omari_token') },
       body: JSON.stringify({
-        provider_id: _rqProvider.id, service_category, description, location, scheduled_at, estimated_hours, emergency,
+        provider_id: _rqProvider.id, service_item_id, service_category, description, location, scheduled_at, estimated_hours, emergency,
         pickup_lat: _rqPickupCoords ? _rqPickupCoords.lat : null, pickup_lng: _rqPickupCoords ? _rqPickupCoords.lng : null,
       }),
     });
