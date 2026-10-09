@@ -31,4 +31,23 @@ test.describe('county filtering', () => {
     expect(options.length).toBeGreaterThanOrEqual(48); // "Any Location" + 47 counties
     expect(options).toContain('Turkana'); // spot-check a county far outside the old hardcoded 6
   });
+
+  // county-typeahead.js: progressively enhances #adv-loc (and #lp-county,
+  // #ab-county) into a type-to-filter combo. The real <select> stays in the
+  // DOM underneath, hidden, as the actual source of truth -- this confirms
+  // both that typing filters the visible list AND that picking a result
+  // really sets the underlying select's value, not just the display text.
+  test('typing into the Location filter narrows the list and selecting a match sets the real value', async ({ page }) => {
+    await page.goto('/for-sale');
+    await page.locator('button:has-text("Advanced Filters")').click();
+    const input = page.locator('[data-ta-input="adv-loc"]');
+    await input.click();
+    await input.fill('tur');
+    const list = page.locator('[data-ta-list="adv-loc"]');
+    await expect(list).toContainText('Turkana');
+    await expect(list).not.toContainText('Nairobi');
+    await list.getByText('Turkana', { exact: true }).click();
+    await expect(input).toHaveValue('Turkana');
+    await expect(page.locator('#adv-loc')).toHaveValue('Turkana');
+  });
 });
