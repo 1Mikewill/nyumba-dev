@@ -33,7 +33,11 @@ test.describe('Unified Add a Property modal — replacing "+ Add to OMARI"', () 
     await expect(page.locator('#ab-type-wrap')).toBeVisible();
     await page.selectOption('#ab-type', 'buy');
     await page.fill('#ab-title', 'Greenview Apartments E2E');
-    await page.selectOption('#ab-county', 'Nairobi');
+    // #ab-county is progressively enhanced by county-typeahead.js -- the
+    // real <select> is hidden, so drive it through its visible input/list.
+    await page.locator('[data-ta-input="ab-county"]').click();
+    await page.locator('[data-ta-input="ab-county"]').fill('Nairobi');
+    await page.locator('[data-ta-list="ab-county"]').getByText('Nairobi', { exact: true }).click();
     await page.fill('#ab-town', 'Kilimani');
 
     await page.locator('#m-add-building button:has-text("+ Add Unit Type")').click();
@@ -89,7 +93,9 @@ test.describe('Unified Add a Property modal — replacing "+ Add to OMARI"', () 
     await expect(page.locator('#m-add-building')).toHaveClass(/op/);
     await page.selectOption('#ab-type', 'rent');
     await page.fill('#ab-title', 'Solo Rental Unit E2E');
-    await page.selectOption('#ab-county', 'Mombasa');
+    await page.locator('[data-ta-input="ab-county"]').click();
+    await page.locator('[data-ta-input="ab-county"]').fill('Mombasa');
+    await page.locator('[data-ta-list="ab-county"]').getByText('Mombasa', { exact: true }).click();
     await page.fill('#ab-town', 'Nyali');
 
     await page.locator('#m-add-building button:has-text("+ Add Unit Type")').click();

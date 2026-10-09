@@ -40,7 +40,11 @@ test.describe('Host role and Host Dashboard', () => {
     // A host's type choice is pre-set to Stay and hidden, not asked for.
     await expect(page.locator('#ab-type-wrap')).toBeHidden();
     await page.fill('#ab-title', 'E2E Test Hotel');
-    await page.selectOption('#ab-county', 'Nairobi');
+    // #ab-county is progressively enhanced by county-typeahead.js -- the
+    // real <select> is hidden, so drive it through its visible input/list.
+    await page.locator('[data-ta-input="ab-county"]').click();
+    await page.locator('[data-ta-input="ab-county"]').fill('Nairobi');
+    await page.locator('[data-ta-list="ab-county"]').getByText('Nairobi', { exact: true }).click();
     await page.fill('#ab-town', 'Westlands');
     await page.locator('#m-add-building button:has-text("+ Add Unit Type")').click();
     await page.locator('#m-add-building button:has-text("+ Add Unit Type")').click();
@@ -77,7 +81,9 @@ test.describe('Host role and Host Dashboard', () => {
 
     await page.locator('#host-dashboard button:has-text("Add a Property")').click();
     await page.fill('#ab-title', 'Solo Studio Stay');
-    await page.selectOption('#ab-county', 'Nairobi');
+    await page.locator('[data-ta-input="ab-county"]').click();
+    await page.locator('[data-ta-input="ab-county"]').fill('Nairobi');
+    await page.locator('[data-ta-list="ab-county"]').getByText('Nairobi', { exact: true }).click();
     await page.fill('#ab-town', 'Kilimani');
     await page.locator('#m-add-building button:has-text("+ Add Unit Type")').click();
     const card = page.locator('#ab-unit-types > div').first();
