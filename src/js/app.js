@@ -4364,7 +4364,6 @@ function setStaysTab(tab) {
   if (tab === 'destinations') renderDestinations();
   if (tab === 'medium')       renderMediumStays();
   if (tab === 'corporate')    loadListingsGrid('g-corporate-stays', 'stay', null, null, 'corporate stays');
-  if (tab === 'host')         loadHostDashboard();
 }
 
 function filterStays(el, cat) {

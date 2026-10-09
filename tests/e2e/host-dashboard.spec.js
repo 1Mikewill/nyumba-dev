@@ -101,6 +101,39 @@ test.describe('Host role and Host Dashboard', () => {
     expect(created.type).toBe('stay');
   });
 
+  // Pricing & Reports -- Dynamic Pricing, Verification Tiers, and the KRA
+  // Tax Report used to live on the public Stays page's Host tab, duplicated
+  // alongside a stats row that was itself already duplicated here. Moved
+  // wholesale into the real Host Dashboard; the Stays page's Host tab is now
+  // just an honest entry point (get started, or jump to your dashboard).
+  test('Pricing & Reports tools live on the Host Dashboard, and the Stays page Host tab is a real entry point, not a duplicate', async ({ page, request }) => {
+    test.setTimeout(60000);
+    const email = `host_pricing_${Date.now()}@example.com`;
+    const reg = await request.post('/api/auth/register', {
+      data: { name: 'Host Pricing Test', email, password: 'Omari9!Falcon2', phone: '0700999111', role: 'host' },
+    }).then(r => r.json());
+
+    await page.goto('/');
+    await page.evaluate(token => localStorage.setItem('omari_token', token), reg.token);
+    await page.goto('/host-dashboard');
+    await expect(page.locator('#host-dashboard')).toHaveClass(/act/, { timeout: 10000 });
+
+    await expect(page.locator('#host-dashboard')).toContainText('Dynamic Pricing Suggestions');
+    await expect(page.locator('#host-dashboard')).toContainText('Property Verification Tiers');
+    await expect(page.locator('#host-dashboard')).toContainText('KRA Tax Report');
+    await expect(page.locator('#kra-year option')).not.toHaveCount(0);
+
+    // The Stays page's Host tab no longer duplicates any of this -- just a
+    // CTA that routes a signed-in host straight to the real dashboard.
+    await page.goto('/stays');
+    await page.locator('#stab-host').click();
+    await expect(page.locator('#stays-panel-host')).toBeVisible();
+    await expect(page.locator('#stays-panel-host')).not.toContainText('Dynamic Pricing');
+    await expect(page.locator('#stays-panel-host')).not.toContainText('KRA Tax Report');
+    await page.locator('#stays-panel-host button:has-text("Go to Host Dashboard")').click();
+    await expect(page.locator('#host-dashboard')).toHaveClass(/act/, { timeout: 10000 });
+  });
+
   // "Share & Activate a Listing" -- replaces two cards that used to live on
   // the public Stays page's Host tab and were pure fakes (a hardcoded
   // 'omari.co.ke/stay/my-property-12' string, and a "Configure Stay Listing"

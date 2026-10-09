@@ -20,8 +20,10 @@
 import { escapeHtml } from '../rendering.js';
 import { T } from '../ui-primitives.js';
 import { DEFAULT_STAY_COMMISSION_RATE, formatRatePct } from '../../../shared/commission-rates.js';
+import { kraYearRange } from './stays.js';
 
 const COMMISSION_PCT = formatRatePct(DEFAULT_STAY_COMMISSION_RATE);
+const KRA_YEAR_OPTIONS = kraYearRange().map(y => `<option value="${y}">${y}</option>`).join('');
 
 export function renderHostDashboardPage() {
   const root = document.getElementById('host-dashboard');
@@ -68,7 +70,79 @@ export function renderHostDashboardPage() {
         <div style="font-family:'Playfair Display',serif;font-size:19px;font-weight:700;color:var(--dark);">Facilities</div>
         <button class="btn bg" style="background:var(--sur2);" onclick="openAddFacilityModal()">🤝 Add a Facility</button>
       </div>
-      <div id="host-facilities-full"></div>
+      <div id="host-facilities-full" style="margin-bottom:32px;"></div>
+
+      <div style="font-family:'Playfair Display',serif;font-size:19px;font-weight:700;color:var(--dark);margin-bottom:16px;">Pricing &amp; Reports</div>
+      <div style="display:grid;grid-template-columns:1.5fr 1fr;gap:20px;align-items:start;">
+        <div>
+          <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:20px;margin-bottom:16px;">
+            <div style="font-weight:700;font-size:14px;margin-bottom:4px;">💹 Dynamic Pricing Suggestions</div>
+            <div style="font-size:12.5px;color:var(--stone);margin-bottom:14px;">See how your rate compares to comparable properties nearby</div>
+            <div style="display:flex;gap:8px;margin-bottom:12px;">
+              <input class="fi" id="dp-listing-id" placeholder="Enter listing ID" style="flex:1;font-size:12.5px;">
+              <button class="btn bg" style="font-size:12.5px;" onclick="fetchPricingSuggestion()">Check →</button>
+            </div>
+            <div id="dp-result" style="display:none;">
+              <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px;">
+                <div style="background:var(--sur2);border-radius:8px;padding:10px;text-align:center;">
+                  <div style="font-size:11px;color:var(--stone);margin-bottom:3px;">YOUR RATE</div>
+                  <div style="font-weight:700;color:var(--dark);" id="dp-your-rate">—</div>
+                </div>
+                <div style="background:var(--sur2);border-radius:8px;padding:10px;text-align:center;">
+                  <div style="font-size:11px;color:var(--stone);margin-bottom:3px;">MARKET AVG</div>
+                  <div style="font-weight:700;color:var(--dark);" id="dp-market-avg">—</div>
+                </div>
+                <div style="background:#E8F5E9;border-radius:8px;padding:10px;text-align:center;">
+                  <div style="font-size:11px;color:#1B4332;margin-bottom:3px;">SUGGESTED</div>
+                  <div style="font-weight:700;color:#1B4332;" id="dp-suggested">—</div>
+                </div>
+              </div>
+              <div id="dp-insight" style="font-size:12.5px;color:var(--stone);"></div>
+            </div>
+          </div>
+
+          <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:20px;">
+            <div style="font-weight:700;font-size:14px;margin-bottom:12px;">🏅 Property Verification Tiers</div>
+            <div style="display:flex;flex-direction:column;gap:10px;">
+              <div style="display:flex;align-items:center;gap:12px;padding:10px;background:var(--sur2);border-radius:8px;">
+                <div style="font-size:18px;">🔵</div>
+                <div>
+                  <div style="font-weight:600;font-size:13px;">OMARI Listed</div>
+                  <div style="font-size:11.5px;color:var(--stone);">Basic listing - no inspection required</div>
+                </div>
+              </div>
+              <div style="display:flex;align-items:center;gap:12px;padding:10px;background:#FFF3CD;border-radius:8px;">
+                <div style="font-size:18px;">🟡</div>
+                <div>
+                  <div style="font-weight:600;font-size:13px;">OMARI Verified</div>
+                  <div style="font-size:11.5px;color:var(--stone);">Physical inspection - WiFi test, appliances, security check</div>
+                </div>
+              </div>
+              <div style="display:flex;align-items:center;gap:12px;padding:10px;background:#E8F5E9;border-radius:8px;">
+                <div style="font-size:18px;">🟢</div>
+                <div>
+                  <div style="font-weight:600;font-size:13px;">OMARI Select</div>
+                  <div style="font-size:11.5px;color:var(--stone);">Top 10% rated - featured placement, premium search ranking</div>
+                </div>
+              </div>
+            </div>
+            <button class="btn bg" style="width:100%;justify-content:center;margin-top:14px;font-size:12.5px;" onclick="T('Verification request submitted! Our team will contact you within 48 hours.')">Request Property Inspection →</button>
+          </div>
+        </div>
+        <div>
+          <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:20px;">
+            <div style="font-weight:700;font-size:14px;margin-bottom:4px;">🧾 KRA Tax Report</div>
+            <div style="font-size:12.5px;color:var(--stone);margin-bottom:14px;">One-click annual rental income export, formatted for KRA self-assessment. VAT threshold alerts included.</div>
+            <div style="display:flex;gap:8px;margin-bottom:12px;">
+              <select class="fi" id="kra-year" style="flex:1;font-size:12.5px;">
+                ${KRA_YEAR_OPTIONS}
+              </select>
+              <button class="btn bg" style="font-size:12.5px;" onclick="generateKRAReport()">Generate →</button>
+            </div>
+            <div id="kra-report-result" style="display:none;font-size:12.5px;line-height:1.7;"></div>
+          </div>
+        </div>
+      </div>
     </div>
   `;
 }
