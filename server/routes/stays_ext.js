@@ -17,15 +17,30 @@ router.get('/listings', async (req, res) => {
     const { category, location, min_nights, max_price, target_guest,
             verification_tier, limit = 30, offset = 0 } = req.query;
 
+    // Joined to users, same as GET /api/listings -- without this, every row
+    // here was missing agent_name/agent_phone entirely, which silently drops
+    // the real card's WhatsApp button and agent footer (found while wiring
+    // the Monthly Stays tab to this endpoint for the first time; nothing had
+    // ever rendered this route's rows through the real card before).
     let query = db('stays_listings as sl')
       .join('listings as l', 'sl.listing_id', 'l.id')
+      .join('users as u', 'l.agent_id', 'u.id')
       .where('l.status', 'live')
+      // sl.verification_tier is deliberately left out of this select: it's a
+      // separate, older concept (stays_listings' own 'listed'/'verified'/
+      // 'select' tier, never actually populated by anything) that shares a
+      // column name with the real listing verification system (l.verification_tier,
+      // written by real admin review, 'none'/'verified'/etc.). Selecting both
+      // under l.* plus an explicit sl.verification_tier silently let the dead
+      // stays-only value overwrite the real one in every row this route
+      // returns -- a real listing's actual ✓ Verified badge would never have
+      // shown correctly for anything fetched through this endpoint.
       .select(
-        'l.*',
+        'l.*', 'u.name as agent_name', 'u.phone as agent_phone', 'u.role as agent_role',
         'sl.stay_category', 'sl.weekly_rate', 'sl.monthly_rate',
         'sl.target_guest', 'sl.min_nights', 'sl.max_nights',
         'sl.wifi_speed_mbps', 'sl.no_cleaning_fee_monthly',
-        'sl.verification_tier', 'sl.direct_booking_link'
+        'sl.direct_booking_link'
       )
       .orderBy('l.featured', 'desc')
       .orderBy('l.views', 'desc')
@@ -350,7 +365,10 @@ router.get('/kra-report', requireAuth, async (req, res) => {
       },
       monthly_breakdown: monthly,
       bookings,
-      kra_note: 'Rental income is subject to Withholding Tax (10%) or rental income tax. ' +
+      // Monthly Rental Income (MRI) tax was cut from 10% to 7.5% of gross
+      // income, effective January 2024 -- this used to quote the old rate,
+      // real guidance going onto a real host's real tax filing.
+      kra_note: 'Residential rental income is subject to Monthly Rental Income (MRI) tax at 7.5% of gross income. ' +
                 'Hosts earning above KES 5M annually must register for VAT. ' +
                 'Consult a certified public accountant for your specific situation.',
     });
