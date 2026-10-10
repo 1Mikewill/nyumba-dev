@@ -63,6 +63,7 @@ export function renderServicesPage() {
       <div class="fc" onclick="filterSvcs(this,'carpentry')">🔨 Carpentry</div>
       <div class="fc" onclick="filterSvcs(this,'landscaping')">🌿 Landscaping</div>
       <div class="fc" onclick="filterSvcs(this,'security')">🔒 Security</div>
+      <div class="fc" onclick="filterSvcs(this,'interior_design')">🎨 Interior Design</div>
     </div>
     <div class="sg" id="g-svc"></div>
 

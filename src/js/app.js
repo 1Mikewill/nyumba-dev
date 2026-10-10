@@ -594,7 +594,7 @@ function renderAll(){
   // setTgl() (Properties) and the SP() page-show hooks (Land, Stays).
   loadBookProviders(); renderAgents();
   renderHomeAgents(); renderWish(); renderRecentlyViewed();
-  renderDecor(); renderRequests(); renderMsgThreads();
+  renderRequests(); renderMsgThreads();
   loadPlatformStats();
 }
 
@@ -1360,7 +1360,6 @@ function SP(id,btn){
   if(id==='bookings')        renderBookings();
   if(id==='home')            renderRecentlyViewed();
   if(id==='land')            loadListingsGrid('g-land', 'land', null, null, 'land parcels');
-  if(id==='decor')           { if(typeof renderDecor==='function') renderDecor(); }
   if(id==='messages')        { if(typeof renderMsgThreads==='function'){ renderMsgThreads(); openThread('t1', false); } }
   if(id==='requests')        { if(typeof renderRequests==='function') renderRequests(); }
   if(id==='user-dashboard')  { if(typeof renderUserDashboardPage==='function') renderUserDashboardPage(); }
@@ -2008,39 +2007,15 @@ function renderAgentDashboard(){
 // FINAL INIT — after ALL patches are applied
 // ══════════════════════════════════════════════════
 
-// ══════════════════════════════════════════════════
-// INTERIOR DECOR MARKETPLACE DATA + RENDER
-// ══════════════════════════════════════════════════
-// skill: the real /api/services/market/providers skill value this decor
-// category maps onto (see #prov-skill-filter). '' means no clean 1:1 skill
-// exists for that category (Renovation, Smart Home) -- shows all providers
-// rather than guessing wrong, same reasoning as SVC_CATEGORY_SKILL above.
-var DECOR_SERVICES=[
-  {icon:'🎨',col:'sp2',n:'Full Interior Design',desc:'Complete space planning, material selection, and project management for your home or office.',provs:'Studio Nia Kenya',price:'From KES 45,000',r:'4.9',pct:'28+',skill:'interior_design'},
-  {icon:'🛋️',col:'sam',n:'Furniture & Fitout',desc:'Custom furniture sourcing, wardrobes, fitted kitchens and bespoke joinery.',provs:'Nairobi Woodcraft',price:'From KES 25,000',r:'4.8',pct:'42+',skill:'carpentry'},
-  {icon:'🖼️',col:'sb',n:'Design Consultation',desc:'2-hour expert session covering colour palettes, layout, and materials for any room.',provs:'Décor Experts Kenya',price:'From KES 8,000',r:'4.9',pct:'65+',skill:'interior_design'},
-  {icon:'🏗️',col:'srd',n:'Renovation & Remodelling',desc:'Kitchen and bathroom renovations, room conversions, and structural alterations.',provs:'BuildRight Kenya',price:'From KES 60,000',r:'4.7',pct:'19+',skill:''},
-  {icon:'🌱',col:'sg2',n:'Outdoor & Landscaping',desc:'Garden design, patios, outdoor kitchens, pergolas and water features.',provs:'GreenScape Nairobi',price:'From KES 30,000',r:'4.8',pct:'35+',skill:'landscaping'},
-  {icon:'💡',col:'stl',n:'Smart Home Setup',desc:'Automated lighting, climate control, security systems and home entertainment integration.',provs:'SmartHome Kenya',price:'From KES 55,000',r:'4.7',pct:'22+',skill:''},
-];
-
-function renderDecor(){
-  var el=document.getElementById('g-decor');if(!el)return;
-  el.innerHTML=DECOR_SERVICES.map(function(s){
-    return '<div class="sc"><div class="sic '+s.col+'">'+s.icon+'</div>'
-      +'<div class="sn">'+s.n+'</div>'
-      +'<div class="sds">'+s.desc+'</div>'
-      +'<div class="spv">👤 '+s.provs+'</div>'
-      +'<div class="spr">'+s.price+'</div>'
-      +'<div class="srt">⭐ '+s.r+' · '+s.pct+' designers</div>'
-      +'<button class="sbt" onclick="openDecorBooking('+JSON.stringify(s.skill)+')">Book Consultation</button></div>';
-  }).join('');
-}
-
-// Second surface of the same P0 fake-payment issue (this used to call the
-// now-deleted OS(), same fake #m-mpesa PIN pad). Routes into the real
-// provider marketplace instead -- same booking + STK payment path the
-// Services page uses, pre-filtered to the closest matching real skill.
+// The standalone "Interior Decor Marketplace" page (#decor) this used to
+// drive was entirely fabricated content -- invented provider names, ratings
+// and counts (DECOR_SERVICES), wrapping a filter chip bar that wasn't wired
+// to anything. Interior Design was already a real category inside the
+// Services marketplace (src/js/pages/services.js's #prov-skill-filter and,
+// now, its Book-tab chips too) the whole time -- the only real thing #decor
+// ever did was redirect into it. Retired the fake page; this function is now
+// the direct entry point (footer link) into that real category, same real
+// provider-marketplace + STK payment path the rest of Services uses.
 function openDecorBooking(skill){
   SP('services');
   setSvcTab('providers');
@@ -3606,7 +3581,6 @@ document.querySelectorAll('.fln').forEach(function(l){
   // price index). No footer link carries that label any more either.
   if(t==='🗺️ Map Search')                    l.onclick=function(){SP('map-search');};
   if(t==='🔔 Property Alerts')                l.onclick=function(){SP('alerts');};
-  if(t==='🎨 Interior Decor')               l.onclick=function(){SP('decor');};
 });
 
 // Robust scroll lock for anything that opens as a full-viewport overlay on
@@ -4268,7 +4242,6 @@ window.rg=rg;
 window.renderAll=renderAll;
 window.renderHomeAgents=renderHomeAgents;
 window.renderMsgThreads=renderMsgThreads;
-window.renderDecor=renderDecor;
 window.renderRequests=renderRequests;
 window.renderAgentDashboard=renderAgentDashboard;
 window.renderWish=renderWish;

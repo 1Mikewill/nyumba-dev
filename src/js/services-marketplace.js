@@ -273,6 +273,7 @@ export async function loadProviders() {
 const SVC_CATEGORY_SKILL = {
   all: '', plumbing: 'plumbing', electrical: 'electrical', cleaning: 'cleaning',
   carpentry: 'carpentry', landscaping: 'landscaping', security: 'security_cctv',
+  interior_design: 'interior_design',
 };
 export async function loadBookProviders() {
   const el = document.getElementById('g-svc');
