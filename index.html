@@ -141,24 +141,47 @@
   </div>
 </nav>
 <div class="mmn" id="mm">
-  <div class="mnl" onclick="SP('home');this.closest('#mm').classList.remove('op')">🏠 Home</div>
-  <div class="mnl" onclick="SP('properties');setTgl('buy');this.closest('#mm').classList.remove('op')">🏢 Properties</div>
-  <div class="mnl" onclick="SP('map-search');this.closest('#mm').classList.remove('op')">🗺️ Map Search</div>
-  <div class="mnl" onclick="SP('stays');this.closest('#mm').classList.remove('op')">🌴 Stays</div>
-  <div class="mnl" onclick="SP('land');this.closest('#mm').classList.remove('op')">📐 Land &amp; Plots</div>
-  <div class="mnl" onclick="SP('services');this.closest('#mm').classList.remove('op')">🔧 Services</div>
-  <div class="mnl" onclick="SP('decor');this.closest('#mm').classList.remove('op')">🎨 Interior Decor</div>
-  <div class="mnl" onclick="SP('agents');this.closest('#mm').classList.remove('op')">👤 Agents</div>
-  <div class="mnl" onclick="SP('blog');this.closest('#mm').classList.remove('op')">📰 Blog &amp; Insights</div>
-  <div class="mnl" onclick="SP('alerts');this.closest('#mm').classList.remove('op')">🔔 Property Alerts</div>
-  <div class="mnl" onclick="SP('requests');this.closest('#mm').classList.remove('op')">🏘️ Property Requests</div>
-  <div class="mnl" onclick="SP('messages');this.closest('#mm').classList.remove('op')">💬 Messages</div>
-  <div class="mnl" onclick="SP('wishlist');this.closest('#mm').classList.remove('op')">♡ Saved Properties</div>
-  <div class="mnl" onclick="SP('bookings');this.closest('#mm').classList.remove('op')">📅 My Bookings</div>
-  <div class="mnl" onclick="SP('agent-dashboard');this.closest('#mm').classList.remove('op')">📋 Agent CRM</div>
+  <div class="ldp-nav-group" id="mm-grp-browse">
+    <div class="ldp-nav-label" onclick="toggleNavGroup(this)">Browse <span class="ldp-nav-chevron">▾</span></div>
+    <div class="ldp-nav-group-items">
+      <div class="mnl" onclick="SP('home');this.closest('#mm').classList.remove('op')">🏠 Home</div>
+      <div class="mnl" onclick="SP('properties');setTgl('buy');this.closest('#mm').classList.remove('op')">🏢 Properties</div>
+      <div class="mnl" onclick="SP('map-search');this.closest('#mm').classList.remove('op')">🗺️ Map Search</div>
+      <div class="mnl" onclick="SP('stays');this.closest('#mm').classList.remove('op')">🌴 Stays</div>
+      <div class="mnl" onclick="SP('land');this.closest('#mm').classList.remove('op')">📐 Land &amp; Plots</div>
+      <div class="mnl" onclick="SP('services');this.closest('#mm').classList.remove('op')">🔧 Services</div>
+      <div class="mnl" onclick="SP('agents');this.closest('#mm').classList.remove('op')">👤 Agents</div>
+      <div class="mnl" onclick="SP('blog');this.closest('#mm').classList.remove('op')">📰 Blog &amp; Insights</div>
+    </div>
+  </div>
+
+  <!-- Dynamic label/target set by updateNavAuthButton() (auth.js) -- "My
+       Account" + dashboard link when signed in, "Login / Sign Up" when not.
+       Kept outside the collapsible groups, same prominence as the desktop
+       nav's own standalone Account button. -->
   <div class="mnl" id="nav-account-btn-mobile" onclick="SP('account');this.closest('#mm').classList.remove('op')">👤 My Account</div>
-  <div class="mnl" onclick="SP('list-property');this.closest('#mm').classList.remove('op')">➕ List a Property</div>
-  <div class="mnl" onclick="SP('signin');this.closest('#mm').classList.remove('op')">🔑 Sign In</div>
+
+  <!-- Signed-in only -- entire group hidden for guests by updateNavAuthButton(). -->
+  <div class="ldp-nav-group collapsed" id="mm-grp-account">
+    <div class="ldp-nav-label" onclick="toggleNavGroup(this)">My Account <span class="ldp-nav-chevron">▾</span></div>
+    <div class="ldp-nav-group-items">
+      <div class="mnl" id="nav-wishlist-mobile" onclick="SP('wishlist');this.closest('#mm').classList.remove('op')">♡ Saved Properties</div>
+      <div class="mnl" id="nav-bookings-btn-mobile" onclick="SP('bookings');this.closest('#mm').classList.remove('op')">📅 My Bookings</div>
+      <div class="mnl" id="nav-alerts-mobile" onclick="SP('alerts');this.closest('#mm').classList.remove('op')">🔔 Property Alerts</div>
+      <div class="mnl" id="nav-requests-mobile" onclick="SP('requests');this.closest('#mm').classList.remove('op')">🏘️ Property Requests</div>
+      <div class="mnl" id="nav-messages-mobile" onclick="SP('messages');this.closest('#mm').classList.remove('op')">💬 Messages</div>
+    </div>
+  </div>
+
+  <!-- Signed-in + role-gated -- hidden entirely for guests, and for a role
+       (e.g. buyer) with neither item visible. -->
+  <div class="ldp-nav-group collapsed" id="mm-grp-manage">
+    <div class="ldp-nav-label" onclick="toggleNavGroup(this)">List &amp; Manage <span class="ldp-nav-chevron">▾</span></div>
+    <div class="ldp-nav-group-items">
+      <div class="mnl" id="nav-list-btn-mobile" onclick="SP('list-property');this.closest('#mm').classList.remove('op')">➕ List a Property</div>
+      <div class="mnl" id="nav-agentcrm-btn-mobile" onclick="SP('agent-dashboard');this.closest('#mm').classList.remove('op')">📋 Agent CRM</div>
+    </div>
+  </div>
 </div>
 
 <!-- MODALS -->
@@ -921,7 +944,7 @@
       <div class="fct">Platform</div>
       <div class="fln" onclick="SP('agents')">Find an Agent</div>
       <div class="fln" onclick="SP('services')">Home Services</div>
-      <div class="fln" onclick="SP('decor')">🎨 Interior Decor</div>
+      <div class="fln" onclick="openDecorBooking('interior_design')">🎨 Interior Design</div>
       <div class="fln" onclick="SP('requests')">🏘️ Property Requests</div>
     </div>
     <div>
@@ -1022,29 +1045,6 @@
   </div>
 
 </div>
-
-<!-- ═══ INTERIOR DECOR MARKETPLACE ═══ -->
-<div id="decor" class="page"><div class="sec">
-  <div class="st" style="margin-bottom:4px;">Interior <span>Decor</span></div>
-  <div class="ssub" style="margin-bottom:24px;">Browse and book Kenya's top interior designers and decorators</div>
-  <div class="fb" style="margin-bottom:28px;">
-    <div class="fc on" onclick="setF(this)">All</div>
-    <div class="fc" onclick="setF(this)">Full Fitout</div>
-    <div class="fc" onclick="setF(this)">Furniture</div>
-    <div class="fc" onclick="setF(this)">Consultation</div>
-    <div class="fc" onclick="setF(this)">Kitchen</div>
-    <div class="fc" onclick="setF(this)">Outdoor</div>
-  </div>
-  <div class="sg" id="g-decor"></div>
-  <div style="margin-top:48px;">
-    <div class="shdr"><div><div class="st" style="font-size:24px;">How it <span>works</span></div></div></div>
-    <div class="list-steps">
-      <div class="lst-step"><div class="lst-num">1</div><div class="lst-title">Browse designers</div><div class="lst-desc">View portfolios, ratings, and price ranges from verified interior designers across Kenya.</div></div>
-      <div class="lst-step"><div class="lst-num">2</div><div class="lst-title">Book a consultation</div><div class="lst-desc">Schedule a free or paid consultation - in-person or virtual - to discuss your space and vision.</div></div>
-      <div class="lst-step"><div class="lst-num">3</div><div class="lst-title">Get it done</div><div class="lst-desc">Approve the design proposal, pay securely via M-Pesa, and track your project to completion.</div></div>
-    </div>
-  </div>
-</div></div>
 
 <!-- ═══ MESSAGING / INBOX ═══ -->
 <div id="messages" class="page"><div class="sec">

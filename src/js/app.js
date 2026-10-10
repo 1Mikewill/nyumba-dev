@@ -55,7 +55,7 @@ window.confirmCancelBooking = confirmCancelBooking;
 // there).
 import {
   loadRealProperties, loadListingsGrid, showRealListingQuickView,
-  openRealPropertyGallery, rvOpenGallery, rvOpenShare,
+  openRealPropertyGallery, rvOpenGallery, rvOpenShare, loadMediumStaysGrid,
 } from './listings.js';
 
 // Same reasoning as the booking-payment.js block above: these are referenced
@@ -466,14 +466,6 @@ const PROPS={
   stay3:{n:'Mt. Kenya Forest Retreat',l:'Nanyuki, Laikipia',p:'KES 9,500',s:'/night',bdg:'BnB & Stays',bc:'bby',ic:'inn',beds:2,baths:2,sz:'4 guests',nightly:9500,cleanFee:1500,rating:'4.7 (28 reviews)',ag:'agt-jm',t:'stay',feat:['Forest Walks','Fireplace','Mountain Views','Trekking','Bird Watching','Organic Garden','Sauna','Stargazing']},
   stay4:{n:'Mombasa Old Town Riad',l:'Old Town, Mombasa',p:'KES 7,500',s:'/night',bdg:'BnB & Stays',bc:'bby',ic:'ims',beds:2,baths:1,sz:'4 guests',nightly:7500,cleanFee:1000,rating:'4.6 (19 reviews)',ag:'agt-fw',t:'stay',feat:['Rooftop Terrace','A/C','Historic Views','Daily Breakfast','City Tours','Near Fort Jesus','Cultural Experience','Secure Parking']},
   stay5:{n:'Naivasha Lake House',l:'Naivasha, Nakuru',p:'KES 11,000',s:'/night',bdg:'BnB & Stays',bc:'bby',ic:'ims',beds:3,baths:2,sz:'6 guests',nightly:11000,cleanFee:1800,rating:'4.7 (22 reviews)',ag:'agt-dk',t:'stay',feat:['Lake Views','Kayaks & Canoes','Fishing Gear','Bonfire Area','BBQ','Generator','Solar Water Heater','Private Jetty']},
-  // Monthly Stays tab (MEDIUM_STAYS below) reuses these PROPS entries for its
-  // Tour/Share buttons -- openVirtualTour2()/openShareModal() both key off
-  // PROPS[id], so a mock listing needs an entry here to use either, same as
-  // every other mock card in the app. Same ids and figures as MEDIUM_STAYS.
-  ms1:{n:'Furnished 2-Bed — Kilimani',l:'Kilimani, Nairobi',p:'KES 4,500',s:'/night',bdg:'BnB & Stays',bc:'bby',ic:'id',beds:2,baths:2,sz:'4 guests',nightly:4500,cleanFee:0,rating:'4.8 (14 reviews)',ag:'agt-fw',t:'stay',feat:['50Mbps WiFi','Ergonomic workspace','Smart TV','Backup power','Secure parking']},
-  ms2:{n:'Corporate Suite — Westlands',l:'Westlands, Nairobi',p:'KES 6,500',s:'/night',bdg:'BnB & Stays',bc:'bby',ic:'iab',beds:1,baths:1,sz:'2 guests',nightly:6500,cleanFee:0,rating:'4.9 (21 reviews)',ag:'agt-fw',t:'stay',feat:['80Mbps fibre','KRA receipts','Conference room access','Gym','Concierge']},
-  ms3:{n:'3-Bed Family Home — Karen',l:'Karen, Nairobi',p:'KES 8,500',s:'/night',bdg:'BnB & Stays',bc:'bby',ic:'inn',beds:3,baths:2,sz:'6 guests',nightly:8500,cleanFee:0,rating:'4.9 (9 reviews)',ag:'agt-fw',t:'stay',feat:['Garden','Swimming pool','Staff quarters','Safe neighbourhood',"Near int'l schools"]},
-  ms4:{n:'Studio — Kileleshwa',l:'Kileleshwa, Nairobi',p:'KES 3,200',s:'/night',bdg:'BnB & Stays',bc:'bby',ic:'ims',beds:1,baths:1,sz:'2 guests',nightly:3200,cleanFee:0,rating:'4.6 (11 reviews)',ag:'agt-fw',t:'stay',feat:['40Mbps WiFi','Furnished','Near CBD','Balcony','Secure compound']},
   land1:{n:'Prime Residential Plot',l:'Ruaka, Kiambu',p:'KES 8,000,000',s:'',bdg:'Land',bc:'bbl',ic:'il',beds:null,baths:null,sz:'1/8 Acre',ag:'agt-jm',t:'land',raw:8000000,zoning:'Residential',feat:['Ready Title Deed','All-Weather Road','Electricity','Water Access','Serene Area','Near Schools','Build Ready','Fenced']},
   land2:{n:'2-Acre Agricultural Land',l:'Juja, Kiambu',p:'KES 4,500,000',s:'',bdg:'Land',bc:'bbl',ic:'ip',beds:null,baths:null,sz:'2 Acres',ag:'agt-cn',t:'land',raw:4500000,zoning:'Agricultural',feat:['Ready Title','Borehole','Fertile Soil','River Access','Farm Road','Near Highway','Electricity Nearby','Horticulture']},
   land3:{n:'Beachside Commercial Plot',l:'Malindi, Kilifi',p:'KES 22,000,000',s:'',bdg:'Land',bc:'bbl',ic:'id',beds:null,baths:null,sz:'0.5 Acres',ag:'agt-fw',t:'land',raw:22000000,zoning:'Commercial',feat:['Ocean Frontage','Ready Title','Commercial Zone','Tourism Zone','High ROI','Road Frontage','Electricity','High Demand']},
@@ -602,7 +594,7 @@ function renderAll(){
   // setTgl() (Properties) and the SP() page-show hooks (Land, Stays).
   loadBookProviders(); renderAgents();
   renderHomeAgents(); renderWish(); renderRecentlyViewed();
-  renderDecor(); renderRequests(); renderMsgThreads();
+  renderRequests(); renderMsgThreads();
   loadPlatformStats();
 }
 
@@ -846,6 +838,19 @@ function realPropCard(row){
   };
   var loc = (row.town||row.area||'') + (row.county ? ', '+row.county : '');
   var priceLabel = 'KES '+Number(row.price).toLocaleString()+(row.type==='rent'?'<span>/mo</span>':row.type==='stay'?'<span>/night</span>':'');
+  // weekly_rate/monthly_rate only ever come from GET /api/stays/ext/listings
+  // (the medium/long-term stays feed) -- absent for every other card, so
+  // this is a no-op everywhere else. The nightly price above stays the
+  // headline; these render as a compact tier strip underneath it, the same
+  // value-at-a-glance a medium-term stay shopper actually wants.
+  var stayRatesHtml = '';
+  if(row.type==='stay' && (row.weekly_rate || row.monthly_rate)){
+    var tiers = [];
+    tiers.push('<div style="text-align:center;background:var(--sur2);border-radius:8px;padding:6px;"><div style="font-size:9px;color:var(--stone);">Nightly</div><div style="font-size:11px;font-weight:700;">KES '+Number(row.price).toLocaleString()+'</div></div>');
+    if(row.weekly_rate) tiers.push('<div style="text-align:center;background:var(--sur2);border-radius:8px;padding:6px;"><div style="font-size:9px;color:var(--stone);">Weekly</div><div style="font-size:11px;font-weight:700;">KES '+Number(row.weekly_rate).toLocaleString()+'</div></div>');
+    if(row.monthly_rate) tiers.push('<div style="text-align:center;background:#E8F5E9;border-radius:8px;padding:6px;"><div style="font-size:9px;color:#1B4332;">Monthly</div><div style="font-size:11px;font-weight:700;color:#1B4332;">KES '+Number(row.monthly_rate).toLocaleString()+'</div></div>');
+    stayRatesHtml = '<div style="display:grid;grid-template-columns:repeat('+tiers.length+',1fr);gap:5px;margin:6px 0;">'+tiers.join('')+'</div>';
+  }
   var specs='';
   if(row.bedrooms)  specs+='<span class="psp">🛏 '+row.bedrooms+'</span>';
   if(row.bathrooms) specs+='<span class="psp">🚿 '+row.bathrooms+'</span>';
@@ -872,6 +877,7 @@ function realPropCard(row){
       +'<div class="pn">'+row.title+(row.verification_tier === 'verified' ? ' <span style="background:#2A9D8F;color:#fff;border-radius:10px;padding:1px 8px;font-size:10.5px;">✓ VERIFIED</span>' : '')+'</div>'
       +'<div class="plc">📍 '+loc+'</div>'
       +'<div class="pp">'+priceLabel+'</div>'
+      +stayRatesHtml
       +'<div class="ps">'+specs+'</div>'
       +'<div class="pf">'
         +(row.agent_name ? '<div class="pag"><div class="agn">'+row.agent_name+'</div></div>' : '<span></span>')
@@ -1354,7 +1360,6 @@ function SP(id,btn){
   if(id==='bookings')        renderBookings();
   if(id==='home')            renderRecentlyViewed();
   if(id==='land')            loadListingsGrid('g-land', 'land', null, null, 'land parcels');
-  if(id==='decor')           { if(typeof renderDecor==='function') renderDecor(); }
   if(id==='messages')        { if(typeof renderMsgThreads==='function'){ renderMsgThreads(); openThread('t1', false); } }
   if(id==='requests')        { if(typeof renderRequests==='function') renderRequests(); }
   if(id==='user-dashboard')  { if(typeof renderUserDashboardPage==='function') renderUserDashboardPage(); }
@@ -2002,39 +2007,15 @@ function renderAgentDashboard(){
 // FINAL INIT — after ALL patches are applied
 // ══════════════════════════════════════════════════
 
-// ══════════════════════════════════════════════════
-// INTERIOR DECOR MARKETPLACE DATA + RENDER
-// ══════════════════════════════════════════════════
-// skill: the real /api/services/market/providers skill value this decor
-// category maps onto (see #prov-skill-filter). '' means no clean 1:1 skill
-// exists for that category (Renovation, Smart Home) -- shows all providers
-// rather than guessing wrong, same reasoning as SVC_CATEGORY_SKILL above.
-var DECOR_SERVICES=[
-  {icon:'🎨',col:'sp2',n:'Full Interior Design',desc:'Complete space planning, material selection, and project management for your home or office.',provs:'Studio Nia Kenya',price:'From KES 45,000',r:'4.9',pct:'28+',skill:'interior_design'},
-  {icon:'🛋️',col:'sam',n:'Furniture & Fitout',desc:'Custom furniture sourcing, wardrobes, fitted kitchens and bespoke joinery.',provs:'Nairobi Woodcraft',price:'From KES 25,000',r:'4.8',pct:'42+',skill:'carpentry'},
-  {icon:'🖼️',col:'sb',n:'Design Consultation',desc:'2-hour expert session covering colour palettes, layout, and materials for any room.',provs:'Décor Experts Kenya',price:'From KES 8,000',r:'4.9',pct:'65+',skill:'interior_design'},
-  {icon:'🏗️',col:'srd',n:'Renovation & Remodelling',desc:'Kitchen and bathroom renovations, room conversions, and structural alterations.',provs:'BuildRight Kenya',price:'From KES 60,000',r:'4.7',pct:'19+',skill:''},
-  {icon:'🌱',col:'sg2',n:'Outdoor & Landscaping',desc:'Garden design, patios, outdoor kitchens, pergolas and water features.',provs:'GreenScape Nairobi',price:'From KES 30,000',r:'4.8',pct:'35+',skill:'landscaping'},
-  {icon:'💡',col:'stl',n:'Smart Home Setup',desc:'Automated lighting, climate control, security systems and home entertainment integration.',provs:'SmartHome Kenya',price:'From KES 55,000',r:'4.7',pct:'22+',skill:''},
-];
-
-function renderDecor(){
-  var el=document.getElementById('g-decor');if(!el)return;
-  el.innerHTML=DECOR_SERVICES.map(function(s){
-    return '<div class="sc"><div class="sic '+s.col+'">'+s.icon+'</div>'
-      +'<div class="sn">'+s.n+'</div>'
-      +'<div class="sds">'+s.desc+'</div>'
-      +'<div class="spv">👤 '+s.provs+'</div>'
-      +'<div class="spr">'+s.price+'</div>'
-      +'<div class="srt">⭐ '+s.r+' · '+s.pct+' designers</div>'
-      +'<button class="sbt" onclick="openDecorBooking('+JSON.stringify(s.skill)+')">Book Consultation</button></div>';
-  }).join('');
-}
-
-// Second surface of the same P0 fake-payment issue (this used to call the
-// now-deleted OS(), same fake #m-mpesa PIN pad). Routes into the real
-// provider marketplace instead -- same booking + STK payment path the
-// Services page uses, pre-filtered to the closest matching real skill.
+// The standalone "Interior Decor Marketplace" page (#decor) this used to
+// drive was entirely fabricated content -- invented provider names, ratings
+// and counts (DECOR_SERVICES), wrapping a filter chip bar that wasn't wired
+// to anything. Interior Design was already a real category inside the
+// Services marketplace (src/js/pages/services.js's #prov-skill-filter and,
+// now, its Book-tab chips too) the whole time -- the only real thing #decor
+// ever did was redirect into it. Retired the fake page; this function is now
+// the direct entry point (footer link) into that real category, same real
+// provider-marketplace + STK payment path the rest of Services uses.
 function openDecorBooking(skill){
   SP('services');
   setSvcTab('providers');
@@ -3600,7 +3581,6 @@ document.querySelectorAll('.fln').forEach(function(l){
   // price index). No footer link carries that label any more either.
   if(t==='🗺️ Map Search')                    l.onclick=function(){SP('map-search');};
   if(t==='🔔 Property Alerts')                l.onclick=function(){SP('alerts');};
-  if(t==='🎨 Interior Decor')               l.onclick=function(){SP('decor');};
 });
 
 // Robust scroll lock for anything that opens as a full-viewport overlay on
@@ -3697,10 +3677,6 @@ function getDashboardLabel(){
 
 function updateDashboardLabels(){
   var label = getDashboardLabel();
-  var pl = document.querySelector('.mnl[data-ldp-account]');
-  if(pl) pl.innerHTML = '\u{1F3E2} ' + label;
-  var ll = document.querySelector('#mm [data-ldp]');
-  if(ll) ll.innerHTML = '\u{1F3E2} ' + label;
   var cn = document.querySelector('[data-ldp-cat] .cn');
   if(cn) cn.textContent = label;
   var bt = document.querySelector('.db-title');
@@ -3732,16 +3708,12 @@ window.getSavedListingsCount = function() { return SAVED_LISTING_IDS.size + wish
     if (firstChild) agentDash.querySelector('.sec').insertBefore(banner, firstChild);
   }
 
-  // 3. Add to mobile menu
-  var mm = document.getElementById('mm');
-  if (mm && !mm.querySelector('[data-ldp]')) {
-    var ldpLink = document.createElement('div');
-    ldpLink.className = 'mnl';
-    ldpLink.setAttribute('data-ldp','1');
-    ldpLink.innerHTML = '🏢 ' + getDashboardLabel();
-    ldpLink.onclick = function(){ openDashboardForUser(); mm.classList.remove('op'); };
-    mm.insertBefore(ldpLink, mm.children[1]);
-  }
+  // 3. (Mobile menu dashboard shortcut removed -- #nav-account-btn-mobile,
+  //    now prominently placed near the top of the menu, already goes to the
+  //    same place via updateNavAuthButton()'s dynamic label/target, which
+  //    correctly distinguishes signed-in from guest. This standalone link
+  //    duplicated it and, unlike updateNavAuthButton(), never re-ran after
+  //    login/logout -- a guest briefly saw "🏢 Buyer Dashboard" verbatim.)
 
   // 4. Add to home page category grid
   var cg = document.querySelector('#home .cg');
@@ -4270,7 +4242,6 @@ window.rg=rg;
 window.renderAll=renderAll;
 window.renderHomeAgents=renderHomeAgents;
 window.renderMsgThreads=renderMsgThreads;
-window.renderDecor=renderDecor;
 window.renderRequests=renderRequests;
 window.renderAgentDashboard=renderAgentDashboard;
 window.renderWish=renderWish;
@@ -4287,7 +4258,6 @@ window.updateRadius=updateRadius;
 window.filterStays=filterStays;
 window.setStaysTab=setStaysTab;
 window.openDestination=openDestination;
-window.renderMediumStays=renderMediumStays;
 // filterProviders/filterProvidersBySkill/filterTopPros/filterSvcs/bookProvider/
 // openJoinAsProvider/openEmergencyBooking were bound here before the WI-24
 // extraction; now bound once near the top of this file, alongside the rest
@@ -4343,13 +4313,6 @@ const DESTINATIONS = [
   { id:'kisumu',   name:'Kisumu',        county:'Kisumu',  icon:'🌅', avg_nightly:6500,  activities:['Lake Victoria boat trips','Impala Sanctuary','Ndere Island'], peak_months:['Dec','Jan','Jun','Jul'], drive:'6 hrs or fly via Wilson' },
 ];
 
-const MEDIUM_STAYS = [
-  { id:'ms1', n:'Furnished 2-Bed — Kilimani', l:'Kilimani, Nairobi', nightly:4500, weekly:28000, monthly:95000, target:'digital_nomad', wifi:50, beds:2, baths:2, tier:'verified', feat:['50Mbps WiFi','Ergonomic workspace','Smart TV','Backup power','Secure parking'] },
-  { id:'ms2', n:'Corporate Suite — Westlands', l:'Westlands, Nairobi', nightly:6500, weekly:40000, monthly:140000, target:'corporate', wifi:80, beds:1, baths:1, tier:'select', feat:['80Mbps fibre','KRA receipts','Conference room access','Gym','Concierge'] },
-  { id:'ms3', n:'3-Bed Family Home — Karen', l:'Karen, Nairobi', nightly:8500, weekly:52000, monthly:185000, target:'diaspora', wifi:30, beds:3, baths:2, tier:'verified', feat:['Garden','Swimming pool','Staff quarters','Safe neighbourhood','Near int\'l schools'] },
-  { id:'ms4', n:'Studio — Kileleshwa', l:'Kileleshwa, Nairobi', nightly:3200, weekly:20000, monthly:70000, target:'digital_nomad', wifi:40, beds:1, baths:1, tier:'listed', feat:['40Mbps WiFi','Furnished','Near CBD','Balcony','Secure compound'] },
-];
-
 function setStaysTab(tab) {
   document.querySelectorAll('.stays-tab').forEach(t => {
     t.style.background = 'transparent';
@@ -4362,9 +4325,8 @@ function setStaysTab(tab) {
     if (el) el.style.display = p === tab ? '' : 'none';
   });
   if (tab === 'destinations') renderDestinations();
-  if (tab === 'medium')       renderMediumStays();
+  if (tab === 'medium')       loadMediumStaysGrid('all');
   if (tab === 'corporate')    loadListingsGrid('g-corporate-stays', 'stay', null, null, 'corporate stays');
-  if (tab === 'host')         loadHostDashboard();
 }
 
 function filterStays(el, cat) {
@@ -4405,59 +4367,10 @@ function openDestination(destId) {
   T(`Loading ${d.name} stays… ${d.icon}`);
 }
 
-function renderMediumStays(filter) {
-  const el = document.getElementById('g-medium-stays');
-  if (!el) return;
-  const stays = filter && filter !== 'all' ? MEDIUM_STAYS.filter(s => s.target === filter) : MEDIUM_STAYS;
-  const tierBadge = { verified:'🟡 Verified', select:'🟢 Select', listed:'🔵 Listed' };
-  el.innerHTML = stays.map(s => `
-    <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;overflow:hidden;">
-      <div style="background:var(--sur2);height:120px;display:flex;align-items:center;justify-content:center;font-size:40px;position:relative;">🏠
-        <div class="pgal">
-          <div class="pgal-btn" onclick="event.stopPropagation();openVirtualTour2('${s.id}')" title="Photo Tour">🏠</div>
-          <div class="pgal-btn" onclick="event.stopPropagation();openShareModal('${s.id}')" title="Share">📤</div>
-        </div>
-      </div>
-      <div style="padding:14px;">
-        <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:6px;">
-          <div>
-            <div style="font-size:13px;font-weight:700;">${s.n}</div>
-            <div style="font-size:12px;color:var(--stone);">📍 ${s.l}</div>
-          </div>
-          <div style="font-size:11px;color:#2A9D8F;">${tierBadge[s.tier]||''}</div>
-        </div>
-        <div style="display:flex;gap:4px;flex-wrap:wrap;margin-bottom:10px;">
-          <span style="font-size:11px;background:var(--sur2);padding:3px 8px;border-radius:8px;">🛏 ${s.beds} bed</span>
-          <span style="font-size:11px;background:var(--sur2);padding:3px 8px;border-radius:8px;">📶 ${s.wifi}Mbps</span>
-          ${s.feat.slice(0,2).map(f=>`<span style="font-size:11px;background:var(--sur2);padding:3px 8px;border-radius:8px;">${f}</span>`).join('')}
-        </div>
-        <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-bottom:12px;">
-          <div style="text-align:center;background:var(--sur2);border-radius:8px;padding:8px;">
-            <div style="font-size:10px;color:var(--stone);">Nightly</div>
-            <div style="font-size:12px;font-weight:700;">KES ${Number(s.nightly).toLocaleString()}</div>
-          </div>
-          <div style="text-align:center;background:var(--sur2);border-radius:8px;padding:8px;">
-            <div style="font-size:10px;color:var(--stone);">Weekly</div>
-            <div style="font-size:12px;font-weight:700;">KES ${Number(s.weekly).toLocaleString()}</div>
-          </div>
-          <div style="text-align:center;background:#E8F5E9;border-radius:8px;padding:8px;">
-            <div style="font-size:10px;color:#1B4332;">Monthly</div>
-            <div style="font-size:12px;font-weight:700;color:#1B4332;">KES ${Number(s.monthly).toLocaleString()}</div>
-          </div>
-        </div>
-        <div style="font-size:11px;color:#2A9D8F;margin-bottom:10px;">✓ No cleaning fee on monthly stays</div>
-        <div style="display:flex;gap:7px;">
-          <button class="btn bg" style="flex:1;justify-content:center;font-size:12px;" onclick="T('WhatsApp enquiry sent to host!')">📱 WhatsApp</button>
-          <button class="btn bp" style="flex:1;justify-content:center;font-size:12px;" onclick="openMpesaBooking('${s.id}')">Book → M-Pesa</button>
-        </div>
-      </div>
-    </div>`).join('') || '<div style="color:var(--stone);font-size:13px;padding:20px 0;">No stays found for this guest type</div>';
-}
-
 function filterMediumStays(el, guest) {
   document.querySelectorAll('#stays-panel-medium .fb .fc').forEach(f => f.classList.remove('on'));
   el.classList.add('on');
-  renderMediumStays(guest);
+  loadMediumStaysGrid(guest);
 }
 
 function openMpesaBooking(stayId) {

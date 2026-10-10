@@ -111,9 +111,12 @@ describe('KRA tax-report year picker (WI-22)', () => {
   });
 
   it('the markup no longer pins the old hardcoded options', () => {
-    const markup = staysMarkup();
+    // The KRA Tax Report itself moved from stays.js into the real Host
+    // Dashboard (src/js/pages/host-dashboard.js) -- this guarantee now has
+    // to hold there, not in the page it moved out of.
+    const markup = read('src/js/pages/host-dashboard.js');
     expect(markup).not.toMatch(/<option value="2025">2025<\/option>/);
     expect(markup).not.toMatch(/<option value="2024">2024<\/option>/);
-    expect(markup).toContain('${kraYearOptions}');
+    expect(markup).toContain('${KRA_YEAR_OPTIONS}');
   });
 });

@@ -75,10 +75,6 @@ export function renderStaysPage() {
   // OMARI's real rate as a discount off a rate OMARI has never charged.
   const commissionPct = formatRatePct(DEFAULT_STAY_COMMISSION_RATE);
 
-  const kraYearOptions = kraYearRange()
-    .map(y => `<option value="${y}">${y}</option>`)
-    .join('');
-
   root.innerHTML = `
 <div class="sec">
 
@@ -207,105 +203,20 @@ export function renderStaysPage() {
     <div id="g-corporate-stays" class="pg"></div>
   </div>
 
-  <!-- HOST TAB -->
+  <!-- HOST TAB -- every real tool that used to live here (stats, dynamic
+       pricing, verification tiers, KRA tax report) moved to the real Host
+       Dashboard (src/js/pages/host-dashboard.js), which a signed-in host
+       actually works from day to day. This tab is now just the honest
+       entry point: get started if you're not a host yet, or jump straight
+       to your dashboard if you are -- openDashboardForUser() already
+       handles both cases (routes to the real dashboard when signed in,
+       falls back to account/sign-in otherwise). -->
   <div id="stays-panel-host" style="display:none;">
-    <!-- Host stats (dynamic) -->
-    <div id="host-stats-row" style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:24px;">
-      <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:12px;padding:16px;text-align:center;">
-        <div style="font-size:22px;font-weight:700;font-family:'Playfair Display',serif;color:var(--dark);" id="hs-gross-month">—</div>
-        <div style="font-size:11px;color:var(--stone);margin-top:3px;">Gross This Month</div>
-      </div>
-      <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:12px;padding:16px;text-align:center;">
-        <div style="font-size:22px;font-weight:700;font-family:'Playfair Display',serif;color:var(--dark);" id="hs-net-month">—</div>
-        <div style="font-size:11px;color:var(--stone);margin-top:3px;">Net After Commission</div>
-      </div>
-      <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:12px;padding:16px;text-align:center;">
-        <div style="font-size:22px;font-weight:700;font-family:'Playfair Display',serif;color:var(--dark);" id="hs-bookings">—</div>
-        <div style="font-size:11px;color:var(--stone);margin-top:3px;">Bookings This Month</div>
-      </div>
-      <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:12px;padding:16px;text-align:center;">
-        <div style="font-size:22px;font-weight:700;font-family:'Playfair Display',serif;color:var(--dark);" id="hs-occupancy">—</div>
-        <div style="font-size:11px;color:var(--stone);margin-top:3px;">Occupancy Rate</div>
-      </div>
-    </div>
-
-    <div style="display:grid;grid-template-columns:1.5fr 1fr;gap:20px;align-items:start;">
-      <div>
-        <!-- Dynamic pricing tool -->
-        <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:20px;margin-bottom:16px;">
-          <div style="font-weight:700;font-size:14px;margin-bottom:4px;">💹 Dynamic Pricing Suggestions</div>
-          <div style="font-size:12.5px;color:var(--stone);margin-bottom:14px;">See how your rate compares to comparable properties nearby</div>
-          <div style="display:flex;gap:8px;margin-bottom:12px;">
-            <input class="fi" id="dp-listing-id" placeholder="Enter listing ID" style="flex:1;font-size:12.5px;">
-            <button class="btn bg" style="font-size:12.5px;" onclick="fetchPricingSuggestion()">Check →</button>
-          </div>
-          <div id="dp-result" style="display:none;">
-            <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px;">
-              <div style="background:var(--sur2);border-radius:8px;padding:10px;text-align:center;">
-                <div style="font-size:11px;color:var(--stone);margin-bottom:3px;">YOUR RATE</div>
-                <div style="font-weight:700;color:var(--dark);" id="dp-your-rate">—</div>
-              </div>
-              <div style="background:var(--sur2);border-radius:8px;padding:10px;text-align:center;">
-                <div style="font-size:11px;color:var(--stone);margin-bottom:3px;">MARKET AVG</div>
-                <div style="font-weight:700;color:var(--dark);" id="dp-market-avg">—</div>
-              </div>
-              <div style="background:#E8F5E9;border-radius:8px;padding:10px;text-align:center;">
-                <div style="font-size:11px;color:#1B4332;margin-bottom:3px;">SUGGESTED</div>
-                <div style="font-weight:700;color:#1B4332;" id="dp-suggested">—</div>
-              </div>
-            </div>
-            <div id="dp-insight" style="font-size:12.5px;color:var(--stone);"></div>
-          </div>
-        </div>
-
-        <!-- Verification badges -->
-        <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:20px;margin-bottom:16px;">
-          <div style="font-weight:700;font-size:14px;margin-bottom:12px;">🏅 Property Verification Tiers</div>
-          <div style="display:flex;flex-direction:column;gap:10px;">
-            <div style="display:flex;align-items:center;gap:12px;padding:10px;background:var(--sur2);border-radius:8px;">
-              <div style="font-size:18px;">🔵</div>
-              <div>
-                <div style="font-weight:600;font-size:13px;">OMARI Listed</div>
-                <div style="font-size:11.5px;color:var(--stone);">Basic listing - no inspection required</div>
-              </div>
-            </div>
-            <div style="display:flex;align-items:center;gap:12px;padding:10px;background:#FFF3CD;border-radius:8px;">
-              <div style="font-size:18px;">🟡</div>
-              <div>
-                <div style="font-weight:600;font-size:13px;">OMARI Verified</div>
-                <div style="font-size:11.5px;color:var(--stone);">Physical inspection - WiFi test, appliances, security check</div>
-              </div>
-            </div>
-            <div style="display:flex;align-items:center;gap:12px;padding:10px;background:#E8F5E9;border-radius:8px;">
-              <div style="font-size:18px;">🟢</div>
-              <div>
-                <div style="font-weight:600;font-size:13px;">OMARI Select</div>
-                <div style="font-size:11.5px;color:var(--stone);">Top 10% rated - featured placement, premium search ranking</div>
-              </div>
-            </div>
-          </div>
-          <button class="btn bg" style="width:100%;justify-content:center;margin-top:14px;font-size:12.5px;" onclick="T('Verification request submitted! Our team will contact you within 48 hours.')">Request Property Inspection →</button>
-        </div>
-      </div>
-      <div>
-        <!-- KRA Tax Report -->
-        <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:20px;margin-bottom:16px;">
-          <div style="font-weight:700;font-size:14px;margin-bottom:4px;">🧾 KRA Tax Report</div>
-          <div style="font-size:12.5px;color:var(--stone);margin-bottom:14px;">One-click annual rental income export, formatted for KRA self-assessment. VAT threshold alerts included.</div>
-          <div style="display:flex;gap:8px;margin-bottom:12px;">
-            <select class="fi" id="kra-year" style="flex:1;font-size:12.5px;">
-              ${kraYearOptions}
-            </select>
-            <button class="btn bg" style="font-size:12.5px;" onclick="generateKRAReport()">Generate →</button>
-          </div>
-          <div id="kra-report-result" style="display:none;font-size:12.5px;line-height:1.7;"></div>
-        </div>
-
-        <!-- Direct booking link + stay activation now live in the Host
-             Dashboard (src/js/pages/host-dashboard.js's "Share & Activate a
-             Listing" section), wired to the host's own real listings
-             instead of a fake, un-owned placeholder. -->
-      </div>
+    <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:36px 28px;text-align:center;max-width:480px;margin:0 auto;">
+      <div style="font-size:32px;margin-bottom:10px;">🏠</div>
+      <div style="font-size:16px;font-weight:700;color:var(--dark);margin-bottom:8px;">Manage your hosting from one place</div>
+      <div style="font-size:13px;color:var(--stone);margin-bottom:20px;">Pricing tools, tax reports, your rooms and facilities — all in your Host Dashboard.</div>
+      <button class="btn bp" style="padding:12px 22px;font-size:14px;" onclick="openDashboardForUser()">Go to Host Dashboard →</button>
     </div>
   </div>
 

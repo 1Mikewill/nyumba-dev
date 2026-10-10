@@ -300,3 +300,39 @@ export async function loadListingsGrid(gridId, mode, county, extra, emptyNoun){
 export async function loadRealProperties(mode, county, extra){
   return loadListingsGrid('g-props', mode, county, extra, mode==='rent'?'rentals':'listings');
 }
+
+// Monthly Stays tab -- replaces a hardcoded MEDIUM_STAYS mock array (found
+// while fixing the tab's action buttons to match Browse Stays: investigating
+// why they differed led straight to this being mock data, not a button gap).
+// Hits GET /api/stays/ext/listings (category='medium', the stays extension
+// table's own real backend, already tested, just never called from the UI)
+// instead of GET /api/listings, since that's the only endpoint carrying
+// weekly_rate/monthly_rate/target_guest -- real listings render through the
+// same renderPropertyCard()/renderBuildingCard() as every other grid, so
+// Tour/Share/View/Book/WhatsApp are the real ones, not hand-wired per tab.
+export async function loadMediumStaysGrid(guest){
+  var grid = document.getElementById('g-medium-stays');
+  if(!grid) return;
+  grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:40px;color:var(--stone);">Loading…</div>';
+  try{
+    var qs = 'category=medium&limit=50';
+    if(guest && guest!=='all') qs += '&target_guest='+encodeURIComponent(guest);
+    var res = await fetch('/api/stays/ext/listings?'+qs);
+    var data = res.ok ? await res.json() : {data:[]};
+    var rows = data.data || [];
+    var cache = getPropertyCache();
+    rows.forEach(function(r){ cache[r.id]=r; });
+    var groups = partitionRowsByBuilding(rows);
+    grid.innerHTML = groups.length
+      ? groups.map(function(g){ return g.kind==='standalone' ? renderPropertyCard(g.row) : renderBuildingCard(g); }).join('')
+      // Guest-type chips (Digital Nomad/Corporate/Diaspora/NGO) filter on
+      // target_guest, a real field nothing has been tagged with yet -- an
+      // honest empty state here, not a bug, until listings actually get
+      // tagged (see WI-37).
+      : '<div style="grid-column:1/-1;text-align:center;padding:40px;color:var(--stone);">No medium-term stays found'+(guest && guest!=='all' ? ' for this guest type yet' : ' yet')+'.</div>';
+    applyCurrency();
+  } catch(err){
+    console.error('Failed to load medium-term stays:', err);
+    grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:40px;color:var(--stone);">Unable to load listings — check your connection.</div>';
+  }
+}

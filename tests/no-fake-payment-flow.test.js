@@ -50,7 +50,11 @@ describe('P0 fake service-payment flow stays deleted', () => {
     const app = FILES['src/js/app.js'];
     // The two former fake-flow entry points -- Services "Book a Service" tab
     // and the Interior Decor page -- must both resolve to real, backend-backed
-    // functions rather than a client-only mock.
+    // functions rather than a client-only mock. The Interior Decor page
+    // itself was later retired entirely (its own cards were fabricated
+    // content, not real listings -- Interior Design was already a real
+    // Services category); openDecorBooking() survives as the real direct
+    // entry point other callers (the footer link) still use.
     expect(app).toMatch(/function\s+loadBookProviders\s*\(/);
     expect(app).toMatch(/function\s+openDecorBooking\s*\(/);
     expect(app).toMatch(/function\s+bookProvider\s*\(/);
