@@ -183,13 +183,17 @@ export function updateNavAuthButton(){
   }
 
   // These only make sense once signed in -- a guest has nothing saved, booked,
-  // listed, or to be notified about yet.
-  ['nl-wishlist', 'nav-bookings-btn', 'nav-list-btn', 'notif-btn', 'nav-agentcrm-btn'].forEach(function(id){
+  // listed, or to be notified about yet. Mirrors each desktop id with its
+  // mobile-menu equivalent (the old mobile menu was a flat, unfiltered list --
+  // same items, just never gated the way their desktop counterparts already were).
+  ['nl-wishlist', 'nav-bookings-btn', 'nav-list-btn', 'notif-btn', 'nav-agentcrm-btn',
+   'nav-wishlist-mobile', 'nav-bookings-btn-mobile', 'nav-list-btn-mobile', 'nav-agentcrm-btn-mobile',
+   'nav-alerts-mobile', 'nav-requests-mobile', 'nav-messages-mobile'].forEach(function(id){
     const el = document.getElementById(id);
     if(el) el.style.display = loggedIn ? '' : 'none';
   });
 
-  // Beyond "signed in or not", these three are role-specific actions, not
+  // Beyond "signed in or not", these are role-specific actions, not
   // universal ones -- an admin (or a provider) has no personal bookings to
   // view, no CRM pipeline unless they're also an agent, and isn't the one who
   // lists properties. Previously any signed-in role saw all three regardless,
@@ -198,14 +202,32 @@ export function updateNavAuthButton(){
   var role = window.currentUser && window.currentUser.role;
   var roleVisibility = {
     'nav-bookings-btn': ['buyer', 'agent', 'landlord'],
+    'nav-bookings-btn-mobile': ['buyer', 'agent', 'landlord'],
     'nav-agentcrm-btn': ['agent'],
+    'nav-agentcrm-btn-mobile': ['agent'],
     'nav-list-btn': ['agent', 'landlord', 'admin'],
+    'nav-list-btn-mobile': ['agent', 'landlord', 'admin'],
   };
   Object.keys(roleVisibility).forEach(function(id){
     if (!loggedIn) return; // already hidden above
     var el = document.getElementById(id);
     if (el) el.style.display = roleVisibility[id].includes(role) ? '' : 'none';
   });
+
+  // Group wrappers: "My Account" is hidden outright for guests (every item
+  // inside it is sign-in-only with no further role gate). "List & Manage"
+  // is hidden for guests too, and also for a signed-in role that has neither
+  // item visible (e.g. a buyer has no listing or CRM tools) -- otherwise a
+  // mobile visitor would tap open an empty-looking section.
+  var acctGroup = document.getElementById('mm-grp-account');
+  if (acctGroup) acctGroup.style.display = loggedIn ? '' : 'none';
+
+  var manageGroup = document.getElementById('mm-grp-manage');
+  if (manageGroup) {
+    var listVisible = document.getElementById('nav-list-btn-mobile')?.style.display !== 'none';
+    var crmVisible = document.getElementById('nav-agentcrm-btn-mobile')?.style.display !== 'none';
+    manageGroup.style.display = (loggedIn && (listVisible || crmVisible)) ? '' : 'none';
+  }
 }
 
 export function handleSignOut(){

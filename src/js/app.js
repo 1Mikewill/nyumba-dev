@@ -3703,10 +3703,6 @@ function getDashboardLabel(){
 
 function updateDashboardLabels(){
   var label = getDashboardLabel();
-  var pl = document.querySelector('.mnl[data-ldp-account]');
-  if(pl) pl.innerHTML = '\u{1F3E2} ' + label;
-  var ll = document.querySelector('#mm [data-ldp]');
-  if(ll) ll.innerHTML = '\u{1F3E2} ' + label;
   var cn = document.querySelector('[data-ldp-cat] .cn');
   if(cn) cn.textContent = label;
   var bt = document.querySelector('.db-title');
@@ -3738,16 +3734,12 @@ window.getSavedListingsCount = function() { return SAVED_LISTING_IDS.size + wish
     if (firstChild) agentDash.querySelector('.sec').insertBefore(banner, firstChild);
   }
 
-  // 3. Add to mobile menu
-  var mm = document.getElementById('mm');
-  if (mm && !mm.querySelector('[data-ldp]')) {
-    var ldpLink = document.createElement('div');
-    ldpLink.className = 'mnl';
-    ldpLink.setAttribute('data-ldp','1');
-    ldpLink.innerHTML = '🏢 ' + getDashboardLabel();
-    ldpLink.onclick = function(){ openDashboardForUser(); mm.classList.remove('op'); };
-    mm.insertBefore(ldpLink, mm.children[1]);
-  }
+  // 3. (Mobile menu dashboard shortcut removed -- #nav-account-btn-mobile,
+  //    now prominently placed near the top of the menu, already goes to the
+  //    same place via updateNavAuthButton()'s dynamic label/target, which
+  //    correctly distinguishes signed-in from guest. This standalone link
+  //    duplicated it and, unlike updateNavAuthButton(), never re-ran after
+  //    login/logout -- a guest briefly saw "🏢 Buyer Dashboard" verbatim.)
 
   // 4. Add to home page category grid
   var cg = document.querySelector('#home .cg');

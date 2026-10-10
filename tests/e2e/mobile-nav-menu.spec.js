@@ -1,0 +1,79 @@
+import 'dotenv/config';
+import { test, expect } from '@playwright/test';
+
+// The mobile hamburger menu (#mm) used to be one flat, 17-link list shown
+// identically to every visitor -- a signed-out guest saw "Agent CRM" and
+// "My Bookings" sitting right next to "Sign In", and a signed-in buyer still
+// saw "Agent CRM" and "List a Property" even though neither applies to their
+// role. Regrouped into collapsible sections (Browse / My Account / List &
+// Manage), reusing the sidebar portals' own .ldp-nav-group accordion
+// mechanism (toggleNavGroup(), already shared by the Landlord/Agent CRM/
+// Provider/Admin portals), with visibility now driven by the same
+// loggedIn/role logic the desktop nav buttons already used
+// (auth.js's updateNavAuthButton()) instead of nothing at all.
+test.describe('Mobile hamburger menu — grouped and role-aware', () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test('a guest sees Browse plus a single sign-in prompt, nothing account-specific', async ({ page }) => {
+    await page.goto('/');
+    await page.locator('.hbg2').click();
+    await expect(page.locator('#mm')).toHaveClass(/op/);
+
+    // Browse starts expanded, same as a sidebar portal's first group.
+    await expect(page.locator('#mm-grp-browse .ldp-nav-group-items')).toBeVisible();
+    await expect(page.locator('#mm')).toContainText('Home');
+    await expect(page.locator('#mm')).toContainText('Properties');
+
+    // One account entry, reading as a sign-in prompt -- not "My Account"
+    // sitting next to a separate, still-present "Sign In" line.
+    await expect(page.locator('#nav-account-btn-mobile')).toContainText(/Login|Sign/, { timeout: 10000 });
+
+    // Nothing personal or role-specific leaks through for a guest.
+    await expect(page.locator('#mm-grp-account')).toBeHidden();
+    await expect(page.locator('#mm-grp-manage')).toBeHidden();
+  });
+
+  test('a signed-in buyer sees their own account group but no listing/CRM tools', async ({ page, request }) => {
+    test.setTimeout(60000);
+    const email = `mobnav_buyer_${Date.now()}@example.com`;
+    const reg = await request.post('/api/auth/register', {
+      data: { name: 'Mobile Nav Buyer', email, password: 'Omari9!Falcon2', phone: '0700555111', role: 'buyer' },
+    }).then(r => r.json());
+
+    await page.goto('/');
+    await page.evaluate(token => localStorage.setItem('omari_token', token), reg.token);
+    await page.goto('/');
+    await page.locator('.hbg2').click();
+    await expect(page.locator('#mm')).toHaveClass(/op/);
+
+    await expect(page.locator('#nav-account-btn-mobile')).toContainText('My Account', { timeout: 10000 });
+
+    // My Account group is real for a buyer: their own bookings and saved list.
+    await page.locator('#mm-grp-account .ldp-nav-label').click({ timeout: 10000 });
+    await expect(page.locator('#nav-bookings-btn-mobile')).toBeVisible();
+    await expect(page.locator('#nav-wishlist-mobile')).toBeVisible();
+
+    // A buyer lists nothing and runs no CRM pipeline -- group hidden outright,
+    // not shown empty.
+    await expect(page.locator('#mm-grp-manage')).toBeHidden();
+  });
+
+  test('a signed-in agent sees List & Manage with both its tools', async ({ page, request }) => {
+    test.setTimeout(60000);
+    const email = `mobnav_agent_${Date.now()}@example.com`;
+    const reg = await request.post('/api/auth/register', {
+      data: { name: 'Mobile Nav Agent', email, password: 'Omari9!Falcon2', phone: '0700555222', role: 'agent' },
+    }).then(r => r.json());
+
+    await page.goto('/');
+    await page.evaluate(token => localStorage.setItem('omari_token', token), reg.token);
+    await page.goto('/');
+    await page.locator('.hbg2').click();
+    await expect(page.locator('#mm')).toHaveClass(/op/);
+
+    await expect(page.locator('#mm-grp-manage')).toBeVisible({ timeout: 10000 });
+    await page.locator('#mm-grp-manage .ldp-nav-label').click();
+    await expect(page.locator('#nav-list-btn-mobile')).toBeVisible();
+    await expect(page.locator('#nav-agentcrm-btn-mobile')).toBeVisible();
+  });
+});

@@ -141,24 +141,48 @@
   </div>
 </nav>
 <div class="mmn" id="mm">
-  <div class="mnl" onclick="SP('home');this.closest('#mm').classList.remove('op')">🏠 Home</div>
-  <div class="mnl" onclick="SP('properties');setTgl('buy');this.closest('#mm').classList.remove('op')">🏢 Properties</div>
-  <div class="mnl" onclick="SP('map-search');this.closest('#mm').classList.remove('op')">🗺️ Map Search</div>
-  <div class="mnl" onclick="SP('stays');this.closest('#mm').classList.remove('op')">🌴 Stays</div>
-  <div class="mnl" onclick="SP('land');this.closest('#mm').classList.remove('op')">📐 Land &amp; Plots</div>
-  <div class="mnl" onclick="SP('services');this.closest('#mm').classList.remove('op')">🔧 Services</div>
-  <div class="mnl" onclick="SP('decor');this.closest('#mm').classList.remove('op')">🎨 Interior Decor</div>
-  <div class="mnl" onclick="SP('agents');this.closest('#mm').classList.remove('op')">👤 Agents</div>
-  <div class="mnl" onclick="SP('blog');this.closest('#mm').classList.remove('op')">📰 Blog &amp; Insights</div>
-  <div class="mnl" onclick="SP('alerts');this.closest('#mm').classList.remove('op')">🔔 Property Alerts</div>
-  <div class="mnl" onclick="SP('requests');this.closest('#mm').classList.remove('op')">🏘️ Property Requests</div>
-  <div class="mnl" onclick="SP('messages');this.closest('#mm').classList.remove('op')">💬 Messages</div>
-  <div class="mnl" onclick="SP('wishlist');this.closest('#mm').classList.remove('op')">♡ Saved Properties</div>
-  <div class="mnl" onclick="SP('bookings');this.closest('#mm').classList.remove('op')">📅 My Bookings</div>
-  <div class="mnl" onclick="SP('agent-dashboard');this.closest('#mm').classList.remove('op')">📋 Agent CRM</div>
+  <div class="ldp-nav-group" id="mm-grp-browse">
+    <div class="ldp-nav-label" onclick="toggleNavGroup(this)">Browse <span class="ldp-nav-chevron">▾</span></div>
+    <div class="ldp-nav-group-items">
+      <div class="mnl" onclick="SP('home');this.closest('#mm').classList.remove('op')">🏠 Home</div>
+      <div class="mnl" onclick="SP('properties');setTgl('buy');this.closest('#mm').classList.remove('op')">🏢 Properties</div>
+      <div class="mnl" onclick="SP('map-search');this.closest('#mm').classList.remove('op')">🗺️ Map Search</div>
+      <div class="mnl" onclick="SP('stays');this.closest('#mm').classList.remove('op')">🌴 Stays</div>
+      <div class="mnl" onclick="SP('land');this.closest('#mm').classList.remove('op')">📐 Land &amp; Plots</div>
+      <div class="mnl" onclick="SP('services');this.closest('#mm').classList.remove('op')">🔧 Services</div>
+      <div class="mnl" onclick="SP('decor');this.closest('#mm').classList.remove('op')">🎨 Interior Decor</div>
+      <div class="mnl" onclick="SP('agents');this.closest('#mm').classList.remove('op')">👤 Agents</div>
+      <div class="mnl" onclick="SP('blog');this.closest('#mm').classList.remove('op')">📰 Blog &amp; Insights</div>
+    </div>
+  </div>
+
+  <!-- Dynamic label/target set by updateNavAuthButton() (auth.js) -- "My
+       Account" + dashboard link when signed in, "Login / Sign Up" when not.
+       Kept outside the collapsible groups, same prominence as the desktop
+       nav's own standalone Account button. -->
   <div class="mnl" id="nav-account-btn-mobile" onclick="SP('account');this.closest('#mm').classList.remove('op')">👤 My Account</div>
-  <div class="mnl" onclick="SP('list-property');this.closest('#mm').classList.remove('op')">➕ List a Property</div>
-  <div class="mnl" onclick="SP('signin');this.closest('#mm').classList.remove('op')">🔑 Sign In</div>
+
+  <!-- Signed-in only -- entire group hidden for guests by updateNavAuthButton(). -->
+  <div class="ldp-nav-group collapsed" id="mm-grp-account">
+    <div class="ldp-nav-label" onclick="toggleNavGroup(this)">My Account <span class="ldp-nav-chevron">▾</span></div>
+    <div class="ldp-nav-group-items">
+      <div class="mnl" id="nav-wishlist-mobile" onclick="SP('wishlist');this.closest('#mm').classList.remove('op')">♡ Saved Properties</div>
+      <div class="mnl" id="nav-bookings-btn-mobile" onclick="SP('bookings');this.closest('#mm').classList.remove('op')">📅 My Bookings</div>
+      <div class="mnl" id="nav-alerts-mobile" onclick="SP('alerts');this.closest('#mm').classList.remove('op')">🔔 Property Alerts</div>
+      <div class="mnl" id="nav-requests-mobile" onclick="SP('requests');this.closest('#mm').classList.remove('op')">🏘️ Property Requests</div>
+      <div class="mnl" id="nav-messages-mobile" onclick="SP('messages');this.closest('#mm').classList.remove('op')">💬 Messages</div>
+    </div>
+  </div>
+
+  <!-- Signed-in + role-gated -- hidden entirely for guests, and for a role
+       (e.g. buyer) with neither item visible. -->
+  <div class="ldp-nav-group collapsed" id="mm-grp-manage">
+    <div class="ldp-nav-label" onclick="toggleNavGroup(this)">List &amp; Manage <span class="ldp-nav-chevron">▾</span></div>
+    <div class="ldp-nav-group-items">
+      <div class="mnl" id="nav-list-btn-mobile" onclick="SP('list-property');this.closest('#mm').classList.remove('op')">➕ List a Property</div>
+      <div class="mnl" id="nav-agentcrm-btn-mobile" onclick="SP('agent-dashboard');this.closest('#mm').classList.remove('op')">📋 Agent CRM</div>
+    </div>
+  </div>
 </div>
 
 <!-- MODALS -->
