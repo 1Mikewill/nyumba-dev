@@ -76,6 +76,7 @@ import {
 } from './ui-primitives.js';
 import { escapeHtml } from './rendering.js';
 import { dashboardPageForRole } from './routing.js';
+import { openAccountPanel } from './account-panel.js';
 
 // ── Password-reset deep link ─────────────────────────────────────────────
 // Holds the raw token from a password-reset email link (?reset_token=...)
@@ -169,12 +170,23 @@ export async function restoreSession(attempt){
 
 export function updateNavAuthButton(){
   const loggedIn = !!window.currentUser;
+  // Desktop "Account" now actually opens the real account/profile panel
+  // (openAccountPanel(), previously only reachable one click deeper, from
+  // inside a dashboard's own avatar) instead of navigating to the dashboard
+  // -- raised directly by the user, who thought "Account" should mean
+  // profile, not dashboard. A guest has no profile to show, so a guest click
+  // is unchanged: straight to sign-in.
   const label = loggedIn ? '👤 Account' : 'Login / Sign Up';
-  const mobileLabel = loggedIn ? '👤 My Account' : '🔑 Login / Sign Up';
+  // Mobile's own "Dashboard" entry (renamed from "My Account" earlier, also
+  // raised directly by the user) is left exactly as it is -- it already
+  // correctly says what it does. Profile access on mobile lives in its own
+  // separate "👤 Profile" menu entry (index.html) instead of reusing this
+  // one, so neither request has to undo the other.
+  const mobileLabel = loggedIn ? '⊞ Dashboard' : '🔑 Login / Sign Up';
   const target = loggedIn ? dashboardPageForRole(window.currentUser.role) : 'signin';
 
   const btn = document.getElementById('nav-account-btn');
-  if(btn){ btn.textContent = label; btn.onclick = () => navigate(target); }
+  if(btn){ btn.textContent = label; btn.onclick = loggedIn ? () => openAccountPanel() : () => navigate('signin'); }
 
   const mBtn = document.getElementById('nav-account-btn-mobile');
   if(mBtn){
@@ -188,7 +200,7 @@ export function updateNavAuthButton(){
   // same items, just never gated the way their desktop counterparts already were).
   ['nl-wishlist', 'nav-bookings-btn', 'nav-list-btn', 'notif-btn', 'nav-agentcrm-btn',
    'nav-wishlist-mobile', 'nav-bookings-btn-mobile', 'nav-list-btn-mobile', 'nav-agentcrm-btn-mobile',
-   'nav-alerts-mobile', 'nav-requests-mobile', 'nav-messages-mobile'].forEach(function(id){
+   'nav-alerts-mobile', 'nav-requests-mobile', 'nav-messages-mobile', 'nav-profile-btn-mobile'].forEach(function(id){
     const el = document.getElementById(id);
     if(el) el.style.display = loggedIn ? '' : 'none';
   });

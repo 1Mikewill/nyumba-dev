@@ -212,6 +212,7 @@ window.runCMAReport = runCMAReport;
 // kept a single connection rather than split into two.
 import {
   renderProviders, filterProviders, filterProvidersBySkill, filterTopPros, filterSvcs,
+  selectSvcCategory, openServicesCategory,
   bookProvider as _bookProvider, initServiceRequestAutocomplete, useCurrentLocationForRequest,
   submitServiceRequest as _submitServiceRequest, payForServiceRequest, openJoinAsProvider,
   openEmergencyBooking as _openEmergencyBooking, assignProviderForProblem,
@@ -247,6 +248,8 @@ window.filterProviders = filterProviders;
 window.filterProvidersBySkill = filterProvidersBySkill;
 window.filterTopPros = filterTopPros;
 window.filterSvcs = filterSvcs;
+window.selectSvcCategory = selectSvcCategory;
+window.openServicesCategory = openServicesCategory;
 window.useCurrentLocationForRequest = useCurrentLocationForRequest;
 window.payForServiceRequest = payForServiceRequest;
 window.openJoinAsProvider = openJoinAsProvider;

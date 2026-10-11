@@ -75,6 +75,11 @@ nav{position:fixed;top:0;left:0;right:0;z-index:300;background:rgba(245,240,232,
 .hero h1 em{font-style:italic;color:var(--gold);}
 .hsub{color:var(--sl);font-size:15px;font-weight:300;line-height:1.7;max-width:400px;margin-bottom:36px;}
 .hbtns{display:flex;gap:11px;align-items:center;margin-bottom:32px;}
+/* Hero row only -- overrides .bgo's default lighten-on-hover with an invert
+   (gold -> black bg, dark -> gold text) so all four hero buttons read as one
+   consistent set, without changing .bgo's hover everywhere else it's used
+   on the site (e.g. "List a Property", "Learn More"). */
+.hbtns .bgo:hover{background:var(--dark);color:var(--gold);}
 .hg{background:rgba(255,255,255,.1);color:var(--cream);border:1px solid rgba(255,255,255,.15);}.hg:hover{background:rgba(255,255,255,.18);}
 .hsc{max-width:680px;}
 .hstabs{display:flex;gap:4px;margin-bottom:10px;flex-wrap:wrap;}

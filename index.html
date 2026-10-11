@@ -145,6 +145,15 @@
     <div class="ldp-nav-label" onclick="toggleNavGroup(this)">Browse <span class="ldp-nav-chevron">▾</span></div>
     <div class="ldp-nav-group-items">
       <div class="mnl" onclick="SP('home');this.closest('#mm').classList.remove('op')">🏠 Home</div>
+      <!-- Dynamic label/target set by updateNavAuthButton() (auth.js) -- "⊞
+           Dashboard" + dashboard link when signed in, "Login / Sign Up" when
+           not. Placed right under Home per the user's own request, so it's
+           visible the moment the menu opens, not after seven other links. -->
+      <div class="mnl" id="nav-account-btn-mobile" onclick="SP('account');this.closest('#mm').classList.remove('op')">⊞ Dashboard</div>
+      <!-- Signed-in only (hidden for guests by updateNavAuthButton(), same as
+           desktop's own Account button) -- opens the real profile panel
+           (name/phone/photo, push notifications, sign out), not a page. -->
+      <div class="mnl" id="nav-profile-btn-mobile" onclick="openAccountPanel();this.closest('#mm').classList.remove('op')">👤 Profile</div>
       <div class="mnl" onclick="SP('properties');setTgl('buy');this.closest('#mm').classList.remove('op')">🏢 Properties</div>
       <div class="mnl" onclick="SP('map-search');this.closest('#mm').classList.remove('op')">🗺️ Map Search</div>
       <div class="mnl" onclick="SP('stays');this.closest('#mm').classList.remove('op')">🌴 Stays</div>
@@ -155,15 +164,9 @@
     </div>
   </div>
 
-  <!-- Dynamic label/target set by updateNavAuthButton() (auth.js) -- "My
-       Account" + dashboard link when signed in, "Login / Sign Up" when not.
-       Kept outside the collapsible groups, same prominence as the desktop
-       nav's own standalone Account button. -->
-  <div class="mnl" id="nav-account-btn-mobile" onclick="SP('account');this.closest('#mm').classList.remove('op')">👤 My Account</div>
-
   <!-- Signed-in only -- entire group hidden for guests by updateNavAuthButton(). -->
   <div class="ldp-nav-group collapsed" id="mm-grp-account">
-    <div class="ldp-nav-label" onclick="toggleNavGroup(this)">My Account <span class="ldp-nav-chevron">▾</span></div>
+    <div class="ldp-nav-label" onclick="toggleNavGroup(this)">My Activity <span class="ldp-nav-chevron">▾</span></div>
     <div class="ldp-nav-group-items">
       <div class="mnl" id="nav-wishlist-mobile" onclick="SP('wishlist');this.closest('#mm').classList.remove('op')">♡ Saved Properties</div>
       <div class="mnl" id="nav-bookings-btn-mobile" onclick="SP('bookings');this.closest('#mm').classList.remove('op')">📅 My Bookings</div>

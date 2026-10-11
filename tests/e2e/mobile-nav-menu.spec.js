@@ -5,12 +5,20 @@ import { test, expect } from '@playwright/test';
 // identically to every visitor -- a signed-out guest saw "Agent CRM" and
 // "My Bookings" sitting right next to "Sign In", and a signed-in buyer still
 // saw "Agent CRM" and "List a Property" even though neither applies to their
-// role. Regrouped into collapsible sections (Browse / My Account / List &
+// role. Regrouped into collapsible sections (Browse / My Activity / List &
 // Manage), reusing the sidebar portals' own .ldp-nav-group accordion
 // mechanism (toggleNavGroup(), already shared by the Landlord/Agent CRM/
 // Provider/Admin portals), with visibility now driven by the same
 // loggedIn/role logic the desktop nav buttons already used
 // (auth.js's updateNavAuthButton()) instead of nothing at all.
+//
+// nav-account-btn-mobile says "Dashboard", not "Account" -- raised directly
+// by the user, since it navigates straight to the signed-in user's dashboard,
+// not a profile page (no profile page exists separately yet). Moved inside
+// the Browse group, right after Home, per the user's own request. The
+// personal-activity group below it was renamed from "My Account" to "My
+// Activity" for the same reason: two differently-worded "account" labels in
+// one menu read as the same destination when they are not.
 test.describe('Mobile hamburger menu — grouped and role-aware', () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
@@ -24,7 +32,7 @@ test.describe('Mobile hamburger menu — grouped and role-aware', () => {
     await expect(page.locator('#mm')).toContainText('Home');
     await expect(page.locator('#mm')).toContainText('Properties');
 
-    // One account entry, reading as a sign-in prompt -- not "My Account"
+    // One account entry, reading as a sign-in prompt -- not "Dashboard"
     // sitting next to a separate, still-present "Sign In" line.
     await expect(page.locator('#nav-account-btn-mobile')).toContainText(/Login|Sign/, { timeout: 10000 });
 
@@ -46,9 +54,9 @@ test.describe('Mobile hamburger menu — grouped and role-aware', () => {
     await page.locator('.hbg2').click();
     await expect(page.locator('#mm')).toHaveClass(/op/);
 
-    await expect(page.locator('#nav-account-btn-mobile')).toContainText('My Account', { timeout: 10000 });
+    await expect(page.locator('#nav-account-btn-mobile')).toContainText('Dashboard', { timeout: 10000 });
 
-    // My Account group is real for a buyer: their own bookings and saved list.
+    // My Activity group is real for a buyer: their own bookings and saved list.
     await page.locator('#mm-grp-account .ldp-nav-label').click({ timeout: 10000 });
     await expect(page.locator('#nav-bookings-btn-mobile')).toBeVisible();
     await expect(page.locator('#nav-wishlist-mobile')).toBeVisible();

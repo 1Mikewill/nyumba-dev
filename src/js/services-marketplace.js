@@ -224,6 +224,7 @@ import {
 import { escapeHtml } from './rendering.js';
 import { closeLandlordPortal } from './landlord.js';
 import { startStkPayment } from './booking-payment.js';
+import { skillsByCategory } from './service-skills.js';
 
 // ══════════════════════════════════════════════════════════════
 // SERVICES MARKETPLACE — Providers, Bookings, Emergency
@@ -265,16 +266,6 @@ export async function loadProviders() {
 // loadBookProviders() replaces that: it hits the same real endpoint as
 // loadProviders() above and renders through the same renderProviders(),
 // just into #g-svc, filtered by the category chips via SVC_BOOK_FILTERS.
-// Best-effort mapping from the Book tab's category chips onto the real
-// skill values the provider marketplace already filters on (see the
-// #prov-skill-filter <select> on the Providers tab) -- 'all' and any
-// category with no clean 1:1 skill match falls back to no filter (show
-// everyone) rather than guessing a wrong category.
-const SVC_CATEGORY_SKILL = {
-  all: '', plumbing: 'plumbing', electrical: 'electrical', cleaning: 'cleaning',
-  carpentry: 'carpentry', landscaping: 'landscaping', security: 'security_cctv',
-  interior_design: 'interior_design',
-};
 export async function loadBookProviders() {
   const el = document.getElementById('g-svc');
   if (!el) return;
@@ -343,11 +334,54 @@ export function filterTopPros(checked) {
   PROV_FILTERS.top_pro = checked;
   loadProviders();
 }
-export function filterSvcs(el, cat) {
-  document.querySelectorAll('#svc-panel-book .fb .fc').forEach(f => f.classList.remove('on'));
+// Top-level category chips (#svc-cat-chips) -- picking one reveals that
+// category's real skills as a second row of chips (#svc-skill-chips)
+// instead of filtering directly, since a category is several real skill
+// values at once (e.g. Repairs & Installations is 12 of them) and the
+// provider-search endpoint filters on exactly one skill= at a time. "All
+// Services" collapses the skill row and clears any active filter.
+export function selectSvcCategory(el, category) {
+  document.querySelectorAll('#svc-cat-chips .fc').forEach(f => f.classList.remove('on'));
   el.classList.add('on');
-  SVC_BOOK_FILTERS.skill = SVC_CATEGORY_SKILL[cat] || '';
+  const skillWrap = document.getElementById('svc-skill-chips');
+  if (!skillWrap) return;
+  if (!category) {
+    skillWrap.style.display = 'none';
+    skillWrap.innerHTML = '';
+    SVC_BOOK_FILTERS.skill = '';
+    loadBookProviders();
+    return;
+  }
+  const group = skillsByCategory().find(g => g.category === category);
+  skillWrap.innerHTML = (group ? group.skills : [])
+    .map(s => `<div class="fc" onclick="filterSvcs(this,'${s.value}')">${s.icon} ${s.label}</div>`).join('');
+  skillWrap.style.display = '';
+}
+
+// Second-row skill chips -- a real skill value straight from
+// service-skills.js, no lookup table needed (the old SVC_CATEGORY_SKILL map
+// only existed because the chips' own text didn't always match a real skill
+// value 1:1; these chips are generated from the real values directly).
+// Scoped to its own row via closest('.fb') so picking a skill doesn't clear
+// the category chip's own highlighted state above it.
+export function filterSvcs(el, skill) {
+  const row = el.closest('.fb');
+  if (row) row.querySelectorAll('.fc').forEach(f => f.classList.remove('on'));
+  el.classList.add('on');
+  SVC_BOOK_FILTERS.skill = skill || '';
   loadBookProviders();
+}
+
+// Entry point for jumping straight to one category from outside the
+// Services page (the homepage's own category tiles) -- #svc-cat-chips
+// already exists in the DOM (renderServicesPage() runs once at boot, not
+// lazily), so the real chip can be found and driven through the exact same
+// selectSvcCategory() path a real click takes, rather than duplicating it.
+export function openServicesCategory(category) {
+  navigate('services');
+  const chip = Array.from(document.querySelectorAll('#svc-cat-chips .fc'))
+    .find(f => f.textContent.includes(category));
+  if (chip) selectSvcCategory(chip, category);
 }
 
 // Real contact channels for a service provider -- tel:/sms:/mailto:/wa.me

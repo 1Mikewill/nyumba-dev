@@ -1,6 +1,7 @@
 import { navigate, unlockBodyScroll, closePortalSidebar, setAvatarVerifiedRing, CM } from '../ui-primitives.js';
 import { avatarHtml } from '../rendering.js';
 import { escapeHtml } from '../rendering.js';
+import { SKILL_OPTIONS as PROVIDER_SKILL_OPTIONS, skillsByCategory } from '../service-skills.js';
 
 function pdAuthHeaders() {
   const token = localStorage.getItem('omari_token');
@@ -44,47 +45,17 @@ window.pdWithdraw = pdWithdraw;
 // /providers/:id deliberately doesn't allow changing them.
 let _ppProviderId = null;
 
-// The master service-category list -- shared by the profile modal's two
-// pickers and the public directory's skill filter (loadProviders()) so both
-// stay in sync automatically instead of drifting apart as separate hardcoded
-// lists. The original 6 values are unchanged so an already-saved provider's
-// skills keep matching exactly; everything else is new. 'other' is a
-// catch-all with its own free-text field, never sent as the literal string
-// "other" -- see handlePpSkillChange/submitProviderProfile.
-const PROVIDER_SKILL_OPTIONS = [
-  { value: 'plumbing', label: 'Plumbing', icon: '🔧' },
-  { value: 'electrical', label: 'Electrical', icon: '💡' },
-  { value: 'cleaning', label: 'Cleaning', icon: '🧹' },
-  { value: 'carpentry', label: 'Carpentry', icon: '🔨' },
-  { value: 'painting', label: 'Painting', icon: '🎨' },
-  { value: 'landscaping', label: 'Landscaping & Gardening', icon: '🌿' },
-  { value: 'masonry', label: 'Masonry & Concrete', icon: '🧱' },
-  { value: 'roofing', label: 'Roofing', icon: '🏠' },
-  { value: 'welding', label: 'Welding & Metalwork', icon: '⚡' },
-  { value: 'appliance_repair', label: 'Appliance Repair', icon: '🔌' },
-  { value: 'hvac', label: 'HVAC & AC Repair', icon: '❄️' },
-  { value: 'pest_control', label: 'Pest Control & Fumigation', icon: '🐜' },
-  { value: 'moving', label: 'Moving & Relocation', icon: '📦' },
-  { value: 'interior_design', label: 'Interior Design', icon: '🛋️' },
-  { value: 'tiling', label: 'Tiling', icon: '⬜' },
-  { value: 'plastering', label: 'Plastering', icon: '🏗️' },
-  { value: 'solar', label: 'Solar Installation', icon: '☀️' },
-  { value: 'security_cctv', label: 'CCTV & Security Installation', icon: '📷' },
-  { value: 'locksmith', label: 'Locksmith', icon: '🔑' },
-  { value: 'catering', label: 'Catering', icon: '🍽️' },
-  { value: 'event_planning', label: 'Event Planning', icon: '🎉' },
-  { value: 'photography', label: 'Photography & Videography', icon: '📸' },
-  { value: 'it_support', label: 'IT & Computer Repair', icon: '💻' },
-  { value: 'mechanic', label: 'Vehicle Mechanic', icon: '🚗' },
-  { value: 'tutoring', label: 'Tutoring', icon: '📚' },
-  { value: 'babysitting', label: 'Babysitting & Nanny Services', icon: '🧸' },
-  { value: 'pool_maintenance', label: 'Pool Maintenance', icon: '🏊' },
-];
+// PROVIDER_SKILL_OPTIONS/skillsByCategory now come from service-skills.js --
+// see that file's header for why. window.PROVIDER_SKILL_OPTIONS kept for any
+// inline onclick markup elsewhere in this file that still reads it as a
+// global, same name as before so nothing downstream needed to change.
 window.PROVIDER_SKILL_OPTIONS = PROVIDER_SKILL_OPTIONS;
 
 function ppSkillOptionsHtml() {
   return '<option value="">Select a service…</option>'
-    + PROVIDER_SKILL_OPTIONS.map(o => `<option value="${o.value}">${o.icon} ${o.label}</option>`).join('')
+    + skillsByCategory().map(g => '<optgroup label="' + g.category + '">'
+      + g.skills.map(o => `<option value="${o.value}">${o.icon} ${o.label}</option>`).join('')
+      + '</optgroup>').join('')
     + '<option value="other">✏️ Other (please specify)</option>';
 }
 
