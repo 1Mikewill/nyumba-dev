@@ -12,6 +12,20 @@
 // only runs when the user actually clicks that tab (setSvcTab('providers')),
 // which is unaffected by this extraction since it already worked that way.
 
+import { skillsByCategory } from '../service-skills.js';
+
+// Providers tab's skill dropdown, grouped into <optgroup>s -- this used to
+// be a hand-typed flat list of the same 27 values service-skills.js now
+// owns, which meant two independently-maintained copies that could already
+// have drifted apart. Pure markup grouping: the <select>'s value/onchange
+// behavior (filterProvidersBySkill) is unchanged.
+function provSkillOptionsHtml() {
+  return '<option value="">All skills</option>'
+    + skillsByCategory().map(g => '<optgroup label="' + g.category + '">'
+      + g.skills.map(s => `<option value="${s.value}">${s.label}</option>`).join('')
+      + '</optgroup>').join('');
+}
+
 export function renderServicesPage() {
   const root = document.getElementById('services');
   if (!root) return;
@@ -55,16 +69,11 @@ export function renderServicesPage() {
   <!-- BOOK TAB -->
   <div id="svc-panel-book">
     <div style="font-size:12px;font-weight:700;color:var(--stone);text-transform:uppercase;letter-spacing:.06em;margin-bottom:14px;">Service Categories</div>
-    <div class="fb" style="margin-bottom:20px;">
-      <div class="fc on" onclick="filterSvcs(this,'all')">All Services</div>
-      <div class="fc" onclick="filterSvcs(this,'plumbing')">🔧 Plumbing</div>
-      <div class="fc" onclick="filterSvcs(this,'electrical')">⚡ Electrical</div>
-      <div class="fc" onclick="filterSvcs(this,'cleaning')">🧹 Cleaning</div>
-      <div class="fc" onclick="filterSvcs(this,'carpentry')">🔨 Carpentry</div>
-      <div class="fc" onclick="filterSvcs(this,'landscaping')">🌿 Landscaping</div>
-      <div class="fc" onclick="filterSvcs(this,'security')">🔒 Security</div>
-      <div class="fc" onclick="filterSvcs(this,'interior_design')">🎨 Interior Design</div>
+    <div class="fb" id="svc-cat-chips" style="margin-bottom:10px;">
+      <div class="fc on" onclick="selectSvcCategory(this,null)">All Services</div>
+      ${skillsByCategory().map(g => `<div class="fc" onclick="selectSvcCategory(this,'${g.category}')">${g.skills[0].icon} ${g.category}</div>`).join('')}
     </div>
+    <div class="fb" id="svc-skill-chips" style="margin-bottom:20px;display:none;"></div>
     <div class="sg" id="g-svc"></div>
 
     <!-- How it works -->
@@ -100,34 +109,7 @@ export function renderServicesPage() {
     <div style="display:flex;gap:10px;margin-bottom:18px;flex-wrap:wrap;">
       <input class="fi" id="prov-search" placeholder="Search providers…" style="flex:1;min-width:180px;font-size:13px;" oninput="filterProviders(this.value)">
       <select class="fi" id="prov-skill-filter" style="font-size:13px;" onchange="filterProvidersBySkill(this.value)">
-        <option value="">All skills</option>
-        <option value="plumbing">Plumbing</option>
-        <option value="electrical">Electrical</option>
-        <option value="cleaning">Cleaning</option>
-        <option value="carpentry">Carpentry</option>
-        <option value="painting">Painting</option>
-        <option value="landscaping">Landscaping & Gardening</option>
-        <option value="masonry">Masonry & Concrete</option>
-        <option value="roofing">Roofing</option>
-        <option value="welding">Welding & Metalwork</option>
-        <option value="appliance_repair">Appliance Repair</option>
-        <option value="hvac">HVAC & AC Repair</option>
-        <option value="pest_control">Pest Control & Fumigation</option>
-        <option value="moving">Moving & Relocation</option>
-        <option value="interior_design">Interior Design</option>
-        <option value="tiling">Tiling</option>
-        <option value="plastering">Plastering</option>
-        <option value="solar">Solar Installation</option>
-        <option value="security_cctv">CCTV & Security Installation</option>
-        <option value="locksmith">Locksmith</option>
-        <option value="catering">Catering</option>
-        <option value="event_planning">Event Planning</option>
-        <option value="photography">Photography & Videography</option>
-        <option value="it_support">IT & Computer Repair</option>
-        <option value="mechanic">Vehicle Mechanic</option>
-        <option value="tutoring">Tutoring</option>
-        <option value="babysitting">Babysitting & Nanny Services</option>
-        <option value="pool_maintenance">Pool Maintenance</option>
+        ${provSkillOptionsHtml()}
       </select>
       <label style="display:flex;align-items:center;gap:6px;font-size:12.5px;cursor:pointer;">
         <input type="checkbox" id="top-pro-only" onchange="filterTopPros(this.checked)"> Top Pro only

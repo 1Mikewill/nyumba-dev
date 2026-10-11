@@ -90,9 +90,19 @@
 //           optional track that earns a badge; it does not gate going live. The
 //           copy now says what actually happens.
 //
-//           Note the trust strip further up this page ("Verified Listings —
-//           title deed checked") makes the same overstatement. That copy is
-//           pre-existing, so it is logged rather than rewritten here.
+//           The trust strip further up this page made the same overstatement
+//           ("Verified Listings — Title deed checked", implying every live
+//           listing has a checked title deed, when verification is real but
+//           optional and does not gate going live). Raised directly by the
+//           user; removed outright rather than reworded -- M-Pesa payments,
+//           USD/GBP pricing, and the alert pipeline are real, but a block
+//           making one false claim among four true ones reads as a unit, not
+//           four independent claims, and the honest fix touches every line
+//           anyway (confirming Instant Alerts' "SMS, Email, WhatsApp" and
+//           Verified Agents' "Licensed & rated" against what's actually
+//           shipped was out of scope for this pass).
+
+import { skillsByCategory } from '../service-skills.js';
 
 export function renderHomePage() {
   const root = document.getElementById('home');
@@ -107,8 +117,8 @@ export function renderHomePage() {
       <p class="hsub">From Nairobi's vibrant estates to Mombasa's coastal villas - buy, rent, stay or invest across Kenya with confidence.</p>
       <div class="hbtns">
         <button class="btn bgo" onclick="SP('properties');setTgl('buy')">Browse Properties →</button>
-        <button class="btn hg" onclick="SP('stays')">BnB & Stays</button>
-        <button class="btn hg" onclick="SP('agents')">Find an Agent</button>
+        <button class="btn bgo" onclick="SP('stays')">🌴 BnB & Stays</button>
+        <button class="btn bgo" onclick="SP('agents')">Find an Agent</button>
         <button class="btn bgo" onclick="openDashboardForUser()">My Dashboard</button>
       </div>
       <div class="hsc">
@@ -150,36 +160,19 @@ export function renderHomePage() {
       <div class="cc" onclick="openAIChat()"><div class="ci">🤖</div><div class="cn">AI Property Assistant</div><div class="cct">Ask a question, get matched</div></div>
     </div>
 
-    <!-- TRUST STRIP -->
-    <div style="background:var(--sur);border-radius:var(--rl);padding:22px 28px;border:1px solid var(--bdr);margin-bottom:48px;display:flex;gap:32px;align-items:center;flex-wrap:wrap;">
-      <div style="display:flex;align-items:center;gap:10px;flex:1;min-width:160px;">
-        <div style="font-size:26px;">✅</div>
-        <div><div style="font-weight:600;font-size:13.5px;color:var(--dark);">Verified Listings</div><div style="font-size:12px;color:var(--stone);">Title deed checked</div></div>
-      </div>
-      <div style="display:flex;align-items:center;gap:10px;flex:1;min-width:160px;">
-        <div style="font-size:26px;">📱</div>
-        <div><div style="font-weight:600;font-size:13.5px;color:var(--dark);">M-Pesa Payments</div><div style="font-size:12px;color:var(--stone);">Secure &amp; instant</div></div>
-      </div>
-      <div style="display:flex;align-items:center;gap:10px;flex:1;min-width:160px;">
-        <div style="font-size:26px;">👤</div>
-        <div><div style="font-weight:600;font-size:13.5px;color:var(--dark);">Verified Agents</div><div style="font-size:12px;color:var(--stone);">Licensed &amp; rated</div></div>
-      </div>
-      <div style="display:flex;align-items:center;gap:10px;flex:1;min-width:160px;">
-        <div style="font-size:26px;">🔔</div>
-        <div><div style="font-weight:600;font-size:13.5px;color:var(--dark);">Instant Alerts</div><div style="font-size:12px;color:var(--stone);">SMS, Email, WhatsApp</div></div>
-      </div>
-      <div style="display:flex;align-items:center;gap:10px;flex:1;min-width:160px;">
-        <div style="font-size:26px;">🌍</div>
-        <div><div style="font-weight:600;font-size:13.5px;color:var(--dark);">Diaspora Friendly</div><div style="font-size:12px;color:var(--stone);">USD/GBP pricing</div></div>
-      </div>
-    </div>
-
     <div class="shdr" style="margin-top:38px; margin-bottom:16px;"><div><div class="st">Our <span>Home Services</span></div><div class="ssub">Trusted service providers for every property need.</div></div><button class="btn bg" onclick="SP('services')">Browse services →</button></div>
     <div class="cg">
-      <div class="cc" onclick="SP('services')"><div class="ci">🚰</div><div class="cn">Plumbing</div><div class="cct">Repairs, installs, leak fixes</div></div>
-      <div class="cc" onclick="SP('services')"><div class="ci">💡</div><div class="cn">Electrical</div><div class="cct">Wiring, light installs and safety checks</div></div>
-      <div class="cc" onclick="SP('services')"><div class="ci">🧹</div><div class="cn">Cleaning</div><div class="cct">Move-in/out, deep and regular cleans</div></div>
-      <div class="cc" onclick="SP('services')"><div class="ci">🌿</div><div class="cn">Landscaping</div><div class="cct">Gardens, gates and outdoor maintenance</div></div>
+      ${(() => {
+        const blurbs = {
+          'Repairs & Installations': 'Plumbing, electrical, carpentry &amp; more',
+          'Cleaning & Pest Control': 'Deep cleans, fumigation, pool care',
+          'Design & Outdoor': 'Interior design, painting, landscaping',
+          'Security': 'CCTV &amp; security installation',
+          'Events & Home Life': 'Catering, moving, tutoring &amp; more',
+          'Tech & Vehicles': 'IT support &amp; vehicle mechanics',
+        };
+        return skillsByCategory().map(g => `<div class="cc" onclick="openServicesCategory('${g.category}')"><div class="ci">${g.skills[0].icon}</div><div class="cn">${g.category}</div><div class="cct">${blurbs[g.category] || ''}</div></div>`).join('');
+      })()}
     </div>
 
     <!-- Recently Viewed strip (populated by JS) -->

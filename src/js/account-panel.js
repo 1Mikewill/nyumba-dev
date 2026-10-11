@@ -69,7 +69,8 @@ function ensurePanel() {
           </div>
         </div>
         <div style="margin-top:18px;font-size:13px;color:var(--stone);">Notification preferences are coming soon.</div>
-        <button class="btn bg" style="margin-top:18px;justify-content:center;width:100%;" onclick="handleSignOut()">Sign Out</button>
+        <button class="btn bg" style="margin-top:18px;justify-content:center;width:100%;" onclick="CM('m-account');openDashboardForUser()">⊞ Go to Dashboard</button>
+        <button class="btn bg" style="margin-top:10px;justify-content:center;width:100%;" onclick="handleSignOut()">Sign Out</button>
       </div>
     </div>`;
   document.body.appendChild(el);
