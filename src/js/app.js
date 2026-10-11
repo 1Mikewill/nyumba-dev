@@ -1401,19 +1401,21 @@ function SP(id,btn){
     document.body.classList.add('landlord-mode');
     lockBodyScroll();
   }
-  // Deliberately a plain page, not a full-screen portal overlay like the
-  // landlord/agent/provider/admin dashboards above -- this first slice of
-  // the host role is scoped to rooms management only (no tenants/rent/
-  // maintenance sections a hotel operator has no use for), so it doesn't
-  // need their sidebar/backdrop/lockBodyScroll machinery. Revisit if a
-  // later slice (corporate facilities, a bookings calendar) grows this
-  // past what a normal top-nav page comfortably holds.
+  // Now a full-screen sidebar-portal overlay, same as the landlord/agent/
+  // provider/admin dashboards above -- moved onto the same shared shell for
+  // consistency, raised directly by the user. #host-portal (hidden unless
+  // .open is present) is built fresh by renderHostDashboardPage() above, so
+  // it must have already run before this toggles it open.
   if(id==='host-dashboard') {
     if(typeof renderHostDashboardPage==='function') renderHostDashboardPage();
     if(typeof loadHostDashboard==='function') loadHostDashboard();
     if(typeof loadAndRenderHostProperties==='function') loadAndRenderHostProperties();
     if(typeof loadAndRenderHostFacilities==='function') loadAndRenderHostFacilities();
     if(typeof loadAndRenderHostLinkPicker==='function') loadAndRenderHostLinkPicker();
+    var hostPortal = document.getElementById('host-portal');
+    if (hostPortal) hostPortal.classList.add('open');
+    document.body.classList.add('host-mode');
+    lockBodyScroll();
   }
   if(id==='admin-dashboard') {
     var adRoot = document.getElementById('admin-dashboard');

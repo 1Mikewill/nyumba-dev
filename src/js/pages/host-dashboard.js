@@ -17,135 +17,280 @@
 // knows how to fill #hs-gross-month/#hs-net-month/#hs-bookings/#hs-occupancy;
 // this page reuses those exact ids rather than duplicating that fetch.
 
-import { escapeHtml } from '../rendering.js';
-import { T } from '../ui-primitives.js';
+import { escapeHtml, avatarHtml } from '../rendering.js';
+import { T, navigate, unlockBodyScroll, closePortalSidebar } from '../ui-primitives.js';
 import { DEFAULT_STAY_COMMISSION_RATE, formatRatePct } from '../../../shared/commission-rates.js';
 import { kraYearRange } from './stays.js';
 
 const COMMISSION_PCT = formatRatePct(DEFAULT_STAY_COMMISSION_RATE);
 const KRA_YEAR_OPTIONS = kraYearRange().map(y => `<option value="${y}">${y}</option>`).join('');
 
+// Sidebar-portal shell, same shape as Provider/Landlord/Agent/Admin
+// (.ldp-sidebar/.ldp-main/.ldp-topbar/.ldp-content/.ldp-view, toggleNavGroup()/
+// hdNav() mirroring pdNav()/ldpNav()) -- raised directly by the user, who
+// wanted this page "on the same shared portal shell as the others... for
+// consistency" after noticing it was still a plain scrolling page while the
+// other four roles got the full portal treatment. Every id below is
+// unchanged from the single-page version (host-stats-row, host-props-full,
+// host-link-listing, direct-link-display, dp-*, kra-*) -- the loader
+// functions further down this file read them by id regardless of which
+// .ldp-view currently has `active`, so splitting the content across views
+// needed no changes to any of them, only to this render function.
 export function renderHostDashboardPage() {
   const root = document.getElementById('host-dashboard');
   if (!root || root.dataset.rendered === '1') return;
   root.dataset.rendered = '1';
   root.innerHTML = `
-    <div class="sec">
-      <div class="st" style="margin-bottom:4px;">Host <span>Dashboard</span></div>
-      <div class="ssub" style="margin-bottom:24px;">Manage your rooms and room types across every property you operate</div>
+    <div id="host-portal">
 
-      <div id="host-stats-row" style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:28px;">
-        <div class="trend-card"><div class="trend-area">Gross — This Month</div><div class="trend-price" id="hs-gross-month">—</div></div>
-        <div class="trend-card"><div class="trend-area">Net — This Month</div><div class="trend-price" id="hs-net-month">—</div></div>
-        <div class="trend-card"><div class="trend-area">Bookings — This Month</div><div class="trend-price" id="hs-bookings">—</div></div>
-        <div class="trend-card"><div class="trend-area">Occupancy</div><div class="trend-price" id="hs-occupancy">—</div></div>
-      </div>
+      <div class="ldp-sidebar-backdrop" onclick="togglePortalSidebar()"></div>
 
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;flex-wrap:wrap;gap:10px;">
-        <div style="font-family:'Playfair Display',serif;font-size:19px;font-weight:700;color:var(--dark);">My Properties</div>
-        <button class="btn bg" style="background:var(--sur2);" onclick="openAddBuildingModal()">🏢 Add a Property</button>
-      </div>
-      <div id="host-props-full" style="margin-bottom:32px;"></div>
-
-      <div style="font-family:'Playfair Display',serif;font-size:19px;font-weight:700;color:var(--dark);margin-bottom:16px;">Share &amp; Activate a Listing</div>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:32px;">
-        <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:20px;">
-          <div style="font-weight:700;font-size:14px;margin-bottom:4px;">+ List on OMARI Stays</div>
-          <div style="font-size:12.5px;color:var(--stone);margin-bottom:14px;">Pick a room type below, then activate it for short or medium-term stay bookings in one click.</div>
-          <select class="fi" id="host-link-listing" style="width:100%;margin-bottom:12px;font-size:12.5px;" onchange="onHostLinkListingChange()"></select>
-          <button class="btn bp" style="width:100%;justify-content:center;font-size:13px;" id="host-configure-btn" onclick="configureStayListing()">Configure Stay Listing →</button>
-        </div>
-        <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:20px;">
-          <div style="font-weight:700;font-size:14px;margin-bottom:4px;">🔗 Your Direct Booking Link</div>
-          <div style="font-size:12.5px;color:var(--stone);margin-bottom:12px;">Share on WhatsApp, Instagram, with repeat guests — you pay <strong>${COMMISSION_PCT} commission</strong> on every booking.</div>
-          <div style="background:var(--sur2);border-radius:8px;padding:10px 14px;font-size:12px;font-family:monospace;color:var(--dark);margin-bottom:10px;word-break:break-all;" id="direct-link-display">Select a listing above</div>
-          <div style="display:flex;gap:7px;">
-            <button class="btn bg" style="flex:1;justify-content:center;font-size:11.5px;" onclick="copyDirectLink()">📋 Copy Link</button>
-            <button class="btn bg" style="flex:1;justify-content:center;font-size:11.5px;" onclick="shareDirectLinkWA()">📱 WhatsApp</button>
+      <aside class="ldp-sidebar">
+        <div class="ldp-logo">
+          <img class="ldp-logo-mark" src="/omari-globe.png" alt="OMARI" style="object-fit:cover;">
+          <div>
+            <div class="ldp-logo-text">OMARI</div>
+            <div class="ldp-logo-sub">Host Dashboard</div>
           </div>
+          <button class="ldp-exit" onclick="closeHostPortal()" title="Back to OMARI">✕</button>
         </div>
-      </div>
 
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;flex-wrap:wrap;gap:10px;">
-        <div style="font-family:'Playfair Display',serif;font-size:19px;font-weight:700;color:var(--dark);">Facilities</div>
-        <button class="btn bg" style="background:var(--sur2);" onclick="openAddFacilityModal()">🤝 Add a Facility</button>
-      </div>
-      <div id="host-facilities-full" style="margin-bottom:32px;"></div>
-
-      <div style="font-family:'Playfair Display',serif;font-size:19px;font-weight:700;color:var(--dark);margin-bottom:16px;">Pricing &amp; Reports</div>
-      <div style="display:grid;grid-template-columns:1.5fr 1fr;gap:20px;align-items:start;">
-        <div>
-          <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:20px;margin-bottom:16px;">
-            <div style="font-weight:700;font-size:14px;margin-bottom:4px;">💹 Dynamic Pricing Suggestions</div>
-            <div style="font-size:12.5px;color:var(--stone);margin-bottom:14px;">See how your rate compares to comparable properties nearby</div>
-            <div style="display:flex;gap:8px;margin-bottom:12px;">
-              <input class="fi" id="dp-listing-id" placeholder="Enter listing ID" style="flex:1;font-size:12.5px;">
-              <button class="btn bg" style="font-size:12.5px;" onclick="fetchPricingSuggestion()">Check →</button>
-            </div>
-            <div id="dp-result" style="display:none;">
-              <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px;">
-                <div style="background:var(--sur2);border-radius:8px;padding:10px;text-align:center;">
-                  <div style="font-size:11px;color:var(--stone);margin-bottom:3px;">YOUR RATE</div>
-                  <div style="font-weight:700;color:var(--dark);" id="dp-your-rate">—</div>
-                </div>
-                <div style="background:var(--sur2);border-radius:8px;padding:10px;text-align:center;">
-                  <div style="font-size:11px;color:var(--stone);margin-bottom:3px;">MARKET AVG</div>
-                  <div style="font-weight:700;color:var(--dark);" id="dp-market-avg">—</div>
-                </div>
-                <div style="background:#E8F5E9;border-radius:8px;padding:10px;text-align:center;">
-                  <div style="font-size:11px;color:#1B4332;margin-bottom:3px;">SUGGESTED</div>
-                  <div style="font-weight:700;color:#1B4332;" id="dp-suggested">—</div>
-                </div>
+        <div class="ldp-nav">
+          <div class="ldp-nav-group">
+            <div class="ldp-nav-label" onclick="toggleNavGroup(this)">Overview <span class="ldp-nav-chevron">▾</span></div>
+            <div class="ldp-nav-group-items">
+              <div class="ldp-nav-item ldp-active" onclick="hdNav(this,'hd-dashboard')">
+                <span class="ldp-nav-icon">⊞</span> Dashboard
               </div>
-              <div id="dp-insight" style="font-size:12.5px;color:var(--stone);"></div>
             </div>
           </div>
 
-          <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:20px;">
-            <div style="font-weight:700;font-size:14px;margin-bottom:12px;">🏅 Property Verification Tiers</div>
-            <div style="display:flex;flex-direction:column;gap:10px;">
-              <div style="display:flex;align-items:center;gap:12px;padding:10px;background:var(--sur2);border-radius:8px;">
-                <div style="font-size:18px;">🔵</div>
-                <div>
-                  <div style="font-weight:600;font-size:13px;">OMARI Listed</div>
-                  <div style="font-size:11.5px;color:var(--stone);">Basic listing - no inspection required</div>
-                </div>
+          <div class="ldp-nav-group collapsed">
+            <div class="ldp-nav-label" onclick="toggleNavGroup(this)">Business <span class="ldp-nav-chevron">▾</span></div>
+            <div class="ldp-nav-group-items">
+              <div class="ldp-nav-item" onclick="hdNav(this,'hd-sharing')">
+                <span class="ldp-nav-icon">🔗</span> Listings &amp; Sharing
               </div>
-              <div style="display:flex;align-items:center;gap:12px;padding:10px;background:#FFF3CD;border-radius:8px;">
-                <div style="font-size:18px;">🟡</div>
-                <div>
-                  <div style="font-weight:600;font-size:13px;">OMARI Verified</div>
-                  <div style="font-size:11.5px;color:var(--stone);">Physical inspection - WiFi test, appliances, security check</div>
-                </div>
-              </div>
-              <div style="display:flex;align-items:center;gap:12px;padding:10px;background:#E8F5E9;border-radius:8px;">
-                <div style="font-size:18px;">🟢</div>
-                <div>
-                  <div style="font-weight:600;font-size:13px;">OMARI Select</div>
-                  <div style="font-size:11.5px;color:var(--stone);">Top 10% rated - featured placement, premium search ranking</div>
-                </div>
+              <div class="ldp-nav-item" onclick="hdNav(this,'hd-facilities')">
+                <span class="ldp-nav-icon">🤝</span> Facilities
               </div>
             </div>
-            <button class="btn bg" style="width:100%;justify-content:center;margin-top:14px;font-size:12.5px;" onclick="T('Verification request submitted! Our team will contact you within 48 hours.')">Request Property Inspection →</button>
+          </div>
+
+          <div class="ldp-nav-group collapsed">
+            <div class="ldp-nav-label" onclick="toggleNavGroup(this)">Finance <span class="ldp-nav-chevron">▾</span></div>
+            <div class="ldp-nav-group-items">
+              <div class="ldp-nav-item" onclick="hdNav(this,'hd-pricing')">
+                <span class="ldp-nav-icon">💹</span> Pricing &amp; Reports
+              </div>
+            </div>
+          </div>
+
+          <div class="ldp-nav-group collapsed">
+            <div class="ldp-nav-label" onclick="toggleNavGroup(this)">Account <span class="ldp-nav-chevron">▾</span></div>
+            <div class="ldp-nav-group-items">
+              <div class="ldp-nav-item" onclick="openAccountPanel()">
+                <span class="ldp-nav-icon">👤</span> Profile
+              </div>
+            </div>
           </div>
         </div>
-        <div>
-          <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:20px;">
-            <div style="font-weight:700;font-size:14px;margin-bottom:4px;">🧾 KRA Tax Report</div>
-            <div style="font-size:12.5px;color:var(--stone);margin-bottom:14px;">One-click annual rental income export, formatted for KRA self-assessment. VAT threshold alerts included.</div>
-            <div style="display:flex;gap:8px;margin-bottom:12px;">
-              <select class="fi" id="kra-year" style="flex:1;font-size:12.5px;">
-                ${KRA_YEAR_OPTIONS}
-              </select>
-              <button class="btn bg" style="font-size:12.5px;" onclick="generateKRAReport()">Generate →</button>
-            </div>
-            <div id="kra-report-result" style="display:none;font-size:12.5px;line-height:1.7;"></div>
+
+        <div class="ldp-user">
+          <div class="ldp-avatar" id="hd-user-avatar" role="button" tabindex="0" title="My account" onclick="openAccountPanel()" style="cursor:pointer;">—</div>
+          <div>
+            <div class="ldp-user-name" id="hd-user-name">—</div>
+            <div class="ldp-user-role">Host</div>
           </div>
+        </div>
+      </aside>
+
+      <div class="ldp-main">
+        <div class="ldp-topbar">
+          <div class="ldp-hamburger" onclick="togglePortalSidebar()">☰</div>
+          <div id="hd-topbar-info">
+            <div class="ldp-topbar-title">Host Dashboard</div>
+            <div class="ldp-topbar-sub">Manage your rooms and room types across every property you operate.</div>
+          </div>
+          <div class="ldp-topbar-right">
+            <button class="ldp-btn-outline" onclick="closeHostPortal()">← Exit Portal</button>
+          </div>
+        </div>
+
+        <div class="ldp-content" id="hd-content-area">
+
+          <!-- ── VIEW: DASHBOARD ── -->
+          <div class="ldp-view active" id="hd-dashboard">
+            <div id="host-stats-row" style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:28px;">
+              <div class="trend-card"><div class="trend-area">Gross — This Month</div><div class="trend-price" id="hs-gross-month">—</div></div>
+              <div class="trend-card"><div class="trend-area">Net — This Month</div><div class="trend-price" id="hs-net-month">—</div></div>
+              <div class="trend-card"><div class="trend-area">Bookings — This Month</div><div class="trend-price" id="hs-bookings">—</div></div>
+              <div class="trend-card"><div class="trend-area">Occupancy</div><div class="trend-price" id="hs-occupancy">—</div></div>
+            </div>
+
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;flex-wrap:wrap;gap:10px;">
+              <div style="font-family:'Playfair Display',serif;font-size:19px;font-weight:700;color:var(--dark);">My Properties</div>
+              <button class="btn bg" style="background:var(--sur2);" onclick="openAddBuildingModal()">🏢 Add a Property</button>
+            </div>
+            <div id="host-props-full"></div>
+          </div>
+
+          <!-- ── VIEW: LISTINGS & SHARING ── -->
+          <div class="ldp-view" id="hd-sharing">
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;">
+              <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:20px;">
+                <div style="font-weight:700;font-size:14px;margin-bottom:4px;">+ List on OMARI Stays</div>
+                <div style="font-size:12.5px;color:var(--stone);margin-bottom:14px;">Pick a room type below, then activate it for short or medium-term stay bookings in one click.</div>
+                <select class="fi" id="host-link-listing" style="width:100%;margin-bottom:12px;font-size:12.5px;" onchange="onHostLinkListingChange()"></select>
+                <button class="btn bp" style="width:100%;justify-content:center;font-size:13px;" id="host-configure-btn" onclick="configureStayListing()">Configure Stay Listing →</button>
+              </div>
+              <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:20px;">
+                <div style="font-weight:700;font-size:14px;margin-bottom:4px;">🔗 Your Direct Booking Link</div>
+                <div style="font-size:12.5px;color:var(--stone);margin-bottom:12px;">Share on WhatsApp, Instagram, with repeat guests — you pay <strong>${COMMISSION_PCT} commission</strong> on every booking.</div>
+                <div style="background:var(--sur2);border-radius:8px;padding:10px 14px;font-size:12px;font-family:monospace;color:var(--dark);margin-bottom:10px;word-break:break-all;" id="direct-link-display">Select a listing above</div>
+                <div style="display:flex;gap:7px;">
+                  <button class="btn bg" style="flex:1;justify-content:center;font-size:11.5px;" onclick="copyDirectLink()">📋 Copy Link</button>
+                  <button class="btn bg" style="flex:1;justify-content:center;font-size:11.5px;" onclick="shareDirectLinkWA()">📱 WhatsApp</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- ── VIEW: FACILITIES ── -->
+          <div class="ldp-view" id="hd-facilities">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;flex-wrap:wrap;gap:10px;">
+              <div style="font-family:'Playfair Display',serif;font-size:19px;font-weight:700;color:var(--dark);">Facilities</div>
+              <button class="btn bg" style="background:var(--sur2);" onclick="openAddFacilityModal()">🤝 Add a Facility</button>
+            </div>
+            <div id="host-facilities-full"></div>
+          </div>
+
+          <!-- ── VIEW: PRICING & REPORTS ── -->
+          <div class="ldp-view" id="hd-pricing">
+            <div style="display:grid;grid-template-columns:1.5fr 1fr;gap:20px;align-items:start;">
+              <div>
+                <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:20px;margin-bottom:16px;">
+                  <div style="font-weight:700;font-size:14px;margin-bottom:4px;">💹 Dynamic Pricing Suggestions</div>
+                  <div style="font-size:12.5px;color:var(--stone);margin-bottom:14px;">See how your rate compares to comparable properties nearby</div>
+                  <div style="display:flex;gap:8px;margin-bottom:12px;">
+                    <input class="fi" id="dp-listing-id" placeholder="Enter listing ID" style="flex:1;font-size:12.5px;">
+                    <button class="btn bg" style="font-size:12.5px;" onclick="fetchPricingSuggestion()">Check →</button>
+                  </div>
+                  <div id="dp-result" style="display:none;">
+                    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px;">
+                      <div style="background:var(--sur2);border-radius:8px;padding:10px;text-align:center;">
+                        <div style="font-size:11px;color:var(--stone);margin-bottom:3px;">YOUR RATE</div>
+                        <div style="font-weight:700;color:var(--dark);" id="dp-your-rate">—</div>
+                      </div>
+                      <div style="background:var(--sur2);border-radius:8px;padding:10px;text-align:center;">
+                        <div style="font-size:11px;color:var(--stone);margin-bottom:3px;">MARKET AVG</div>
+                        <div style="font-weight:700;color:var(--dark);" id="dp-market-avg">—</div>
+                      </div>
+                      <div style="background:#E8F5E9;border-radius:8px;padding:10px;text-align:center;">
+                        <div style="font-size:11px;color:#1B4332;margin-bottom:3px;">SUGGESTED</div>
+                        <div style="font-weight:700;color:#1B4332;" id="dp-suggested">—</div>
+                      </div>
+                    </div>
+                    <div id="dp-insight" style="font-size:12.5px;color:var(--stone);"></div>
+                  </div>
+                </div>
+
+                <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:20px;">
+                  <div style="font-weight:700;font-size:14px;margin-bottom:12px;">🏅 Property Verification Tiers</div>
+                  <div style="display:flex;flex-direction:column;gap:10px;">
+                    <div style="display:flex;align-items:center;gap:12px;padding:10px;background:var(--sur2);border-radius:8px;">
+                      <div style="font-size:18px;">🔵</div>
+                      <div>
+                        <div style="font-weight:600;font-size:13px;">OMARI Listed</div>
+                        <div style="font-size:11.5px;color:var(--stone);">Basic listing - no inspection required</div>
+                      </div>
+                    </div>
+                    <div style="display:flex;align-items:center;gap:12px;padding:10px;background:#FFF3CD;border-radius:8px;">
+                      <div style="font-size:18px;">🟡</div>
+                      <div>
+                        <div style="font-weight:600;font-size:13px;">OMARI Verified</div>
+                        <div style="font-size:11.5px;color:var(--stone);">Physical inspection - WiFi test, appliances, security check</div>
+                      </div>
+                    </div>
+                    <div style="display:flex;align-items:center;gap:12px;padding:10px;background:#E8F5E9;border-radius:8px;">
+                      <div style="font-size:18px;">🟢</div>
+                      <div>
+                        <div style="font-weight:600;font-size:13px;">OMARI Select</div>
+                        <div style="font-size:11.5px;color:var(--stone);">Top 10% rated - featured placement, premium search ranking</div>
+                      </div>
+                    </div>
+                  </div>
+                  <button class="btn bg" style="width:100%;justify-content:center;margin-top:14px;font-size:12.5px;" onclick="T('Verification request submitted! Our team will contact you within 48 hours.')">Request Property Inspection →</button>
+                </div>
+              </div>
+              <div>
+                <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:20px;">
+                  <div style="font-weight:700;font-size:14px;margin-bottom:4px;">🧾 KRA Tax Report</div>
+                  <div style="font-size:12.5px;color:var(--stone);margin-bottom:14px;">One-click annual rental income export, formatted for KRA self-assessment. VAT threshold alerts included.</div>
+                  <div style="display:flex;gap:8px;margin-bottom:12px;">
+                    <select class="fi" id="kra-year" style="flex:1;font-size:12.5px;">
+                      ${KRA_YEAR_OPTIONS}
+                    </select>
+                    <button class="btn bg" style="font-size:12.5px;" onclick="generateKRAReport()">Generate →</button>
+                  </div>
+                  <div id="kra-report-result" style="display:none;font-size:12.5px;line-height:1.7;"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+
         </div>
       </div>
     </div>
   `;
+
+  const name = (window.currentUser && window.currentUser.name) || 'Host';
+  const nameEl = document.getElementById('hd-user-name'); if (nameEl) nameEl.textContent = name;
+  const avEl = document.getElementById('hd-user-avatar');
+  if (avEl) avEl.innerHTML = avatarHtml(name, window.currentUser?.avatar_url);
 }
+
+// Mirrors pdNav()/ldpNav()'s dispatch shape, scoped to #host-portal
+// specifically so it can never affect another portal's nav-item/view state.
+function hdNav(navEl, viewId) {
+  closePortalSidebar();
+  const portal = document.getElementById('host-portal');
+  if (!portal) return;
+  if (navEl) {
+    portal.querySelectorAll('.ldp-nav-item').forEach(n => n.classList.remove('ldp-active'));
+    navEl.classList.add('ldp-active');
+    const grp = navEl.closest('.ldp-nav-group'); if (grp) grp.classList.remove('collapsed');
+  }
+  portal.querySelectorAll('.ldp-view').forEach(v => v.classList.remove('active'));
+  const target = document.getElementById(viewId);
+  if (target) target.classList.add('active');
+
+  const titles = {
+    'hd-dashboard': ['Host Dashboard', 'Manage your rooms and room types across every property you operate.'],
+    'hd-sharing': ['Listings & Sharing', 'Activate a room type for stay bookings and share its direct link.'],
+    'hd-facilities': ['Facilities', 'Bookable extras guests can add to their stay.'],
+    'hd-pricing': ['Pricing & Reports', 'Compare your rates, review verification tiers, and export KRA tax reports.'],
+  };
+  const info = document.getElementById('hd-topbar-info');
+  if (info && titles[viewId]) {
+    info.innerHTML = '<div class="ldp-topbar-title">' + titles[viewId][0] + '</div>'
+      + '<div class="ldp-topbar-sub">' + titles[viewId][1] + '</div>';
+  }
+}
+window.hdNav = hdNav;
+
+// Leaves the host portal and goes back to the public site. Mirrors
+// closeProviderPortal()/closeLandlordPortal().
+export function closeHostPortal() {
+  document.getElementById('host-portal')?.classList.remove('open');
+  document.body.classList.remove('host-mode');
+  unlockBodyScroll();
+  closePortalSidebar();
+  if (document.getElementById('host-dashboard')?.classList.contains('act')) {
+    navigate('home');
+  }
+}
+window.closeHostPortal = closeHostPortal;
 
 // Fetches the host's own buildings + their room-type listings and renders
 // them grouped -- same underlying data openAddBuildingModal()/
