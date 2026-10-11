@@ -1,6 +1,7 @@
 /* global google */
 import { avatarHtml } from './rendering.js';
 import './account-panel.js'; // exposes window.openAccountPanel and saveAccountProfile for the dashboard avatars
+import './search.js'; // exposes window.doSearch/window.runGlobalSearch for the hero search bar
 import { renderUserDashboardPage } from './pages/user-dashboard.js';
 import { renderAgentDashboardPage } from './pages/agent-dashboard.js';
 import { renderProviderDashboardPage, loadProviderDashboardData, pdLoadBalance } from './pages/provider-dashboard.js';
@@ -693,6 +694,9 @@ function renderAgentCard(agent, compact){
     : '';
   return `<div class="agc"><div class="agcv" style="background:linear-gradient(135deg,#C8A84B,#0F0F0D);"></div><div class="agb"><div style="width:58px;height:58px;border-radius:50%;background:var(--dark);display:flex;align-items:center;justify-content:center;font-size:19px;font-weight:700;color:#fff;border:3px solid var(--sur);position:absolute;top:-29px;left:16px;">${avatarHtml(rawName, agent.avatar_url)}</div><div class="agi"><div class="agn2">${name}</div><div class="agt">${title} · ${location}</div>${photoReport}<div class="agm"><div class="agmi"><strong>${sales}</strong> Sales</div>${rating ? `<div class="agmi"><strong>⭐ ${rating}</strong></div>` : `<div class="agmi" style="color:var(--stone);">Not yet rated</div>`}<div class="agmi"><strong>${experience}</strong></div></div>${specialties.length ? `<div class="agtgs">${specialties.slice(0,4).map(t=>`<span class="atg">${t}</span>`).join('')}</div>` : ''}${phone ? `<div style="font-size:12px;color:var(--stone);margin-top:8px;">${phone}</div>` : ''}<button class="btn bp" style="width:100%;justify-content:center;font-size:12px;padding:8px;margin-top:10px;" onclick="OAgent(${JSON.stringify(agent).replace(/\"/g,'&quot;')})">Contact Agent</button>${compactButtons}</div></div></div>`;
 }
+// Reused by the global search results page (search.js) for its Agents
+// section -- same window-crossing pattern as window.realPropCard above.
+window.renderAgentCard = renderAgentCard;
 
 // Real verified agents from /api/agents, kept so the AI assistant can name
 // actual agents instead of the six fictional ones in the AGENTS demo object.
@@ -3858,14 +3862,11 @@ function heroSetMode(el, mode){
   if(el) el.classList.add('on');
 }
 
-// Hero search bar submit
-function doSearch(){
-  var q=(document.getElementById('hs')||{}).value||'';
-  if(HERO_MODE==='stays'){ SP('stays'); }
-  else if(HERO_MODE==='land'){ SP('land'); }
-  else { SP('properties'); setTgl(HERO_MODE); }
-  if(q.trim()) T('Showing results for "'+q.trim()+'"');
-}
+// Hero search bar submit -- real implementation now lives in search.js
+// (runGlobalSearch()/doSearch()), imported below and already window-exposed
+// from that file. HERO_MODE/the Buy/Rent/Stays/Land tabs no longer route the
+// Search button anywhere specific, since results now always show all four
+// categories (properties, stays, agents, providers) together.
 
 // Advanced filters panel toggle
 function toggleAdv(){
@@ -4215,7 +4216,6 @@ window.OLand=OLand;
 window.OAgent=OAgent;
 window.T=T;
 window.setF=setF;
-window.doSearch=doSearch;
 window.heroSetMode=heroSetMode;
 window.toggleAdv=toggleAdv;
 window.selectDay=selectDay;

@@ -1,0 +1,123 @@
+// ── Global search ─────────────────────────────────────────────────────────
+// The hero search bar's "Search" button used to call doSearch(), which never
+// actually searched anything -- it just routed to whichever page the Buy/
+// Rent/Stays/Land tab happened to be on and showed a toast claiming to show
+// results for the typed text. Raised directly by the user, who wanted one
+// search covering properties, stays, agents and service providers at once.
+//
+// All three backend searches it hits were already real and already working
+// before this file existed -- GET /api/listings?q=, GET /api/agents?q=, and
+// GET /api/services/market/providers?q= all already filter on a real text
+// match; they just had no UI calling them with a free-typed query. No new
+// backend work, confirmed by reading each route before writing this.
+//
+// Deliberately NOT touched: the live-typing dropdown that appears under the
+// search box as you type (initSearchOverlay() in ui-utility.js) is a
+// separate, older system backed by the PROPS demo object -- the same mock
+// data that still powers virtual tours, map search pins and the share
+// modal across this codebase. That's a much larger, separate cleanup (PROPS
+// is referenced 20+ times in app.js alone) and was never part of this pass;
+// this file only changes what happens once a search is actually submitted
+// (Enter, or the Search button), not the autocomplete suggestions shown
+// before that.
+import { navigate, renderPropertyCard, getPropertyCache, applyCurrency } from './ui-primitives.js';
+import { renderProviders } from './services-marketplace.js';
+
+// Matches the hero's #hs-price <select> options exactly (home.js) -- not
+// imported from anywhere since that markup has no shared source today.
+const PRICE_RANGES = {
+  'Under 5M': { max_price: 5000000 },
+  '5M–20M': { min_price: 5000000, max_price: 20000000 },
+  '20M–50M': { min_price: 20000000, max_price: 50000000 },
+  '50M+': { min_price: 50000000 },
+};
+
+function setCount(id, n) {
+  const el = document.getElementById(id);
+  if (el) el.textContent = n ? `(${n})` : '';
+}
+
+function showEmpty(id, text) {
+  const el = document.getElementById(id);
+  if (el) el.innerHTML = `<div style="grid-column:1/-1;text-align:center;padding:30px;color:var(--stone);font-size:13px;">${text}</div>`;
+}
+
+function showLoading(id) {
+  const el = document.getElementById(id);
+  if (el) el.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:30px;color:var(--stone);">Loading…</div>';
+}
+
+export async function runGlobalSearch(query, opts) {
+  const q = (query || '').trim();
+  opts = opts || {};
+  navigate('search-results');
+
+  const label = document.getElementById('search-query-label');
+  if (label) label.textContent = q ? `for "${q}"` : 'Results';
+
+  const sections = ['search-properties', 'search-stays', 'search-agents', 'search-providers'];
+  if (!q) {
+    sections.forEach(id => showEmpty(id, 'Type something to search for.'));
+    sections.forEach(id => setCount(id.replace('search-', 'search-count-'), 0));
+    return;
+  }
+  sections.forEach(showLoading);
+
+  const listingsQs = new URLSearchParams({ q, limit: '24' });
+  if (opts.minPrice) listingsQs.set('min_price', String(opts.minPrice));
+  if (opts.maxPrice) listingsQs.set('max_price', String(opts.maxPrice));
+
+  const [listingsData, agents, providers] = await Promise.all([
+    fetch('/api/listings?' + listingsQs.toString()).then(r => r.ok ? r.json() : { data: [] }).catch(() => ({ data: [] })),
+    fetch('/api/agents?q=' + encodeURIComponent(q) + '&limit=12').then(r => r.ok ? r.json() : []).catch(() => []),
+    fetch('/api/services/market/providers?q=' + encodeURIComponent(q) + '&limit=12').then(r => r.ok ? r.json() : []).catch(() => []),
+  ]);
+
+  // One real endpoint covers every property type at once (omitting `type`
+  // searches across buy/rent/land/stay together) -- split client-side so
+  // Stays gets its own section instead of being buried among sale/rent rows.
+  const rows = Array.isArray(listingsData.data) ? listingsData.data : [];
+  const cache = getPropertyCache();
+  rows.forEach(r => { cache[r.id] = r; });
+  const properties = rows.filter(r => r.type !== 'stay');
+  const stays = rows.filter(r => r.type === 'stay');
+
+  const propEl = document.getElementById('search-properties');
+  if (propEl) propEl.innerHTML = properties.map(renderPropertyCard).join('');
+  if (!properties.length) showEmpty('search-properties', `No properties match "${q}".`);
+  setCount('search-count-properties', properties.length);
+
+  const staysEl = document.getElementById('search-stays');
+  if (staysEl) staysEl.innerHTML = stays.map(renderPropertyCard).join('');
+  if (!stays.length) showEmpty('search-stays', `No stays match "${q}".`);
+  setCount('search-count-stays', stays.length);
+
+  const agentList = Array.isArray(agents) ? agents : [];
+  const agentsEl = document.getElementById('search-agents');
+  if (agentsEl) {
+    agentsEl.innerHTML = agentList.length
+      ? agentList.map(a => window.renderAgentCard(a, false)).join('')
+      : '';
+  }
+  if (!agentList.length) showEmpty('search-agents', `No agents match "${q}".`);
+  setCount('search-count-agents', agentList.length);
+
+  // renderProviders() already handles its own empty state.
+  renderProviders(Array.isArray(providers) ? providers : [], 'search-providers');
+  setCount('search-count-providers', Array.isArray(providers) ? providers.length : 0);
+
+  applyCurrency();
+}
+window.runGlobalSearch = runGlobalSearch;
+
+// Replaces the old fake doSearch() (SP(page) + a toast, query never sent
+// anywhere) -- same function name and window export, since ui-primitives.js's
+// runFullSearch() (called by the hero's own live-typing dropdown) calls
+// window.doSearch() by that exact name.
+export function doSearch() {
+  const q = (document.getElementById('hs') || {}).value || '';
+  const priceSel = document.getElementById('hs-price');
+  const range = priceSel ? (PRICE_RANGES[priceSel.value] || {}) : {};
+  runGlobalSearch(q, { minPrice: range.min_price, maxPrice: range.max_price });
+}
+window.doSearch = doSearch;
