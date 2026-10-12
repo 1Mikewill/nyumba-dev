@@ -229,7 +229,7 @@ import {
   openEmergencyBooking as _openEmergencyBooking, assignProviderForProblem,
   svcBookingStatusBadge, loadMyServiceBookings, renderMyServiceBookings, paySvcBooking,
   cancelSvcBooking, reviewSvcBooking, initTrackMap, updateProviderMarker, getLiveSocket,
-  openTracking, closeTracking, trackStatusLabel, applyTrackStatus,
+  openTracking, closeTracking, trackStatusLabel, applyTrackStatus, getTrackMapState,
   startProviderLocationSharing, stopProviderLocationSharing, contactProvider,
   loadProviders, loadBookProviders as _loadBookProviders,
   resetServicesMarketplaceCaches,
@@ -271,6 +271,15 @@ window.reviewSvcBooking = reviewSvcBooking;
 window.getLiveSocket = getLiveSocket;
 window.openTracking = openTracking;
 window.closeTracking = closeTracking;
+// initTrackMap/updateProviderMarker/applyTrackStatus/getTrackMapState have
+// no inline onclick="" caller of their own (only openTracking() and the
+// live-socket handlers call them, all same-file) -- exposed here purely so
+// tests/e2e/service-tracking-bugs.spec.js can drive and verify them
+// directly, same reasoning as app.js's own window.getMapSearchState (WI-28).
+window.initTrackMap = initTrackMap;
+window.updateProviderMarker = updateProviderMarker;
+window.applyTrackStatus = applyTrackStatus;
+window.getTrackMapState = getTrackMapState;
 window.startProviderLocationSharing = startProviderLocationSharing;
 window.stopProviderLocationSharing = stopProviderLocationSharing;
 window.contactProvider = contactProvider;

@@ -639,9 +639,15 @@ export function openEmergencyBooking(category) {
   const labels = { plumbing:'Emergency Plumbing', electrical:'Emergency Electrical', security:'Security Issue', pest:'Pest Emergency' };
   const skill = EMERGENCY_CATEGORY_SKILL[category] || '';
   if (!window.currentUser) { T('Please sign in to request emergency service'); navigate('signin'); return; }
-  setPendingEmergencyBooking(true);
+  // setSvcTab() resets the pending-emergency flag as its very first action
+  // (deliberately, for a user who opens the Emergency tab then abandons it --
+  // see its own comment), so it must run BEFORE the flag is set here, not
+  // after. Setting it first and switching tabs second cleared the flag
+  // before the customer ever reached the booking form, silently skipping the
+  // 50% surge on every emergency booking.
   T(`Showing available ${labels[category] || category} providers now — pick one to send an emergency request (50% surge applies).`);
   setSvcTab('providers');
+  setPendingEmergencyBooking(true);
   PROV_FILTERS.skill = skill;
   const sel = document.getElementById('prov-skill-filter');
   if (sel) sel.value = skill;
@@ -870,6 +876,23 @@ export function initTrackMap(booking) {
     if (el) el.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100%;color:var(--stone);font-size:13px;">Map unavailable</div>';
     return;
   }
+  // Every call here starts a fresh tracking session -- closeTracking() never
+  // resets any of this -- so without clearing first, updateProviderMarker()
+  // below sees a non-null _trackProviderMarker left over from the PREVIOUS
+  // session and repositions that stale marker instead of creating a new one,
+  // silently updating an object that belongs to the map instance about to be
+  // replaced below. Nothing ever visibly moves on the new map as a result.
+  // _lastRouteAt resets too, so the new session's first route isn't delayed
+  // by the previous session's 20s throttle window.
+  _trackMap = null; _trackProviderMarker = null; _trackPickupMarker = null;
+  _trackDirRenderer = null; _trackDirService = null; _lastRouteAt = 0;
+  // Captured now, while _trackingBookingId is still guaranteed to be the
+  // booking this call is actually for (openTracking() already checked this
+  // right before calling in) -- the geocode fallback below is async, and by
+  // the time it resolves the customer may have switched to tracking a
+  // different booking. Comparing against this snapshot, not booking's own
+  // id field, keeps this guard independent of that field's exact shape.
+  var sessionBookingId = _trackingBookingId;
   _trackMap = new google.maps.Map(el, { center: { lat: -1.2921, lng: 36.8219 }, zoom: 13, disableDefaultUI: true, zoomControl: true });
   _trackDirService = new google.maps.DirectionsService();
   _trackDirRenderer = new google.maps.DirectionsRenderer({
@@ -882,26 +905,30 @@ export function initTrackMap(booking) {
   // only a booking made before that existed, or where the customer skipped
   // both options, falls back to geocoding the free-text location here, which
   // only ever resolves to a vague neighborhood centroid, not the actual job site.
-  if (booking.pickup_lat && booking.pickup_lng) {
+  // Coordinates are checked for presence (!= null), not truthiness -- Kenya
+  // straddles the equator, so a real job site can legitimately sit at
+  // latitude 0, which `&&` would wrongly treat as "no location".
+  if (booking.pickup_lat != null && booking.pickup_lng != null) {
     var pos = { lat: Number(booking.pickup_lat), lng: Number(booking.pickup_lng) };
     _trackPickupMarker = new google.maps.Marker({ position: pos, map: _trackMap, label: { text: '🏠', fontSize: '18px' }, title: 'Job location' });
     _trackMap.setCenter(pos);
-    if (booking.provider && booking.provider.current_lat && booking.provider.current_lng) {
+    if (booking.provider && booking.provider.current_lat != null && booking.provider.current_lng != null) {
       updateProviderMarker(booking.provider.current_lat, booking.provider.current_lng);
     }
   } else if (booking.location && google.maps.Geocoder) {
     new google.maps.Geocoder().geocode({ address: booking.location + ', Kenya' }, function(results, status) {
+      if (_trackingBookingId !== sessionBookingId) return; // tracking moved on to a different booking while this was in flight
       if (status === 'OK' && results[0]) {
         var pos = results[0].geometry.location;
         _trackPickupMarker = new google.maps.Marker({ position: pos, map: _trackMap, label: { text: '🏠', fontSize: '18px' }, title: 'Job location' });
         _trackMap.setCenter(pos);
-        if (booking.provider && booking.provider.current_lat && booking.provider.current_lng) {
+        if (booking.provider && booking.provider.current_lat != null && booking.provider.current_lng != null) {
           updateProviderMarker(booking.provider.current_lat, booking.provider.current_lng);
         }
       }
     });
   }
-  if (booking.provider && booking.provider.current_lat && booking.provider.current_lng) {
+  if (booking.provider && booking.provider.current_lat != null && booking.provider.current_lng != null) {
     updateProviderMarker(booking.provider.current_lat, booking.provider.current_lng);
   }
 }
@@ -920,9 +947,15 @@ export function updateProviderMarker(lat, lng) {
   var now = Date.now();
   if (_trackPickupMarker && _trackDirService && (now - _lastRouteAt > 20000)) {
     _lastRouteAt = now;
+    // Same reasoning as initTrackMap()'s geocode fallback: captured now so
+    // the callback below can tell whether tracking has since moved on to a
+    // different booking (initTrackMap() would have reset _trackDirRenderer
+    // for that new session) before touching anything with this result.
+    var sessionBookingId = _trackingBookingId;
     _trackDirService.route({
       origin: pos, destination: _trackPickupMarker.getPosition(), travelMode: google.maps.TravelMode.DRIVING,
     }, function(result, status) {
+      if (_trackingBookingId !== sessionBookingId) return;
       if (status === 'OK') {
         _trackDirRenderer.setDirections(result);
         var etaEl = document.getElementById('tpc-eta');
@@ -975,7 +1008,12 @@ export async function openTracking(bookingId) {
   try {
     var res = await fetch('/api/services/market/bookings/' + bookingId, { headers: { Authorization: 'Bearer ' + localStorage.getItem('omari_token') } });
     var b = await res.json();
-    if (res.ok) {
+    // Switching to track a different booking while this fetch was still in
+    // flight already moved _trackingBookingId on -- applying this now-stale
+    // response would overwrite the map/status/provider card the customer is
+    // currently looking at with the wrong booking's data. Same guard shape
+    // as the live-socket handlers just below use for the same reason.
+    if (res.ok && _trackingBookingId === bookingId) {
       applyTrackStatus({ bookingId: bookingId, status: b.status, provider: b.provider });
       initTrackMap(b);
     }
@@ -987,6 +1025,21 @@ export function closeTracking() {
   if (sock && _trackingBookingId) sock.emit('booking:leave', _trackingBookingId);
   _trackingBookingId = null;
   CM('m-track');
+}
+
+// Read-only snapshot of the tracking map's internal state -- same reasoning
+// and shape as app.js's getMapSearchState() (WI-28): lets a test assert the
+// real marker objects (attached to the right map, at the right position)
+// exist without exposing the module-private variables themselves for
+// mutation. Not used by any production code path.
+export function getTrackMapState() {
+  return {
+    hasMap: !!_trackMap,
+    pickupMarkerPos: _trackPickupMarker ? _trackPickupMarker.getPosition().toJSON() : null,
+    providerMarkerPos: _trackProviderMarker ? _trackProviderMarker.getPosition().toJSON() : null,
+    providerMarkerOnCurrentMap: !!_trackProviderMarker && _trackProviderMarker.getMap() === _trackMap,
+    trackingBookingId: _trackingBookingId,
+  };
 }
 
 export function trackStatusLabel(status) {
@@ -1012,7 +1065,9 @@ export function applyTrackStatus(data) {
       + '<div><div class="tpc-name">' + escapeHtml(data.provider.name || '') + '</div><div class="tpc-meta">⭐ ' + (data.provider.rating ? Number(data.provider.rating).toFixed(1) : '—') + ' · ' + escapeHtml(data.provider.phone || '') + '</div></div>'
       + '<div class="tpc-eta" id="tpc-eta"><strong>—</strong>ETA</div>';
     card.style.display = 'flex';
-    if (data.provider.current_lat && data.provider.current_lng) updateProviderMarker(data.provider.current_lat, data.provider.current_lng);
+    // != null, not &&: a provider's real GPS position can legitimately be
+    // latitude 0 (Kenya straddles the equator), which truthiness would miss.
+    if (data.provider.current_lat != null && data.provider.current_lng != null) updateProviderMarker(data.provider.current_lat, data.provider.current_lng);
   }
 }
 
