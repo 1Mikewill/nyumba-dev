@@ -2,6 +2,13 @@
 import { avatarHtml } from './rendering.js';
 import './account-panel.js'; // exposes window.openAccountPanel and saveAccountProfile for the dashboard avatars
 import './search.js'; // exposes window.doSearch/window.runGlobalSearch for the hero search bar
+// Page router (WI-28, the eighth and last Phase 4 split): SP, the nav
+// Properties dropdown, URL bootstrap, popstate, and setTgl. A side-effect
+// import, same as search.js/account-panel.js above -- router.js assigns
+// window.SP/window.setTgl/window.toggleNavPropertiesMenu/window.navGoProperties
+// itself and registers its own popstate listener + deferred bootstrap
+// dispatch; nothing here needs a named import from it.
+import './router.js';
 import { renderUserDashboardPage } from './pages/user-dashboard.js';
 import { renderAgentDashboardPage } from './pages/agent-dashboard.js';
 import { renderProviderDashboardPage, loadProviderDashboardData, pdLoadBalance } from './pages/provider-dashboard.js';
@@ -11,7 +18,10 @@ import { renderAdminDashboardPage } from './pages/admin-dashboard.js';
 import { renderHomePage } from './pages/home.js';
 import { renderStaysPage } from './pages/stays.js';
 import { renderServicesPage } from './pages/services.js';
-import { slugifyCounty, unslugifyCounty, pageToPath, pathToRoute, PAGE_META, updatePageMeta, ROLE_DASHBOARD_PAGES, applyListPropertyRoleGate, dashboardPageForRole, dashboardLabelForRole } from './routing.js';
+// pageToPath/pathToRoute/ROLE_DASHBOARD_PAGES/applyListPropertyRoleGate moved
+// to router.js (WI-28) along with SP()/bootstrapRouteFromUrl()/popstate, the
+// only things here that used them.
+import { slugifyCounty, unslugifyCounty, PAGE_META, updatePageMeta, dashboardPageForRole, dashboardLabelForRole } from './routing.js';
 import { escapeHtml, safeAssetUrl, safeInteger, escapeInlineHandlerValue } from './rendering.js';
 import { getAIReply as buildAIReply } from './ai-assistant.js';
 import { subscriptionBanner, topbarFor } from './landlord-portal.js';
@@ -77,13 +87,13 @@ window.rvOpenShare = rvOpenShare;
 // resetSessionScopedCaches() and updateProfileDisplay() stay below instead
 // of moving there, and why RESET_TOKEN -- previously declared right here --
 // moved to auth.js along with the reset-link capture IIFE that used to sit
-// in this spot; hasResetToken() is this file's one remaining reach into
-// that state, for SP()'s reset-password guard further down).
+// in this spot. hasResetToken() -- this file's one remaining reach into that
+// state -- moved on to router.js (WI-28) along with SP()'s reset-password
+// guard, the only thing here that called it).
 import {
   restoreSession, updateNavAuthButton, handleSignOut, initGoogleSignIn,
   togglePasswordVisibility, updatePasswordStrengthHint, handleSignIn,
   handleForgotPassword, handleResetPassword, handleSignUp, toggleAgentFields,
-  hasResetToken,
 } from './auth.js';
 
 // Same reasoning as the booking-payment.js/listings.js blocks above: these
@@ -312,8 +322,18 @@ initGoogleSignIn();
 })();
 
 // Active county filter for the Properties (Buy/Rent) page -- read by setTgl()
-// when building both the URL and the real /api/listings query.
+// when building both the URL and the real /api/listings query. Reassigned
+// (not just mutated), and read/written from both this file (setF/
+// browseLocation/applyAdv/clearAdv, further down) and router.js (setTgl/
+// bootstrapRouteFromUrl/popstate) -- same cross-module shared-state shape as
+// PLATFORM_STATS, so it gets the same getter/setter-function crossing
+// (ui-primitives.js's getPropertyCountyFilter/setPropertyCountyFilter) rather
+// than staying a bare variable only this file can see.
 let PROPERTY_COUNTY_FILTER = null;
+function getPropertyCountyFilter(){ return PROPERTY_COUNTY_FILTER; }
+function setPropertyCountyFilter(v){ PROPERTY_COUNTY_FILTER = v; }
+window.getPropertyCountyFilter = getPropertyCountyFilter;
+window.setPropertyCountyFilter = setPropertyCountyFilter;
 
 // SVC_BOOK_FILTERS (the Services page's "Book a Service" tab category
 // filter) used to be declared here -- not down near its other Services-page
@@ -325,47 +345,9 @@ let PROPERTY_COUNTY_FILTER = null;
 // top-level code runs, so the early-placement workaround is gone along with
 // the variable itself.
 
-// A deep link (e.g. /for-sale/kiambu) lands on a fresh tab with no app state,
-// so the path has to be parsed and dispatched before anything else runs --
-// same reasoning, same boot-time pattern, as auth.js's reset-token capture
-// (which now runs even earlier, at that module's own import time).
-(function bootstrapRouteFromUrl(){
-  const route = pathToRoute(window.location.pathname);
-  if (route.id === 'home') return; // already the default state, nothing to do
-  const dispatch = async () => {
-    // SP()'s role-dashboard access check reads window.currentUser, which
-    // restoreSession() only populates after an async /api/auth/me round trip.
-    // Its own DOMContentLoaded listener is registered later in this file, so
-    // without this, a legitimately logged-in admin hard-refreshing
-    // /admin-dashboard would get bounced to sign-in purely from a timing
-    // race, not because they actually lack access. ROLE_DASHBOARD_PAGES is a
-    // `var` defined later in the file but already assigned by the time this
-    // async callback actually runs (same reasoning as the comment below).
-    if (typeof ROLE_DASHBOARD_PAGES !== 'undefined' && ROLE_DASHBOARD_PAGES[route.id]) {
-      await restoreSession(); // imported from auth.js -- a live binding, always safely callable here
-    }
-    if (route.id === 'properties') {
-      PROPERTY_COUNTY_FILTER = route.county;
-      SP('properties');
-      setTgl(route.mode || 'buy');
-    } else if (document.getElementById(route.id)) {
-      SP(route.id);
-    }
-  };
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', dispatch);
-  else setTimeout(dispatch, 0); // defer -- module scripts run before later const/let declarations in this same file are initialized
-})();
-
-window.addEventListener('popstate', function(){
-  const route = pathToRoute(window.location.pathname);
-  if (route.id === 'properties') {
-    PROPERTY_COUNTY_FILTER = route.county;
-    SP('properties');
-    setTgl(route.mode || 'buy');
-  } else {
-    SP(route.id);
-  }
-});
+// bootstrapRouteFromUrl() (deep-link dispatch) and the popstate handler both
+// moved to router.js (WI-28), alongside SP()/setTgl()/the nav Properties
+// dropdown -- see that file's own header comment.
 
 // restoreSession() (WI-21 extraction) now lives in auth.js, imported at the
 // top of this file -- see that file's header comment. Call on page load.
@@ -381,6 +363,12 @@ if(document.readyState === 'loading') {
 } else {
   sessionRestorePromise = restoreSession();
 }
+// Safe as a one-time snapshot (unlike omariMap/PLATFORM_STATS): set exactly
+// once, synchronously, above -- and the only consumer (router.js's SP(),
+// list-property branch) can only ever run later, after a user interaction
+// or the deferred URL-bootstrap dispatch, by which point this has already
+// settled to its real value.
+window.sessionRestorePromise = sessionRestorePromise;
 
 // The footer's visibility is toggled inside SP() on every navigation, but
 // nothing calls SP() on the very first load -- so on a fresh visit the
@@ -772,20 +760,7 @@ function tFav(id){const sv=wishlist.has(id);sv?wishlist.delete(id):wishlist.add(
   if(typeof updateAccSaved==="function") updateAccSaved();
 }
 
-function setTgl(m){
-  document.getElementById('tg-buy').classList.toggle('on',m==='buy');
-  document.getElementById('tg-rent').classList.toggle('on',m==='rent');
-  var county = PROPERTY_COUNTY_FILTER;
-  var titleBase = m==='buy' ? 'Buy' : 'Rent';
-  document.getElementById('prop-title').innerHTML = county ? titleBase+' Properties in <span>'+county+'</span>' : titleBase+' <span>Properties</span>';
-  document.getElementById('prop-sub').textContent = county
-    ? (m==='buy' ? 'Properties for sale in '+county : 'Rentals in '+county)
-    : (m==='buy' ? 'Residential & commercial properties across Kenya' : 'Monthly & long-term rentals across Kenya');
-  var path = '/for-'+(m==='buy'?'sale':'rent')+(county?'/'+slugifyCounty(county):'');
-  if(window.location.pathname!==path) window.history.pushState({id:'properties',mode:m,county:county}, '', path);
-  updatePageMeta('properties', {mode:m, county:county});
-  loadRealProperties(m, county);
-}
+// setTgl() moved to router.js (WI-28) -- see that file's own header comment.
 
 // ── Real, county-filterable Properties grid (replaces the mock PROPS grid
 // for this one page — Land/Stays/Home-featured/Wishlist are unchanged) ──
@@ -1003,7 +978,7 @@ window.showBuildingQuickView = showBuildingQuickView;
 // above) -- see that file's header comment for the full rationale.
 
 async function toggleSavedListing(id){
-  if(!window.currentUser){ T('Sign in to save properties'); SP('signin'); return; }
+  if(!window.currentUser){ T('Sign in to save properties'); window.SP('signin'); return; }
   var wasSaved = SAVED_LISTING_IDS.has(id);
   if(wasSaved) SAVED_LISTING_IDS.delete(id); else SAVED_LISTING_IDS.add(id);
   refreshSavedHeartIcons();
@@ -1171,7 +1146,7 @@ function qCalc(id){
 // server/routes/bookings.js, extended to fire on type:'land' too).
 function ORealLand(id){
   const row=REAL_PROPERTIES_CACHE[id];if(!row)return;
-  if(!window.currentUser){ T('Please sign in to enquire'); SP('signin'); return; }
+  if(!window.currentUser){ T('Please sign in to enquire'); window.SP('signin'); return; }
   setActiveBooking({type:'land',listingId:id});
   document.getElementById('la-t').textContent='Land Enquiry';
   document.getElementById('la-nm').textContent=row.title;
@@ -1196,7 +1171,7 @@ function ORealLand(id){
 window.ORealLand=ORealLand;
 
 async function submitLandEnquiry(){
-  if(!window.currentUser){ T('Please sign in to enquire'); SP('signin'); return; }
+  if(!window.currentUser){ T('Please sign in to enquire'); window.SP('signin'); return; }
   var b=getActiveBooking(); if(!b||b.type!=='land') return;
   var name=(document.getElementById('la-name')||{}).value.trim();
   var phone=(document.getElementById('la-ph')||{}).value.trim();
@@ -1318,221 +1293,13 @@ function calcMortg(){
   document.getElementById('mg-total').textContent=fmt(totalPay);
 }
 
-// ── URL routing ──────────────────────────────────────────────────────────
-// Route metadata and policy (PAGE_META, updatePageMeta, ROLE_DASHBOARD_PAGES,
-// applyListPropertyRoleGate) now live in ./routing.js alongside
-// slugifyCounty/unslugifyCounty/pageToPath/pathToRoute -- routing.js is the
-// single source of truth for "what page is this, what's it called, and who's
-// allowed to see it." SP() itself (the orchestrator, below) stays here since
-// it directly calls a mix of this file's own render functions (renderWish,
-// etc.) and functions now imported from leaf modules (loadListingsGrid from
-// listings.js, restoreSession from auth.js) -- moving SP itself would need
-// this file's own remaining render functions extracted into their own
-// modules first, or a circular import back into this file, so it's deferred
-// to that follow-on pass rather than done half-safely here.
-
-// Called from booking-payment.js via window.SP(...), not an ES import --
-// see ui-primitives.js's header comment for why (SP is too large/stateful
-// to move to that shared leaf module, unlike OM2/CM/T).
-function SP(id,btn){
-  // The old account page is gone. Account lands on the signed-in user's dashboard, and guests go to sign-in.
-  if(id==='account') id = window.currentUser ? dashboardPageForRole(window.currentUser.role) : 'signin';
-  var requiredRole = ROLE_DASHBOARD_PAGES[id];
-  if(requiredRole){
-    if(!window.currentUser){ T('Sign in to view this page'); return SP('signin'); }
-    if(window.currentUser.role !== requiredRole){ T("You don't have access to that page"); return SP('home'); }
-  }
-  document.querySelectorAll('.page').forEach(function(p){p.classList.remove('act');});
-  var el=document.getElementById(id);if(el)el.classList.add('act');
-  // Pause/reset any page video that isn't the one being navigated to, so a
-  // looping background video (e.g. the About page overview clip) doesn't
-  // keep playing invisibly -- and burning CPU/battery -- after the user
-  // navigates away. preload="none" on those videos means this is cheap:
-  // there's nothing to pause until playback was actually started below.
-  document.querySelectorAll('.page:not(.act) video').forEach(function(v){
-    try{ v.pause(); v.currentTime=0; }catch(e){}
-  });
-  document.querySelectorAll('.nl').forEach(function(l){l.classList.remove('on');});
-  if(btn)btn.classList.add('on');
-  else{
-    // Stays/Land were folded into the Properties dropdown -- their own
-    // nl-stays/nl-land nav buttons no longer exist, so highlight that instead.
-    var fallbackId=(id==='stays'||id==='land')?'properties':id;
-    var nb=document.getElementById('nl-'+fallbackId);if(nb)nb.classList.add('on');
-  }
-  window.scrollTo({top:0,behavior:'smooth'});
-  var ft=document.getElementById('ft');
-  if(ft)ft.style.display=id==='home'?'block':'none';
-  // Per-page render hooks — all in one place, no wrapper stacking
-  if(id==='forgot-password') {
-    var fpForm=document.getElementById('fp-form'), fpSent=document.getElementById('fp-sent'), fpEmail=document.getElementById('fp-email');
-    if(fpForm) fpForm.style.display='';
-    if(fpSent) fpSent.style.display='none';
-    if(fpEmail) fpEmail.value='';
-  }
-  if(id==='reset-password' && !hasResetToken()) {
-    T('This reset link is invalid — please request a new one');
-    SP('forgot-password');
-    return;
-  }
-  if(id==='about'){ var abtV=document.getElementById('abt-video'); if(abtV){ abtV.play().catch(function(){}); } }
-  if(id==='wishlist')        renderWish();
-  if(id==='alerts')          { renderAlerts(); refreshPushUI(); }
-  if(id==='bookings')        renderBookings();
-  if(id==='home')            renderRecentlyViewed();
-  if(id==='land')            loadListingsGrid('g-land', 'land', null, null, 'land parcels');
-  if(id==='messages')        { if(typeof renderMsgThreads==='function'){ renderMsgThreads(); openThread('t1', false); } }
-  if(id==='requests')        { if(typeof renderRequests==='function') renderRequests(); }
-  if(id==='user-dashboard')  { if(typeof renderUserDashboardPage==='function') renderUserDashboardPage(); }
-  if(id==='agent-dashboard') {
-    if(typeof renderAgentDashboardPage==='function') renderAgentDashboardPage();
-    if(typeof renderAgentDashboard==='function') renderAgentDashboard();
-    // #agent-portal is a fixed full-screen overlay (see main.css) hidden
-    // unless .open is present -- the .page/.act toggle alone doesn't show it.
-    var agentPortal = document.getElementById('agent-portal');
-    if (agentPortal) agentPortal.classList.add('open');
-    document.body.classList.add('agent-mode');
-    lockBodyScroll();
-    // Every visit to the agent dashboard should reflect current data (a lead
-    // added from another device, a commission just approved), not whatever
-    // was cached the first time this session's dashboard loaded -- same fix
-    // as the Landlord Portal's openLandlordPortal(true). setCRMTab() already
-    // does loadCRMData(true) plus the correct render call for whichever
-    // panel is passed, so re-running it for the currently-visible panel (or
-    // 'pipeline' as the default, first-load panel) covers every CRM tab.
-    if (typeof setCRMTab === 'function') {
-      var crmPanels = ['pipeline','leads','viewings','commission','earb','performance','market','listings'];
-      var activePanel = crmPanels.find(function(p) {
-        var el = document.getElementById('crm-panel-' + p);
-        return el && el.style.display !== 'none';
-      }) || 'pipeline';
-      setCRMTab(activePanel);
-    }
-  }
-  if(id==='landlord-dashboard') {
-    if(typeof renderLandlordDashboardPage==='function') renderLandlordDashboardPage();
-    if(typeof openLandlordPortal==='function') openLandlordPortal(true);
-    // #landlord-portal is a fixed full-screen overlay (see main.css) hidden
-    // unless .open is present -- the .page/.act toggle alone doesn't show it.
-    var portal = document.getElementById('landlord-portal');
-    if (portal) portal.classList.add('open');
-    document.body.classList.add('landlord-mode');
-    lockBodyScroll();
-  }
-  // Now a full-screen sidebar-portal overlay, same as the landlord/agent/
-  // provider/admin dashboards above -- moved onto the same shared shell for
-  // consistency, raised directly by the user. #host-portal (hidden unless
-  // .open is present) is built fresh by renderHostDashboardPage() above, so
-  // it must have already run before this toggles it open.
-  if(id==='host-dashboard') {
-    if(typeof renderHostDashboardPage==='function') renderHostDashboardPage();
-    if(typeof loadHostDashboard==='function') loadHostDashboard();
-    if(typeof loadAndRenderHostProperties==='function') loadAndRenderHostProperties();
-    if(typeof loadAndRenderHostFacilities==='function') loadAndRenderHostFacilities();
-    if(typeof loadAndRenderHostLinkPicker==='function') loadAndRenderHostLinkPicker();
-    var hostPortal = document.getElementById('host-portal');
-    if (hostPortal) hostPortal.classList.add('open');
-    document.body.classList.add('host-mode');
-    lockBodyScroll();
-  }
-  if(id==='admin-dashboard') {
-    var adRoot = document.getElementById('admin-dashboard');
-    var adAlreadyRendered = adRoot && adRoot.dataset.rendered === '1';
-    if(typeof renderAdminDashboardPage==='function') renderAdminDashboardPage();
-    // #admin-portal is a fixed full-screen overlay (see main.css) hidden
-    // unless .open is present -- the .page/.act toggle alone doesn't show it.
-    var adminPortal = document.getElementById('admin-portal');
-    if (adminPortal) adminPortal.classList.add('open');
-    document.body.classList.add('admin-mode');
-    lockBodyScroll();
-    // renderAdminDashboardPage() only loads real data on its very first call
-    // this session (its own dataset.rendered guard) -- every later visit
-    // needs an explicit refresh of whichever section is showing, same
-    // fix shape as the Landlord Portal/Agent CRM force-reloads above. Clear
-    // each "loaded once" section's own dataset.loaded flag too, so the next
-    // click on any of them (not just the one currently visible) also
-    // reloads instead of reusing a stale cache from before this visit.
-    if (adAlreadyRendered && typeof window.adminSetSection === 'function') {
-      var adOnceSections = ['listings','licences','verifications','providers','bookings','mpesa','ledger','audit','users'];
-      var adAllSections = adOnceSections.concat('overview','commissions','payouts');
-      var activeSection = adAllSections.find(function(s) {
-        var el = document.getElementById('ad-section-' + s);
-        return el && el.classList.contains('active');
-      }) || 'overview';
-      adOnceSections.forEach(function(s) {
-        var el = document.getElementById('ad-section-' + s);
-        if (el) delete el.dataset.loaded;
-      });
-      window.adminSetSection(activeSection);
-    }
-  }
-  if(id==='provider-dashboard') {
-    var pdRoot = document.getElementById('provider-dashboard');
-    var pdAlreadyRendered = pdRoot && pdRoot.dataset.rendered === '1';
-    if(typeof renderProviderDashboardPage==='function') renderProviderDashboardPage();
-    // #provider-portal is a fixed full-screen overlay (see main.css) hidden
-    // unless .open is present -- the .page/.act toggle alone doesn't show it.
-    var providerPortal = document.getElementById('provider-portal');
-    if (providerPortal) providerPortal.classList.add('open');
-    document.body.classList.add('provider-mode');
-    lockBodyScroll();
-    // renderProviderDashboardPage() only loads real data on its very first
-    // call this session -- every later visit needs an explicit reload, same
-    // fix shape as the Landlord Portal/Agent CRM/Admin force-reloads above.
-    if (pdAlreadyRendered) {
-      if (typeof loadProviderDashboardData === 'function') loadProviderDashboardData();
-      if (typeof pdLoadBalance === 'function') pdLoadBalance();
-    }
-  }
-  if(id==='stays') {
-    renderStaysPage();
-    // Ensure browse tab is active by default
-    setTimeout(function(){
-      var bt = document.getElementById('stab-browse');
-      if(bt && !bt.classList.contains('active')) { /* already set */ }
-      // Init stays grid
-      loadListingsGrid('g-stays', 'stay', null, null, 'stays');
-    }, 50);
-  }
-  if(id==='services') {
-    // Ensure book tab is active by default
-    setTimeout(function(){
-      var bt = document.getElementById('svtab-book');
-      if(bt) { bt.style.background='var(--sur)'; bt.style.color='var(--dark)'; }
-    }, 50);
-  }
-  if(id==='map-search'){
-    (function tryResize(n){
-      if(typeof google!=='undefined'&&google.maps&&omariMap){
-        google.maps.event.trigger(omariMap,'resize');
-        omariMap.setCenter({lat:-1.2921,lng:36.8219});
-        omariMap.setZoom(12);
-        if(!omariMarkers.length) renderAllMapMarkers();
-        renderMapPanel(activeMapFilter);
-      } else if(n>0){ setTimeout(function(){tryResize(n-1);},300); }
-    }(10));
-  }
-  if(id==='list-property') {
-    applyListPropertyRoleGate();
-    // A hard refresh or deep link lands here before restoreSession()'s async
-    // /api/auth/me round trip resolves, so window.currentUser can still be
-    // null on the check just above even for a legitimately allowed agent/
-    // landlord/admin. Re-apply the same gate once the real session is known,
-    // so it self-corrects instead of staying wrong for the rest of the visit.
-    sessionRestorePromise.then(function(){
-      if(document.getElementById('list-property')?.classList.contains('act')) applyListPropertyRoleGate();
-    });
-  }
-
-  // Properties gets a more specific URL (mode + optional county) set by
-  // setTgl() right after this call returns, so skip the generic push here
-  // to avoid a meaningless intermediate history entry.
-  if(id!=='properties'){
-    var path=pageToPath(id);
-    if(window.location.pathname!==path) window.history.pushState({id:id}, '', path);
-    updatePageMeta(id);
-  }
-}
+// SP() (the page router) moved to router.js (WI-28) -- see that file's own
+// header comment for the full rationale, including why renderWish,
+// renderAlerts, renderRecentlyViewed, renderMsgThreads, openThread,
+// renderRequests, the legacy renderAgentDashboard, lockBodyScroll,
+// loadHostDashboard, the Map Search renderers, and sessionRestorePromise all
+// stay here instead, reached from there through window.X the same way every
+// other leaf module reaches an app.js-owned function.
 
 // updateNavAuthButton(), handleSignOut(), redirectToRoleDashboard(),
 // persistAuthSession(), Google Sign-In (initGoogleSignIn()/
@@ -1724,24 +1491,9 @@ document.body.appendChild(aiBtn);
 // ═══ SIMILAR PROPERTIES in property detail modal ═══
 // (OProp consolidated)
 
-// ── Nav "Properties" dropdown (Buy / Rent / Stays / Land) ──────────────────
-function toggleNavPropertiesMenu(e){
-  if(e) e.stopPropagation();
-  document.getElementById('nav-properties-menu')?.classList.toggle('open');
-}
-function navGoProperties(mode){
-  document.getElementById('nav-properties-menu')?.classList.remove('open');
-  var trigger = document.getElementById('nl-properties');
-  if(mode==='stays'){ SP('stays', trigger); }
-  else if(mode==='land'){ SP('land', trigger); }
-  else { SP('properties', trigger); setTgl(mode); }
-}
-document.addEventListener('click', function(e){
-  var wrap = document.querySelector('.nl-dropdown');
-  if(wrap && !wrap.contains(e.target)) document.getElementById('nav-properties-menu')?.classList.remove('open');
-});
-window.toggleNavPropertiesMenu = toggleNavPropertiesMenu;
-window.navGoProperties = navGoProperties;
+// The nav "Properties" dropdown (toggleNavPropertiesMenu/navGoProperties +
+// its outside-click listener) moved to router.js (WI-28) -- see that file's
+// own header comment.
 
 window.toggleCurrencyMenu = toggleCurrencyMenu;
 window.setCurrency = setCurrency;
@@ -1807,8 +1559,8 @@ function openViewingCalendar(propId){
 // ═══ FOOTER UPDATE ═══
 document.querySelectorAll('.fln').forEach(l=>{
   const txt=l.textContent.trim();
-  if(txt==='List a Property') l.onclick=()=>SP('list-property');
-  if(txt==='Blog') l.onclick=()=>SP('blog');
+  if(txt==='List a Property') l.onclick=()=>window.SP('list-property');
+  if(txt==='Blog') l.onclick=()=>window.SP('blog');
   if(txt==='About OMARI') l.onclick=()=>T('About page coming soon!');
   if(txt==='Careers') l.onclick=()=>T('Careers page coming soon!');
 });
@@ -1829,7 +1581,7 @@ document.querySelectorAll('.fln').forEach(l=>{
 // page itself already uses (renderWish()), the same real rows and the same
 // real detail view (showRealListingQuickView) real cards already open.
 async function openCompare(){
-  if(!window.currentUser){ T('Sign in to save and compare properties'); SP('signin'); return; }
+  if(!window.currentUser){ T('Sign in to save and compare properties'); window.SP('signin'); return; }
   var token = localStorage.getItem('omari_token');
   var rows = [];
   try{
@@ -2067,7 +1819,7 @@ function renderAgentDashboard(){
 // the direct entry point (footer link) into that real category, same real
 // provider-marketplace + STK payment path the rest of Services uses.
 function openDecorBooking(skill){
-  SP('services');
+  window.SP('services');
   setSvcTab('providers');
   var sel=document.getElementById('prov-skill-filter');
   if(sel) sel.value=skill||'';
@@ -2186,7 +1938,7 @@ function requestBudgetLabel(row){
 }
 
 async function submitRequest(){
-  if(!window.currentUser){ T('Please sign in to submit a request'); SP('signin'); return; }
+  if(!window.currentUser){ T('Please sign in to submit a request'); window.SP('signin'); return; }
   var typeEl = document.querySelector('input[name="req-type"]:checked');
   var reqType = REQUEST_TYPE_MAP[typeEl ? typeEl.parentElement.textContent.trim() : 'Buy'] || 'buy';
   var ptypeVal = (document.getElementById('rq-ptype')||{}).value;
@@ -2292,6 +2044,14 @@ var activeMapFilter = 'all';
 // call, same reasoning as that test's own comment.
 var MAP_LISTINGS = [];
 window.MAP_LISTINGS = MAP_LISTINGS;
+
+// omariMap/omariMarkers are reassigned (initOmariMap()/renderAllMapMarkers()
+// replace them outright, not just mutate in place), so a one-time
+// `window.omariMap = omariMap` snapshot taken here would go stale the
+// moment the map actually initializes -- same category as PLATFORM_STATS.
+// router.js's SP() needs a live read of all three for its map-search tab
+// hook, so it gets a getter instead, same shape as refreshPlatformStatCards().
+window.getMapSearchState = function(){ return { map: omariMap, markers: omariMarkers, filter: activeMapFilter }; };
 
 function initOmariMap() {
   // Center on Nairobi
@@ -2493,6 +2253,10 @@ function renderAllMapMarkers() {
   var el = document.getElementById('map-count');
   if (el) el.textContent = omariMarkers.length + ' listing' + (omariMarkers.length===1?'':'s');
 }
+// router.js's SP() calls this from the map-search tab hook (re-placing
+// markers on a resize after Maps finishes loading) -- not previously
+// exposed since every other call site was same-file.
+window.renderAllMapMarkers = renderAllMapMarkers;
 
 function showMapInfoWindow(marker, id) {
   var row = REAL_PROPERTIES_CACHE[id];
@@ -2888,7 +2652,7 @@ var BLOG_ARTICLES = {
 };
 
 function openBlogArticle(id) {
-  var a = BLOG_ARTICLES[id]; if (!a) { SP('blog'); return; }
+  var a = BLOG_ARTICLES[id]; if (!a) { window.SP('blog'); return; }
   var existing = document.getElementById('m-blog');
   if (!existing) {
     existing = document.createElement('div');
@@ -3002,10 +2766,10 @@ function navigateNotifLink(link){
   if(!link) return;
   if(link==='my-dashboard'){
     var role=window.currentUser&&window.currentUser.role;
-    SP(dashboardPageForRole(role));
+    window.SP(dashboardPageForRole(role));
     return;
   }
-  SP(link);
+  window.SP(link);
 }
 
 function handleNotif(id){
@@ -3204,7 +2968,7 @@ var AB_TARGET_COUNTY = null;
 var AB_TARGET_TOWN = null;
 
 function openAddBuildingModal(){
-  if(!window.currentUser){ T('Please sign in to add a building'); SP('signin'); return; }
+  if(!window.currentUser){ T('Please sign in to add a building'); window.SP('signin'); return; }
   var role = window.currentUser.role;
   if(role!=='landlord' && role!=='agent' && role!=='host' && role!=='admin'){ T('Only landlord, agent, or host accounts can add a building'); return; }
   AB_UNIT_TYPES = []; AB_NEXT_ID = 1;
@@ -3238,7 +3002,7 @@ window.openAddBuildingModal = openAddBuildingModal;
 // submitBuilding() below posts straight to propertyId instead of creating
 // a new one. Called from ldpRenderBuildingRows() in landlord.js.
 function openAddUnitTypeModal(propertyId, title, county, town){
-  if(!window.currentUser){ T('Please sign in'); SP('signin'); return; }
+  if(!window.currentUser){ T('Please sign in'); window.SP('signin'); return; }
   AB_UNIT_TYPES = []; AB_NEXT_ID = 1;
   AB_TARGET_PROPERTY_ID = propertyId; AB_TARGET_COUNTY = county; AB_TARGET_TOWN = town;
   var titleEl = document.getElementById('ab-modal-title'); if(titleEl) titleEl.textContent = 'Add Unit Type';
@@ -3495,7 +3259,7 @@ var FAC_NEXT_ID = 1;
 var FAC_PROVIDER_ID = null;
 
 async function openAddFacilityModal(){
-  if(!window.currentUser){ T('Please sign in'); SP('signin'); return; }
+  if(!window.currentUser){ T('Please sign in'); window.SP('signin'); return; }
   FAC_ITEMS = []; FAC_NEXT_ID = 1;
   var titleEl = document.getElementById('fac-modal-title');
   var fields = document.getElementById('fac-profile-fields');
@@ -3681,13 +3445,13 @@ setTimeout(initSearchOverlay, 300);
 // Patch footer About/Careers links
 document.querySelectorAll('.fln').forEach(function(l){
   var t=l.textContent.trim();
-  if(t==='About OMARI'||t==='About')          l.onclick=function(){SP('about');};
-  if(t==='Blog'||t==='Blog & Insights')       l.onclick=function(){SP('blog');};
-  if(t==='+ List a Property'||t==='List a Property') l.onclick=function(){SP('list-property');};
+  if(t==='About OMARI'||t==='About')          l.onclick=function(){window.SP('about');};
+  if(t==='Blog'||t==='Blog & Insights')       l.onclick=function(){window.SP('blog');};
+  if(t==='+ List a Property'||t==='List a Property') l.onclick=function(){window.SP('list-property');};
   // 'Market Trends' handled here until WI-22 removed that page (fabricated
   // price index). No footer link carries that label any more either.
-  if(t==='🗺️ Map Search')                    l.onclick=function(){SP('map-search');};
-  if(t==='🔔 Property Alerts')                l.onclick=function(){SP('alerts');};
+  if(t==='🗺️ Map Search')                    l.onclick=function(){window.SP('map-search');};
+  if(t==='🔔 Property Alerts')                l.onclick=function(){window.SP('alerts');};
 });
 
 // Robust scroll lock for anything that opens as a full-viewport overlay on
@@ -3713,6 +3477,10 @@ function lockBodyScroll() {
   }
   _scrollLockCount++;
 }
+// router.js's SP() calls this for every full-screen dashboard portal it
+// opens (agent/landlord/host/admin/provider) -- not previously exposed
+// since every call site was same-file.
+window.lockBodyScroll = lockBodyScroll;
 function unlockBodyScroll() {
   _scrollLockCount = Math.max(0, _scrollLockCount - 1);
   if (_scrollLockCount === 0) {
@@ -3772,9 +3540,9 @@ window.toggleNavGroup = toggleNavGroup;
 
 function openDashboardForUser(){
   if(window.currentUser && window.currentUser.role){
-    return SP(dashboardPageForRole(window.currentUser.role));
+    return window.SP(dashboardPageForRole(window.currentUser.role));
   }
-  return SP('account');
+  return window.SP('account');
 }
 
 function getDashboardLabel(){
@@ -3926,7 +3694,7 @@ function browseLocation(name){
     county = parent ? parent.county : null;
   }
   PROPERTY_COUNTY_FILTER = county;
-  SP('properties'); setTgl('buy');
+  window.SP('properties'); window.setTgl('buy'); // both now live in router.js (WI-28)
   T(county ? 'Showing properties in '+(isCounty ? county : name+', '+county) : 'Showing all properties — couldn\'t match "'+name+'" to a county');
 }
 
@@ -4096,7 +3864,7 @@ async function deleteAlert(id){
 window.deleteAlert = deleteAlert;
 
 async function saveAlert(){
-  if(!window.currentUser){ T('Please sign in to create an alert'); SP('signin'); return; }
+  if(!window.currentUser){ T('Please sign in to create an alert'); window.SP('signin'); return; }
   var nm=(document.getElementById('al-name')||{}).value||'';
   nm=nm.trim()||'My Alert';
   var typeVal=(document.getElementById('al-type')||{}).value;
@@ -4181,7 +3949,7 @@ async function refreshPushUI() {
 }
 
 async function togglePushNotifications() {
-  if (!window.currentUser) { T('Please sign in to enable push notifications'); SP('signin'); return; }
+  if (!window.currentUser) { T('Please sign in to enable push notifications'); window.SP('signin'); return; }
   if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
     T('Push notifications aren\'t supported in this browser');
     return;
@@ -4305,7 +4073,8 @@ window.openDashboardForUser=openDashboardForUser;
 window.applyAdv=applyAdv;
 window.clearAdv=clearAdv;
 window.saveAlert=saveAlert;
-window.SP=SP;
+// window.SP/window.setTgl now assigned by router.js (WI-28) -- see this
+// block's own header comment above and ui-primitives.js's navigate().
 window.OProp=OProp;
 // OBuy/ORent/OS_stay are exposed up top, alongside the rest of the
 // booking-payment.js import -- OLand (the separate legacy PROPS-mock
@@ -4348,7 +4117,6 @@ window.renderMsgThreads=renderMsgThreads;
 window.renderRequests=renderRequests;
 window.renderAgentDashboard=renderAgentDashboard;
 window.renderWish=renderWish;
-window.setTgl=setTgl;
 window.getPid=getPid;
 window.pCard=pCard;
 window.avH=avH;
