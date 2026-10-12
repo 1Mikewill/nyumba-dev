@@ -80,6 +80,15 @@ test.describe('Emergency booking surge pricing', () => {
 
 test.describe('Live tracking map state across sessions', () => {
   test('a second tracking session gets its own provider marker, and an equator (latitude 0) job site still renders', async ({ page, request }) => {
+    // This test verifies real google.maps.Marker/Map object identity (the
+    // actual bug was stale Marker objects outliving their map instance) --
+    // unlike Map Search's own tests, that can't be faked by seeding data,
+    // it needs the real Maps JS script loaded. CI's ci.yml deliberately
+    // never sets VITE_GOOGLE_MAPS_KEY, so window.google.maps never becomes
+    // available there; skip rather than fail on an environment gap that
+    // isn't a real regression. Runs for real wherever a key is configured
+    // (local dev, and if CI ever gets one).
+    test.skip(!process.env.VITE_GOOGLE_MAPS_KEY, 'No VITE_GOOGLE_MAPS_KEY configured in this environment -- real Maps JS objects are required for this check, not fakeable.');
     test.setTimeout(30000);
     const email = `track_state_${Date.now()}@example.com`;
     const reg = await request.post('/api/auth/register', {

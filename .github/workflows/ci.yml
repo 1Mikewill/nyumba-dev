@@ -62,6 +62,15 @@ jobs:
       # (a real checkout_request_id comes back), not a completed payment, so
       # this just needs to be a well-formed URL, not a genuinely reachable one.
       MPESA_CALLBACK_URL: https://ci.omariplatform.co.ke/api/mpesa/callback
+      # Same real browser key used in local dev (restricted by HTTP referrer
+      # in Google Cloud Console, which already needs to allow localhost for
+      # local dev to work -- CI serves the app at that same localhost:5173
+      # address, so the same referrer allowlist covers both). Lets the real
+      # Maps JavaScript API load in CI instead of every Maps-dependent check
+      # having to skip -- see tests/e2e/service-tracking-bugs.spec.js's own
+      # test.skip() guard, kept in place as a fallback if this secret is
+      # ever unset rather than relied on being present.
+      VITE_GOOGLE_MAPS_KEY: ${{ secrets.VITE_GOOGLE_MAPS_KEY }}
 
     steps:
       - uses: actions/checkout@v7

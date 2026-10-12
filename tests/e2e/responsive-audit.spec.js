@@ -13,7 +13,10 @@ import fs from 'fs';
 
 // NOT under test-results/ -- Playwright clears that directory at the start
 // of every run, which would silently wipe these between review passes.
-const OUT_DIR = 'C:/Users/OKUMA/AppData/Local/Temp/claude/c--Users-OKUMA-Desktop-PROJECTS-nyumba/0244379e-db67-4140-a34d-58b8026bcfee/scratchpad/responsive-audit';
+// A plain relative path (not a machine-specific absolute one -- an earlier
+// version of this hardcoded one local temp directory, which doesn't exist
+// on CI's runner or anyone else's machine and broke the real CI run).
+const OUT_DIR = '.audit-screenshots/responsive-audit';
 fs.mkdirSync(OUT_DIR, { recursive: true });
 const WIDTHS = { phone: 390, tablet: 768 };
 
