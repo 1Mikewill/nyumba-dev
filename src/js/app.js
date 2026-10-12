@@ -1,6 +1,7 @@
 /* global google */
 import { avatarHtml } from './rendering.js';
 import './account-panel.js'; // exposes window.openAccountPanel and saveAccountProfile for the dashboard avatars
+import './search.js'; // exposes window.doSearch/window.runGlobalSearch for the hero search bar
 import { renderUserDashboardPage } from './pages/user-dashboard.js';
 import { renderAgentDashboardPage } from './pages/agent-dashboard.js';
 import { renderProviderDashboardPage, loadProviderDashboardData, pdLoadBalance } from './pages/provider-dashboard.js';
@@ -693,6 +694,9 @@ function renderAgentCard(agent, compact){
     : '';
   return `<div class="agc"><div class="agcv" style="background:linear-gradient(135deg,#C8A84B,#0F0F0D);"></div><div class="agb"><div style="width:58px;height:58px;border-radius:50%;background:var(--dark);display:flex;align-items:center;justify-content:center;font-size:19px;font-weight:700;color:#fff;border:3px solid var(--sur);position:absolute;top:-29px;left:16px;">${avatarHtml(rawName, agent.avatar_url)}</div><div class="agi"><div class="agn2">${name}</div><div class="agt">${title} · ${location}</div>${photoReport}<div class="agm"><div class="agmi"><strong>${sales}</strong> Sales</div>${rating ? `<div class="agmi"><strong>⭐ ${rating}</strong></div>` : `<div class="agmi" style="color:var(--stone);">Not yet rated</div>`}<div class="agmi"><strong>${experience}</strong></div></div>${specialties.length ? `<div class="agtgs">${specialties.slice(0,4).map(t=>`<span class="atg">${t}</span>`).join('')}</div>` : ''}${phone ? `<div style="font-size:12px;color:var(--stone);margin-top:8px;">${phone}</div>` : ''}<button class="btn bp" style="width:100%;justify-content:center;font-size:12px;padding:8px;margin-top:10px;" onclick="OAgent(${JSON.stringify(agent).replace(/\"/g,'&quot;')})">Contact Agent</button>${compactButtons}</div></div></div>`;
 }
+// Reused by the global search results page (search.js) for its Agents
+// section -- same window-crossing pattern as window.realPropCard above.
+window.renderAgentCard = renderAgentCard;
 
 // Real verified agents from /api/agents, kept so the AI assistant can name
 // actual agents instead of the six fictional ones in the AGENTS demo object.
@@ -753,9 +757,14 @@ async function renderWish(){
     } catch(err){ console.error('Failed to load saved properties:', err); }
   }
   realRows.forEach(function(r){ REAL_PROPERTIES_CACHE[r.id]=r; });
-  if(realRows.length===0 && wishlist.size===0){ e.innerHTML=''; if(em) em.style.display='block'; return; }
+  // No longer appends [...wishlist].map(pCard) -- wishlist is the legacy,
+  // backend-less Set only the old demo property modal's own "Save" button
+  // (tFav()) ever adds to; a real visitor's real saves live in realRows
+  // above. Mixing the two meant a fabricated demo property could appear on
+  // this page, indistinguishable from a real saved one.
+  if(realRows.length===0){ e.innerHTML=''; if(em) em.style.display='block'; return; }
   if(em) em.style.display='none';
-  e.innerHTML = realRows.map(realPropCard).join('') + [...wishlist].map(pCard).join('');
+  e.innerHTML = realRows.map(realPropCard).join('');
   if(typeof applyCurrencyToPrices==='function') applyCurrencyToPrices();
 }
 
@@ -1047,7 +1056,16 @@ window.refreshSavedHeartIcons = refreshSavedHeartIcons;
 document.querySelectorAll('.mo').forEach(o=>o.addEventListener('click',e=>{if(e.target===o)CM(o.id);}));
 document.addEventListener('keydown',e=>{if(e.key==='Escape')document.querySelectorAll('.mo.op').forEach(m=>CM(m.id));});
 
+// Dispatches to the real listing detail view for a real (numeric) id,
+// falling through to the legacy demo modal only for a demo PROPS key (a
+// non-numeric string like 'buy1'). Kept as one function, still named and
+// reached exactly as before (window.OProp), rather than changing any of its
+// callers -- tests/search-overlay.test.js pins ui-primitives.js's
+// openPropertyDetail(id) calling window.OProp(id) by that literal name, and
+// the search overlay below now passes it real listing ids.
 function OProp(id){
+  const realId = safeInteger(id);
+  if(realId !== null) return window.showRealListingQuickView(realId);
   const p=PROPS[id];if(!p)return;
   const ag=AGENTS[p.ag];
   document.getElementById('mp-t').textContent=p.n;
@@ -1401,19 +1419,21 @@ function SP(id,btn){
     document.body.classList.add('landlord-mode');
     lockBodyScroll();
   }
-  // Deliberately a plain page, not a full-screen portal overlay like the
-  // landlord/agent/provider/admin dashboards above -- this first slice of
-  // the host role is scoped to rooms management only (no tenants/rent/
-  // maintenance sections a hotel operator has no use for), so it doesn't
-  // need their sidebar/backdrop/lockBodyScroll machinery. Revisit if a
-  // later slice (corporate facilities, a bookings calendar) grows this
-  // past what a normal top-nav page comfortably holds.
+  // Now a full-screen sidebar-portal overlay, same as the landlord/agent/
+  // provider/admin dashboards above -- moved onto the same shared shell for
+  // consistency, raised directly by the user. #host-portal (hidden unless
+  // .open is present) is built fresh by renderHostDashboardPage() above, so
+  // it must have already run before this toggles it open.
   if(id==='host-dashboard') {
     if(typeof renderHostDashboardPage==='function') renderHostDashboardPage();
     if(typeof loadHostDashboard==='function') loadHostDashboard();
     if(typeof loadAndRenderHostProperties==='function') loadAndRenderHostProperties();
     if(typeof loadAndRenderHostFacilities==='function') loadAndRenderHostFacilities();
     if(typeof loadAndRenderHostLinkPicker==='function') loadAndRenderHostLinkPicker();
+    var hostPortal = document.getElementById('host-portal');
+    if (hostPortal) hostPortal.classList.add('open');
+    document.body.classList.add('host-mode');
+    lockBodyScroll();
   }
   if(id==='admin-dashboard') {
     var adRoot = document.getElementById('admin-dashboard');
@@ -1798,21 +1818,48 @@ document.querySelectorAll('.fln').forEach(l=>{
 // ══════════════════════════════════════════════════
 // COMPARE
 // ══════════════════════════════════════════════════
-function openCompare(){
-  var ids=[...wishlist].slice(0,3);
-  if(ids.length<2){T('Save at least 2 properties with ♡ first');return;}
-  var fields=[{k:'p',l:'Price'},{k:'beds',l:'Beds'},{k:'baths',l:'Baths'},{k:'sz',l:'Size'},{k:'psm',l:'Price/m²'}];
-  var html='<div style="display:grid;grid-template-columns:repeat('+ids.length+',1fr);gap:12px;">';
-  ids.forEach(function(id){
-    var p=PROPS[id];if(!p)return;
+// Used to read the legacy, backend-less `wishlist` Set -- only ever
+// populated by the old demo property modal's own "Save" button (tFav()),
+// never by the real heart icon on a real card (toggleSavedListing(), which
+// writes to SAVED_LISTING_IDS and /api/saved-properties instead). Since
+// nothing in the live UI still adds to `wishlist` under normal use, this
+// always read 0-1 items for a real visitor -- "Save at least 2 properties
+// with ♡ first" even after really saving several, because it was counting
+// the wrong list. Now reads the same real endpoint the Saved Properties
+// page itself already uses (renderWish()), the same real rows and the same
+// real detail view (showRealListingQuickView) real cards already open.
+async function openCompare(){
+  if(!window.currentUser){ T('Sign in to save and compare properties'); SP('signin'); return; }
+  var token = localStorage.getItem('omari_token');
+  var rows = [];
+  try{
+    var res = await fetch('/api/saved-properties', {headers:{Authorization:'Bearer '+token}});
+    rows = res.ok ? await res.json() : [];
+  } catch(err){ console.error('Failed to load saved properties for compare:', err); }
+  if(rows.length<2){ T('Save at least 2 properties with ♡ first'); return; }
+  rows = rows.slice(0,3);
+  rows.forEach(function(r){ REAL_PROPERTIES_CACHE[r.id]=r; });
+  // Only real, directly-stored fields -- no derived stat (e.g. price/m²)
+  // invented on top of them the way the demo data had one pre-baked in.
+  var fields=[
+    {l:'Price', fmt:function(r){ return 'KES '+Number(r.price).toLocaleString()+(r.type==='rent'?'/mo':r.type==='stay'?'/night':''); }},
+    {l:'Beds', k:'bedrooms'}, {l:'Baths', k:'bathrooms'}, {l:'Size', k:'size'},
+  ];
+  var html='<div style="display:grid;grid-template-columns:repeat('+rows.length+',1fr);gap:12px;">';
+  rows.forEach(function(r){
+    var badgeText = r.type==='rent'?'For Rent':r.type==='land'?'Land':r.type==='stay'?'BnB & Stays':'For Sale';
+    var badgeClass = r.type==='rent'?'bbr':r.type==='land'?'bbl':r.type==='stay'?'bby':'bbs';
     html+='<div style="background:var(--sur2);border-radius:var(--r);overflow:hidden;border:1px solid var(--bdr);">';
-    html+='<div class="pi '+p.ic+'" style="height:110px;position:relative;"><div class="pbdg '+p.bc+'" style="position:absolute;top:8px;right:8px;">'+p.bdg+'</div></div>';
-    html+='<div style="padding:11px;"><div style="font-weight:600;font-size:13px;color:var(--dark);margin-bottom:5px;line-height:1.3;">'+p.n+'</div>';
-    html+='<div style="font-size:11px;color:var(--stone);margin-bottom:9px;">📍 '+p.l+'</div>';
+    html+='<div class="pi" style="height:110px;position:relative;background:var(--sur2);display:flex;align-items:center;justify-content:center;overflow:hidden;">'
+      +(r.cover_photo?'<img src="'+r.cover_photo+'" style="width:100%;height:100%;object-fit:cover;" alt="">':'🏠')
+      +'<div class="pbdg '+badgeClass+'" style="position:absolute;top:8px;right:8px;">'+badgeText+'</div></div>';
+    html+='<div style="padding:11px;"><div style="font-weight:600;font-size:13px;color:var(--dark);margin-bottom:5px;line-height:1.3;">'+escapeHtml(r.title)+'</div>';
+    html+='<div style="font-size:11px;color:var(--stone);margin-bottom:9px;">📍 '+escapeHtml((r.town||r.area||'')+(r.county?', '+r.county:''))+'</div>';
     fields.forEach(function(f){
-      html+='<div style="display:flex;justify-content:space-between;font-size:12px;padding:4px 0;border-bottom:0.5px solid var(--bdr);"><span style="color:var(--stone);">'+f.l+'</span><span style="font-weight:600;color:var(--dark);">'+(p[f.k]||'—')+'</span></div>';
+      var val = f.fmt ? f.fmt(r) : (r[f.k]||'—');
+      html+='<div style="display:flex;justify-content:space-between;font-size:12px;padding:4px 0;border-bottom:0.5px solid var(--bdr);"><span style="color:var(--stone);">'+f.l+'</span><span style="font-weight:600;color:var(--dark);">'+val+'</span></div>';
     });
-    html+='<button class="btn bp" style="width:100%;justify-content:center;font-size:12px;padding:8px;margin-top:9px;" onclick="CM(\'m-compare\');OProp(\''+id+'\')">View Details</button></div></div>';
+    html+='<button class="btn bp" style="width:100%;justify-content:center;font-size:12px;padding:8px;margin-top:9px;" onclick="CM(\'m-compare\');showRealListingQuickView('+r.id+')">View Details</button></div></div>';
   });
   html+='</div>';
   document.getElementById('compare-content').innerHTML=html;
@@ -2224,33 +2271,6 @@ window.renderRequests = renderRequests;
 // ══════════════════════════════════════════════════════════════
 
 // Real GPS coordinates for all properties
-var PROP_COORDS = {
-  buy1:  {lat:-1.3192, lng:36.7073, city:'Karen'},
-  buy2:  {lat:-1.2636, lng:36.8080, city:'Westlands'},
-  buy3:  {lat:-1.2200, lng:36.8900, city:'Thika Rd'},
-  buy4:  {lat:-1.2889, lng:36.7873, city:'Kilimani'},
-  buy5:  {lat:-4.0435, lng:39.6682, city:'Nyali'},
-  buy6:  {lat:-1.1167, lng:36.6500, city:'Limuru'},
-  buy7:  {lat:-1.2600, lng:36.8650, city:'Ruaraka'},
-  rent1: {lat:-1.3050, lng:36.8200, city:'South B'},
-  rent2: {lat:-1.2607, lng:36.8219, city:'Parklands'},
-  rent3: {lat:-4.0435, lng:39.6682, city:'Nyali'},
-  rent4: {lat:-1.2833, lng:36.7900, city:'Kileleshwa'},
-  rent5: {lat:-0.1022, lng:34.7617, city:'Kisumu'},
-  rent6: {lat:-1.3192, lng:36.7073, city:'Karen'},
-  stay1: {lat:-4.3167, lng:39.5667, city:'Diani'},
-  stay2: {lat:-2.6527, lng:37.2536, city:'Amboseli'},
-  stay3: {lat:-0.0177, lng:37.0725, city:'Nanyuki'},
-  stay4: {lat:-4.0547, lng:39.6636, city:'Old Town Msa'},
-  stay5: {lat:-0.7167, lng:36.4333, city:'Naivasha'},
-  land1: {lat:-1.2050, lng:36.8200, city:'Ruaka'},
-  land2: {lat:-1.1050, lng:37.0150, city:'Juja'},
-  land3: {lat:-3.2175, lng:40.1169, city:'Malindi'},
-  land4: {lat:-1.3100, lng:36.7700, city:'Ngong Rd'},
-  land5: {lat:-0.3031, lng:36.0800, city:'Nakuru'},
-  land6: {lat:-0.1022, lng:34.7617, city:'Kisumu'}
-};
-
 // Marker color per type
 var MARKER_COLORS = {
   buy:  '#0F0F0D',
@@ -2264,8 +2284,14 @@ var omariMarkers = [];
 var omariInfoWindow = null;
 var radiusCircle = null;
 var activeMapFilter = 'all';
-var placesService = null;
-var autocomplete = null;
+// Real listings with coordinates, loaded once per initOmariMap() call by
+// loadMapListings(). Mutated in place (never reassigned), same convention
+// as REAL_PROPERTIES_CACHE, so a live window reference stays valid --
+// tests/e2e/three-qa-fixes.spec.js's Map Search test seeds this directly
+// to sidestep both the Google Maps script load and the LocationIQ network
+// call, same reasoning as that test's own comment.
+var MAP_LISTINGS = [];
+window.MAP_LISTINGS = MAP_LISTINGS;
 
 function initOmariMap() {
   // Center on Nairobi
@@ -2295,24 +2321,14 @@ function initOmariMap() {
 
   omariInfoWindow = new google.maps.InfoWindow({maxWidth: 260});
 
-  // Set up Places Autocomplete on the search input
+  // Live-typing place suggestions on the search box -- backed by LocationIQ
+  // (server/routes/geocode.js's /autocomplete), not Google Places
+  // Autocomplete. Google Places is blocked by the same billing gap as the
+  // Geocoder below, and the LocationIQ token's own permissions are scoped
+  // to exactly the two endpoints Map Search uses (Forward Geocoding +
+  // Autocomplete), nothing more.
   var searchInput = document.getElementById('map-search-input');
-  if (searchInput && google.maps.places) {
-    autocomplete = new google.maps.places.Autocomplete(searchInput, {
-      componentRestrictions: {country: 'ke'},
-      fields: ['geometry','name','formatted_address']
-    });
-    autocomplete.addListener('place_changed', function() {
-      var place = autocomplete.getPlace();
-      if (place.geometry) {
-        omariMap.panTo(place.geometry.location);
-        omariMap.setZoom(14);
-        updateRadiusCircle(place.geometry.location);
-        filterAndRenderMarkers(activeMapFilter);
-      }
-    });
-    placesService = new google.maps.places.PlacesService(omariMap);
-  }
+  if (searchInput) initMapSearchAutocomplete(searchInput);
 
   // Click map to clear info window
   omariMap.addListener('click', function() {
@@ -2322,9 +2338,8 @@ function initOmariMap() {
     });
   });
 
-  // Initial render
-  renderAllMapMarkers();
-  renderMapPanel('all');
+  // Initial render -- fetches real listings, then places markers + panel
+  loadMapListings();
 
   // Hide loading overlay once map tiles are ready
   omariMap.addListener('tilesloaded', function() {
@@ -2334,7 +2349,93 @@ function initOmariMap() {
 
   // Update status during load
   var statusEl = document.getElementById('map-load-status');
+  if (statusEl) statusEl.textContent = 'Loading listings…';
+}
+
+// Fetches real listings and keeps only the ones geocoded with coordinates
+// (every listing gets a best-effort geocode attempt at creation time --
+// see POST /api/listings -- but an unrecognized area name or a down
+// LocationIQ leaves lat/lng null, same as any other best-effort feature in
+// this app). Caches every fetched row into REAL_PROPERTIES_CACHE regardless
+// of coordinates, since the panel list, info windows, and action buttons
+// all read a listing's real fields from there by id.
+async function loadMapListings() {
+  var rows = [];
+  try {
+    var res = await fetch('/api/listings?limit=200');
+    var data = res.ok ? await res.json() : { data: [] };
+    rows = Array.isArray(data.data) ? data.data : [];
+  } catch (err) { console.error('Map Search listings fetch failed:', err); }
+  rows.forEach(function(row) { REAL_PROPERTIES_CACHE[row.id] = row; });
+  MAP_LISTINGS.splice(0, MAP_LISTINGS.length);
+  rows.forEach(function(row) {
+    if (row.lat != null && row.lng != null) MAP_LISTINGS.push(row);
+  });
+
+  var statusEl = document.getElementById('map-load-status');
   if (statusEl) statusEl.textContent = 'Placing property markers…';
+  renderAllMapMarkers();
+  renderMapPanel(activeMapFilter);
+}
+
+// Custom live-typing suggestion dropdown for #map-search-input, replacing
+// Google Places Autocomplete (see initOmariMap()'s comment). Mirrors
+// ui-utility.js's initSearchOverlay() -- same debounce/overlay/stale-
+// response-guard shape, built from DOM nodes rather than innerHTML for the
+// same reason that one is.
+function initMapSearchAutocomplete(inp) {
+  if (inp.dataset.autocompleteInit) return;
+  inp.dataset.autocompleteInit = '1';
+
+  var overlay = document.createElement('div');
+  overlay.id = 'map-search-suggestions';
+  overlay.style.cssText = 'position:absolute;top:calc(100% + 6px);left:0;right:0;background:var(--sur);border:1px solid var(--bdr);border-radius:var(--r);box-shadow:var(--shm);z-index:200;max-height:260px;overflow-y:auto;display:none;';
+  inp.parentElement.style.position = 'relative';
+  inp.parentElement.appendChild(overlay);
+
+  var debounceTimer = null;
+  inp.addEventListener('input', function() {
+    var typedValue = this.value;
+    var q = typedValue.trim();
+    if (debounceTimer) clearTimeout(debounceTimer);
+    if (q.length < 3) { overlay.style.display = 'none'; return; }
+    debounceTimer = setTimeout(function() { runMapAutocomplete(q, typedValue); }, 350);
+  });
+
+  async function runMapAutocomplete(q, typedValue) {
+    var suggestions = [];
+    try {
+      var res = await fetch('/api/geocode/autocomplete?q=' + encodeURIComponent(q));
+      var data = res.ok ? await res.json() : { suggestions: [] };
+      suggestions = Array.isArray(data.suggestions) ? data.suggestions : [];
+    } catch (err) { console.error('Map search autocomplete fetch failed:', err); }
+    if (inp.value !== typedValue) return;
+    if (!suggestions.length) { overlay.style.display = 'none'; return; }
+    overlay.replaceChildren();
+    suggestions.forEach(function(s) {
+      var rowEl = document.createElement('div');
+      rowEl.style.cssText = 'padding:9px 14px;cursor:pointer;border-bottom:1px solid var(--bdr);font-size:12.5px;color:var(--dark);transition:background .15s;';
+      rowEl.textContent = '📍 ' + s.display_name;
+      rowEl.addEventListener('mouseenter', function() { this.style.background = 'var(--sur2)'; });
+      rowEl.addEventListener('mouseleave', function() { this.style.background = ''; });
+      rowEl.addEventListener('click', function() {
+        overlay.style.display = 'none';
+        inp.value = s.display_name;
+        var loc = {lat: s.lat, lng: s.lon};
+        omariMap.panTo(loc);
+        omariMap.setZoom(14);
+        updateRadiusCircle(loc);
+        filterAndRenderMarkers(activeMapFilter);
+        T('Showing properties near ' + s.display_name);
+      });
+      overlay.appendChild(rowEl);
+    });
+    overlay.style.display = 'block';
+  }
+
+  document.addEventListener('click', function(e) {
+    if (!overlay.contains(e.target) && e.target !== inp) { overlay.style.display = 'none'; }
+  });
 }
 
 function makeSVGMarker(type, price, verified) {
@@ -2350,11 +2451,12 @@ function makeSVGMarker(type, price, verified) {
   return 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(svg);
 }
 
-function formatMarkerPrice(p) {
-  if (!p.raw) return p.p.replace('KES ','').replace(',000,000','M').replace(',000','K');
-  if (p.raw >= 1000000) return (p.raw/1000000).toFixed(p.raw%1000000===0?0:1) + 'M';
-  if (p.raw >= 1000) return Math.round(p.raw/1000) + 'K';
-  return String(p.raw);
+function formatMarkerPrice(row) {
+  var n = Number(row.price);
+  if (isNaN(n)) return String(row.price);
+  if (n >= 1000000) return (n/1000000).toFixed(n%1000000===0?0:1) + 'M';
+  if (n >= 1000) return Math.round(n/1000) + 'K';
+  return String(n);
 }
 
 function renderAllMapMarkers() {
@@ -2362,22 +2464,17 @@ function renderAllMapMarkers() {
   omariMarkers.forEach(function(m) { m.setMap(null); });
   omariMarkers = [];
 
-  Object.keys(PROPS).forEach(function(id) {
-    var p = PROPS[id];
-    var coords = PROP_COORDS[id];
-    if (!coords) return;
-
-    var isVerified = ['buy1','buy2','buy5','stay1','stay2','land1','land4','rent2','rent3'].indexOf(id) >= 0;
-    var priceLabel = formatMarkerPrice(p) + (p.s ? p.s.replace('/','').replace('mo','') : '');
-    var iconUrl = makeSVGMarker(p.t, priceLabel, isVerified);
+  MAP_LISTINGS.forEach(function(row) {
+    var isVerified = row.verification_tier === 'verified';
+    var iconUrl = makeSVGMarker(row.type, formatMarkerPrice(row), isVerified);
 
     var marker = new google.maps.Marker({
-      position: {lat: coords.lat, lng: coords.lng},
+      position: {lat: Number(row.lat), lng: Number(row.lng)},
       map: omariMap,
       icon: {url: iconUrl, scaledSize: new google.maps.Size(90, 44), anchor: new google.maps.Point(45, 44)},
-      title: p.n,
-      propId: id,
-      propType: p.t,
+      title: row.title,
+      propId: row.id,
+      propType: row.type,
       zIndex: isVerified ? 10 : 5
     });
 
@@ -2387,41 +2484,47 @@ function renderAllMapMarkers() {
 
     // Click: show info window + highlight side panel
     marker.addListener('click', function() {
-      showMapInfoWindow(marker, id);
+      showMapInfoWindow(marker, row.id);
     });
 
     omariMarkers.push(marker);
   });
+
+  var el = document.getElementById('map-count');
+  if (el) el.textContent = omariMarkers.length + ' listing' + (omariMarkers.length===1?'':'s');
 }
 
 function showMapInfoWindow(marker, id) {
-  var p = PROPS[id];
-  if (!p) return;
-  var ag = AGENTS[p.ag];
-  var isVerified = ['buy1','buy2','buy5','stay1','stay2','land1','land4','rent2','rent3'].indexOf(id) >= 0;
+  var row = REAL_PROPERTIES_CACHE[id];
+  if (!row) return;
+  var isVerified = row.verification_tier === 'verified';
 
   var specs = [
-    p.beds ? '🛏 ' + p.beds : '',
-    p.baths ? '🚿 ' + p.baths : '',
-    '📐 ' + p.sz
+    row.bedrooms ? '🛏 ' + row.bedrooms : '',
+    row.bathrooms ? '🚿 ' + row.bathrooms : '',
+    row.size ? '📐 ' + escapeHtml(row.size) : ''
   ].filter(Boolean).join('  ');
 
-  var cta = p.t==='stay' ? 'Book Stay' : p.t==='rent' ? 'Enquire' : p.t==='land' ? 'Enquire' : 'View';
-  var act = p.t==='stay' ? "OS_stay('" + id + "')" : p.t==='rent' ? "ORent('" + id + "')" : p.t==='land' ? "OLand('" + id + "')" : "OBuy('" + id + "')";
+  var loc = (row.town||row.area||'') + (row.county ? ', '+row.county : '');
+  var priceLabel = 'KES ' + Number(row.price).toLocaleString() + (row.type==='rent'?'/mo':row.type==='stay'?'/night':'');
+  var realActMap = {stay:{label:'Book Stay', fn:'OS_stay'}, rent:{label:'Enquire', fn:'ORent'}, buy:{label:'View', fn:'OBuy'}, land:{label:'Enquire', fn:'ORealLand'}};
+  var act = realActMap[row.type] || realActMap.buy;
+  var imgHtml = row.cover_photo
+    ? '<div class="map-iw-img" style="background-image:url(\'' + safeAssetUrl(row.cover_photo) + '\');background-size:cover;background-position:center;"></div>'
+    : '<div class="map-iw-img" style="background:var(--sur2);display:flex;align-items:center;justify-content:center;font-size:26px;">🏠</div>';
 
   var content = '<div class="map-iw">'
-    + '<div class="map-iw-img ' + p.ic + '"></div>'
+    + imgHtml
     + (isVerified ? '<div style="display:inline-flex;align-items:center;gap:4px;background:#E8F5EE;color:#1B5E20;font-size:10px;font-weight:700;padding:2px 8px;border-radius:20px;margin-bottom:6px;">✓ Verified</div>' : '')
-    + '<div class="map-iw-price">' + p.p + (p.s||'') + '</div>'
-    + '<div class="map-iw-name">' + p.n + '</div>'
-    + '<div class="map-iw-loc">📍 ' + p.l + '</div>'
+    + '<div class="map-iw-price">' + priceLabel + '</div>'
+    + '<div class="map-iw-name">' + escapeHtml(row.title) + '</div>'
+    + '<div class="map-iw-loc">📍 ' + escapeHtml(loc) + '</div>'
     + '<div class="map-iw-specs">' + specs + '</div>'
     + '<div class="map-iw-btns">'
-    + '<button class="map-iw-btn map-iw-primary" onclick="omariInfoWindow.close();' + act + '">' + cta + '</button>'
-    + '<button class="map-iw-btn map-iw-secondary" onclick="omariInfoWindow.close();openVirtualTour2(\'' + id + '\')">🏠 Tour</button>'
-    + '<button class="map-iw-btn map-iw-secondary" onclick="omariInfoWindow.close();openShareModal(\'' + id + '\')">📤</button>'
+    + '<button class="map-iw-btn map-iw-primary" onclick="omariInfoWindow.close();' + act.fn + '(' + id + ')">' + act.label + '</button>'
+    + '<button class="map-iw-btn map-iw-secondary" onclick="omariInfoWindow.close();openShareModal(' + id + ')">📤</button>'
     + '</div>'
-    + '<div style="margin-top:8px;font-size:11px;color:#8A8070;">Agent: ' + ag.n + ' · ' + (ag.phone||'+254 797 330 662') + '</div>'
+    + (row.agent_name ? '<div style="margin-top:8px;font-size:11px;color:#8A8070;">Agent: ' + escapeHtml(row.agent_name) + (row.agent_phone ? ' · ' + row.agent_phone : '') + '</div>' : '')
     + '</div>';
 
   omariInfoWindow.setContent(content);
@@ -2475,77 +2578,78 @@ function renderMapPanel(type) {
   var title = document.getElementById('map-panel-title');
   if (!panel) return;
 
-  var ids = Object.keys(PROPS).filter(function(id) {
-    return PROP_COORDS[id] && (type === 'all' || PROPS[id].t === type);
-  });
+  var rows = MAP_LISTINGS.filter(function(row) { return type === 'all' || row.type === type; });
 
-  if (title) title.textContent = ids.length + ' listing' + (ids.length===1?'':'s') + (type!=='all' ? ' · ' + type : '');
+  if (title) title.textContent = rows.length + ' listing' + (rows.length===1?'':'s') + (type!=='all' ? ' · ' + type : '');
 
-  panel.innerHTML = ids.map(function(id) {
-    var p = PROPS[id];
-    var act = "mapPanelAction('" + id + "','" + p.t + "')";
-    return '<div class="map-panel-card" id="mpc-' + id + '" onclick="panToProperty(\'' + id + '\')">'
-      + '<div class="pi ' + p.ic + '" style="width:72px;height:56px;flex-shrink:0;min-height:unset;"></div>'
+  var realActMap = {stay:{label:'Book', fn:'OS_stay'}, rent:{label:'Enquire', fn:'ORent'}, buy:{label:'View', fn:'OBuy'}, land:{label:'Enquire', fn:'ORealLand'}};
+  panel.innerHTML = rows.map(function(row) {
+    var id = row.id;
+    var act = realActMap[row.type] || realActMap.buy;
+    var loc = (row.town||row.area||'') + (row.county ? ', '+row.county : '');
+    var priceLabel = 'KES ' + Number(row.price).toLocaleString() + (row.type==='rent'?'/mo':row.type==='stay'?'/night':'');
+    var thumb = row.cover_photo
+      ? '<div class="pi" style="width:72px;height:56px;flex-shrink:0;min-height:unset;background-image:url(\'' + safeAssetUrl(row.cover_photo) + '\');background-size:cover;background-position:center;"></div>'
+      : '<div class="pi" style="width:72px;height:56px;flex-shrink:0;min-height:unset;background:var(--sur2);display:flex;align-items:center;justify-content:center;font-size:22px;">🏠</div>';
+    return '<div class="map-panel-card" id="mpc-' + id + '" onclick="panToProperty(' + id + ')">'
+      + thumb
       + '<div style="padding:8px 10px 8px 0;flex:1;min-width:0;">'
-        + '<div style="font-size:12.5px;font-weight:600;color:var(--dark);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + p.n + '</div>'
-        + '<div style="font-size:11px;color:var(--stone);margin-bottom:3px;">📍 ' + p.l + '</div>'
-        + '<div style="font-size:13px;font-weight:700;color:var(--dark);">' + p.p + (p.s||'') + '</div>'
+        + '<div style="font-size:12.5px;font-weight:600;color:var(--dark);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + escapeHtml(row.title) + '</div>'
+        + '<div style="font-size:11px;color:var(--stone);margin-bottom:3px;">📍 ' + escapeHtml(loc) + '</div>'
+        + '<div style="font-size:13px;font-weight:700;color:var(--dark);">' + priceLabel + '</div>'
         + '<div style="display:flex;gap:5px;margin-top:5px;">'
-          + '<button class="btn bp" style="font-size:10.5px;padding:4px 9px;" onclick="event.stopPropagation();' + act + '">' + (p.t==='stay'?'Book':p.t==='rent'?'Enquire':p.t==='land'?'Enquire':'View') + '</button>'
-          + '<button class="btn bg" style="font-size:10.5px;padding:4px 9px;" onclick="event.stopPropagation();openVirtualTour2(\'' + id + '\')">🏠</button>'
-          + '<button class="btn bg" style="font-size:10.5px;padding:4px 9px;" onclick="event.stopPropagation();openShareModal(\'' + id + '\')">📤</button>'
+          + '<button class="btn bp" style="font-size:10.5px;padding:4px 9px;" onclick="event.stopPropagation();' + act.fn + '(' + id + ')">' + act.label + '</button>'
+          + '<button class="btn bg" style="font-size:10.5px;padding:4px 9px;" onclick="event.stopPropagation();openShareModal(' + id + ')">📤</button>'
         + '</div>'
       + '</div>'
     + '</div>';
   }).join('');
 }
 
-// Map Search still renders from the legacy PROPS sample-data set (a
-// documented scope boundary, not an oversight), but its primary action
-// button called the same OBuy/ORent/OLand/OS_stay handlers the real listing
-// grids use -- those now look the listing up in REAL_PROPERTIES_CACHE only,
-// so a sample-data id (which is never in that cache) made the button
-// silently do nothing. This at least tells the user why, instead of a dead
-// click with no feedback at all.
+// Dispatches straight to the real booking/enquiry handler for the
+// listing's type -- every id here now comes from a real, geocoded listing
+// (see loadMapListings()), so there's no longer a sample/demo id this could
+// ever be called with.
 function mapPanelAction(id, type) {
-  if (!REAL_PROPERTIES_CACHE[id]) {
-    T('This is a sample listing for map demonstration — search Buy/Rent/Stays for real, bookable properties');
-    return;
-  }
-  if (type==='stay') OS_stay(id);
-  else if (type==='rent') ORent(id);
-  else if (type==='land') OLand(id);
-  else OBuy(id);
+  var realActMap = {stay:OS_stay, rent:ORent, buy:OBuy, land:ORealLand};
+  var fn = realActMap[type];
+  if (fn) fn(id);
 }
 window.mapPanelAction = mapPanelAction;
 
 function panToProperty(id) {
-  var coords = PROP_COORDS[id];
-  if (!coords || !omariMap) return;
-  omariMap.panTo({lat: coords.lat, lng: coords.lng});
+  var row = REAL_PROPERTIES_CACHE[id];
+  if (!row || row.lat == null || row.lng == null || !omariMap) return;
+  omariMap.panTo({lat: Number(row.lat), lng: Number(row.lng)});
   omariMap.setZoom(15);
   var marker = omariMarkers.find(function(m) { return m.propId === id; });
   if (marker) showMapInfoWindow(marker, id);
 }
 
-function mapSearchPlace() {
+async function mapSearchPlace() {
   var val = document.getElementById('map-search-input').value.trim();
   if (!val || !omariMap) return;
 
-  // Use Geocoding to center on the typed location
-  var geocoder = new google.maps.Geocoder();
-  geocoder.geocode({address: val + ', Kenya', region: 'ke'}, function(results, status) {
-    if (status === 'OK' && results[0]) {
-      var loc = results[0].geometry.location;
-      omariMap.panTo(loc);
-      omariMap.setZoom(13);
-      updateRadiusCircle(loc);
-      filterAndRenderMarkers(activeMapFilter);
-      T('Showing properties near ' + results[0].formatted_address);
-    } else {
+  // Was google.maps.Geocoder() -- now the LocationIQ-backed backend route
+  // (see server/routes/geocode.js), since the Google Geocoder is blocked by
+  // the same billing gap as Places above.
+  try {
+    var res = await fetch('/api/geocode?q=' + encodeURIComponent(val));
+    if (!res.ok) {
       T('Location not found — try a Nairobi neighbourhood or estate name');
+      return;
     }
-  });
+    var geo = await res.json();
+    var loc = {lat: geo.lat, lng: geo.lng};
+    omariMap.panTo(loc);
+    omariMap.setZoom(13);
+    updateRadiusCircle(loc);
+    filterAndRenderMarkers(activeMapFilter);
+    T('Showing properties near ' + val);
+  } catch (err) {
+    console.error('Map search geocode failed:', err);
+    T('Could not search right now — try again in a moment');
+  }
 }
 
 function mapLocate() {
@@ -2576,10 +2680,13 @@ function mapLocate() {
       zIndex: 999
     });
 
-    // Sort panel by proximity
-    var sorted = Object.keys(PROP_COORDS).sort(function(a,b) {
-      var da = Math.pow(PROP_COORDS[a].lat-lat,2)+Math.pow(PROP_COORDS[a].lng-lng,2);
-      var db = Math.pow(PROP_COORDS[b].lat-lat,2)+Math.pow(PROP_COORDS[b].lng-lng,2);
+    // Sort panel by proximity. (The legacy version of this computed a
+    // sorted key list here but never actually used it when re-rendering --
+    // sorting MAP_LISTINGS itself, which renderMapPanel() reads from
+    // directly, is what makes "Near Me" actually reorder the panel.)
+    MAP_LISTINGS.sort(function(a,b) {
+      var da = Math.pow(Number(a.lat)-lat,2)+Math.pow(Number(a.lng)-lng,2);
+      var db = Math.pow(Number(b.lat)-lat,2)+Math.pow(Number(b.lng)-lng,2);
       return da-db;
     });
     T('Showing listings nearest to ' + label);
@@ -2692,7 +2799,7 @@ function mapDiag() {
   lines.push((omariMap ? '✅' : '❌') + ' Map instance: ' + (omariMap ? 'Created' : 'NOT CREATED'));
 
   // Markers?
-  lines.push('📍 Markers placed: ' + omariMarkers.length + ' / ' + Object.keys(PROP_COORDS).length);
+  lines.push('📍 Markers placed: ' + omariMarkers.length + ' / ' + MAP_LISTINGS.length + ' geocoded listings');
 
   // HTTPS?
   var isHttps = location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1';
@@ -2720,7 +2827,7 @@ function mapDiag() {
 
   // Active filter
   lines.push('🔍 Active filter: ' + activeMapFilter);
-  lines.push('📊 Props data: ' + Object.keys(PROPS).length + ' listings');
+  lines.push('📊 Listings data: ' + MAP_LISTINGS.length + ' with coordinates');
 }
 
 function showDiag(lines) {
@@ -3002,11 +3109,15 @@ async function renderRecentlyViewed(){
   if(!sections.length)return;
   await loadRealRecentlyViewed();
   REAL_RECENTLY_VIEWED_CACHE.forEach(function(r){ REAL_PROPERTIES_CACHE[r.id]=r; });
-  var slotsLeft = Math.max(0, 8 - REAL_RECENTLY_VIEWED_CACHE.length);
-  var mockIds = recentlyViewed.slice(0, slotsLeft);
+  // No longer pads out short real history with entries from the legacy
+  // `recentlyViewed` array -- trackView() (the only thing that ever adds to
+  // it) explicitly refuses any id that isn't a demo PROPS key, so that array
+  // could only ever hold fake properties, shown with no way to tell them
+  // apart from genuinely-viewed real ones. A real visitor who's viewed fewer
+  // than 8 properties now honestly sees fewer than 8 chips, not padding.
   var dashCount = document.getElementById('user-dashboard-rv-count');
-  if(dashCount) dashCount.textContent = String(REAL_RECENTLY_VIEWED_CACHE.length + mockIds.length);
-  var isEmpty = REAL_RECENTLY_VIEWED_CACHE.length===0 && mockIds.length===0;
+  if(dashCount) dashCount.textContent = String(REAL_RECENTLY_VIEWED_CACHE.length);
+  var isEmpty = REAL_RECENTLY_VIEWED_CACHE.length===0;
   var realChips = REAL_RECENTLY_VIEWED_CACHE.map(function(r){
     var id = safeInteger(r.id);
     if(id === null) return '';
@@ -3016,13 +3127,6 @@ async function renderRecentlyViewed(){
         +(r.cover_photo?'<img src="'+r.cover_photo+'" style="width:100%;height:100%;object-fit:cover;" alt="">':'🏠')
       +'</div>'
       +'<div style="min-width:0;"><div class="rv-chip-name">'+r.title+'</div><div class="rv-chip-price">KES '+Number(r.price).toLocaleString()+'</div></div>'
-    +'</div>';
-  }).join('');
-  var mockChips = mockIds.map(function(id){
-    var p=PROPS[id];if(!p)return'';
-    return '<div class="rv-chip" onclick="OProp(\''+id+'\')">'
-      +'<div class="rv-chip-img pi '+p.ic+'" style="min-height:unset;"></div>'
-      +'<div style="min-width:0;"><div class="rv-chip-name">'+p.n+'</div><div class="rv-chip-price">'+p.p+(p.s||'')+'</div></div>'
     +'</div>';
   }).join('');
   sections.forEach(function(sec){
@@ -3045,7 +3149,7 @@ async function renderRecentlyViewed(){
     strip.style.display='';
     if(emptyState) emptyState.style.display='none';
     filledOnly.forEach(function(el){ el.style.display=''; });
-    strip.innerHTML = realChips + mockChips;
+    strip.innerHTML = realChips;
   });
 }
 
@@ -3856,14 +3960,11 @@ function heroSetMode(el, mode){
   if(el) el.classList.add('on');
 }
 
-// Hero search bar submit
-function doSearch(){
-  var q=(document.getElementById('hs')||{}).value||'';
-  if(HERO_MODE==='stays'){ SP('stays'); }
-  else if(HERO_MODE==='land'){ SP('land'); }
-  else { SP('properties'); setTgl(HERO_MODE); }
-  if(q.trim()) T('Showing results for "'+q.trim()+'"');
-}
+// Hero search bar submit -- real implementation now lives in search.js
+// (runGlobalSearch()/doSearch()), imported below and already window-exposed
+// from that file. HERO_MODE/the Buy/Rent/Stays/Land tabs no longer route the
+// Search button anywhere specific, since results now always show all four
+// categories (properties, stays, agents, providers) together.
 
 // Advanced filters panel toggle
 function toggleAdv(){
@@ -4213,7 +4314,6 @@ window.OLand=OLand;
 window.OAgent=OAgent;
 window.T=T;
 window.setF=setF;
-window.doSearch=doSearch;
 window.heroSetMode=heroSetMode;
 window.toggleAdv=toggleAdv;
 window.selectDay=selectDay;

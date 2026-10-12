@@ -118,6 +118,14 @@ test.describe('Host role and Host Dashboard', () => {
     await page.goto('/host-dashboard');
     await expect(page.locator('#host-dashboard')).toHaveClass(/act/, { timeout: 10000 });
 
+    // Pricing & Reports now lives in its own sidebar section (the Host
+    // Dashboard moved onto the same real portal shell as the other four
+    // roles) -- its own nav group starts collapsed, same as every other
+    // portal's non-default groups, so expand it before clicking in.
+    await page.locator('#host-portal .ldp-nav-label:has-text("Finance")').click();
+    await page.locator('#host-portal .ldp-nav-item:has-text("Pricing & Reports")').click();
+    await expect(page.locator('#hd-pricing')).toHaveClass(/active/);
+
     await expect(page.locator('#host-dashboard')).toContainText('Dynamic Pricing Suggestions');
     await expect(page.locator('#host-dashboard')).toContainText('Property Verification Tiers');
     await expect(page.locator('#host-dashboard')).toContainText('KRA Tax Report');
@@ -165,6 +173,12 @@ test.describe('Host role and Host Dashboard', () => {
     await page.goto('/host-dashboard');
     await expect(page.locator('#host-dashboard')).toHaveClass(/act/, { timeout: 10000 });
 
+    // Listings & Sharing is its own sidebar section now, same reasoning as
+    // the Pricing & Reports test above.
+    await page.locator('#host-portal .ldp-nav-label:has-text("Business")').click();
+    await page.locator('#host-portal .ldp-nav-item:has-text("Listings & Sharing")').click();
+    await expect(page.locator('#hd-sharing')).toHaveClass(/active/);
+
     await expect(page.locator('#host-link-listing')).toContainText('Standard Room', { timeout: 10000 });
     await expect(page.locator('#direct-link-display')).toHaveText('Not configured yet — click "Configure Stay Listing"');
 
@@ -179,6 +193,51 @@ test.describe('Host role and Host Dashboard', () => {
     // cosmetic string change in the dashboard.
     const after = await request.get(`/api/listings/${listing.id}`).then(r => r.json());
     expect(after.type).toBe('stay');
+  });
+
+  // The Host Dashboard moved onto the same real sidebar-portal shell the
+  // Landlord/Agent CRM/Provider/Admin dashboards already use, raised
+  // directly by the user for consistency -- this covers the shell itself
+  // (sidebar nav, body-scroll lock, profile access, exit), not just that the
+  // content inside it still works (covered by the tests above).
+  test('the Host Dashboard is a real sidebar portal, not a plain page', async ({ page, request }) => {
+    test.setTimeout(60000);
+    const email = `host_portal_shell_${Date.now()}@example.com`;
+    const reg = await request.post('/api/auth/register', {
+      data: { name: 'Host Portal Shell', email, password: 'Omari9!Falcon2', phone: '0700333444', role: 'host' },
+    }).then(r => r.json());
+
+    await page.goto('/');
+    await page.evaluate(token => localStorage.setItem('omari_token', token), reg.token);
+    await page.goto('/host-dashboard');
+    await expect(page.locator('#host-portal')).toHaveClass(/open/, { timeout: 10000 });
+    await expect(page.locator('body')).toHaveClass(/host-mode/);
+    // Same body-scroll lock every other portal uses -- the public nav/footer
+    // are hidden behind it, not just visually covered.
+    await expect(page.locator('body > nav')).toBeHidden();
+    await expect(page.locator('#ft')).toBeHidden();
+
+    // Switching sections swaps the real view and the topbar title with it.
+    await expect(page.locator('#hd-dashboard')).toHaveClass(/active/);
+    await expect(page.locator('.ldp-topbar-title')).toHaveText('Host Dashboard');
+    await page.locator('#host-portal .ldp-nav-label:has-text("Business")').click();
+    await page.locator('#host-portal .ldp-nav-item:has-text("Facilities")').click();
+    await expect(page.locator('#hd-facilities')).toHaveClass(/active/);
+    await expect(page.locator('#hd-dashboard')).not.toHaveClass(/active/);
+    await expect(page.locator('.ldp-topbar-title')).toHaveText('Facilities');
+
+    // Profile opens the same real account panel every other portal's avatar
+    // opens -- not a dead link.
+    await page.locator('#hd-user-avatar').click();
+    await expect(page.locator('#m-account')).toHaveClass(/op/, { timeout: 5000 });
+    await expect(page.locator('#m-account')).toContainText('Host Portal Shell');
+    await page.locator('#m-account .mx').click();
+
+    // Exit Portal leaves the shell entirely and restores the public site.
+    await page.locator('.ldp-btn-outline:has-text("Exit Portal")').click();
+    await expect(page.locator('#host-portal')).not.toHaveClass(/open/);
+    await expect(page.locator('body')).not.toHaveClass(/host-mode/);
+    await expect(page.locator('#home')).toHaveClass(/act/);
   });
 
   test('a buyer hitting /host-dashboard directly is redirected home, not shown the shell', async ({ page, request }) => {

@@ -888,5 +888,20 @@ export async function initExtendedDB() {
     await db('ledger_accounts').insert({ owner_type: 'mpesa_suspense', owner_id: null });
   }
 
+  // Map Search's real listing pins and its "search area or landmark" box both
+  // turn free text (a listing's county/town, or whatever a visitor types)
+  // into coordinates via LocationIQ -- this caches that lookup by the exact
+  // query text so the same place (many listings share a town) is only ever
+  // looked up once, persisted across server restarts and shared by every
+  // visitor, not just one session. `query` is the cache key, normalized
+  // (lowercased, trimmed) by the route before every read and write.
+  if (!await has('geocode_cache')) await db.schema.createTable('geocode_cache', t => {
+    t.increments('id');
+    t.string('query').notNullable().unique();
+    t.decimal('lat', 10, 7).notNullable();
+    t.decimal('lng', 10, 7).notNullable();
+    t.timestamps(true, true);
+  });
+
   console.log('✅ Extended database tables ready');
 }

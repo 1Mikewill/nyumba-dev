@@ -7,6 +7,7 @@ import { v2 as cloudinary } from 'cloudinary';
 import { db } from '../db.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { reportError } from '../errors.js';
+import { geocodePlace } from './geocode.js';
 
 const router = Router();
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -137,6 +138,12 @@ router.post('/', requireAuth, requireRole('agent','landlord','host','admin'), as
       if (!owns) return res.status(403).json({ error: 'Not your property' });
     }
     const slug = title.toLowerCase().replace(/[^a-z0-9]+/g,'-') + '-' + Date.now();
+    // Best-effort, never blocks creation: a listing LocationIQ couldn't
+    // place (not configured, down, an unrecognized area name) just doesn't
+    // get a Map Search pin yet -- the same "feature just isn't on" shape as
+    // deposit_amount/property_id above, not an error worth surfacing here.
+    let geo = null;
+    try { geo = await geocodePlace([area, town, county].filter(Boolean).join(', ')); } catch (e) { /* leave lat/lng null */ }
     const [{ id }] = await db('listings').insert({
       slug, title, type, county, town, area, price, price_unit,
       bedrooms, bathrooms, size, description,
@@ -144,6 +151,7 @@ router.post('/', requireAuth, requireRole('agent','landlord','host','admin'), as
       zoning, nightly_rate, cleaning_fee,
       deposit_amount: type === 'rent' ? deposit_amount : null,
       property_id: property_id || null, unit_type: unit_type || null, unit_count: unit_count || null,
+      lat: geo?.lat ?? null, lng: geo?.lng ?? null,
       agent_id: req.user.id, status: 'pending',
     }).returning('id');
     res.status(201).json({ id, slug, message: 'Listing submitted for review' });

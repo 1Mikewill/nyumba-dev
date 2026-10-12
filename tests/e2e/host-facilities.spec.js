@@ -21,6 +21,14 @@ test.describe('Host Dashboard — Facilities', () => {
     await page.goto('/host-dashboard');
     await expect(page.locator('#host-dashboard')).toHaveClass(/act/, { timeout: 10000 });
 
+    // Facilities now lives in its own sidebar section (the Host Dashboard
+    // moved onto the same real portal shell the other four roles use) --
+    // its nav group starts collapsed, same as every other portal's
+    // non-default groups, so expand it before reaching the content.
+    await page.locator('#host-portal .ldp-nav-label:has-text("Business")').click();
+    await page.locator('#host-portal .ldp-nav-item:has-text("Facilities")').click();
+    await expect(page.locator('#hd-facilities')).toHaveClass(/active/);
+
     // No profile yet -- confirm the honest empty state, not a false "0 items".
     await expect(page.locator('#host-facilities-full')).toContainText('No facilities registered yet', { timeout: 10000 });
 

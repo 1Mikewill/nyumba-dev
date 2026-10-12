@@ -733,6 +733,23 @@ body.admin-mode #ft { display: none !important; }
 }
 #admin-portal.open { display: flex; animation: fi .2s ease; }
 
+/* Host Dashboard portal -- same full-screen shell as the four above. */
+body.host-mode { overflow: hidden; }
+body.host-mode > nav,
+body.host-mode #ft { display: none !important; }
+
+#host-portal {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 9000;
+  font-family: 'DM Sans', sans-serif;
+  background: var(--cream);
+  color: var(--dark);
+  overflow: hidden;
+}
+#host-portal.open { display: flex; animation: fi .2s ease; }
+
 /* ── sidebar ── */
 .ldp-sidebar {
   width: 240px;

@@ -373,34 +373,71 @@ export function initSearchOverlay(){
   inp.parentElement.style.position='relative';
   inp.parentElement.appendChild(overlay);
 
+  // Was Object.keys(getDemoProperties()) -- the same hardcoded demo list
+  // used elsewhere in this app, filtered client-side. Now a real, debounced
+  // fetch against the same GET /api/listings?q= search.js's own full-search
+  // page already uses, so a suggestion here and a result on that page are
+  // never two different answers to the same typed text.
+  var debounceTimer=null;
   inp.addEventListener('input',function(){
-    var q=this.value.trim().toLowerCase();
+    var typedValue=this.value;
+    var q=typedValue.trim();
+    if(debounceTimer) clearTimeout(debounceTimer);
     if(q.length<2){overlay.style.display='none';return;}
-    var results=Object.keys(getDemoProperties()).filter(function(id){
-      var p=getDemoProperties()[id];
-      return p.n.toLowerCase().includes(q)||p.l.toLowerCase().includes(q)||
-             (p.bdg&&p.bdg.toLowerCase().includes(q));
-    }).slice(0,6);
-    if(!results.length){overlay.style.display='none';return;}
+    debounceTimer=setTimeout(function(){ runOverlaySearch(q, typedValue); },250);
+  });
+
+  async function runOverlaySearch(q, typedValue){
+    var rows=[];
+    try{
+      var res=await fetch('/api/listings?q='+encodeURIComponent(q)+'&limit=6');
+      var data=res.ok?await res.json():{data:[]};
+      rows=Array.isArray(data.data)?data.data:[];
+    }catch(err){ console.error('Search overlay fetch failed:', err); }
+    // A slower earlier request resolving after a faster later one must not
+    // clobber what's now on screen with stale results for old text.
+    if(inp.value!==typedValue) return;
+    if(!rows.length){overlay.style.display='none';return;}
+    // showRealListingQuickView() (opened by openPropertyDetail() below, via
+    // OProp()'s real-id dispatch) reads the clicked listing out of this same
+    // cache and silently no-ops if it isn't there yet -- these rows have
+    // never been fetched anywhere else, so they need caching here too.
+    var cache=getPropertyCache();
+    rows.forEach(function(row){ cache[row.id]=row; });
     // Built with DOM nodes, not an HTML string: property names and the typed
     // query go in through textContent, so nothing here is parsed as markup.
     // Click handlers are attached as real listeners rather than as inline
     // handler attributes, so they close over this overlay directly instead of
     // relying on a global name.
     overlay.replaceChildren();
-    results.forEach(function(id){
-      var p=getDemoProperties()[id];
-      var row=document.createElement('div');
-      row.style.cssText='display:flex;gap:10px;align-items:center;padding:10px 14px;cursor:pointer;border-bottom:1px solid var(--bdr);transition:background .15s;';
-      row.addEventListener('mouseenter',function(){ this.style.background='var(--sur2)'; });
-      row.addEventListener('mouseleave',function(){ this.style.background=''; });
-      row.addEventListener('click',function(){
+    rows.forEach(function(row){
+      var id=row.id;
+      var p={
+        n: row.title,
+        l: (row.town||row.area||row.county||''),
+        p: 'KES '+Number(row.price).toLocaleString(),
+        s: row.type==='rent'?'/mo':row.type==='stay'?'/night':'',
+        bdg: row.type==='rent'?'For Rent':row.type==='land'?'Land':row.type==='stay'?'BnB & Stays':'For Sale',
+        bc: row.type==='rent'?'bbr':row.type==='land'?'bbl':row.type==='stay'?'bby':'bbs',
+      };
+      var rowEl=document.createElement('div');
+      rowEl.style.cssText='display:flex;gap:10px;align-items:center;padding:10px 14px;cursor:pointer;border-bottom:1px solid var(--bdr);transition:background .15s;';
+      rowEl.addEventListener('mouseenter',function(){ this.style.background='var(--sur2)'; });
+      rowEl.addEventListener('mouseleave',function(){ this.style.background=''; });
+      rowEl.addEventListener('click',function(){
         overlay.style.display='none';
         openPropertyDetail(id);
       });
       var thumb=document.createElement('div');
-      thumb.className='pi '+p.ic;
-      thumb.style.cssText='width:44px;height:36px;border-radius:7px;flex-shrink:0;min-height:unset;';
+      thumb.style.cssText='width:44px;height:36px;border-radius:7px;flex-shrink:0;background:var(--sur2);overflow:hidden;display:flex;align-items:center;justify-content:center;font-size:16px;';
+      if(row.cover_photo){
+        var img=document.createElement('img');
+        img.src=row.cover_photo;
+        img.style.cssText='width:100%;height:100%;object-fit:cover;';
+        thumb.appendChild(img);
+      } else {
+        thumb.textContent='🏠';
+      }
       var text=document.createElement('div');
       text.style.cssText='flex:1;min-width:0;';
       var name=document.createElement('div');
@@ -414,8 +451,8 @@ export function initSearchOverlay(){
       badge.className='pbdg '+p.bc;
       badge.style.cssText='position:static;font-size:9px;';
       badge.textContent=p.bdg;
-      row.append(thumb,text,badge);
-      overlay.appendChild(row);
+      rowEl.append(thumb,text,badge);
+      overlay.appendChild(rowEl);
     });
     var all=document.createElement('div');
     all.style.cssText='padding:10px 14px;text-align:center;font-size:12.5px;color:var(--gm);font-weight:600;cursor:pointer;';
@@ -425,7 +462,7 @@ export function initSearchOverlay(){
     all.addEventListener('click',function(){ runFullSearch(); });
     overlay.appendChild(all);
     overlay.style.display='block';
-  });
+  }
 
   document.addEventListener('click',function(e){
     if(!overlay.contains(e.target)&&e.target!==inp){overlay.style.display='none';}
