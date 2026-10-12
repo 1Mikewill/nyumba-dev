@@ -41,32 +41,41 @@ test('an agent hard-navigating directly to List a Property sees the real form, n
 // its own listener-stacking risk, so there's no equivalent bug surface left
 // to test here.
 
-test('Map Search\'s primary action button on a sample card gives clear feedback instead of doing nothing', async ({ page }) => {
+test('Map Search\'s primary action button opens the real booking/enquiry flow for a real listing', async ({ page }) => {
   test.setTimeout(30000);
   await page.goto('/map-search');
-  // The panel list is pure client-side demo data (renderMapPanel() over the
-  // hardcoded PROPS/PROP_COORDS objects, no API call of its own at all) --
-  // but in normal page flow it's only populated from inside initOmariMap()'s
-  // callback, which only fires once Google's real Maps JS API script has
-  // finished loading over the network. That's an external, third-party
-  // dependency this test was never actually about (its own name is about the
-  // button's click feedback, not Google's script availability), and it's not
-  // just slow in a CI environment -- a real run here waited the full 60s
-  // budget and never got a single card, consistent with GitHub Actions'
-  // shared runner IPs hitting some restriction on the Maps API key, not
-  // ordinary cold-start latency. Calling renderMapPanel() directly sidesteps
-  // that real network dependency entirely and tests exactly what this test
-  // is meant to test, regardless of whether Google's script loads at all in
-  // whatever environment this runs in.
-  await page.evaluate(() => window.renderMapPanel('all'));
+  // Map Search now renders from real, geocoded listings (loadMapListings(),
+  // GET /api/listings) rather than the old hardcoded PROPS/PROP_COORDS demo
+  // set -- but in normal page flow that fetch, like the panel render itself,
+  // only happens from inside initOmariMap()'s callback, which only fires
+  // once Google's real Maps JS API script has finished loading over the
+  // network. That's an external, third-party dependency this test was never
+  // actually about (its own name is about the button's dispatch, not
+  // Google's script availability or LocationIQ's), and it's not just slow in
+  // a CI environment -- a real run here once waited the full 60s budget and
+  // never got a single card, consistent with GitHub Actions' shared runner
+  // IPs hitting some restriction on the Maps API key, not ordinary cold-start
+  // latency. Seeding MAP_LISTINGS/REAL_PROPERTIES_CACHE directly and calling
+  // renderMapPanel() sidesteps that real network dependency (and the
+  // LocationIQ one) entirely, testing exactly what this test is meant to
+  // test regardless of whether either service is reachable in whatever
+  // environment this runs in.
+  await page.evaluate(() => {
+    const row = { id: 999001, type: 'buy', title: 'Test Villa', price: 15000000, lat: -1.29, lng: 36.82, town: 'Karen', county: 'Nairobi' };
+    window.REAL_PROPERTIES_CACHE[row.id] = row;
+    window.MAP_LISTINGS.push(row);
+    window.renderMapPanel('all');
+  });
 
   const card = page.locator('#map-list .map-panel-card').first();
   await expect(card).toBeVisible({ timeout: 10000 });
   const primaryBtn = card.locator('button').first();
   await primaryBtn.click();
 
-  // T() renders its toast into #toast-container (or similar) -- assert on the
-  // actual message text rather than a specific container selector, since the
-  // fix's whole point is that this text now appears where nothing did before.
-  await expect(page.getByText('sample listing for map demonstration', { exact: false })).toBeVisible({ timeout: 5000 });
+  // Not signed in -- OBuy() (the real handler mapPanelAction now dispatches
+  // straight to) should refuse and redirect to sign-in. That's proof the
+  // button reaches the real booking flow instead of doing nothing: T()
+  // renders its toast into #toast-container (or similar), so this asserts on
+  // the actual message text rather than a specific container selector.
+  await expect(page.getByText('Please sign in to schedule a viewing', { exact: false })).toBeVisible({ timeout: 5000 });
 });
