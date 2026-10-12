@@ -121,7 +121,14 @@ export function renderHostDashboardPage() {
 
           <!-- ── VIEW: DASHBOARD ── -->
           <div class="ldp-view active" id="hd-dashboard">
-            <div id="host-stats-row" style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:28px;">
+            <!-- .ldp-stats (not an inline grid style) so this gets the same
+                 already-proven responsive behavior the other dashboards'
+                 stat rows do: 4 columns -> 2 -> 1 as the viewport narrows
+                 (see .ldp-stats in main.css). The inline style this used to
+                 have had no way for a @media rule to reach it, which is why
+                 it crammed into one row at phone width while Landlord's
+                 identical 4-stat layout didn't. -->
+            <div id="host-stats-row" class="ldp-stats">
               <div class="trend-card"><div class="trend-area">Gross — This Month</div><div class="trend-price" id="hs-gross-month">—</div></div>
               <div class="trend-card"><div class="trend-area">Net — This Month</div><div class="trend-price" id="hs-net-month">—</div></div>
               <div class="trend-card"><div class="trend-area">Bookings — This Month</div><div class="trend-price" id="hs-bookings">—</div></div>

@@ -83,10 +83,18 @@ nav{position:fixed;top:0;left:0;right:0;z-index:300;background:rgba(245,240,232,
 .hg{background:rgba(255,255,255,.1);color:var(--cream);border:1px solid rgba(255,255,255,.15);}.hg:hover{background:rgba(255,255,255,.18);}
 .hsc{max-width:680px;}
 .hstabs{display:flex;gap:4px;margin-bottom:10px;flex-wrap:wrap;}
-.hstab{background:rgba(255,255,255,.08);color:var(--sl);font-size:12.5px;font-weight:600;padding:8px 16px;border-radius:8px;cursor:pointer;transition:all .15s;}
+/* padding bumped from 8px 16px: measured at 75x33px on a real phone
+   viewport, short of the ~48px touch-target height every competitor
+   benchmarked for this (Airbnb, Rightmove, Redfin) actually ships. */
+.hstab{background:rgba(255,255,255,.08);color:var(--sl);font-size:12.5px;font-weight:600;padding:15px 18px;border-radius:8px;cursor:pointer;transition:all .15s;}
 .hstab.on{background:var(--gold);color:var(--dark);}
 .hstab:hover:not(.on){background:rgba(255,255,255,.16);color:var(--cream);}
 .sbar{background:var(--sur);border-radius:var(--rl);padding:7px 7px 7px 20px;display:flex;align-items:center;gap:9px;box-shadow:var(--shm);max-width:680px;}
+/* Scoped to the hero search bar's own button specifically, not .btn/.bp
+   generally -- those classes are shared by hundreds of buttons across the
+   app that this audit never looked at, and resizing them globally risks
+   breaking layouts that were never checked. Measured at 66x28px before this. */
+.sbar .btn{padding:13px 17px;}
 .sbar input{flex:1;border:none;outline:none;font-family:'DM Sans',sans-serif;font-size:14px;color:var(--dark);background:transparent;}
 .sbar input::placeholder{color:var(--stone);}
 .sdv{width:1px;height:24px;background:var(--bdr);}
@@ -299,7 +307,10 @@ footer{background:var(--dark);color:var(--cream);padding:48px 36px 26px;margin-t
 @media(max-width:900px){.county-panel{columns:2;}}
 @media(max-width:480px){.county-panel{columns:1;}}
 .fbdg{font-size:11px;color:var(--gold);font-weight:600;background:rgba(200,168,75,.12);padding:5px 12px;border-radius:20px;border:1px solid rgba(200,168,75,.2);}
-.hbg2{display:none;flex-direction:column;gap:5px;cursor:pointer;padding:6px;}
+/* padding bumped from 6px: measured at 33x28px on a real phone viewport,
+   short of the ~48px touch-target height every competitor benchmarked for
+   this (Airbnb, Rightmove, Redfin) actually ships. */
+.hbg2{display:none;flex-direction:column;gap:5px;cursor:pointer;padding:15px;}
 .hbg2 span{width:21px;height:2px;background:var(--dark);border-radius:2px;}
 .mmn{display:none;position:fixed;top:64px;left:0;right:0;background:rgba(245,240,232,.97);backdrop-filter:blur(16px);padding:13px 20px 20px;z-index:355;border-bottom:1px solid var(--bdr);flex-direction:column;gap:3px;max-height:calc(100vh - 64px);overflow-y:auto;}
 .mmn.op{display:flex;}
@@ -850,20 +861,43 @@ body.host-mode #ft { display: none !important; }
 /* ── main area ── */
 .ldp-main { flex: 1; display: flex; flex-direction: column; min-height: 100vh; overflow: hidden; }
 .ldp-topbar {
-  height: 68px;
+  min-height: 68px;
   background: var(--sur);
   border-bottom: 1px solid var(--bdr);
   display: flex; align-items: center;
   padding: 0 28px; gap: 16px;
   flex-shrink: 0;
 }
-.ldp-topbar-title { font-family: 'Playfair Display', serif; font-size: 19px; font-weight: 600; color: var(--dark); }
-.ldp-topbar-sub { font-size: 12px; color: var(--stone); margin-top: 2px; }
-.ldp-topbar-right { margin-left: auto; display: flex; align-items: center; gap: 10px; }
+/* #ldp-topbar-info (title + subtitle) can shrink and ellipsis, but keeps a
+   real floor (min-width, not 0) so it degrades to a truncated title, never
+   to nothing -- an earlier version of this fix let it collapse to 0 width
+   at tablet sizes because .ldp-topbar-right's own content (search bar +
+   icons + two buttons) alone was already wider than the space available
+   once the sidebar is accounted for, so the title lost the space race
+   entirely. Letting .ldp-topbar-right wrap onto a second line instead (see
+   below) is what actually fixes that, not squeezing the title harder.
+   Below 700px the whole topbar switches to its own wrapping, auto-height
+   layout (see the max-width:700px block) -- this is for the range above
+   that, tablet widths that were falling through a real gap between
+   "desktop" and "mobile" before this. */
+#ldp-topbar-info { min-width: 120px; flex: 1 1 auto; overflow: hidden; }
+.ldp-topbar-title {
+  font-family: 'Playfair Display', serif; font-size: 19px; font-weight: 600; color: var(--dark);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.ldp-topbar-sub { font-size: 12px; color: var(--stone); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* flex-wrap here (not on .ldp-topbar itself) is the actual fix: when the
+   search bar + icon buttons + two action buttons don't all fit on one line
+   next to the title, this group reflows onto a second line within the
+   topbar instead of forcing the title to shrink past usefulness or
+   clipping the rightmost button off the edge. .ldp-topbar's min-height
+   (not a fixed height) lets it grow to fit the extra line. */
+.ldp-topbar-right { margin-left: auto; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: flex-end; row-gap: 8px; padding: 10px 0; }
 .ldp-searchbar {
   display: flex; align-items: center; gap: 8px;
   background: var(--sur2); border: 1px solid var(--bdr);
-  border-radius: 8px; padding: 7px 13px; width: 200px;
+  border-radius: 8px; padding: 7px 13px;
+  flex: 0 1 180px; min-width: 110px;
 }
 .ldp-searchbar input {
   background: none; border: none; outline: none;

@@ -100,7 +100,12 @@ function adminSetSection(section, el) {
     if (target) target.classList.add('active');
   }
   var titles = {
-    overview: ['Overview', 'A live snapshot of users, listings, bookings, and payments across the platform.'],
+    // This topbar subtitle used to repeat the Overview section's own
+    // "A live snapshot of..." sentence (below) verbatim, back to back on
+    // screen -- every other section here has two different, complementary
+    // sentences (a short topbar blurb, a more specific in-content one), so
+    // this one gets its own instead of a duplicate.
+    overview: ['Overview', "Real-time metrics across every part of the platform."],
     listings: ['Listings', 'Review and moderate every property listing on the platform.'],
     licences: ['Agent Licences', 'Verify EARB credentials before an agent earns a Verified badge.'],
     avatars: ['Profile Photos', 'Photos reported by users. Remove a photo that breaks the rules, or dismiss unfounded reports.'],
