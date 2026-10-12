@@ -757,9 +757,14 @@ async function renderWish(){
     } catch(err){ console.error('Failed to load saved properties:', err); }
   }
   realRows.forEach(function(r){ REAL_PROPERTIES_CACHE[r.id]=r; });
-  if(realRows.length===0 && wishlist.size===0){ e.innerHTML=''; if(em) em.style.display='block'; return; }
+  // No longer appends [...wishlist].map(pCard) -- wishlist is the legacy,
+  // backend-less Set only the old demo property modal's own "Save" button
+  // (tFav()) ever adds to; a real visitor's real saves live in realRows
+  // above. Mixing the two meant a fabricated demo property could appear on
+  // this page, indistinguishable from a real saved one.
+  if(realRows.length===0){ e.innerHTML=''; if(em) em.style.display='block'; return; }
   if(em) em.style.display='none';
-  e.innerHTML = realRows.map(realPropCard).join('') + [...wishlist].map(pCard).join('');
+  e.innerHTML = realRows.map(realPropCard).join('');
   if(typeof applyCurrencyToPrices==='function') applyCurrencyToPrices();
 }
 
@@ -1051,7 +1056,16 @@ window.refreshSavedHeartIcons = refreshSavedHeartIcons;
 document.querySelectorAll('.mo').forEach(o=>o.addEventListener('click',e=>{if(e.target===o)CM(o.id);}));
 document.addEventListener('keydown',e=>{if(e.key==='Escape')document.querySelectorAll('.mo.op').forEach(m=>CM(m.id));});
 
+// Dispatches to the real listing detail view for a real (numeric) id,
+// falling through to the legacy demo modal only for a demo PROPS key (a
+// non-numeric string like 'buy1'). Kept as one function, still named and
+// reached exactly as before (window.OProp), rather than changing any of its
+// callers -- tests/search-overlay.test.js pins ui-primitives.js's
+// openPropertyDetail(id) calling window.OProp(id) by that literal name, and
+// the search overlay below now passes it real listing ids.
 function OProp(id){
+  const realId = safeInteger(id);
+  if(realId !== null) return window.showRealListingQuickView(realId);
   const p=PROPS[id];if(!p)return;
   const ag=AGENTS[p.ag];
   document.getElementById('mp-t').textContent=p.n;
@@ -1804,21 +1818,48 @@ document.querySelectorAll('.fln').forEach(l=>{
 // ══════════════════════════════════════════════════
 // COMPARE
 // ══════════════════════════════════════════════════
-function openCompare(){
-  var ids=[...wishlist].slice(0,3);
-  if(ids.length<2){T('Save at least 2 properties with ♡ first');return;}
-  var fields=[{k:'p',l:'Price'},{k:'beds',l:'Beds'},{k:'baths',l:'Baths'},{k:'sz',l:'Size'},{k:'psm',l:'Price/m²'}];
-  var html='<div style="display:grid;grid-template-columns:repeat('+ids.length+',1fr);gap:12px;">';
-  ids.forEach(function(id){
-    var p=PROPS[id];if(!p)return;
+// Used to read the legacy, backend-less `wishlist` Set -- only ever
+// populated by the old demo property modal's own "Save" button (tFav()),
+// never by the real heart icon on a real card (toggleSavedListing(), which
+// writes to SAVED_LISTING_IDS and /api/saved-properties instead). Since
+// nothing in the live UI still adds to `wishlist` under normal use, this
+// always read 0-1 items for a real visitor -- "Save at least 2 properties
+// with ♡ first" even after really saving several, because it was counting
+// the wrong list. Now reads the same real endpoint the Saved Properties
+// page itself already uses (renderWish()), the same real rows and the same
+// real detail view (showRealListingQuickView) real cards already open.
+async function openCompare(){
+  if(!window.currentUser){ T('Sign in to save and compare properties'); SP('signin'); return; }
+  var token = localStorage.getItem('omari_token');
+  var rows = [];
+  try{
+    var res = await fetch('/api/saved-properties', {headers:{Authorization:'Bearer '+token}});
+    rows = res.ok ? await res.json() : [];
+  } catch(err){ console.error('Failed to load saved properties for compare:', err); }
+  if(rows.length<2){ T('Save at least 2 properties with ♡ first'); return; }
+  rows = rows.slice(0,3);
+  rows.forEach(function(r){ REAL_PROPERTIES_CACHE[r.id]=r; });
+  // Only real, directly-stored fields -- no derived stat (e.g. price/m²)
+  // invented on top of them the way the demo data had one pre-baked in.
+  var fields=[
+    {l:'Price', fmt:function(r){ return 'KES '+Number(r.price).toLocaleString()+(r.type==='rent'?'/mo':r.type==='stay'?'/night':''); }},
+    {l:'Beds', k:'bedrooms'}, {l:'Baths', k:'bathrooms'}, {l:'Size', k:'size'},
+  ];
+  var html='<div style="display:grid;grid-template-columns:repeat('+rows.length+',1fr);gap:12px;">';
+  rows.forEach(function(r){
+    var badgeText = r.type==='rent'?'For Rent':r.type==='land'?'Land':r.type==='stay'?'BnB & Stays':'For Sale';
+    var badgeClass = r.type==='rent'?'bbr':r.type==='land'?'bbl':r.type==='stay'?'bby':'bbs';
     html+='<div style="background:var(--sur2);border-radius:var(--r);overflow:hidden;border:1px solid var(--bdr);">';
-    html+='<div class="pi '+p.ic+'" style="height:110px;position:relative;"><div class="pbdg '+p.bc+'" style="position:absolute;top:8px;right:8px;">'+p.bdg+'</div></div>';
-    html+='<div style="padding:11px;"><div style="font-weight:600;font-size:13px;color:var(--dark);margin-bottom:5px;line-height:1.3;">'+p.n+'</div>';
-    html+='<div style="font-size:11px;color:var(--stone);margin-bottom:9px;">📍 '+p.l+'</div>';
+    html+='<div class="pi" style="height:110px;position:relative;background:var(--sur2);display:flex;align-items:center;justify-content:center;overflow:hidden;">'
+      +(r.cover_photo?'<img src="'+r.cover_photo+'" style="width:100%;height:100%;object-fit:cover;" alt="">':'🏠')
+      +'<div class="pbdg '+badgeClass+'" style="position:absolute;top:8px;right:8px;">'+badgeText+'</div></div>';
+    html+='<div style="padding:11px;"><div style="font-weight:600;font-size:13px;color:var(--dark);margin-bottom:5px;line-height:1.3;">'+escapeHtml(r.title)+'</div>';
+    html+='<div style="font-size:11px;color:var(--stone);margin-bottom:9px;">📍 '+escapeHtml((r.town||r.area||'')+(r.county?', '+r.county:''))+'</div>';
     fields.forEach(function(f){
-      html+='<div style="display:flex;justify-content:space-between;font-size:12px;padding:4px 0;border-bottom:0.5px solid var(--bdr);"><span style="color:var(--stone);">'+f.l+'</span><span style="font-weight:600;color:var(--dark);">'+(p[f.k]||'—')+'</span></div>';
+      var val = f.fmt ? f.fmt(r) : (r[f.k]||'—');
+      html+='<div style="display:flex;justify-content:space-between;font-size:12px;padding:4px 0;border-bottom:0.5px solid var(--bdr);"><span style="color:var(--stone);">'+f.l+'</span><span style="font-weight:600;color:var(--dark);">'+val+'</span></div>';
     });
-    html+='<button class="btn bp" style="width:100%;justify-content:center;font-size:12px;padding:8px;margin-top:9px;" onclick="CM(\'m-compare\');OProp(\''+id+'\')">View Details</button></div></div>';
+    html+='<button class="btn bp" style="width:100%;justify-content:center;font-size:12px;padding:8px;margin-top:9px;" onclick="CM(\'m-compare\');showRealListingQuickView('+r.id+')">View Details</button></div></div>';
   });
   html+='</div>';
   document.getElementById('compare-content').innerHTML=html;
@@ -3008,11 +3049,15 @@ async function renderRecentlyViewed(){
   if(!sections.length)return;
   await loadRealRecentlyViewed();
   REAL_RECENTLY_VIEWED_CACHE.forEach(function(r){ REAL_PROPERTIES_CACHE[r.id]=r; });
-  var slotsLeft = Math.max(0, 8 - REAL_RECENTLY_VIEWED_CACHE.length);
-  var mockIds = recentlyViewed.slice(0, slotsLeft);
+  // No longer pads out short real history with entries from the legacy
+  // `recentlyViewed` array -- trackView() (the only thing that ever adds to
+  // it) explicitly refuses any id that isn't a demo PROPS key, so that array
+  // could only ever hold fake properties, shown with no way to tell them
+  // apart from genuinely-viewed real ones. A real visitor who's viewed fewer
+  // than 8 properties now honestly sees fewer than 8 chips, not padding.
   var dashCount = document.getElementById('user-dashboard-rv-count');
-  if(dashCount) dashCount.textContent = String(REAL_RECENTLY_VIEWED_CACHE.length + mockIds.length);
-  var isEmpty = REAL_RECENTLY_VIEWED_CACHE.length===0 && mockIds.length===0;
+  if(dashCount) dashCount.textContent = String(REAL_RECENTLY_VIEWED_CACHE.length);
+  var isEmpty = REAL_RECENTLY_VIEWED_CACHE.length===0;
   var realChips = REAL_RECENTLY_VIEWED_CACHE.map(function(r){
     var id = safeInteger(r.id);
     if(id === null) return '';
@@ -3022,13 +3067,6 @@ async function renderRecentlyViewed(){
         +(r.cover_photo?'<img src="'+r.cover_photo+'" style="width:100%;height:100%;object-fit:cover;" alt="">':'🏠')
       +'</div>'
       +'<div style="min-width:0;"><div class="rv-chip-name">'+r.title+'</div><div class="rv-chip-price">KES '+Number(r.price).toLocaleString()+'</div></div>'
-    +'</div>';
-  }).join('');
-  var mockChips = mockIds.map(function(id){
-    var p=PROPS[id];if(!p)return'';
-    return '<div class="rv-chip" onclick="OProp(\''+id+'\')">'
-      +'<div class="rv-chip-img pi '+p.ic+'" style="min-height:unset;"></div>'
-      +'<div style="min-width:0;"><div class="rv-chip-name">'+p.n+'</div><div class="rv-chip-price">'+p.p+(p.s||'')+'</div></div>'
     +'</div>';
   }).join('');
   sections.forEach(function(sec){
@@ -3051,7 +3089,7 @@ async function renderRecentlyViewed(){
     strip.style.display='';
     if(emptyState) emptyState.style.display='none';
     filledOnly.forEach(function(el){ el.style.display=''; });
-    strip.innerHTML = realChips + mockChips;
+    strip.innerHTML = realChips;
   });
 }
 
