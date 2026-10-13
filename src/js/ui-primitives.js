@@ -28,20 +28,28 @@ export function T(msg){
   t._tid=setTimeout(function(){t.classList.remove('show');},3200);
 }
 
-// The page router (app.js's SP) stays in app.js -- it's called from 100+
-// places already and dispatches into dozens of render*Page functions across
-// every feature module, so it isn't the kind of small, stateless thing that
-// belongs in this file the way OM2/CM/T are. But every future leaf module
-// (this one included) will need to trigger navigation, and reaching back
-// into app.js to import SP directly would recreate the exact circular
-// import this file exists to avoid. window.SP (already exposed for
-// index.html's inline onclick="" handlers) is the safe way to reach it --
-// this wrapper exists so every leaf module calls navigate() as one
-// canonical, grep-able crossing point instead of scattering raw
-// window.SP(...) calls through each one. If SP itself is ever restructured
-// (e.g. a proper registry pattern), this is the one place that would need
-// to change, not every module that calls it.
+// The page router (SP, now in router.js -- WI-28, the eighth and last Phase
+// 4 app.js split) is called from 100+ places across every feature module, so
+// it isn't the kind of small, stateless thing that belongs in this file the
+// way OM2/CM/T are. Every leaf module that needs to trigger navigation
+// reaches it through window.SP (exposed by router.js for index.html's inline
+// onclick="" handlers too) rather than an ES import, since router.js itself
+// already imports from most of these leaf modules -- importing SP back from
+// router.js here would create a cycle. This wrapper exists so every leaf
+// module calls navigate() as one canonical, grep-able crossing point instead
+// of scattering raw window.SP(...) calls through each one. If SP itself is
+// ever restructured (e.g. a proper registry pattern), this is the one place
+// that would need to change, not every module that calls it.
 export function navigate(id, btn){ return window.SP(id, btn); }
+
+// router.js owns PROPERTY_COUNTY_FILTER's three readers/writers (setTgl,
+// bootstrapRouteFromUrl, popstate), but app.js still has four of its own
+// (setF, browseLocation, applyAdv, clearAdv) -- same cross-module shared-
+// state shape as PLATFORM_STATS/SAVED_LISTING_IDS, so it stays a reassigned
+// app.js-owned `let` reached through a getter/setter pair rather than a
+// snapshot either side could silently go stale against.
+export function getPropertyCountyFilter(){ return window.getPropertyCountyFilter(); }
+export function setPropertyCountyFilter(v){ return window.setPropertyCountyFilter(v); }
 
 // Same reasoning as navigate() above, for five more app.js-owned things the
 // listings extraction (WI-20) needs to reach: a live-reference cache, a

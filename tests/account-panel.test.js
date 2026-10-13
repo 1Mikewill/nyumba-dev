@@ -13,8 +13,10 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const read = (...p) => readFileSync(path.join(here, '..', ...p), 'utf8');
 
 const indexHtml = read('index.html');
-const app = read('src', 'js', 'app.js');
 const panel = read('src', 'js', 'account-panel.js');
+// SP() (and its account-redirect line, checked below) moved from app.js to
+// router.js during WI-28, the page-router Phase 4 split.
+const router = read('src', 'js', 'router.js');
 
 describe('dashboardPageForRole', () => {
   it('sends each role to its own dashboard', () => {
@@ -38,7 +40,7 @@ describe('the standalone account page is gone', () => {
   });
 
   it('redirects old #account navigation to the dashboard, and guests to sign-in', () => {
-    expect(app).toMatch(/if\(id==='account'\) id = window\.currentUser \? dashboardPageForRole\(window\.currentUser\.role\) : 'signin';/);
+    expect(router).toMatch(/if\(id==='account'\) id = window\.currentUser \? dashboardPageForRole\(window\.currentUser\.role\) : 'signin';/);
   });
 
   it('nav Account button targets the role dashboard for signed-in users (auth.js)', () => {

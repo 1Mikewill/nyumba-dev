@@ -63,12 +63,19 @@ test('Map Search\'s primary action button opens the real booking/enquiry flow fo
   await page.evaluate(() => {
     const row = { id: 999001, type: 'buy', title: 'Test Villa', price: 15000000, lat: -1.29, lng: 36.82, town: 'Karen', county: 'Nairobi' };
     window.REAL_PROPERTIES_CACHE[row.id] = row;
+    // Clears whatever loadMapListings() already fetched from the real
+    // GET /api/listings before this ran -- the dev/CI database can genuinely
+    // have other live, geocoded listings in it (this suite's own earlier
+    // tests create plenty), and .first() below needs to mean this seeded
+    // row, not whichever real one happens to sort first.
+    window.MAP_LISTINGS.length = 0;
     window.MAP_LISTINGS.push(row);
     window.renderMapPanel('all');
   });
 
   const card = page.locator('#map-list .map-panel-card').first();
   await expect(card).toBeVisible({ timeout: 10000 });
+  await expect(card).toContainText('Test Villa');
   const primaryBtn = card.locator('button').first();
   await primaryBtn.click();
 
