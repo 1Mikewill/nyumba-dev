@@ -225,6 +225,7 @@ import { escapeHtml } from './rendering.js';
 import { closeLandlordPortal } from './landlord.js';
 import { startStkPayment } from './booking-payment.js';
 import { skillsByCategory } from './service-skills.js';
+import { ensureGoogleMapsLoaded } from './maps-loader.js';
 
 // ══════════════════════════════════════════════════════════════
 // SERVICES MARKETPLACE — Providers, Bookings, Emergency
@@ -1004,6 +1005,13 @@ export async function openTracking(bookingId) {
 
   var sock = getLiveSocket();
   if (sock) sock.emit('booking:join', bookingId);
+
+  // Maps now loads on demand (maps-loader.js) rather than at app boot --
+  // initTrackMap() already has its own "google is undefined" fallback
+  // ("Map unavailable"), so a rejection here (no key configured, or the
+  // script failed to load) is deliberately swallowed and left to that
+  // existing fallback rather than handled twice.
+  await ensureGoogleMapsLoaded().catch(function(){});
 
   try {
     var res = await fetch('/api/services/market/bookings/' + bookingId, { headers: { Authorization: 'Bearer ' + localStorage.getItem('omari_token') } });

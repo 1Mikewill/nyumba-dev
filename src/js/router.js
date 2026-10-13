@@ -49,6 +49,7 @@ import { renderAdminDashboardPage } from './pages/admin-dashboard.js';
 import { renderStaysPage } from './pages/stays.js';
 import { openLandlordPortal } from './landlord.js';
 import { setCRMTab } from './agent-crm.js';
+import { ensureGoogleMapsLoaded } from './maps-loader.js';
 
 // Called from booking-payment.js and every other leaf module via
 // window.SP(...)/navigate(...), not an ES import -- see ui-primitives.js's
@@ -221,16 +222,29 @@ function SP(id,btn){
     }, 50);
   }
   if(id==='map-search'){
-    (function tryResize(n){
-      var mapState = window.getMapSearchState ? window.getMapSearchState() : {};
-      if(typeof google!=='undefined'&&google.maps&&mapState.map){
-        google.maps.event.trigger(mapState.map,'resize');
-        mapState.map.setCenter({lat:-1.2921,lng:36.8219});
-        mapState.map.setZoom(12);
-        if(!mapState.markers.length) window.renderAllMapMarkers();
-        window.renderMapPanel(mapState.filter);
-      } else if(n>0){ setTimeout(function(){tryResize(n-1);},300); }
-    }(10));
+    var mapState = window.getMapSearchState ? window.getMapSearchState() : {};
+    if(typeof google!=='undefined'&&google.maps&&mapState.map){
+      // Already initialized from an earlier visit this session -- just
+      // resize/recenter, same as before the lazy loader.
+      google.maps.event.trigger(mapState.map,'resize');
+      mapState.map.setCenter({lat:-1.2921,lng:36.8219});
+      mapState.map.setZoom(12);
+      if(!mapState.markers.length) window.renderAllMapMarkers();
+      window.renderMapPanel(mapState.filter);
+    } else {
+      // First visit this session -- used to rely on Google's own one-time
+      // boot callback (main.js loaded the script unconditionally at app
+      // boot); now the script loads on demand, right here, the first time
+      // someone actually opens this page.
+      ensureGoogleMapsLoaded().then(function(){
+        if (typeof window.initOmariMap === 'function') window.initOmariMap();
+      }).catch(function(){
+        var el = document.getElementById('gmap');
+        if (el) el.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100%;flex-direction:column;gap:12px;padding:32px;text-align:center;"><div style="font-size:36px;">🗺️</div><div style="font-size:14px;font-weight:600;">Add VITE_GOOGLE_MAPS_KEY to .env and restart</div></div>';
+        var ov = document.getElementById('map-loading');
+        if (ov) ov.style.display = 'none';
+      });
+    }
   }
   if(id==='list-property') {
     applyListPropertyRoleGate();

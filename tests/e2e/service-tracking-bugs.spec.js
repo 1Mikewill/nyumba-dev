@@ -98,9 +98,14 @@ test.describe('Live tracking map state across sessions', () => {
     await page.goto('/');
     await page.evaluate(token => localStorage.setItem('omari_token', token), reg.token);
     await page.goto('/services');
+    // Maps now loads lazily (maps-loader.js), on demand -- visiting /services
+    // alone no longer pulls it in. This test calls window.initTrackMap()
+    // directly below, bypassing openTracking() (which would otherwise trigger
+    // the load itself), so it has to ask for the load explicitly here instead.
     // The base Maps JavaScript API (Map/Marker) -- unlike Geocoding/Places --
     // doesn't need billing enabled, so this is safe to wait on for real here
     // (see this repo's own notes on the Map Search billing split).
+    await page.evaluate(() => window.ensureGoogleMapsLoaded());
     await page.waitForFunction(() => typeof window.google !== 'undefined' && !!window.google.maps, { timeout: 15000 });
 
     // Session 1: a job site sitting exactly on the equator (a real coordinate

@@ -27,6 +27,7 @@ import { getAIReply as buildAIReply } from './ai-assistant.js';
 import { subscriptionBanner, topbarFor } from './landlord-portal.js';
 import { OM2, CM, T, normalizeKenyanPhone, crmAuthHeaders, timeAgo } from './ui-primitives.js';
 import { initCountyTypeahead } from './county-typeahead.js';
+import { ensureGoogleMapsLoaded } from './maps-loader.js';
 // Booking creation + M-Pesa payment (WI-19 extraction out of this file --
 // see booking-payment.js's own header comment for the full rationale,
 // including the two functions -- ORealLand/submitLandEnquiry -- that stay
@@ -280,6 +281,11 @@ window.initTrackMap = initTrackMap;
 window.updateProviderMarker = updateProviderMarker;
 window.applyTrackStatus = applyTrackStatus;
 window.getTrackMapState = getTrackMapState;
+// Same reasoning again: that same spec calls window.initTrackMap() directly,
+// bypassing openTracking() (and the ensureGoogleMapsLoaded() wait it now
+// does before calling in) entirely, so without this the script never loads
+// and window.google never appears for the test to wait on.
+window.ensureGoogleMapsLoaded = ensureGoogleMapsLoaded;
 window.startProviderLocationSharing = startProviderLocationSharing;
 window.stopProviderLocationSharing = stopProviderLocationSharing;
 window.contactProvider = contactProvider;
@@ -2063,6 +2069,14 @@ window.MAP_LISTINGS = MAP_LISTINGS;
 window.getMapSearchState = function(){ return { map: omariMap, markers: omariMarkers, filter: activeMapFilter }; };
 
 function initOmariMap() {
+  // Guards against ever creating a second map/info-window instance -- with
+  // Maps now loaded lazily (maps-loader.js) and triggered from router.js's
+  // own map-search page-show hook rather than a one-time Google callback,
+  // this could otherwise run again on a later visit to the page and orphan
+  // the first map/its markers, the exact class of bug WI-25 fixed for the
+  // tracking map.
+  if (omariMap) return;
+
   // Center on Nairobi
   var nairobCenter = {lat: -1.2921, lng: 36.8219};
 
