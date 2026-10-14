@@ -421,38 +421,7 @@ if(document.readyState === 'loading') {
   renderFooterEmail();
 }
 
-/*
-
-// ── Neighbourhood data (keyed by property ID) ────────────────
-var NBDATA={
-  buy1: {area:'Karen',      avgPsm:'178,000', chg:'+6.2%',trend:'up', yields:'5.4%', schools:'3 within 2km', commute:'35 min to CBD'},
-  buy2: {area:'Westlands',  avgPsm:'208,000', chg:'-2.4%',trend:'dn', yields:'5.1%', schools:'5 within 1km', commute:'15 min to CBD'},
-  buy3: {area:'Thika Rd',   avgPsm:'93,000',  chg:'+5.1%',trend:'up', yields:'6.2%', schools:'4 within 2km', commute:'45 min to CBD'},
-  buy4: {area:'Kilimani',   avgPsm:'131,000', chg:'-1.8%',trend:'dn', yields:'5.8%', schools:'6 within 1km', commute:'20 min to CBD'},
-  buy5: {area:'Nyali',      avgPsm:'162,000', chg:'+4.3%',trend:'up', yields:'6.8%', schools:'3 within 2km', commute:'25 min to Msa CBD'},
-  buy6: {area:'Limuru',     avgPsm:'114,000', chg:'+3.9%',trend:'up', yields:'5.6%', schools:'2 within 3km', commute:'55 min to CBD'},
-  buy7: {area:'Ruaraka',    avgPsm:'81,000',  chg:'+4.7%',trend:'up', yields:'6.4%', schools:'3 within 2km', commute:'30 min to CBD'},
-  rent1:{area:'South B',    avgPsm:'45K/mo',  chg:'+2.1%',trend:'up', yields:'N/A',  schools:'4 within 1km', commute:'25 min to CBD'},
-  rent2:{area:'Parklands',  avgPsm:'120K/mo', chg:'+1.4%',trend:'up', yields:'N/A',  schools:'7 within 1km', commute:'10 min to CBD'},
-  rent3:{area:'Nyali',      avgPsm:'280K/mo', chg:'+3.8%',trend:'up', yields:'N/A',  schools:'3 within 2km', commute:'25 min to Msa'},
-  rent5:{area:'Kisumu',     avgPsm:'65K/mo',  chg:'+2.9%',trend:'up', yields:'N/A',  schools:'5 within 2km', commute:'20 min to CBD'},
-  stay1:{area:'Diani',      avgPsm:'18K/night',chg:'+8.2%',trend:'up',yields:'12.4%',schools:'Coastal area', commute:'45 min to Ukunda'},
-  stay2:{area:'Amboseli',   avgPsm:'14K/night',chg:'+6.1%',trend:'up',yields:'11.2%',schools:'Safari area',  commute:'60 min to Namanga'},
-  land1:{area:'Ruaka',      avgPsm:'8M/plot',  chg:'+7.8%',trend:'up',yields:'Land appreciation',schools:'3 within 2km',commute:'30 min to CBD'},
-  land4:{area:'Ngong Rd',   avgPsm:'12M/acre', chg:'+5.6%',trend:'up',yields:'Land appreciation',schools:'5 within 1km',commute:'20 min to CBD'},
-};
-
-var SIM_MAP={
-  buy1:['buy5','buy6'],buy2:['buy4','buy7'],buy3:['buy6','buy2'],
-  buy4:['buy2','buy7'],buy5:['buy1','buy3'],buy6:['buy1','buy3'],buy7:['buy4','buy2'],
-  rent1:['rent4','rent2'],rent2:['rent3','rent6'],rent3:['rent2','buy5'],
-  rent4:['rent1','buy7'],rent5:['rent1','rent4'],rent6:['rent2','rent3'],
-  stay1:['stay4','stay2'],stay2:['stay3','stay1'],stay3:['stay2','stay5'],
-  stay4:['stay1','stay2'],stay5:['stay3','stay2'],
-  land1:['land4','land2'],land2:['land5','land1'],land3:['land6','land2'],
-  land4:['land1','land2'],land5:['land2','land6'],land6:['land3','land5']
-};
- global google */
+/* global google */
 
 const PROPS={
   buy1:{n:'5-Bed Garden Villa with Pool',l:'Karen, Nairobi',p:'KES 85,000,000',s:'',bdg:'For Sale',bc:'bbs',ic:'iv',beds:5,baths:4,sz:'480 m²',psm:'178K/m²',ag:'agt-ak',t:'buy',raw:85000000,feat:['Swimming Pool','Servant Quarters','Double Garage','Borehole','Solar Panels','Walled Garden','Smart Security','CCTV']},

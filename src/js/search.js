@@ -11,16 +11,16 @@
 // match; they just had no UI calling them with a free-typed query. No new
 // backend work, confirmed by reading each route before writing this.
 //
-// Deliberately NOT touched: the live-typing dropdown that appears under the
-// search box as you type (initSearchOverlay() in ui-utility.js) is a
-// separate, older system backed by the PROPS demo object -- the same mock
-// data that still powers virtual tours, map search pins and the share
-// modal across this codebase. That's a much larger, separate cleanup (PROPS
-// is referenced 20+ times in app.js alone) and was never part of this pass;
-// this file only changes what happens once a search is actually submitted
-// (Enter, or the Search button), not the autocomplete suggestions shown
-// before that.
-import { navigate, renderPropertyCard, getPropertyCache, applyCurrency } from './ui-primitives.js';
+// Deliberately NOT touched here: the live-typing dropdown that appears under
+// the search box as you type (initSearchOverlay() in ui-utility.js) was a
+// separate, older system backed by the PROPS demo object at the time this
+// file was written -- it has SINCE been fixed in its own, separate commit to
+// hit this same GET /api/listings?q= endpoint instead (see its own header
+// comment there), so that claim no longer applies. PROPS/AGENTS themselves
+// are still live, dead-but-present code elsewhere in app.js (the legacy
+// quick-view popup, share modal fallback, comparables) -- removing them is
+// its own separate cleanup (WI-43), not this file's concern.
+import { navigate, renderPropertyCard, getPropertyCache, applyCurrency, getHeroMode } from './ui-primitives.js';
 import { renderProviders } from './services-marketplace.js';
 
 // Matches the hero's #hs-price <select> options exactly (home.js) -- not
