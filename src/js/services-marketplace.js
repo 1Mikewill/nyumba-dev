@@ -244,9 +244,25 @@ let PROV_FILTERS = { q: '', skill: '', top_pro: false };
 // loadBookProviders()) is no longer needed now that both live in this module.
 let SVC_BOOK_FILTERS = { skill: '' };
 
+// Stale-response guards for loadProviders()/loadBookProviders() below --
+// each call captures the current counter, and only renders if it's still
+// the latest call by the time its fetch resolves. Without this, two calls
+// fired back-to-back (e.g. openEmergencyBooking() sets a skill filter, then
+// the caller immediately narrows by name too) can resolve out of order: the
+// first, broader fetch landing AFTER the second, narrower one would silently
+// overwrite the correctly-filtered grid with the wrong, unfiltered one --
+// confirmed for real via tests/e2e/service-tracking-bugs.spec.js's emergency-
+// booking test, which intermittently clicked an unrelated provider card as a
+// result. Same "capture now, compare on resolve" shape already used in this
+// file for openTracking()'s _trackingBookingId guard, just a counter instead
+// of a booking id since there's no natural identity to compare here.
+let _providersReqSeq = 0;
+let _bookProvidersReqSeq = 0;
+
 export async function loadProviders() {
   const el = document.getElementById('g-provs');
   if (!el) return;
+  const seq = ++_providersReqSeq;
   el.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:40px;color:var(--stone);">Loading…</div>';
   try {
     const qs = new URLSearchParams();
@@ -255,9 +271,11 @@ export async function loadProviders() {
     if (PROV_FILTERS.top_pro) qs.set('top_pro', 'true');
     const res = await fetch('/api/services/market/providers?' + qs.toString());
     const providers = res.ok ? await res.json() : [];
+    if (seq !== _providersReqSeq) return; // a newer call already superseded this one
     renderProviders(providers, 'g-provs');
   } catch (err) {
     console.error('Failed to load providers:', err);
+    if (seq !== _providersReqSeq) return;
     el.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:40px;color:var(--stone);">Unable to load providers — check your connection.</div>';
   }
 }
@@ -270,15 +288,18 @@ export async function loadProviders() {
 export async function loadBookProviders() {
   const el = document.getElementById('g-svc');
   if (!el) return;
+  const seq = ++_bookProvidersReqSeq;
   el.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:40px;color:var(--stone);">Loading…</div>';
   try {
     const qs = new URLSearchParams();
     if (SVC_BOOK_FILTERS.skill) qs.set('skill', SVC_BOOK_FILTERS.skill);
     const res = await fetch('/api/services/market/providers?' + qs.toString());
     const providers = res.ok ? await res.json() : [];
+    if (seq !== _bookProvidersReqSeq) return;
     renderProviders(providers, 'g-svc');
   } catch (err) {
     console.error('Failed to load providers:', err);
+    if (seq !== _bookProvidersReqSeq) return;
     el.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:40px;color:var(--stone);">Unable to load providers — check your connection.</div>';
   }
 }
