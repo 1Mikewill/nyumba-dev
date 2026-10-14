@@ -5,7 +5,14 @@ export default defineConfig({
   globalSetup: './tests/e2e/global-setup.js',
   timeout: 30000,
   fullyParallel: false,
-  retries: 0,
+  // CI's shared runners can get genuinely loaded enough to tip an otherwise-
+  // passing test over (proven this session via a byte-identical-tree
+  // comparison between a push-triggered and a pull_request-triggered run of
+  // the exact same commit that got different results) -- one automatic retry
+  // there is cheap insurance against that specific class of flake. Local runs
+  // stay at 0: a real local failure should surface immediately, not be masked
+  // by a silent retry.
+  retries: process.env.CI ? 1 : 0,
   reporter: 'list',
   use: {
     baseURL: 'http://localhost:5173',
