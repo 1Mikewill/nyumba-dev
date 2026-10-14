@@ -18,7 +18,7 @@
 // this page reuses those exact ids rather than duplicating that fetch.
 
 import { escapeHtml, avatarHtml } from '../rendering.js';
-import { T, navigate, unlockBodyScroll, closePortalSidebar } from '../ui-primitives.js';
+import { T, navigate, unlockBodyScroll, closePortalSidebar, loadNotifications, renderNotifList } from '../ui-primitives.js';
 import { DEFAULT_STAY_COMMISSION_RATE, formatRatePct } from '../../../shared/commission-rates.js';
 import { kraYearRange } from './stays.js';
 
@@ -71,6 +71,9 @@ export function renderHostDashboardPage() {
               <div class="ldp-nav-item" onclick="hdNav(this,'hd-sharing')">
                 <span class="ldp-nav-icon">🔗</span> Listings &amp; Sharing
               </div>
+              <div class="ldp-nav-item" onclick="hdNav(this,'hd-bookings')">
+                <span class="ldp-nav-icon">📅</span> Bookings
+              </div>
               <div class="ldp-nav-item" onclick="hdNav(this,'hd-facilities')">
                 <span class="ldp-nav-icon">🤝</span> Facilities
               </div>
@@ -113,6 +116,21 @@ export function renderHostDashboardPage() {
             <div class="ldp-topbar-sub">Manage your rooms and room types across every property you operate.</div>
           </div>
           <div class="ldp-topbar-right">
+            <!-- Same NOTIFS/loadNotifications()/renderNotifList()/handleNotif()
+                 data layer as the main site's own bell and the Landlord
+                 Portal's (WI-34) -- a second mounted panel, not a second
+                 notification concept (WI-42). See app.js's own
+                 NOTIF_LIST_TARGETS/NOTIF_EXTRA_BADGE_TARGETS. -->
+            <div class="ldp-icon-btn" id="hd-notif-btn" onclick="hdToggleNotifications(event)">
+              🔔<div class="ldp-dot" id="hd-notif-dot" style="display:none;"></div>
+              <div class="ldp-notif-panel" id="hd-notif-panel" onclick="event.stopPropagation()">
+                <div class="notif-header">
+                  <div class="notif-title">Notifications <span id="hd-notif-count" style="background:var(--sur2);color:var(--stone);font-size:11px;padding:1px 7px;border-radius:20px;margin-left:5px;font-weight:600;">0</span></div>
+                  <div class="notif-clear" onclick="clearAllNotifs()">Mark all read</div>
+                </div>
+                <div class="notif-list" id="hd-notif-list"></div>
+              </div>
+            </div>
             <button class="ldp-btn-outline" onclick="closeHostPortal()">← Exit Portal</button>
           </div>
         </div>
@@ -161,6 +179,18 @@ export function renderHostDashboardPage() {
                 </div>
               </div>
             </div>
+          </div>
+
+          <!-- ── VIEW: BOOKINGS ── -->
+          <div class="ldp-view" id="hd-bookings">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;flex-wrap:wrap;gap:10px;">
+              <div style="font-family:'Playfair Display',serif;font-size:19px;font-weight:700;color:var(--dark);">Bookings</div>
+              <label style="display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--stone);cursor:pointer;">
+                <input type="checkbox" id="hd-pref-new_booking_received" onchange="hdToggleBookingNotifPref(this.checked)">
+                Notify me of new bookings
+              </label>
+            </div>
+            <div id="host-bookings-full"></div>
           </div>
 
           <!-- ── VIEW: FACILITIES ── -->
@@ -275,6 +305,7 @@ function hdNav(navEl, viewId) {
   const titles = {
     'hd-dashboard': ['Host Dashboard', 'Manage your rooms and room types across every property you operate.'],
     'hd-sharing': ['Listings & Sharing', 'Activate a room type for stay bookings and share its direct link.'],
+    'hd-bookings': ['Bookings', 'Every booking request across your room types, newest first.'],
     'hd-facilities': ['Facilities', 'Bookable extras guests can add to their stay.'],
     'hd-pricing': ['Pricing & Reports', 'Compare your rates, review verification tiers, and export KRA tax reports.'],
   };
@@ -374,6 +405,48 @@ export async function loadAndRenderHostProperties() {
   }
 }
 window.loadAndRenderHostProperties = loadAndRenderHostProperties;
+
+// Fetches every booking against the host's own stay listings, any status --
+// a pipeline view, not the income figure #hs-bookings already shows (that one
+// deliberately counts paid-only; see GET /api/stays/ext/host-dashboard).
+// WI-42: previously a host had no way to see WHO booked, only a monthly count.
+export async function loadAndRenderHostBookings() {
+  const el = document.getElementById('host-bookings-full');
+  if (!el) return;
+  el.innerHTML = '<div style="text-align:center;padding:40px;color:var(--stone);">Loading…</div>';
+  try {
+    const token = localStorage.getItem('omari_token');
+    const [res, prefRes] = await Promise.all([
+      fetch('/api/stays/ext/host-dashboard/bookings', { headers: { Authorization: 'Bearer ' + token } }),
+      fetch('/api/stays/ext/host-dashboard/notification-preferences', { headers: { Authorization: 'Bearer ' + token } }),
+    ]);
+    const prefCb = document.getElementById('hd-pref-new_booking_received');
+    if (prefCb && prefRes.ok) prefCb.checked = (await prefRes.json()).new_booking_received !== false;
+    const bookings = res.ok ? await res.json() : [];
+    if (!bookings.length) {
+      el.innerHTML = '<div style="text-align:center;padding:40px;color:var(--stone);font-size:13px;">No bookings yet.</div>';
+      return;
+    }
+    el.innerHTML = '<div style="background:var(--sur);border:1px solid var(--bdr);border-radius:var(--rl);overflow:hidden;">'
+      + '<table class="ldp-table"><tbody>' + bookings.map(function(b) {
+          var pillClass = b.status === 'cancelled' ? 'low' : b.payment_status === 'paid' ? 'high' : 'mid';
+          var pillLabel = b.status === 'cancelled' ? 'Cancelled' : b.payment_status === 'paid' ? 'Paid' : 'Pending Payment';
+          var dates = b.check_in && b.check_out
+            ? new Date(b.check_in).toLocaleDateString() + ' – ' + new Date(b.check_out).toLocaleDateString()
+            : '—';
+          return '<tr><td>' + escapeHtml(b.guest_name || 'Guest') + '<div style="font-size:11px;color:var(--stone);">' + escapeHtml(b.listing_title) + '</div></td>'
+            + '<td>' + dates + (b.guests ? ' · ' + Number(b.guests) + ' guest' + (b.guests === 1 ? '' : 's') : '') + '</td>'
+            + '<td>KES ' + Number(b.total_amount || 0).toLocaleString() + '</td>'
+            + '<td><span class="ldp-pill ' + pillClass + '"><span class="ldp-dot2"></span>' + pillLabel + '</span></td>'
+          + '</tr>';
+        }).join('') + '</tbody></table>'
+    + '</div>';
+  } catch (err) {
+    console.error('Failed to load host bookings:', err);
+    el.innerHTML = '<div style="text-align:center;padding:40px;color:var(--stone);">Unable to load — check your connection</div>';
+  }
+}
+window.loadAndRenderHostBookings = loadAndRenderHostBookings;
 
 // Fetches the caller's own provider_services catalog (if they've registered
 // one -- registering is optional and separate from having a host account,
@@ -523,4 +596,57 @@ export function shareDirectLinkWA() {
   const text = encodeURIComponent('Book my stay directly at ' + listing.direct_booking_link + ' — M-Pesa accepted, instant confirmation');
   window.open('https://wa.me/?text=' + text, '_blank');
 }
+
+// Host Dashboard bell dropdown (WI-42) -- same NOTIFS/loadNotifications()/
+// renderNotifList()/handleNotif() data layer as the main site's own bell and
+// the Landlord Portal's (WI-34), mirrored function-for-function from
+// landlord.js's ldpToggleNotifications()/ldpCloseNotifOutside()/
+// ldpCloseNotifications(). A second mounted panel, not a second notification
+// concept -- see app.js's own NOTIF_LIST_TARGETS/NOTIF_EXTRA_BADGE_TARGETS.
+export function hdToggleNotifications(e) {
+  if (e) e.stopPropagation();
+  const panel = document.getElementById('hd-notif-panel');
+  if (!panel) return;
+  if (panel.classList.contains('open')) { hdCloseNotifications(); return; }
+  loadNotifications().then(renderNotifList);
+  panel.classList.add('open');
+  setTimeout(function() {
+    document.addEventListener('click', hdCloseNotifOutside, { once: true });
+  }, 0);
+}
+window.hdToggleNotifications = hdToggleNotifications;
+
+function hdCloseNotifOutside(e) {
+  const panel = document.getElementById('hd-notif-panel');
+  const btn = document.getElementById('hd-notif-btn');
+  if (panel && !panel.contains(e.target) && (!btn || !btn.contains(e.target))) {
+    panel.classList.remove('open');
+  }
+}
+
+// Exported: app.js's own handleNotif() (the shared renderNotifList() markup's
+// onclick="handleNotif(...)" target, for every mounted bell) calls this
+// directly to keep closing every portal's panel unconditionally, the same
+// way it already does for ldpCloseNotifications().
+export function hdCloseNotifications() {
+  const panel = document.getElementById('hd-notif-panel');
+  if (panel) panel.classList.remove('open');
+}
+
+// The Bookings tab's own single checkbox (WI-42) -- only one preference key
+// matters here, unlike the Landlord Portal's five-checkbox Settings panel, so
+// this saves immediately on change rather than needing its own Save button.
+export async function hdToggleBookingNotifPref(checked) {
+  try {
+    const token = localStorage.getItem('omari_token');
+    await fetch('/api/stays/ext/host-dashboard/notification-preferences', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+      body: JSON.stringify({ new_booking_received: checked }),
+    });
+  } catch (err) {
+    console.error('Failed to save booking notification preference:', err);
+  }
+}
+window.hdToggleBookingNotifPref = hdToggleBookingNotifPref;
 window.shareDirectLinkWA = shareDirectLinkWA;

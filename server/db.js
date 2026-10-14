@@ -712,12 +712,22 @@ export async function initExtendedDB() {
     t.timestamps(true, true);
   });
 
-  // Landlord portal: notification preferences (WI-34). Mirrors
-  // client_preferences' shape above -- one row per user, created lazily on
-  // first save rather than for every signed-up landlord. See
-  // server/notificationPreferences.js for the defaults and the gate every
-  // landlord-facing notifyUser() call site checks before firing.
-  if (!await has('landlord_notification_preferences')) await db.schema.createTable('landlord_notification_preferences', t => {
+  // Notification preferences -- one row per user, created lazily on first
+  // save. Originally landlord-only (WI-34, hence the table's original name),
+  // extended to hosts too (WI-42, new_booking_received below) once it became
+  // clear the table had no role column to begin with -- just user_id -- so
+  // renamed to notification_preferences to stop implying it's landlord-only,
+  // the exact wrong assumption that caused a real cross-role leak bug this
+  // session (see server/notificationPreferences.js's own header comment).
+  // This rename step preserves any real data already sitting in the old
+  // table name on an existing database; a brand-new database never has the
+  // old name, so this is a no-op there and the createTable below runs
+  // instead. Order matters: rename first, so the createTable guard below
+  // correctly sees the table as already existing post-rename.
+  if (await has('landlord_notification_preferences') && !await has('notification_preferences')) {
+    await db.schema.renameTable('landlord_notification_preferences', 'notification_preferences');
+  }
+  if (!await has('notification_preferences')) await db.schema.createTable('notification_preferences', t => {
     t.increments('id');
     t.integer('user_id').notNullable().unique();
     t.boolean('rent_payment_received').notNullable().defaultTo(true);
@@ -727,6 +737,14 @@ export async function initExtendedDB() {
     t.boolean('lease_expiry').notNullable().defaultTo(false);
     t.timestamps(true, true);
   });
+  // Host Dashboard's own preference, added later (WI-42) -- additive, same
+  // guard shape as every other column added to an existing table in this
+  // file.
+  if (await has('notification_preferences') && !await db.schema.hasColumn('notification_preferences', 'new_booking_received')) {
+    await db.schema.alterTable('notification_preferences', t => {
+      t.boolean('new_booking_received').notNullable().defaultTo(true);
+    });
+  }
 
   // Landlord portal: real per-landlord activity feed (WI-34) -- replaces the
   // dashboard's static "Activity feed coming soon" card. Shape mirrors

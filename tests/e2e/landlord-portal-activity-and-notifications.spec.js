@@ -76,7 +76,7 @@ test.describe('Landlord Portal: real notification bell, preferences, and activit
     await page.getByRole('button', { name: 'Save', exact: true }).click();
     await page.waitForTimeout(500);
 
-    const saved = await db('landlord_notification_preferences').where({ user_id: reg.user.id }).first();
+    const saved = await db('notification_preferences').where({ user_id: reg.user.id }).first();
     expect(saved.maintenance_request).toBe(false);
 
     // Reload the whole portal fresh -- the unchecked state must come back
@@ -90,7 +90,7 @@ test.describe('Landlord Portal: real notification bell, preferences, and activit
     await expect(page.locator('#ldp-pref-maintenance_request')).not.toBeChecked();
     await expect(page.locator('#ldp-pref-rent_payment_received')).toBeChecked();
 
-    await db('landlord_notification_preferences').where({ user_id: reg.user.id }).delete();
+    await db('notification_preferences').where({ user_id: reg.user.id }).delete();
     await db('users').where({ id: reg.user.id }).delete();
     await db.destroy();
   });
