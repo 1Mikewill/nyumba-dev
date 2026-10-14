@@ -7,7 +7,7 @@ import { db } from '../db.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { LANDLORD_MONTHLY_PREMIUM_KES } from './mpesa.js';
 import { logLandlordActivity } from '../landlordActivity.js';
-import { getNotificationPreferences, setNotificationPreferences } from '../notificationPreferences.js';
+import { getNotificationPreferences, setNotificationPreferences, LANDLORD_PREFERENCE_KEYS } from '../notificationPreferences.js';
 import { reportError } from '../errors.js';
 
 const router = Router();
@@ -483,13 +483,13 @@ router.delete('/documents/:id', async (req, res) => {
 // site checks before firing.
 router.get('/notification-preferences', async (req, res) => {
   try {
-    res.json(await getNotificationPreferences(db, req.user.id));
+    res.json(await getNotificationPreferences(db, req.user.id, LANDLORD_PREFERENCE_KEYS));
   } catch (err) { reportError(err, { route: 'GET /api/landlord/notification-preferences', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 router.put('/notification-preferences', async (req, res) => {
   try {
-    res.json(await setNotificationPreferences(db, req.user.id, req.body || {}));
+    res.json(await setNotificationPreferences(db, req.user.id, req.body || {}, LANDLORD_PREFERENCE_KEYS));
   } catch (err) { reportError(err, { route: 'PUT /api/landlord/notification-preferences', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 

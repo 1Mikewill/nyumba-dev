@@ -6,6 +6,7 @@ import {
   commissionRateByBooking, totalCommission,
 } from '../commissionRates.js';
 import { reportError } from '../errors.js';
+import { getNotificationPreferences, setNotificationPreferences, HOST_PREFERENCE_KEYS } from '../notificationPreferences.js';
 
 const router = Router();
 
@@ -441,6 +442,48 @@ router.get('/host-dashboard', requireAuth, async (req, res) => {
       },
     });
   } catch (err) { reportError(err, { route: 'GET /api/stays/ext/host-dashboard', userId: req.user.id }); res.status(500).json({ error: err.message }); }
+});
+
+// GET /api/stays/ext/host-dashboard/bookings — WI-42. The dashboard stats
+// above only ever counted paid bookings (an income figure, deliberately);
+// this is pipeline visibility instead, so every status is included, and --
+// same reasoning as the KRA report above -- not filtered to listings.status
+// = 'live' either, since a booking against a listing the host has since
+// paused or delisted is still a real booking they need to see.
+router.get('/host-dashboard/bookings', requireAuth, async (req, res) => {
+  try {
+    const listingIds = await db('listings').where({ agent_id: req.user.id, type: 'stay' }).pluck('id');
+    const bookings = listingIds.length
+      ? await db('bookings as b')
+        .join('listings as l', 'b.listing_id', 'l.id')
+        .join('users as u', 'b.user_id', 'u.id')
+        .whereIn('b.listing_id', listingIds)
+        .orderBy('b.created_at', 'desc')
+        .select('b.id', 'b.reference', 'b.check_in', 'b.check_out', 'b.guests',
+          'b.status', 'b.payment_status', 'b.total_amount', 'b.created_at',
+          'l.title as listing_title', 'u.name as guest_name', 'u.phone as guest_phone')
+      : [];
+    res.json(bookings);
+  } catch (err) { reportError(err, { route: 'GET /api/stays/ext/host-dashboard/bookings', userId: req.user.id }); res.status(500).json({ error: err.message }); }
+});
+
+// GET/PUT /api/stays/ext/host-dashboard/notification-preferences — WI-42.
+// Same getNotificationPreferences()/setNotificationPreferences() helpers the
+// Landlord Portal's own Settings > Notifications already uses
+// (server/routes/landlord.js) -- added here rather than there because that
+// whole router sits behind a blanket requireRole('landlord','admin') gate
+// (landlord.js:45) a host would fail, and carving a role-based exception out
+// of a blanket router.use() is messier than one small role-agnostic pair of
+// routes reusing the same, already-role-agnostic helpers.
+router.get('/host-dashboard/notification-preferences', requireAuth, async (req, res) => {
+  try {
+    res.json(await getNotificationPreferences(db, req.user.id, HOST_PREFERENCE_KEYS));
+  } catch (err) { reportError(err, { route: 'GET /api/stays/ext/host-dashboard/notification-preferences', userId: req.user.id }); res.status(500).json({ error: err.message }); }
+});
+router.put('/host-dashboard/notification-preferences', requireAuth, async (req, res) => {
+  try {
+    res.json(await setNotificationPreferences(db, req.user.id, req.body || {}, HOST_PREFERENCE_KEYS));
+  } catch (err) { reportError(err, { route: 'PUT /api/stays/ext/host-dashboard/notification-preferences', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 export default router;

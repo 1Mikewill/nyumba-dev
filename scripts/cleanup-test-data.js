@@ -102,7 +102,7 @@ async function main() {
     await del('notifications', `DELETE FROM notifications WHERE user_id = ANY($1)`, [testUserIds]);
     await del('push_subscriptions', `DELETE FROM push_subscriptions WHERE user_id = ANY($1)`, [testUserIds]);
     await del('client_preferences', `DELETE FROM client_preferences WHERE user_id = ANY($1)`, [testUserIds]);
-    await del('landlord_notification_preferences', `DELETE FROM landlord_notification_preferences WHERE user_id = ANY($1)`, [testUserIds]);
+    await del('notification_preferences', `DELETE FROM notification_preferences WHERE user_id = ANY($1)`, [testUserIds]);
     await del('landlord_activity', `DELETE FROM landlord_activity WHERE landlord_id = ANY($1)`, [testUserIds]);
     await del('landlord_subscription_charges',
       `DELETE FROM landlord_subscription_charges WHERE subscription_id IN (SELECT id FROM landlord_subscriptions WHERE landlord_id = ANY($1))`,

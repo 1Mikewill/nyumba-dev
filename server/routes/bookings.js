@@ -4,6 +4,8 @@ import { requireAuth } from '../middleware/auth.js';
 import { createLeadForAgent } from '../leads.js';
 import { reverseLedgerTransaction } from '../ledger.js';
 import { reportError } from '../errors.js';
+import { notifyUser } from '../notify.js';
+import { shouldNotify } from '../notificationPreferences.js';
 
 const router = Router();
 
@@ -61,6 +63,10 @@ router.post('/', requireAuth, async (req, res) => {
     // from rentListing rather than reusing it, since land has no deposit/
     // agency-fee pricing math and shouldn't run through that block at all.
     let leadListing = null;
+    // Hoisted out of the 'stay' branch below the same way rentListing/
+    // leadListing are, so the host-notification block further down (WI-42)
+    // can reach it without a second fetch.
+    let stayListing = null;
     if (type === 'rent') {
       rentListing = await db('listings').where({ id: listing_id }).first();
       if (!rentListing) return res.status(404).json({ error: 'Listing not found' });
@@ -82,13 +88,13 @@ router.post('/', requireAuth, async (req, res) => {
       // fee on that subtotal. Never the client's own arithmetic on the same
       // inputs -- a client can misreport the total even if it reports
       // genuine check_in/check_out dates.
-      const listing = await db('listings').where({ id: listing_id }).first();
-      if (!listing) return res.status(404).json({ error: 'Listing not found' });
+      stayListing = await db('listings').where({ id: listing_id }).first();
+      if (!stayListing) return res.status(404).json({ error: 'Listing not found' });
       if (!check_in || !check_out) return res.status(400).json({ error: 'check_in and check_out are required for a stay booking' });
       const nights = Math.max(1, Math.round((new Date(check_out) - new Date(check_in)) / 86400000));
       if (!Number.isFinite(nights)) return res.status(400).json({ error: 'Invalid check_in/check_out dates' });
-      const nightlyRate = Number(listing.nightly_rate || listing.price);
-      const cleaningFee = Number(listing.cleaning_fee || 0);
+      const nightlyRate = Number(stayListing.nightly_rate || stayListing.price);
+      const cleaningFee = Number(stayListing.cleaning_fee || 0);
       const serviceFee = Math.round((nightlyRate * nights + cleaningFee) * 0.08);
       insert.total_amount = nightlyRate * nights + cleaningFee + serviceFee;
     } else if (type === 'land') {
@@ -127,6 +133,20 @@ router.post('/', requireAuth, async (req, res) => {
           ? `Land enquiry about "${leadListing.title}" via the website.${notes ? ' Notes: ' + notes : ''}`
           : `Enquired about "${leadListing.title}" via the website.`,
       }).catch(err => console.error(`Failed to create lead from ${type} enquiry:`, err.message || err));
+    }
+
+    // A stay booking has no equivalent lead/pipeline surface (Agent CRM is
+    // agent-only; a host has no Pipeline tab) -- the host's own signal is a
+    // real notification instead, same as rent_payment_received already is
+    // for a landlord. Fired on creation (status 'pending'), not on payment,
+    // since "someone requested my place" is the thing a host needs to know
+    // about, not just confirmation money landed (WI-42).
+    if (type === 'stay' && stayListing && stayListing.agent_id
+        && await shouldNotify(db, stayListing.agent_id, 'new_booking_received')) {
+      await notifyUser(db, {
+        userId: stayListing.agent_id, type: 'new_booking_received', link: 'my-dashboard',
+        text: `New booking request for "${stayListing.title}".`,
+      }).catch(err => console.error('Failed to notify host of new stay booking:', err.message || err));
     }
 
     res.status(201).json({ id, reference: (await db('bookings').where({ id }).first()).reference });

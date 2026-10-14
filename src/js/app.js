@@ -13,7 +13,7 @@ import { renderUserDashboardPage } from './pages/user-dashboard.js';
 import { renderAgentDashboardPage } from './pages/agent-dashboard.js';
 import { renderProviderDashboardPage, loadProviderDashboardData, pdLoadBalance } from './pages/provider-dashboard.js';
 import { renderLandlordDashboardPage } from './pages/landlord-dashboard.js';
-import { renderHostDashboardPage, loadAndRenderHostProperties, loadAndRenderHostFacilities, loadAndRenderHostLinkPicker } from './pages/host-dashboard.js';
+import { renderHostDashboardPage, loadAndRenderHostProperties, loadAndRenderHostFacilities, loadAndRenderHostLinkPicker, hdCloseNotifications } from './pages/host-dashboard.js';
 import { renderAdminDashboardPage } from './pages/admin-dashboard.js';
 import { renderHomePage } from './pages/home.js';
 import { renderStaysPage } from './pages/stays.js';
@@ -2729,6 +2729,7 @@ var NOTIF_ICONS = {
   payout_status:                {ic:'ni-match', icon:'💸'},
   rent_payment_received:        {ic:'ni-match', icon:'💰'},
   maintenance_request:          {ic:'ni-alert', icon:'🔧'},
+  new_booking_received:         {ic:'ni-book',  icon:'📅'},
 };
 
 function notifAuthHeaders(){
@@ -2755,12 +2756,14 @@ window.loadNotifications = loadNotifications;
 // second notification concept. Listed so a single renderNotifList()/
 // updateNotifBadge() call (their existing call sites, unchanged) repaints
 // whichever of these are actually mounted in the DOM right now.
-var NOTIF_LIST_TARGETS = ['notif-list', 'ldp-notif-list'];
+var NOTIF_LIST_TARGETS = ['notif-list', 'ldp-notif-list', 'hd-notif-list'];
 // Additional (dot, count) badge pairs beyond the main site topbar's own
 // notif-badge/notif-count, which updateNotifBadge() below already handles
-// directly. The Landlord Portal bell (WI-34) is the first of these.
+// directly. The Landlord Portal bell (WI-34) was the first of these; the
+// Host Dashboard bell (WI-42) is the second.
 var NOTIF_EXTRA_BADGE_TARGETS = [
   { dot: 'ldp-notif-dot', count: 'ldp-notif-count' },
+  { dot: 'hd-notif-dot', count: 'hd-notif-count' },
 ];
 
 function renderNotifList(){
@@ -2803,6 +2806,7 @@ function handleNotif(id){
   renderNotifList();
   closeNotifications();
   ldpCloseNotifications();
+  hdCloseNotifications();
   fetch('/api/notifications/'+id+'/read',{method:'PATCH',headers:notifAuthHeaders()}).catch(function(){});
   navigateNotifLink(n.link);
 }
