@@ -563,7 +563,7 @@ export function ldpSearch(q) {
 // paths -- replaces the old static "Activity feed coming soon" card.
 var LDP_ACTIVITY_ICONS = {
   rent_charged: '💳', rent_paid: '💰',
-  maintenance_created: '🔧', maintenance_status_change: '✅',
+  maintenance_created: '🔧', maintenance_status_change: '✅', maintenance_provider_assigned: '🔧',
   tenant_added: '👤', tenant_updated: '✏️', tenant_ended: '🚪',
 };
 var LDP_ACTIVITY_LABELS = {
@@ -577,6 +577,7 @@ var LDP_ACTIVITY_LABELS = {
     var done = p.to === 'completed' || p.to === 'done';
     return 'Maintenance "' + (p.title || '') + '" ' + (done ? 'marked done' : 'status changed to ' + (p.to || ''));
   },
+  maintenance_provider_assigned: function(p) { return 'Assigned ' + (p.provider_name || 'a provider') + ' to "' + (p.title || '') + '"'; },
   tenant_added: function(p) { return 'Added tenant ' + (p.name || ''); },
   tenant_updated: function(p) { return 'Updated tenant ' + (p.name || ''); },
   tenant_ended: function(p) { return 'Ended tenancy for ' + (p.name || ''); },
@@ -939,12 +940,18 @@ function ldpRenderMaintFull() {
     var badge = item.status === 'completed' || item.status === 'done' ? 'done' : item.status === 'new' ? 'new' : 'prog';
     var badgeLabel = badge === 'done' ? 'Done' : badge === 'new' ? 'New' : (item.status || 'In Progress');
     var when = item.created_at ? new Date(item.created_at).toLocaleDateString('en-KE', { month: 'short', day: 'numeric' }) : '';
+    // provider_name (real, joined server-side -- WI-9) always wins over the
+    // legacy assigned_to string when both are somehow present, since it
+    // reflects an actual service_providers row rather than free text nobody
+    // could ever actually set through this UI.
+    var assignedLabel = item.provider_name ? 'Assigned to ' + item.provider_name
+      : item.assigned_to ? 'Assigned to ' + item.assigned_to : '';
     return '<div class="ldp-maint-item">'
       +'<div class="ldp-maint-bar '+priority+'"></div>'
       +'<div style="flex:1;">'
         +'<div class="ldp-maint-title">'+item.title+'</div>'
-        +'<div class="ldp-maint-meta">'+ldpPropTitle(item.listing_id)+' · Submitted '+when+(item.assigned_to?' · Assigned to '+item.assigned_to:'')+'</div>'
-        +(badge!=='done'?'<button class="ldp-remind-btn" style="background:var(--gold);color:#0F0E0A;border:none;" onclick="assignProviderForProblem(\''+item.title.replace(/'/g,"\\'")+'\')">🔧 Find Provider →</button>':'')
+        +'<div class="ldp-maint-meta">'+ldpPropTitle(item.listing_id)+' · Submitted '+when+(assignedLabel?' · '+assignedLabel:'')+'</div>'
+        +(badge!=='done'?'<button class="ldp-remind-btn" style="background:var(--gold);color:#0F0E0A;border:none;" onclick="assignProviderForProblem('+item.id+',\''+item.title.replace(/'/g,"\\'")+'\')">🔧 Find Provider →</button>':'')
         +(badge!=='done'?'<button class="ldp-remind-btn" onclick="ldpMarkMaintDone('+item.id+')">✓ Mark Done</button>':'')
       +'</div>'
       +'<span class="ldp-maint-badge '+badge+'">'+badgeLabel+'</span>'

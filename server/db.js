@@ -241,6 +241,18 @@ export async function initDB() {
     t.string('priority').defaultTo('medium'); t.string('status').defaultTo('new');
     t.string('assigned_to'); t.decimal('cost', 10, 2); t.timestamps(true, true);
   });
+  // WI-9: a real link to the verified provider directory (service_providers),
+  // plain reference with no FK constraint -- same convention as
+  // stays_listings.listing_id elsewhere in this file. assigned_to (the loose
+  // string column above) is left exactly as it was: it was never actually
+  // settable through any UI (confirmed before adding this), so nothing reads
+  // or writes it today, but removing a column nothing currently depends on
+  // breaking isn't this change's job.
+  if (await has('maintenance') && !await db.schema.hasColumn('maintenance', 'provider_id')) {
+    await db.schema.alterTable('maintenance', t => {
+      t.integer('provider_id');
+    });
+  }
 
   if (!await has('mpesa_transactions')) await db.schema.createTable('mpesa_transactions', t => {
     t.increments('id'); t.string('checkout_request_id').unique();

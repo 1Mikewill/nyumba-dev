@@ -222,7 +222,7 @@ import {
   opsPageActive, renderOps,
 } from './ui-primitives.js';
 import { escapeHtml } from './rendering.js';
-import { closeLandlordPortal } from './landlord.js';
+import { closeLandlordPortal, ldpNav } from './landlord.js';
 import { startStkPayment } from './booking-payment.js';
 import { skillsByCategory } from './service-skills.js';
 import { ensureGoogleMapsLoaded } from './maps-loader.js';
@@ -340,9 +340,42 @@ export function renderProviders(providers, targetId) {
         <button class="btn bg" style="flex:1;justify-content:center;font-size:12px;" onclick='contactProvider(${JSON.stringify(raw).replace(/'/g,"&#39;")})'>📱 Contact</button>
         <button class="btn bp" style="flex:1;justify-content:center;font-size:12px;" onclick='bookProvider(${JSON.stringify(raw).replace(/'/g,"&#39;")})'>Book Now</button>
       </div>
+      ${_assigningMaintenance ? `<button class="btn bg" style="width:100%;justify-content:center;font-size:12px;margin-top:7px;background:var(--gold);color:#0F0E0A;border:none;" onclick="assignProviderToMaintenance(${Number(raw.id)},'${p.name.replace(/'/g,"\\'")}')">✓ Assign to "${escapeHtml(_assigningMaintenance.title).replace(/'/g,"\\'")}"</button>` : ''}
     </div>`;
   }).join('');
 }
+
+// WI-9: completes the "Find Provider" flow -- writes the chosen real
+// provider back onto the maintenance record that started it, instead of
+// leaving that button as a dead-end navigation link.
+export async function assignProviderToMaintenance(providerId, providerName) {
+  if (!_assigningMaintenance) return;
+  const { id, title } = _assigningMaintenance;
+  try {
+    const token = localStorage.getItem('omari_token');
+    const res = await fetch('/api/maintenance/' + id, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+      body: JSON.stringify({ provider_id: providerId }),
+    });
+    if (!res.ok) { T('Unable to assign — check your connection'); return; }
+    _assigningMaintenance = null;
+    T(providerName + ' assigned to "' + title + '" ✓');
+    // navigate('landlord-dashboard') -> router.js's SP() already calls
+    // renderLandlordDashboardPage()/openLandlordPortal(true)/opens the
+    // overlay on its own (confirmed by reading router.js directly before
+    // writing this -- calling openLandlordPortal() again here as well would
+    // just re-render everything a second time for nothing). This only needs
+    // to additionally land on the Maintenance tab specifically, which the
+    // router's own navigation doesn't target.
+    navigate('landlord-dashboard');
+    ldpNav(null, 'ldp-maintenance');
+  } catch (err) {
+    console.error('Failed to assign provider to maintenance request:', err);
+    T('Unable to assign — check your connection');
+  }
+}
+window.assignProviderToMaintenance = assignProviderToMaintenance;
 
 export function filterProviders(q) {
   PROV_FILTERS.q = q;
@@ -728,12 +761,25 @@ var SERVICE_SKILL_NAMES = {
   'cleaning':    'Cleaning',
 };
 
+// WI-9: set while a landlord is mid-"Find Provider" flow from a specific
+// maintenance request, so renderProviders() knows to offer a real "Assign"
+// button on each card instead of just Contact/Book Now, and
+// assignProviderToMaintenance() below knows which request to write back to.
+// Cleared on a successful assignment or on leaving the Providers tab some
+// other way -- app.js's setSvcTab() already resets _pendingEmergencyBooking
+// on every tab switch for the identical reason (a half-finished flow must
+// not silently carry into an unrelated later action), and clears this flag
+// there too.
+let _assigningMaintenance = null;
+export function clearAssigningMaintenance() { _assigningMaintenance = null; }
+
 /**
  * Interprets a problem description and navigates to the matching
  * service provider on the Services page.
+ * @param {number} maintenanceId - the real maintenance request being assigned
  * @param {string} problemText  - description of the issue
  */
-export function assignProviderForProblem(problemText) {
+export function assignProviderForProblem(maintenanceId, problemText) {
   var lower = (problemText || '').toLowerCase();
   var detectedSkill = null;
 
@@ -751,6 +797,11 @@ export function assignProviderForProblem(problemText) {
     closeLandlordPortal();
     navigate('services');
     setSvcTab('providers');
+    // Set AFTER setSvcTab(), never before: setSvcTab() itself resets this
+    // same flag on every tab switch (see its own header comment in app.js),
+    // so setting it any earlier would just have it immediately cleared by
+    // this very call.
+    _assigningMaintenance = { id: maintenanceId, title: problemText };
     T('Service providers loaded — select the right specialist');
     return;
   }
@@ -762,6 +813,8 @@ export function assignProviderForProblem(problemText) {
   navigate('services');
   setTimeout(function () {
     setSvcTab('providers');
+    // Same ordering reason as the fallback branch above.
+    _assigningMaintenance = { id: maintenanceId, title: problemText };
     // Filter providers list to matching skill
     filterProvidersBySkill(detectedSkill);
     // Also highlight / toast

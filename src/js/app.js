@@ -233,7 +233,7 @@ import {
   openTracking, closeTracking, trackStatusLabel, applyTrackStatus, getTrackMapState,
   startProviderLocationSharing, stopProviderLocationSharing, contactProvider,
   loadProviders, loadBookProviders as _loadBookProviders,
-  resetServicesMarketplaceCaches,
+  resetServicesMarketplaceCaches, clearAssigningMaintenance,
 } from './services-marketplace.js';
 
 // UI utility modals and widgets (WI-26 extraction out of this file -- see
@@ -4389,6 +4389,11 @@ function setSvcTab(tab) {
   // that flow must not have the surge flag silently carry into an unrelated
   // later booking.
   _pendingEmergencyBooking = false;
+  // Same reasoning, same place (WI-9): a landlord who opened "Find Provider"
+  // from a maintenance request, then switches tabs without assigning anyone,
+  // must not have that pending assignment silently apply to whichever
+  // provider they interact with next.
+  clearAssigningMaintenance();
   document.querySelectorAll('.svc-tab').forEach(t => {
     t.style.background = 'transparent';
     t.style.color = 'var(--stone)';
