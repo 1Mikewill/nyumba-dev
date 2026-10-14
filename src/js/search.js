@@ -57,6 +57,12 @@ export async function runGlobalSearch(query, opts) {
 
   const sections = ['search-properties', 'search-stays', 'search-agents', 'search-providers'];
   if (!q) {
+    // Reset any section hidden by a previous search's category filter --
+    // an empty query shouldn't leave a stale hidden section behind.
+    const propSectionEl = document.getElementById('search-properties-section');
+    const staysSectionEl = document.getElementById('search-stays-section');
+    if (propSectionEl)  propSectionEl.style.display  = '';
+    if (staysSectionEl) staysSectionEl.style.display = '';
     sections.forEach(id => showEmpty(id, 'Type something to search for.'));
     sections.forEach(id => setCount(id.replace('search-', 'search-count-'), 0));
     return;
@@ -66,6 +72,12 @@ export async function runGlobalSearch(query, opts) {
   const listingsQs = new URLSearchParams({ q, limit: '24' });
   if (opts.minPrice) listingsQs.set('min_price', String(opts.minPrice));
   if (opts.maxPrice) listingsQs.set('max_price', String(opts.maxPrice));
+  if (opts.beds)     listingsQs.set('beds', String(opts.beds));
+  // Narrows the Properties/Stays split below to one or the other -- Agents/
+  // Providers are unaffected (a category tab says nothing about what kind
+  // of agent or provider the customer wants, so neither section fetch below
+  // takes `type` at all).
+  if (opts.type)     listingsQs.set('type', opts.type);
 
   const [listingsData, agents, providers] = await Promise.all([
     fetch('/api/listings?' + listingsQs.toString()).then(r => r.ok ? r.json() : { data: [] }).catch(() => ({ data: [] })),
@@ -81,6 +93,15 @@ export async function runGlobalSearch(query, opts) {
   rows.forEach(r => { cache[r.id] = r; });
   const properties = rows.filter(r => r.type !== 'stay');
   const stays = rows.filter(r => r.type === 'stay');
+
+  // A category tab is always active (HERO_MODE defaults to 'buy', there's no
+  // "all types" tab) -- so exactly one of Properties/Stays is ever relevant
+  // once `opts.type` is set, and showing the other as a permanently-empty
+  // section would just be confusing rather than honest.
+  const propSectionEl = document.getElementById('search-properties-section');
+  const staysSectionEl = document.getElementById('search-stays-section');
+  if (propSectionEl)  propSectionEl.style.display  = opts.type === 'stay' ? 'none' : '';
+  if (staysSectionEl) staysSectionEl.style.display = opts.type && opts.type !== 'stay' ? 'none' : '';
 
   const propEl = document.getElementById('search-properties');
   if (propEl) propEl.innerHTML = properties.map(renderPropertyCard).join('');
@@ -118,6 +139,13 @@ export function doSearch() {
   const q = (document.getElementById('hs') || {}).value || '';
   const priceSel = document.getElementById('hs-price');
   const range = priceSel ? (PRICE_RANGES[priceSel.value] || {}) : {};
-  runGlobalSearch(q, { minPrice: range.min_price, maxPrice: range.max_price });
+  const bedsSel = document.getElementById('hs-beds');
+  const beds = bedsSel && bedsSel.value ? bedsSel.value : undefined;
+  // 'stays' (the tab's own mode value, home.js) vs 'stay' (listings.type's
+  // real, singular value) -- every other mode value already matches type
+  // exactly (buy/rent/land), so stays is the one case worth a comment.
+  const mode = getHeroMode();
+  const type = mode === 'stays' ? 'stay' : mode;
+  runGlobalSearch(q, { minPrice: range.min_price, maxPrice: range.max_price, beds, type });
 }
 window.doSearch = doSearch;

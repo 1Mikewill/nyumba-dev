@@ -122,8 +122,13 @@ export function renderHomePage() {
         <button class="btn bgo" onclick="openDashboardForUser()">My Dashboard</button>
       </div>
       <div class="hsc">
+        <!-- None starts ".on" -- HERO_MODE defaults to null (app.js), not
+             'buy', precisely so a general search (nobody touched these
+             tabs) stays unscoped across all four categories. A tab showing
+             selected when it isn't actually filtering anything would be its
+             own, different kind of misleading UI. -->
         <div class="hstabs">
-          <div class="hstab on" onclick="heroSetMode(this,'buy')">🏠 Buy</div>
+          <div class="hstab" onclick="heroSetMode(this,'buy')">🏠 Buy</div>
           <div class="hstab" onclick="heroSetMode(this,'rent')">🔑 Rent</div>
           <div class="hstab" onclick="heroSetMode(this,'stays')">🌴 Stays</div>
           <div class="hstab" onclick="heroSetMode(this,'land')">📐 Land</div>
@@ -132,7 +137,7 @@ export function renderHomePage() {
           <svg width="15" height="15" fill="none" stroke="#8A8070" stroke-width="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg>
           <input type="text" placeholder="Search by location, property type…" id="hs">
           <div class="sdv"></div>
-          <select class="ssel"><option>All Types</option><option>Apartment</option><option>Villa</option><option>Land</option><option>Townhouse</option></select>
+          <select class="ssel" id="hs-beds"><option value="">Any Beds</option><option value="1">1+ Beds</option><option value="2">2+ Beds</option><option value="3">3+ Beds</option><option value="4">4+ Beds</option><option value="5">5+ Beds</option></select>
           <div class="sdv"></div>
           <select class="ssel" id="hs-price"><option>Any Price</option><option>Under 5M</option><option>5M–20M</option><option>20M–50M</option><option>50M+</option></select>
           <button class="btn bp" style="white-space:nowrap;font-size:12.5px;" onclick="doSearch()">Search</button>

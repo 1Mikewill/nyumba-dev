@@ -3716,19 +3716,32 @@ function toggleCountyDirectory(){
 window.browseLocation=browseLocation;
 window.toggleCountyDirectory=toggleCountyDirectory;
 
-// Hero search tabs (Buy / Rent / Stays / Land)
-let HERO_MODE = 'buy';
+// Hero search tabs (Buy / Rent / Stays / Land) -- reassigned, so reached by
+// search.js through a getter rather than a snapshot it could go stale
+// against, same shape as PROPERTY_COUNTY_FILTER above.
+//
+// Defaults to null, NOT 'buy' -- a real regression this caught
+// (tests/e2e/global-search.spec.js): 'buy' matched the Buy tab's default
+// *visual* ".on" styling in home.js's markup, but visual default state is
+// not the same as the user having actually chosen Buy. With a 'buy' default,
+// every general search (nobody touched the tabs) silently got filtered to
+// buy-only and the Stays section went empty, breaking the existing, already-
+// tested "one search shows all four categories" behavior. null means
+// unscoped until heroSetMode() is actually called by a real click.
+let HERO_MODE = null;
 function heroSetMode(el, mode){
   HERO_MODE = mode;
   document.querySelectorAll('.hstab').forEach(function(t){ t.classList.remove('on'); });
   if(el) el.classList.add('on');
 }
+function getHeroMode(){ return HERO_MODE; }
+window.getHeroMode = getHeroMode;
 
 // Hero search bar submit -- real implementation now lives in search.js
 // (runGlobalSearch()/doSearch()), imported below and already window-exposed
-// from that file. HERO_MODE/the Buy/Rent/Stays/Land tabs no longer route the
-// Search button anywhere specific, since results now always show all four
-// categories (properties, stays, agents, providers) together.
+// from that file. doSearch() reads HERO_MODE (via getHeroMode() above) and
+// filters the Properties/Stays sections by it -- see search.js's own header
+// comment on why Agents/Providers stay unaffected either way.
 
 // Advanced filters panel toggle
 function toggleAdv(){
