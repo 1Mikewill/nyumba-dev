@@ -3515,7 +3515,7 @@ window.unlockBodyScroll = unlockBodyScroll;
 // Shared by both portals -- toggles whichever one is currently open, since
 // the sidebar/backdrop/drawer CSS (.ldp-*) is generic, not portal-specific.
 function togglePortalSidebar() {
-  const portal = document.querySelector('#landlord-portal.open, #agent-portal.open, #provider-portal.open, #admin-portal.open');
+  const portal = document.querySelector('#landlord-portal.open, #agent-portal.open, #provider-portal.open, #admin-portal.open, #host-portal.open');
   if (!portal) return;
   portal.querySelector('.ldp-sidebar')?.classList.toggle('mobile-open');
   portal.querySelector('.ldp-sidebar-backdrop')?.classList.toggle('mobile-open');
