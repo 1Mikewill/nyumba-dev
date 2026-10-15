@@ -235,41 +235,6 @@ export function renderHomePage() {
       </div>
     </div>
 
-    <!-- EXTRA FEATURES FAN -->
-    <div class="xf-wrap">
-      <div class="xf-head">
-        <div class="xf-eyebrow">For Property Seekers &amp; Owners</div>
-        <div class="xf-title">Everything Else You Need to <span>Succeed</span></div>
-      </div>
-      <div class="xf-fan">
-        <div class="xf-card xf-c1">
-          <div class="xf-icon"><i></i><i></i><i></i><i></i></div>
-          <div class="xf-card-title">New Listing Categories</div>
-          <div class="xf-card-body">We're expanding! List rentals, sales, land and short-stay properties, all from one dashboard.</div>
-        </div>
-        <div class="xf-card xf-c2">
-          <div class="xf-icon"><i></i><i></i><i></i><i></i></div>
-          <div class="xf-card-title">Early Payouts &amp; Exports</div>
-          <div class="xf-card-body">Keep your cash flow moving. Access early rent payouts and export detailed financial statements on demand.</div>
-        </div>
-        <div class="xf-card xf-c3">
-          <div class="xf-icon"><i></i><i></i><i></i><i></i></div>
-          <div class="xf-card-title">Multi-Currency Payments</div>
-          <div class="xf-card-body">Host diaspora buyers and accept offers in the currency that works best for your listing.</div>
-        </div>
-        <div class="xf-card xf-c4">
-          <div class="xf-icon"><i></i><i></i><i></i><i></i></div>
-          <div class="xf-card-title">Powerful Promotions</div>
-          <div class="xf-card-body">Boost visibility with featured placements and shareable referral campaigns that drive real inquiries.</div>
-        </div>
-        <div class="xf-card xf-c5">
-          <div class="xf-icon"><i></i><i></i><i></i><i></i></div>
-          <div class="xf-card-title">Verified &amp; Secure</div>
-          <div class="xf-card-body">Every listing's title deed is checked before it goes live, keeping buyers, sellers and agents protected.</div>
-        </div>
-      </div>
-    </div>
-
     <!-- CTA BANNER -->
     <div style="background:var(--sur);border-radius:var(--rl);padding:32px 28px;border:1px solid var(--bdr);margin-top:48px;text-align:center;">
       <div style="font-family:'Playfair Display',serif;font-size:26px;font-weight:700;color:var(--dark);margin-bottom:8px;">Have a property to sell or rent?</div>
