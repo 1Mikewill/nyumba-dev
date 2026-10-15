@@ -38,8 +38,17 @@ jobs:
       # already documented in server/index.js's own comments. Not a security
       # relaxation of anything real: production is untouched, since these
       # env vars are only ever set here and in local dev.
-      AUTH_RATE_LIMIT_MAX: 2000
-      API_RATE_LIMIT_MAX: 2000
+      #
+      # Raised from 2000 to 100000 (matching local dev's and tests/setup.js's
+      # own default) after the e2e suite's growth this session (WI-9/16/42/
+      # 44/46 all added new specs) pushed real request volume late in a full
+      # run past the old 2000 cap -- surfacing as scattered, hard-to-pin-down
+      # failures (an explicit "Too many requests" on some runs, a silently
+      # stuck router/background fetch on others) depending on exactly which
+      # call happened to be the one that tipped it over. No coverage relies
+      # on this specific low number -- checked directly, not assumed.
+      AUTH_RATE_LIMIT_MAX: 100000
+      API_RATE_LIMIT_MAX: 100000
       # A throwaway VAPID key pair generated solely for CI so the push-
       # notification routes exercise their real "configured" path instead
       # of always taking the "not configured" branch -- these are not used
