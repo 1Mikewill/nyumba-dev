@@ -98,6 +98,16 @@ test.describe('Real data instead of the legacy PROPS demo list', () => {
     await db.destroy();
 
     await page.goto('/');
+    // initSearchOverlay() (ui-utility.js) wires its 'input' listener on #hs
+    // from a deliberate setTimeout(…, 300) in app.js's boot sequence, not at
+    // page render -- filling the box before that timer fires sends the one
+    // 'input' event this test triggers into the void, and nothing fires a
+    // second one to retry. Real users never hit this (nobody types within
+    // 300ms of a page appearing), but an automated fill() can race it either
+    // way depending on machine speed, which is exactly what made this test
+    // reliable locally and consistently fail in CI. Waiting for the listener
+    // to actually be attached removes the race without touching boot order.
+    await page.waitForFunction(() => document.getElementById('hs')?.dataset.overlayInit === '1');
     await page.fill('#hs', marker);
     await expect(page.locator('#search-overlay')).toBeVisible({ timeout: 10000 });
     await expect(page.locator('#search-overlay')).toContainText(`${marker} Garden Flat`);
