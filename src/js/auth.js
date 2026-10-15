@@ -218,7 +218,8 @@ export function updateNavAuthButton(){
     'nav-agentcrm-btn': ['agent'],
     'nav-agentcrm-btn-mobile': ['agent'],
     // A host already has their own "+ Add a Property" entry point inside the
-    // Host Dashboard -- this is the global nav/hamburger shortcut to the same
+    // Host Dashboard -- this is the global nav/hamburger shortcut to the List
+    // a Property page, whose own "+ Add a Property" button opens the same
     // openAddBuildingModal() flow, which already supports hosts correctly
     // (type defaults to 'stay', confirmed working end to end). Missing here
     // since the host role (d73a506) landed one day before this role-visibility
