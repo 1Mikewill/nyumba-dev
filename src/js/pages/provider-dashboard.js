@@ -263,19 +263,107 @@ window.submitProviderProfile = submitProviderProfile;
 // /bookings/:id/status the admin/customer paths already use. A pending job
 // has no button styling class 'bp'/'bg' collision issue since these render
 // inside a plain string template, not JSX.
-function pdJobActions(id, status) {
+//
+// WI-46: an open booking (no service_item_id) replaces the old
+// guess-a-price-on-confirm flow with a real deposit/quote/dual-confirm one
+// -- a catalog-item booking (a real, known price already) is completely
+// unaffected and keeps the exact actions it always had.
+function pdJobActions(b) {
+  const { id, status } = b;
+  const isOpen = !b.service_item_id;
   if (status === 'pending') {
+    if (isOpen) {
+      if (b.payment_status !== 'paid') return `<span style="font-size:11px;color:var(--stone);">Awaiting the customer's deposit</span>`;
+      return `<button class="btn bp" style="font-size:11px;padding:5px 10px;" onclick="pdSubmitQuote(${id})">Submit Quote</button>`
+        + `<button class="btn bg" style="font-size:11px;padding:5px 10px;" onclick="pdUpdateBookingStatus(${id},'cancelled')">Decline</button>`;
+    }
     return `<button class="btn bp" style="font-size:11px;padding:5px 10px;" onclick="pdConfirmBooking(${id})">Confirm</button>`
       + `<button class="btn bg" style="font-size:11px;padding:5px 10px;" onclick="pdUpdateBookingStatus(${id},'cancelled')">Decline</button>`;
+  }
+  if (status === 'quoted') {
+    return `<span style="font-size:11px;color:var(--stone);">Waiting on the customer to approve your quote</span>`;
   }
   if (status === 'confirmed') {
     return `<button class="btn bp" style="font-size:11px;padding:5px 10px;" onclick="pdUpdateBookingStatus(${id},'in_progress')">Start Job</button>`
       + `<button class="btn bg" style="font-size:11px;padding:5px 10px;" onclick="pdUpdateBookingStatus(${id},'cancelled')">Cancel</button>`;
   }
   if (status === 'in_progress') {
+    if (isOpen) {
+      if (b.provider_confirmed_at) return `<span style="font-size:11px;color:var(--stone);">Marked done — waiting on the customer</span>`;
+      return `<button class="btn bp" style="font-size:11px;padding:5px 10px;" onclick="pdMarkJobDone(${id})">Mark Done</button>`
+        + `<button class="btn bg" style="font-size:11px;padding:5px 10px;" onclick="pdDisputeCompletion(${id})">Job done, customer won't confirm?</button>`;
+    }
     return `<button class="btn bp" style="font-size:11px;padding:5px 10px;" onclick="pdCompleteBooking(${id})">Mark Complete</button>`;
   }
   return '';
+}
+
+// WI-46: the provider actually seeing the job replaces the old
+// guess-a-price-on-confirm quote. deposit_amount is shown, not asked for --
+// it was already set (and already paid) at request time.
+function pdSubmitQuote(id) {
+  const remainingStr = prompt('What is the remaining cost for this job, on top of the deposit already paid (KES)?');
+  if (remainingStr === null) return;
+  const remaining_amount = Number(remainingStr);
+  if (!Number.isFinite(remaining_amount) || remaining_amount <= 0) { alert('Enter a valid amount'); return; }
+  pdSubmitQuoteRequest(id, remaining_amount);
+}
+window.pdSubmitQuote = pdSubmitQuote;
+
+async function pdSubmitQuoteRequest(id, remaining_amount) {
+  try {
+    const res = await fetch(`/api/services/market/bookings/${id}/quote`, {
+      method: 'PATCH', headers: pdAuthHeaders(), body: JSON.stringify({ remaining_amount }),
+    });
+    const data = await res.json();
+    if (!res.ok) { alert(data.error || 'Unable to submit quote'); return; }
+    loadProviderDashboardData();
+  } catch (err) { console.error(err); alert('Unable to reach the server — check your connection'); }
+}
+
+function pdMarkJobDone(id) {
+  if (!confirm('Mark this job as done on your side? The customer still needs to confirm it too before it closes out.')) return;
+  pdConfirmDoneRequest(id);
+}
+window.pdMarkJobDone = pdMarkJobDone;
+
+async function pdConfirmDoneRequest(id) {
+  try {
+    const res = await fetch(`/api/services/market/bookings/${id}/confirm-done`, { method: 'PATCH', headers: pdAuthHeaders() });
+    const data = await res.json();
+    if (!res.ok) { alert(data.error || 'Unable to confirm'); return; }
+    if (window.T) window.T(data.completed ? 'Job completed!' : "Marked done — waiting on the customer's confirmation");
+    loadProviderDashboardData();
+  } catch (err) { console.error(err); alert('Unable to reach the server — check your connection'); }
+}
+
+// A lightweight escape hatch -- the customer marked the job done on their
+// side disagreeing, or simply never will; the provider can still raise it
+// with the admin review queue, optionally attaching real evidence photos.
+function pdDisputeCompletion(id) {
+  const reason = prompt('Describe why this job should be marked complete (an admin will review this):');
+  if (reason === null) return;
+  const input = document.createElement('input');
+  input.type = 'file'; input.accept = 'image/*'; input.multiple = true;
+  input.onchange = () => pdSubmitDispute(id, reason, input.files);
+  input.click();
+}
+window.pdDisputeCompletion = pdDisputeCompletion;
+
+async function pdSubmitDispute(id, reason, files) {
+  try {
+    const fd = new FormData();
+    fd.append('kind', 'completion_dispute');
+    fd.append('reason', reason);
+    Array.from(files || []).forEach(f => fd.append('evidence', f));
+    const res = await fetch(`/api/services/market/bookings/${id}/disputes`, {
+      method: 'POST', headers: { Authorization: 'Bearer ' + localStorage.getItem('omari_token') }, body: fd,
+    });
+    const data = await res.json();
+    if (!res.ok) { alert(data.error || 'Unable to submit dispute'); return; }
+    if (window.T) window.T('Dispute submitted for admin review');
+    loadProviderDashboardData();
+  } catch (err) { console.error(err); alert('Unable to reach the server — check your connection'); }
 }
 
 async function pdUpdateBookingStatus(id, status, extra) {
@@ -329,8 +417,8 @@ function pdCompleteBooking(id) {
 window.pdCompleteBooking = pdCompleteBooking;
 
 function pdStatusLabel(status) {
-  const labels = { pending: 'Pending', confirmed: 'Confirmed', in_progress: 'In Progress', completed: 'Completed', cancelled: 'Cancelled' };
-  const colors = { pending: '#C8A84B', confirmed: '#2A9D8F', in_progress: '#2563EB', completed: '#6B7280', cancelled: '#E63946' };
+  const labels = { pending: 'Pending', quoted: 'Quoted', confirmed: 'Confirmed', in_progress: 'In Progress', completed: 'Completed', cancelled: 'Cancelled' };
+  const colors = { pending: '#C8A84B', quoted: '#C8A84B', confirmed: '#2A9D8F', in_progress: '#2563EB', completed: '#6B7280', cancelled: '#E63946' };
   return `<span style="color:${colors[status] || '#666'};font-weight:700;">${escapeHtml(labels[status] || status)}</span>`;
 }
 
@@ -353,7 +441,7 @@ export async function loadProviderDashboardData() {
     pdLoadVerificationStatus();
     const bookings = bookingsRes.ok ? await bookingsRes.json() : [];
 
-    const upcoming = bookings.filter(b => ['pending', 'confirmed', 'in_progress'].includes(b.status));
+    const upcoming = bookings.filter(b => ['pending', 'quoted', 'confirmed', 'in_progress'].includes(b.status));
     const activeClients = new Set(bookings.map(b => b.customer_id)).size;
 
     const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
@@ -388,13 +476,19 @@ export async function loadProviderDashboardData() {
               description: b.description ? escapeHtml(b.description) : '',
               location: escapeHtml(b.location || 'Location TBC'),
             };
-            const actions = pdJobActions(b.id, b.status);
+            const actions = pdJobActions(b);
+            // WI-46: an open booking with no quote yet shows the deposit
+            // (already paid, not the job's price); once quoted, the real
+            // total is deposit + the provider's own remaining figure.
+            const amountLabel = b.quoted_amount
+              ? 'KES ' + (Number(b.quoted_amount) + Number(b.deposit_amount || 0)).toLocaleString()
+              : (b.deposit_amount ? 'Deposit: KES ' + Number(b.deposit_amount).toLocaleString() : '—');
             return `
             <div style="display:flex;justify-content:space-between;gap:12px;padding:14px;border-radius:12px;background:var(--sur2);flex-wrap:wrap;">
               <div><div style="font-size:13px;font-weight:600;">${b.service_category.charAt(0).toUpperCase() + b.service_category.slice(1)}${b.description ? ' - ' + b.description : ''}</div><div style="font-size:11px;color:var(--stone);">${b.location || 'Location TBC'} · ${when}</div>
                 ${actions ? `<div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap;">${actions}</div>` : ''}
               </div>
-              <div style="text-align:right;"><div style="font-size:12px;">${pdStatusLabel(b.status)}</div><div style="font-size:12px;color:var(--stone);">${b.quoted_amount ? 'KES ' + Number(b.quoted_amount).toLocaleString() : '—'}</div></div>
+              <div style="text-align:right;"><div style="font-size:12px;">${pdStatusLabel(b.status)}</div><div style="font-size:12px;color:var(--stone);">${amountLabel}</div></div>
             </div>`;
           }).join('')
         : '<div style="color:var(--stone);font-size:13px;padding:20px 0;">No upcoming requests yet.</div>';

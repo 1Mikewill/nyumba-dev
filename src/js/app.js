@@ -229,6 +229,7 @@ import {
   submitServiceRequest as _submitServiceRequest, payForServiceRequest, openJoinAsProvider,
   openEmergencyBooking as _openEmergencyBooking, assignProviderForProblem,
   svcBookingStatusBadge, loadMyServiceBookings, renderMyServiceBookings, paySvcBooking,
+  paySvcDeposit, approveSvcQuote, markSvcDone, requestSvcRefund,
   cancelSvcBooking, reviewSvcBooking, initTrackMap, updateProviderMarker, getLiveSocket,
   openTracking, closeTracking, trackStatusLabel, applyTrackStatus, getTrackMapState,
   startProviderLocationSharing, stopProviderLocationSharing, contactProvider,
@@ -267,6 +268,10 @@ window.payForServiceRequest = payForServiceRequest;
 window.openJoinAsProvider = openJoinAsProvider;
 window.assignProviderForProblem = assignProviderForProblem;
 window.paySvcBooking = paySvcBooking;
+window.paySvcDeposit = paySvcDeposit;
+window.approveSvcQuote = approveSvcQuote;
+window.markSvcDone = markSvcDone;
+window.requestSvcRefund = requestSvcRefund;
 window.cancelSvcBooking = cancelSvcBooking;
 window.reviewSvcBooking = reviewSvcBooking;
 window.getLiveSocket = getLiveSocket;

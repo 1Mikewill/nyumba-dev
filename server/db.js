@@ -611,6 +611,41 @@ export async function initExtendedDB() {
     t.timestamps(true, true);
   });
 
+  // WI-46: deposit + provider-quote flow for open/custom bookings (a
+  // provider or category picked with no fixed service_item_id -- catalog
+  // items keep their existing, already-known-price flow untouched).
+  // deposit_amount is charged at request time instead of a guessed
+  // quoted_amount; quoted_amount is repurposed, for these open bookings
+  // only, to mean "the remaining balance after the deposit" once the
+  // provider actually quotes it -- catalog-item bookings keep quoted_amount
+  // meaning the item's own price, unchanged. provider_confirmed_at /
+  // customer_confirmed_at are each side's own independent "job done" mark;
+  // the booking only reaches 'completed' once both are set.
+  if (await has('service_bookings') && !await db.schema.hasColumn('service_bookings', 'deposit_amount')) {
+    await db.schema.alterTable('service_bookings', t => {
+      t.decimal('deposit_amount', 10, 2);
+      t.timestamp('provider_confirmed_at');
+      t.timestamp('customer_confirmed_at');
+    });
+  }
+
+  // One table, one admin queue, for both "customer wants the deposit back
+  // after rejecting a quote" and "provider says the job's done, customer
+  // disagrees" -- same claim+evidence+admin-resolution shape, distinguished
+  // only by `kind` and which resolution action it triggers.
+  if (!await has('service_booking_disputes')) await db.schema.createTable('service_booking_disputes', t => {
+    t.increments('id');
+    t.integer('booking_id').notNullable();
+    t.string('kind').notNullable(); // deposit_refund, completion_dispute
+    t.integer('raised_by').notNullable();
+    t.text('reason');
+    t.json('evidence_urls').defaultTo('[]');
+    t.string('status').defaultTo('pending'); // pending, approved, rejected
+    t.text('admin_notes');
+    t.integer('resolved_by');
+    t.timestamps(true, true);
+  });
+
   // Captured once at request time (Places Autocomplete pick, or an explicit
   // "Use my current location" tap) -- a real, precise job-site pin instead of
   // re-geocoding the free-text `location` on every tracking-map open, which

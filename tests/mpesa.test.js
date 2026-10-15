@@ -225,7 +225,7 @@ describe('POST /api/mpesa/stk -- service_bookings and rent_payments money safety
       user_id: provider.id, name: 'Test Provider', phone: '0712345678', skills: JSON.stringify(['plumbing']),
     }).returning('id');
     const [{ id: serviceBookingId }] = await db('service_bookings').insert({
-      reference: 'SVC-TEST-1', provider_id: providerId, service_category: 'plumbing', quoted_amount: 4000, payment_status: 'unpaid',
+      reference: 'SVC-TEST-1', provider_id: providerId, service_item_id: 1, service_category: 'plumbing', quoted_amount: 4000, payment_status: 'unpaid',
     }).returning('id');
 
     const res = await request(app).post('/api/mpesa/stk')
@@ -306,7 +306,7 @@ describe('POST /api/mpesa/callback -- service_bookings and rent_payments ledger 
       user_id: provider.id, name: 'Test Provider', phone: '0712345678', skills: JSON.stringify(['plumbing']),
     }).returning('id');
     const [{ id: serviceBookingId }] = await db('service_bookings').insert({
-      reference: 'SVC-CB-1', provider_id: providerId, service_category: 'plumbing', quoted_amount: 4000, payment_status: 'unpaid',
+      reference: 'SVC-CB-1', provider_id: providerId, service_item_id: 1, service_category: 'plumbing', quoted_amount: 4000, payment_status: 'unpaid',
     }).returning('id');
     await db('mpesa_transactions').insert({
       checkout_request_id: 'SVC_PENDING', merchant_request_id: 'ms1', phone: '254708374149',
@@ -342,7 +342,7 @@ describe('POST /api/mpesa/callback -- service_bookings and rent_payments ledger 
       user_id: provider.id, name: 'Test Provider', phone: '0712345678', skills: JSON.stringify(['plumbing']),
     }).returning('id');
     const [{ id: serviceBookingId }] = await db('service_bookings').insert({
-      reference: 'SVC-CB-COMPLETED', provider_id: providerId, service_category: 'plumbing',
+      reference: 'SVC-CB-COMPLETED', provider_id: providerId, service_item_id: 1, service_category: 'plumbing',
       quoted_amount: 5000, payment_status: 'unpaid', status: 'completed',
     }).returning('id');
     await db('mpesa_transactions').insert({
@@ -425,7 +425,7 @@ describe('POST /api/mpesa/callback -- service_bookings and rent_payments ledger 
       user_id: provider.id, name: 'Test Provider', phone: '0712345678', skills: JSON.stringify(['plumbing']),
     }).returning('id');
     const [{ id: serviceBookingId }] = await db('service_bookings').insert({
-      reference: 'SVC-CB-DBL', provider_id: providerId, service_category: 'plumbing', quoted_amount: 1200, payment_status: 'unpaid',
+      reference: 'SVC-CB-DBL', provider_id: providerId, service_item_id: 1, service_category: 'plumbing', quoted_amount: 1200, payment_status: 'unpaid',
     }).returning('id');
     await db('mpesa_transactions').insert({
       checkout_request_id: 'SVC_DBL_PENDING', merchant_request_id: 'ms3', phone: '254708374149',
@@ -451,7 +451,7 @@ describe('POST /api/mpesa/query -- generalized across source tables', () => {
       user_id: provider.id, name: 'Test Provider', phone: '0712345678', skills: JSON.stringify(['plumbing']),
     }).returning('id');
     const [{ id: serviceBookingId }] = await db('service_bookings').insert({
-      reference: 'SVC-Q-1', provider_id: providerId, service_category: 'plumbing', quoted_amount: 3300, payment_status: 'unpaid',
+      reference: 'SVC-Q-1', provider_id: providerId, service_item_id: 1, service_category: 'plumbing', quoted_amount: 3300, payment_status: 'unpaid',
     }).returning('id');
     await db('mpesa_transactions').insert({
       checkout_request_id: 'SVC_QUERY_1', merchant_request_id: 'msq1', phone: '254708374149',

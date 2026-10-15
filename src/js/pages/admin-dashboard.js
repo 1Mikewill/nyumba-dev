@@ -26,6 +26,7 @@ import { loadAdminCommissions, adminCommissionsPage, adminSetCommissionStatus, a
 import { loadAdminPayouts, adminPayoutsPage, adminApprovePayout, adminRejectPayout, adminSetPayoutTab } from '../admin-payouts.js';
 import { loadAdminLedgerAccounts, adminRunLedgerReconcile } from '../admin-ledger.js';
 import { loadAdminProviders, adminProvidersSearch, adminProvidersFilterVerified, adminProvidersPage, adminToggleProviderVerified, loadAdminProviderVerifications, adminProviderVerificationsPage, adminSetProviderVerificationStatus, adminRejectProviderVerification, adminSetProviderVerificationTab, adminDownloadProviderVerificationFile } from '../admin-providers.js';
+import { loadAdminServiceDisputes, adminServiceDisputesPage, adminSetServiceDisputeStatus, adminRejectServiceDispute, adminSetServiceDisputeTab, adminDownloadServiceDisputeEvidence } from '../admin-service-disputes.js';
 import { loadAdminBookings, adminBookingsSearch, adminBookingsFilterStatus, adminBookingsFilterPayment, adminBookingsPage } from '../admin-bookings.js';
 import { loadAdminMpesa, adminMpesaSearch, adminMpesaFilterStatus, adminMpesaPage } from '../admin-mpesa.js';
 import { loadAdminAudit, adminAuditFilterAction, adminAuditPage } from '../admin-audit.js';
@@ -187,6 +188,11 @@ window.adminProviderVerificationsPage = adminProviderVerificationsPage;
 window.adminSetProviderVerificationStatus = adminSetProviderVerificationStatus;
 window.adminRejectProviderVerification = adminRejectProviderVerification;
 window.adminDownloadProviderVerificationFile = adminDownloadProviderVerificationFile;
+window.adminServiceDisputesPage = adminServiceDisputesPage;
+window.adminSetServiceDisputeStatus = adminSetServiceDisputeStatus;
+window.adminRejectServiceDispute = adminRejectServiceDispute;
+window.adminSetServiceDisputeTab = adminSetServiceDisputeTab;
+window.adminDownloadServiceDisputeEvidence = adminDownloadServiceDisputeEvidence;
 window.adminUsersSearch = adminUsersSearch;
 window.adminUsersFilterRole = adminUsersFilterRole;
 window.adminUsersFilterSuspended = adminUsersFilterSuspended;
@@ -426,6 +432,22 @@ export function renderAdminDashboardPage() {
           <span id="ad-providers-page-info" style="font-size:12px;color:var(--stone);">0–0 of 0</span>
           <button class="btn bg" id="ad-providers-next" style="font-size:12px;" onclick="adminProvidersPage(1)">Next →</button>
         </div>
+
+        <div style="margin:32px 0 16px;border-top:1px solid var(--bdr);padding-top:24px;">
+          <div class="st" style="margin-bottom:4px;font-size:16px;">Service Booking <span>Disputes</span></div>
+          <div class="ssub">A customer's deposit-refund request after rejecting a quote, or a provider's proof on a job the customer won't confirm. Approving a refund reverses the deposit and credits the customer's own balance; approving a completion dispute confirms the job on the customer's behalf.</div>
+        </div>
+        <div style="display:flex;gap:8px;margin-bottom:20px;">
+          <div class="ad-service-dispute-tab ad-tab-active" style="cursor:pointer;padding:8px 16px;border-radius:8px;background:var(--sur2);font-size:13px;font-weight:600;" onclick="adminSetServiceDisputeTab('pending', this)">Pending</div>
+          <div class="ad-service-dispute-tab" style="cursor:pointer;padding:8px 16px;border-radius:8px;font-size:13px;font-weight:600;color:var(--stone);" onclick="adminSetServiceDisputeTab('approved', this)">Approved</div>
+          <div class="ad-service-dispute-tab" style="cursor:pointer;padding:8px 16px;border-radius:8px;font-size:13px;font-weight:600;color:var(--stone);" onclick="adminSetServiceDisputeTab('rejected', this)">Rejected</div>
+        </div>
+        <div id="ad-service-disputes"></div>
+        <div style="display:flex;justify-content:center;align-items:center;gap:16px;margin-top:16px;">
+          <button class="btn bg" id="ad-service-disputes-prev" style="font-size:12px;" onclick="adminServiceDisputesPage(-1)">← Prev</button>
+          <span id="ad-service-disputes-page-info" style="font-size:12px;color:var(--stone);">0–0 of 0</span>
+          <button class="btn bg" id="ad-service-disputes-next" style="font-size:12px;" onclick="adminServiceDisputesPage(1)">Next →</button>
+        </div>
       </div>
 
       <div id="ad-section-bookings" class="ldp-view">
@@ -644,6 +666,7 @@ export function renderAdminDashboardPage() {
   loadAdminLicences('pending');
   loadAdminVerifications('pending');
   loadAdminProviderVerifications('pending');
+  loadAdminServiceDisputes('pending');
   loadAdminCommissions('pending');
   loadAdminPayouts('pending_approval');
 }
