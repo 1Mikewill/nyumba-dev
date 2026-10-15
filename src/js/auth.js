@@ -217,8 +217,14 @@ export function updateNavAuthButton(){
     'nav-bookings-btn-mobile': ['buyer', 'agent', 'landlord'],
     'nav-agentcrm-btn': ['agent'],
     'nav-agentcrm-btn-mobile': ['agent'],
-    'nav-list-btn': ['agent', 'landlord', 'admin'],
-    'nav-list-btn-mobile': ['agent', 'landlord', 'admin'],
+    // A host already has their own "+ Add a Property" entry point inside the
+    // Host Dashboard -- this is the global nav/hamburger shortcut to the same
+    // openAddBuildingModal() flow, which already supports hosts correctly
+    // (type defaults to 'stay', confirmed working end to end). Missing here
+    // since the host role (d73a506) landed one day before this role-visibility
+    // map was introduced (ad3c29e) and host was never folded in.
+    'nav-list-btn': ['agent', 'landlord', 'host', 'admin'],
+    'nav-list-btn-mobile': ['agent', 'landlord', 'host', 'admin'],
   };
   Object.keys(roleVisibility).forEach(function(id){
     if (!loggedIn) return; // already hidden above
