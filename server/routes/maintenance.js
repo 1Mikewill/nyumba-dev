@@ -95,14 +95,14 @@ router.patch('/:id', requireAuth, async (req, res) => {
     // describes.
     if (row.landlord_id && status !== undefined) {
       await logLandlordActivity(db, row.landlord_id, 'maintenance_status_change', {
-        maintenance_id: row.id, title: row.title, from: row.status, to: status,
+        maintenance_id: row.id, title: row.title, from: row.status, to: status, listing_id: row.listing_id,
       });
     }
     // A real assignment -- separate activity-feed entry from a status
     // change, since this can happen with status left untouched.
     if (row.landlord_id && assignedProvider) {
       await logLandlordActivity(db, row.landlord_id, 'maintenance_provider_assigned', {
-        maintenance_id: row.id, title: row.title, provider_name: assignedProvider.name,
+        maintenance_id: row.id, title: row.title, provider_name: assignedProvider.name, listing_id: row.listing_id,
       });
     }
     res.json({ message: 'Updated' });

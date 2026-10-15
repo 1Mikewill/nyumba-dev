@@ -139,6 +139,7 @@ import {
 } from './ui-primitives.js';
 import { escapeHtml } from './rendering.js';
 import { ldpTenantInitials } from './landlord.js';
+import { downloadCsv } from './download.js';
 
 // ══════════════════════════════════════════════════════════════
 // AGENT CRM — Lead Pipeline, Viewings, Commissions, EARB, Performance
@@ -171,6 +172,9 @@ let CRM_VIEWINGS = [];
 let CRM_COMMISSIONS = [];
 let CRM_LISTINGS = [];
 let CRM_LOADED = false;
+// WI-47: the server's own stats object, not a client-computed estimate --
+// same reasoning as the ledger balance tiles elsewhere in this app.
+let CRM_COMMISSION_STATS = { earned_this_month: 0, pending_total: 0 };
 
 async function loadCRMData(force) {
   if (CRM_LOADED && !force) return;
@@ -185,6 +189,7 @@ async function loadCRMData(force) {
     CRM_VIEWINGS = viewingsRes.ok ? await viewingsRes.json() : [];
     const commData = commRes.ok ? await commRes.json() : { commissions: [] };
     CRM_COMMISSIONS = commData.commissions || [];
+    CRM_COMMISSION_STATS = commData.stats || CRM_COMMISSION_STATS;
     CRM_LISTINGS = listingsRes.ok ? await listingsRes.json() : [];
     // Feeds openShareModal()/shareTo*() -- they all read a real listing from
     // REAL_PROPERTIES_CACHE by id. Without this, sharing one of the agent's
@@ -263,11 +268,26 @@ function renderMyListings() {
 
 function agpUpdateBadges() {
   const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
-  set('agp-badge-leads', CRM_LEADS.filter(l => l.stage === 'new_inquiry').length);
-  set('agp-badge-viewings', CRM_VIEWINGS.filter(v => v.status === 'pending').length);
+  const newLeads = CRM_LEADS.filter(l => l.stage === 'new_inquiry').length;
+  const pendingViewings = CRM_VIEWINGS.filter(v => v.status === 'pending').length;
+  set('agp-badge-leads', newLeads);
+  set('agp-badge-viewings', pendingViewings);
   const name = (window.currentUser && window.currentUser.name) || 'Agent';
   set('agp-user-name', name);
   { const av = document.getElementById('agp-user-avatar'); if (av) av.innerHTML = avatarHtml(name, window.currentUser?.avatar_url); }
+
+  // WI-47: a real, data-driven line instead of the same fixed sentence
+  // every time -- same shape as Provider/Host Dashboard's own subtitle,
+  // built from data this function already has in hand.
+  const info = document.getElementById('agp-topbar-info');
+  if (info) {
+    const parts = [];
+    if (newLeads > 0) parts.push(newLeads + (newLeads === 1 ? ' new lead' : ' new leads'));
+    if (pendingViewings > 0) parts.push(pendingViewings + (pendingViewings === 1 ? ' viewing pending' : ' viewings pending'));
+    const sub = parts.length ? parts.join(' · ') : 'Lead pipeline, commissions, viewings & EARB compliance';
+    info.innerHTML = '<div class="ldp-topbar-title">OMARI Agent CRM</div>'
+      + '<div class="ldp-topbar-sub">' + sub + '</div>';
+  }
 }
 
 // Verified ring on the dashboard avatar. Uses the licence status, the same source admin approval
@@ -607,6 +627,12 @@ async function commLoadBalance() {
   } catch (err) { console.error('Failed to load commission balance:', err); }
 }
 
+export async function commExportCsv() {
+  try {
+    await downloadCsv('/api/crm/commissions.csv', `omari-commissions-${new Date().getFullYear()}.csv`, crmAuthHeaders());
+  } catch (err) { console.error(err); T('Unable to export — check your connection'); }
+}
+
 export async function commWithdraw() {
   const availEl = document.getElementById('comm-balance-available');
   const amountStr = prompt('Withdraw how much? (KES)' + (availEl ? '\nAvailable: ' + availEl.textContent : ''));
@@ -637,6 +663,12 @@ export function renderPerformance() {
   set('perf-closed',      closed);
   set('perf-conversion',  conv + '%');
   set('perf-commission',  'KES ' + fmtM(commEarned));
+
+  // WI-47: Balance Overview card's Outstanding/Monthly Revenue -- the
+  // server's own stats.pending_total/earned_this_month (crm.js), already
+  // computed, just never painted anywhere before this.
+  set('comm-balance-outstanding', 'KES ' + Number(CRM_COMMISSION_STATS.pending_total || 0).toLocaleString());
+  set('comm-balance-monthly', 'KES ' + Number(CRM_COMMISSION_STATS.earned_this_month || 0).toLocaleString());
 
   // Lead sources bar chart
   const sources = {};

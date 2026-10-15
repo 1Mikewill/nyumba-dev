@@ -106,7 +106,7 @@ describe('PATCH /api/maintenance/:id -- real provider assignment', () => {
 
     const rows = await db('landlord_activity').where({ landlord_id: landlord.id, type: 'maintenance_provider_assigned' });
     expect(rows).toHaveLength(1);
-    expect(rows[0].payload).toMatchObject({ maintenance_id: maintId, provider_name: 'Real Plumber Co' });
+    expect(rows[0].payload).toMatchObject({ maintenance_id: maintId, provider_name: 'Real Plumber Co', listing_id: listingId });
     // The existing status-change logging must not fire just because
     // provider_id was the only thing sent.
     expect(await db('landlord_activity').where({ type: 'maintenance_status_change' }).count('id as n').first().then(r => Number(r.n))).toBe(0);

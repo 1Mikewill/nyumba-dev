@@ -628,6 +628,14 @@ export async function initExtendedDB() {
       t.timestamp('customer_confirmed_at');
     });
   }
+  // WI-47: set once, the moment a booking's status first reaches 'confirmed'
+  // (catalog-item bookings via the generic status route, open bookings via
+  // /approve-quote) -- gives the provider revenue aggregation a stable
+  // "when was this really committed" instant that the booking's own status
+  // (which keeps moving forward afterward) can't provide on its own.
+  if (await has('service_bookings') && !await db.schema.hasColumn('service_bookings', 'confirmed_at')) {
+    await db.schema.alterTable('service_bookings', t => { t.timestamp('confirmed_at'); });
+  }
 
   // One table, one admin queue, for both "customer wants the deposit back
   // after rejecting a quote" and "provider says the job's done, customer

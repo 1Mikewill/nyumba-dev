@@ -257,3 +257,67 @@ describe('the generic status route no longer skips the quote step for an open bo
     expect(res.body.error).toMatch(/confirm-done/);
   });
 });
+
+// WI-47: GET /providers/me's monthly_revenue/outstanding aggregation --
+// nothing computed either of these for a provider before this.
+describe('GET /api/services/market/providers/me -- monthly_revenue and outstanding', () => {
+  it('sums deposit+quoted for bookings confirmed this month, excludes other months and un-confirmed bookings', async () => {
+    const providerUser = await makeAuthedUser({ role: 'provider' });
+    const [{ id: providerId }] = await db('service_providers').insert({
+      user_id: providerUser.user.id, name: 'Revenue Test Provider', phone: '0712345678', skills: JSON.stringify(['plumbing']),
+    }).returning('id');
+    const customer = await makeAuthedUser({ role: 'buyer' });
+    const now = new Date();
+    const lastMonth = new Date(now.getFullYear(), now.getMonth() - 1, 15);
+
+    // Confirmed this month -- counts.
+    await db('service_bookings').insert({
+      reference: 'REV-THIS-MONTH', customer_id: customer.user.id, provider_id: providerId, service_category: 'plumbing',
+      location: 'Nairobi', scheduled_at: new Date(), deposit_amount: 200, quoted_amount: 4700,
+      status: 'confirmed', confirmed_at: now,
+    });
+    // Confirmed last month -- excluded.
+    await db('service_bookings').insert({
+      reference: 'REV-LAST-MONTH', customer_id: customer.user.id, provider_id: providerId, service_category: 'plumbing',
+      location: 'Nairobi', scheduled_at: lastMonth, deposit_amount: 200, quoted_amount: 9000,
+      status: 'confirmed', confirmed_at: lastMonth,
+    });
+    // Still pending, never confirmed -- excluded (confirmed_at is null).
+    await db('service_bookings').insert({
+      reference: 'REV-PENDING', customer_id: customer.user.id, provider_id: providerId, service_category: 'plumbing',
+      location: 'Nairobi', scheduled_at: new Date(), deposit_amount: 200, payment_status: 'paid', status: 'pending',
+    });
+
+    const res = await request(app).get('/api/services/market/providers/me').set('Authorization', `Bearer ${providerUser.token}`);
+    expect(res.status).toBe(200);
+    expect(res.body.monthly_revenue).toBe(4900); // 200 + 4700, this month only
+  });
+
+  it('sums deposit_amount for bookings still waiting on their deposit, excludes paid or non-pending ones', async () => {
+    const providerUser = await makeAuthedUser({ role: 'provider' });
+    const [{ id: providerId }] = await db('service_providers').insert({
+      user_id: providerUser.user.id, name: 'Outstanding Test Provider', phone: '0712345678', skills: JSON.stringify(['plumbing']),
+    }).returning('id');
+    const customer = await makeAuthedUser({ role: 'buyer' });
+
+    // Pending, deposit unpaid -- counts.
+    await db('service_bookings').insert({
+      reference: 'OUT-UNPAID', customer_id: customer.user.id, provider_id: providerId, service_category: 'plumbing',
+      location: 'Nairobi', scheduled_at: new Date(), deposit_amount: 200, payment_status: 'unpaid', status: 'pending',
+    });
+    // Pending, deposit already paid -- excluded.
+    await db('service_bookings').insert({
+      reference: 'OUT-PAID', customer_id: customer.user.id, provider_id: providerId, service_category: 'plumbing',
+      location: 'Nairobi', scheduled_at: new Date(), deposit_amount: 300, payment_status: 'paid', status: 'pending',
+    });
+    // Already confirmed -- excluded, not pending any more.
+    await db('service_bookings').insert({
+      reference: 'OUT-CONFIRMED', customer_id: customer.user.id, provider_id: providerId, service_category: 'plumbing',
+      location: 'Nairobi', scheduled_at: new Date(), deposit_amount: 400, payment_status: 'paid', status: 'confirmed', confirmed_at: new Date(),
+    });
+
+    const res = await request(app).get('/api/services/market/providers/me').set('Authorization', `Bearer ${providerUser.token}`);
+    expect(res.status).toBe(200);
+    expect(res.body.outstanding).toBe(200);
+  });
+});

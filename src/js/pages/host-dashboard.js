@@ -303,7 +303,7 @@ function hdNav(navEl, viewId) {
   if (target) target.classList.add('active');
 
   const titles = {
-    'hd-dashboard': ['Host Dashboard', 'Manage your rooms and room types across every property you operate.'],
+    'hd-dashboard': ['Host Dashboard', hdDashboardSubtitle()],
     'hd-sharing': ['Listings & Sharing', 'Activate a room type for stay bookings and share its direct link.'],
     'hd-bookings': ['Bookings', 'Every booking request across your room types, newest first.'],
     'hd-facilities': ['Facilities', 'Bookable extras guests can add to their stay.'],
@@ -316,6 +316,26 @@ function hdNav(navEl, viewId) {
   }
 }
 window.hdNav = hdNav;
+
+// WI-47: a real, data-driven line instead of the same fixed sentence every
+// time -- mirrors Provider Dashboard's own pdDashboardSubtitle(). Fed by
+// app.js's loadHostDashboard() via hdSetTopbarStats() below, since that's
+// where the real stats (GET /api/stays/ext/host-dashboard) already live --
+// no new fetch here.
+let _hdBookingsMonth = 0, _hdOccupancyPct = 0;
+function hdDashboardSubtitle() {
+  if (_hdBookingsMonth === 0) return 'Manage your rooms and room types across every property you operate.';
+  return _hdBookingsMonth + (_hdBookingsMonth === 1 ? ' booking' : ' bookings') + ' this month · ' + _hdOccupancyPct + '% occupancy.';
+}
+export function hdSetTopbarStats(bookingsMonth, occupancyPct) {
+  _hdBookingsMonth = bookingsMonth; _hdOccupancyPct = occupancyPct;
+  const dash = document.getElementById('hd-dashboard');
+  const info = document.getElementById('hd-topbar-info');
+  if (dash && info && dash.classList.contains('active')) {
+    info.innerHTML = '<div class="ldp-topbar-title">Host Dashboard</div>'
+      + '<div class="ldp-topbar-sub">' + hdDashboardSubtitle() + '</div>';
+  }
+}
 
 // Leaves the host portal and goes back to the public site. Mirrors
 // closeProviderPortal()/closeLandlordPortal().

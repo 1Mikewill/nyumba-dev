@@ -9,6 +9,7 @@ import { requireAuth, requireRole } from '../middleware/auth.js';
 import { isValidKenyanPhone } from '../phone.js';
 import { releaseEntriesForSource, postLedgerTransaction } from '../ledger.js';
 import { reportError } from '../errors.js';
+import { csvRow, sendCsv } from '../csv.js';
 
 const router = Router();
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -128,7 +129,30 @@ router.get('/providers/me', requireAuth, async (req, res) => {
     const provider = await db('service_providers').where({ user_id: req.user.id }).first();
     if (!provider) return res.status(404).json({ error: 'Not a provider' });
     const items = await db('provider_services').where({ provider_id: provider.id }).orderBy('created_at', 'desc');
-    res.json({ ...provider, items });
+
+    // WI-47: monthly_revenue/outstanding didn't exist for a provider anywhere
+    // before this. monthly_revenue sums (deposit_amount + quoted_amount) for
+    // every booking whose quote was approved this calendar month --
+    // confirmed_at (set the moment status first reaches 'confirmed', below)
+    // is what makes "this month" well-defined; a booking's own status can
+    // move on to in_progress/completed later without confirmed_at changing.
+    // This number is an estimate where it includes an open booking's
+    // quoted_amount -- that portion is paid directly to the provider outside
+    // the app, not verified by OMARI the way a catalog-item's full price or
+    // the deposit itself are. outstanding sums deposit_amount for requests
+    // still waiting on that deposit to be paid.
+    const now = new Date();
+    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+    const [{ monthly_revenue }] = await db('service_bookings')
+      .where({ provider_id: provider.id })
+      .where('confirmed_at', '>=', monthStart)
+      .sum({ monthly_revenue: db.raw('coalesce(deposit_amount, 0) + coalesce(quoted_amount, 0)') });
+    const [{ outstanding }] = await db('service_bookings')
+      .where({ provider_id: provider.id, status: 'pending' })
+      .whereNot('payment_status', 'paid')
+      .sum({ outstanding: db.raw('coalesce(deposit_amount, 0)') });
+
+    res.json({ ...provider, items, monthly_revenue: Number(monthly_revenue) || 0, outstanding: Number(outstanding) || 0 });
   } catch (err) { reportError(err, { route: 'GET /api/services/market/providers/me', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
@@ -350,6 +374,33 @@ router.get('/bookings/provider', requireAuth, async (req, res) => {
   } catch (err) { reportError(err, { route: 'GET /api/services/market/bookings/provider', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
+// GET /api/services/market/bookings/provider.csv — WI-47, job history export.
+// Registered before the plain /bookings/provider route's ':id' sibling below
+// so 'provider.csv' can't be swallowed as an :id. Joins the customer's real
+// name in -- the JSON route above doesn't need it (the frontend already has
+// other ways to show who's who), but a bare numeric customer_id is useless
+// in a file meant to be opened in a spreadsheet.
+router.get('/bookings/provider.csv', requireAuth, async (req, res) => {
+  try {
+    const provider = await db('service_providers').where({ user_id: req.user.id }).first();
+    if (!provider) return res.status(404).json({ error: 'Not a provider' });
+    const rows = await db('service_bookings as b')
+      .leftJoin('users as u', 'b.customer_id', 'u.id')
+      .where('b.provider_id', provider.id)
+      .orderBy('b.scheduled_at', 'desc')
+      .select('b.scheduled_at', 'u.name as customer_name', 'b.service_category', 'b.deposit_amount', 'b.quoted_amount', 'b.final_amount', 'b.status', 'b.payment_status');
+    const lines = [
+      csvRow(['Date', 'Customer', 'Category', 'Deposit', 'Quoted/Remaining', 'Final Amount', 'Status', 'Payment Status']),
+      ...rows.map(r => csvRow([
+        r.scheduled_at ? new Date(r.scheduled_at).toISOString().slice(0, 10) : '',
+        r.customer_name || '', r.service_category, r.deposit_amount ?? '', r.quoted_amount ?? '', r.final_amount ?? '',
+        r.status, r.payment_status,
+      ])),
+    ];
+    sendCsv(res, `omari-job-history-${new Date().getFullYear()}.csv`, lines);
+  } catch (err) { reportError(err, { route: 'GET /api/services/market/bookings/provider.csv', userId: req.user.id }); res.status(500).json({ error: err.message }); }
+});
+
 // GET /api/services/market/bookings/:id — one booking + its provider's live
 // position, for the tracking map. Registered after the /bookings/provider
 // literal route above so ':id' can't shadow it.
@@ -527,6 +578,11 @@ router.patch('/bookings/:id/status', requireAuth, async (req, res) => {
 
       const update = { status, updated_at: new Date() };
       if (final_amount !== undefined) update.final_amount = Number(final_amount);
+      // WI-47: only a catalog-item booking ever reaches 'confirmed' through
+      // this generic route (the guard above sends an open booking to
+      // /approve-quote instead), so this is always its real quote-approval
+      // moment -- same meaning as /approve-quote's own confirmed_at.
+      if (status === 'confirmed') update.confirmed_at = new Date();
       await trx('service_bookings').where({ id: booking.id }).update(update);
 
       // This can execute only on the one valid in_progress -> completed
@@ -598,7 +654,7 @@ router.patch('/bookings/:id/approve-quote', requireAuth, async (req, res) => {
       if (booking.customer_id !== req.user.id) { const err = new Error('Only the customer who made this request can approve the quote'); err.status = 403; throw err; }
       if (booking.status !== 'quoted') { const err = new Error(`Cannot approve a ${booking.status} booking`); err.status = 409; throw err; }
 
-      await trx('service_bookings').where({ id: booking.id }).update({ status: 'confirmed', updated_at: new Date() });
+      await trx('service_bookings').where({ id: booking.id }).update({ status: 'confirmed', confirmed_at: new Date(), updated_at: new Date() });
 
       const total = Number(booking.deposit_amount) + Number(booking.quoted_amount);
       const trueCommission = +(total * LEDGER_COMMISSION_RATE_SERVICE).toFixed(2);

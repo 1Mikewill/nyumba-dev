@@ -13,7 +13,7 @@ import { renderUserDashboardPage } from './pages/user-dashboard.js';
 import { renderAgentDashboardPage } from './pages/agent-dashboard.js';
 import { renderProviderDashboardPage, loadProviderDashboardData, pdLoadBalance } from './pages/provider-dashboard.js';
 import { renderLandlordDashboardPage } from './pages/landlord-dashboard.js';
-import { renderHostDashboardPage, loadAndRenderHostProperties, loadAndRenderHostFacilities, loadAndRenderHostLinkPicker, hdCloseNotifications } from './pages/host-dashboard.js';
+import { renderHostDashboardPage, loadAndRenderHostProperties, loadAndRenderHostFacilities, loadAndRenderHostLinkPicker, hdCloseNotifications, hdSetTopbarStats } from './pages/host-dashboard.js';
 import { renderAdminDashboardPage } from './pages/admin-dashboard.js';
 import { renderHomePage } from './pages/home.js';
 import { renderStaysPage } from './pages/stays.js';
@@ -179,7 +179,7 @@ import {
   waLeadChat, renderLeadsList, filterLeads, filterLeadsByStage, filterLeadsBySource,
   openLeadDetail, openAddLeadModal, submitNewLead, renderViewings, scheduleViewing,
   markViewingStatus, calcCommissionPreview, renderCommissions, recordCommission,
-  commWithdraw, renderPerformance, submitEARBLicence, runCMAReport,
+  commWithdraw, commExportCsv, renderPerformance, submitEARBLicence, runCMAReport,
   resetAgentCrmCaches, getAgentAIContext,
 } from './agent-crm.js';
 
@@ -207,6 +207,7 @@ window.calcCommissionPreview = calcCommissionPreview;
 window.renderCommissions = renderCommissions;
 window.recordCommission = recordCommission;
 window.commWithdraw = commWithdraw;
+window.commExportCsv = commExportCsv;
 window.renderPerformance = renderPerformance;
 window.submitEARBLicence = submitEARBLicence;
 window.runCMAReport = runCMAReport;
@@ -4293,6 +4294,7 @@ async function loadHostDashboard() {
     set('hs-net-month',   'KES ' + Number(s.net_month || 0).toLocaleString());
     set('hs-bookings',    String(s.bookings_month || 0));
     set('hs-occupancy',   Number(s.occupancy_pct || 0) + '%');
+    hdSetTopbarStats(Number(s.bookings_month || 0), Number(s.occupancy_pct || 0));
   } catch (err) {
     console.error('Failed to load host dashboard:', err);
   }

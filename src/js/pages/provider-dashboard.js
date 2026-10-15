@@ -2,6 +2,7 @@ import { navigate, unlockBodyScroll, closePortalSidebar, setAvatarVerifiedRing, 
 import { avatarHtml } from '../rendering.js';
 import { escapeHtml } from '../rendering.js';
 import { SKILL_OPTIONS as PROVIDER_SKILL_OPTIONS, skillsByCategory } from '../service-skills.js';
+import { downloadCsv } from '../download.js';
 
 function pdAuthHeaders() {
   const token = localStorage.getItem('omari_token');
@@ -36,6 +37,13 @@ async function pdWithdraw() {
   } catch (err) { console.error(err); alert('Unable to reach the server — check your connection'); }
 }
 window.pdWithdraw = pdWithdraw;
+
+async function pdExportCsv() {
+  try {
+    await downloadCsv('/api/services/market/bookings/provider.csv', `omari-job-history-${new Date().getFullYear()}.csv`, pdAuthHeaders());
+  } catch (err) { console.error(err); alert('Unable to export — check your connection'); }
+}
+window.pdExportCsv = pdExportCsv;
 
 // The dashboard's own "Update profile" -- create the provider's real
 // service_providers row on first use (nothing else in the app ever calls
@@ -443,9 +451,17 @@ export async function loadProviderDashboardData() {
 
     const upcoming = bookings.filter(b => ['pending', 'quoted', 'confirmed', 'in_progress'].includes(b.status));
     const activeClients = new Set(bookings.map(b => b.customer_id)).size;
+    _pdUpcomingCount = upcoming.length;
+    pdRefreshTopbarIfOnDashboard();
 
     const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
     set('pd-upcoming-jobs', upcoming.length);
+    // WI-47: real backend aggregation (GET /providers/me), not computed
+    // client-side -- monthly_revenue is explicitly labeled an estimate
+    // since an open booking's remaining amount is paid directly to the
+    // provider outside the app, not something OMARI can verify.
+    set('pd-balance-outstanding', 'KES ' + Number(provider.outstanding || 0).toLocaleString());
+    set('pd-balance-monthly', 'KES ' + Number(provider.monthly_revenue || 0).toLocaleString());
     set('pd-active-clients', activeClients);
     set('pd-rating', provider.rating ? Number(provider.rating).toFixed(1) : '—');
 
@@ -572,7 +588,10 @@ export function renderProviderDashboardPage() {
                 <div style="font-size:11px;color:var(--stone);text-transform:uppercase;letter-spacing:.08em;margin-bottom:10px;">Available Balance</div>
                 <div style="font-size:28px;font-weight:700;color:#2A9D8F;" id="pd-earnings-month">—</div>
                 <div style="font-size:11px;color:var(--stone);margin-top:6px;">Pending: <span id="pd-balance-pending">—</span></div>
+                <div style="font-size:11px;color:var(--stone);margin-top:2px;">Outstanding: <span id="pd-balance-outstanding">—</span></div>
+                <div style="font-size:11px;color:var(--stone);margin-top:2px;">Monthly Revenue (est.): <span id="pd-balance-monthly">—</span></div>
                 <button class="btn bg" style="font-size:11px;padding:6px 12px;margin-top:8px;" onclick="pdWithdraw()">↗ Withdraw</button>
+                <button class="btn bg" style="font-size:11px;padding:6px 12px;margin-top:8px;margin-left:6px;" onclick="pdExportCsv()">⬇ Export</button>
               </div>
               <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:18px;">
                 <div style="font-size:11px;color:var(--stone);text-transform:uppercase;letter-spacing:.08em;margin-bottom:10px;">Active Clients</div>
@@ -639,7 +658,7 @@ function pdNav(navEl, viewId) {
   if (target) target.classList.add('active');
 
   var titles = {
-    'pd-dashboard': ['Provider Dashboard', 'Manage bookings, availability, earnings and client requests.'],
+    'pd-dashboard': ['Provider Dashboard', pdDashboardSubtitle()],
     'pd-availability': ['Availability & Skills', 'Control when you show up in the marketplace, and what for.'],
   };
   var info = document.getElementById('pd-topbar-info');
@@ -651,6 +670,26 @@ function pdNav(navEl, viewId) {
   if (ca) ca.scrollTop = 0;
 }
 window.pdNav = pdNav;
+
+// WI-47: a real, data-driven line instead of the same fixed sentence every
+// time -- mirrors the shape of the Landlord Portal's own topbarFor()
+// (src/js/landlord-portal.js), built from whatever loadProviderDashboardData()
+// already has in hand, no new fetch.
+var _pdUpcomingCount = 0;
+function pdDashboardSubtitle() {
+  if (_pdUpcomingCount === 0) return 'Manage bookings, availability, earnings and client requests.';
+  return _pdUpcomingCount + (_pdUpcomingCount === 1 ? ' job needs' : ' jobs need') + ' your attention right now.';
+}
+// Keeps the topbar in sync when dashboard data refreshes while the provider
+// is already looking at it, not just on the next nav click.
+function pdRefreshTopbarIfOnDashboard() {
+  var dash = document.getElementById('pd-dashboard');
+  var info = document.getElementById('pd-topbar-info');
+  if (dash && info && dash.classList.contains('active')) {
+    info.innerHTML = '<div class="ldp-topbar-title">Provider Dashboard</div>'
+      + '<div class="ldp-topbar-sub">' + pdDashboardSubtitle() + '</div>';
+  }
+}
 
 // Leaves the provider portal and goes back to the public site. The Exit buttons in this file
 // call it by name. It was lost during the Agent CRM extraction, so both buttons silently did

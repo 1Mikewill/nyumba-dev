@@ -291,10 +291,12 @@ export function renderLandlordDashboardPage() {
               <button class="ldp-btn-gold" onclick="ldpGenerateRent()">💳 Generate This Month's Rent</button>
             </div>
             <div class="ldp-card" style="margin-bottom:16px;">
-              <div class="ldp-card-hdr"><div class="ldp-card-title">Your Balance</div></div>
+              <div class="ldp-card-hdr"><div class="ldp-card-title">Balance Overview</div></div>
               <div class="ldp-card-body" style="display:flex;align-items:center;gap:28px;flex-wrap:wrap;">
                 <div><div style="font-size:11px;color:var(--stone);text-transform:uppercase;letter-spacing:.06em;">Available</div><div style="font-size:22px;font-weight:700;color:#2A9D8F;" id="ldp-balance-available">—</div></div>
                 <div><div style="font-size:11px;color:var(--stone);text-transform:uppercase;letter-spacing:.06em;">Pending (held)</div><div style="font-size:22px;font-weight:700;color:var(--dark);" id="ldp-balance-pending">—</div></div>
+                <div><div style="font-size:11px;color:var(--stone);text-transform:uppercase;letter-spacing:.06em;">Outstanding</div><div style="font-size:22px;font-weight:700;color:#C8963C;" id="ldp-balance-outstanding">—</div></div>
+                <div><div style="font-size:11px;color:var(--stone);text-transform:uppercase;letter-spacing:.06em;">Monthly Revenue</div><div style="font-size:22px;font-weight:700;color:var(--dark);" id="ldp-balance-monthly">—</div></div>
                 <button class="ldp-btn-outline" style="margin-left:auto;" onclick="ldpWithdraw()">↗ Withdraw</button>
               </div>
             </div>

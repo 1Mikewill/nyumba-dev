@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { db } from '../db.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { reportError } from '../errors.js';
+import { csvRow, sendCsv } from '../csv.js';
 
 const router = Router();
 
@@ -210,6 +211,25 @@ router.get('/commissions', requireAuth, requireRole('agent', 'admin'), async (re
 
     res.json({ commissions: rows, stats });
   } catch (err) { reportError(err, { route: 'GET /api/crm/commissions', userId: req.user.id }); res.status(500).json({ error: err.message }); }
+});
+
+// GET /api/crm/commissions.csv — WI-47, same shape as the Landlord Income
+// Statement export: the same rows GET /commissions already computes, written
+// out as a real downloadable file instead of only ever showing on screen.
+router.get('/commissions.csv', requireAuth, requireRole('agent', 'admin'), async (req, res) => {
+  try {
+    const rows = await db('commissions').where({ agent_id: req.user.id }).orderBy('created_at', 'desc');
+    const lines = [
+      csvRow(['Date', 'Listing ID', 'Deal Type', 'Property Price', 'Commission Rate', 'Commission Amount', 'Status', 'Expected Date', 'Paid Date']),
+      ...rows.map(r => csvRow([
+        new Date(r.created_at).toISOString().slice(0, 10), r.listing_id ?? '', r.deal_type,
+        r.property_price, r.commission_rate, r.commission_amount, r.status,
+        r.expected_date ? new Date(r.expected_date).toISOString().slice(0, 10) : '',
+        r.paid_date ? new Date(r.paid_date).toISOString().slice(0, 10) : '',
+      ])),
+    ];
+    sendCsv(res, `omari-commissions-${new Date().getFullYear()}.csv`, lines);
+  } catch (err) { reportError(err, { route: 'GET /api/crm/commissions.csv', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 // POST /api/crm/commissions — record a deal
