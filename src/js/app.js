@@ -3515,7 +3515,7 @@ window.unlockBodyScroll = unlockBodyScroll;
 // Shared by both portals -- toggles whichever one is currently open, since
 // the sidebar/backdrop/drawer CSS (.ldp-*) is generic, not portal-specific.
 function togglePortalSidebar() {
-  const portal = document.querySelector('#landlord-portal.open, #agent-portal.open, #provider-portal.open, #admin-portal.open');
+  const portal = document.querySelector('#landlord-portal.open, #agent-portal.open, #provider-portal.open, #admin-portal.open, #host-portal.open');
   if (!portal) return;
   portal.querySelector('.ldp-sidebar')?.classList.toggle('mobile-open');
   portal.querySelector('.ldp-sidebar-backdrop')?.classList.toggle('mobile-open');
@@ -3700,27 +3700,22 @@ function browseLocation(name){
   T(county ? 'Showing properties in '+(isCounty ? county : name+', '+county) : 'Showing all properties — couldn\'t match "'+name+'" to a county');
 }
 
-function toggleCountyDirectory(){
-  var panel = document.getElementById('county-panel');
-  var toggle = document.getElementById('county-toggle-el');
-  var arrow = document.getElementById('county-arrow');
-  if(!panel) return;
-  var open = panel.style.display !== 'none';
-  panel.style.display = open ? 'none' : 'block';
-  if(toggle) toggle.classList.toggle('open', !open);
-  if(arrow) arrow.textContent = open ? '⌄' : '⌃';
-  if(!open && !panel.dataset.rendered){
-    panel.dataset.rendered = '1';
-    panel.innerHTML = COUNTY_DIRECTORY.map(function(c){
-      return '<div class="cpcol">'
-        + '<div class="cpcounty" onclick="browseLocation(\''+c.county.replace(/'/g,"\\'")+'\')">'+c.county+'</div>'
-        + c.towns.map(function(t){ return '<div class="cptown" onclick="browseLocation(\''+t.replace(/'/g,"\\'")+'\')">'+t+'</div>'; }).join('')
-        + '</div>';
-    }).join('');
+window.browseLocation=browseLocation;
+
+// Swaps the hero's "+ More" chip for the real county search input in place
+// -- same compact row, no second floating panel competing with the search
+// bar directly below it for attention.
+function expandHeroCountySearch(){
+  var chip = document.getElementById('hcounty-more-chip');
+  var wrap = document.getElementById('hcounty-search-wrap');
+  if(chip) chip.style.display = 'none';
+  if(wrap){
+    wrap.classList.add('show');
+    var inp = wrap.querySelector('[data-ta-input]');
+    if(inp) inp.focus();
   }
 }
-window.browseLocation=browseLocation;
-window.toggleCountyDirectory=toggleCountyDirectory;
+window.expandHeroCountySearch = expandHeroCountySearch;
 
 // Hero search tabs (Buy / Rent / Stays / Land) -- reassigned, so reached by
 // search.js through a getter rather than a snapshot it could go stale
@@ -4187,6 +4182,46 @@ window.showMapInfoWindow=showMapInfoWindow;
 window.mapSearch=function() { mapSearchPlace(); };
 
 renderAll();
+// The home hero's "+ More" county search -- unlike adv-loc/lp-county/
+// ab-county above, #hcounty-select only exists once renderHomePage() (called
+// from inside renderAll(), just above) has actually run, so this has to come
+// after renderAll() rather than sitting in that same static-markup group.
+// Also add every town from COUNTY_DIRECTORY as its own searchable option --
+// the old footer directory let people click straight to a town, and
+// browseLocation() already resolves a town name to its parent county with
+// no changes needed, so this just gives the typeahead more to search.
+(function(){
+  var hcSel = document.getElementById('hcounty-select');
+  if(hcSel){
+    COUNTY_DIRECTORY.forEach(function(c){
+      c.towns.forEach(function(t){
+        var opt = document.createElement('option');
+        opt.textContent = t;
+        hcSel.appendChild(opt);
+      });
+    });
+  }
+})();
+initCountyTypeahead('hcounty-select');
+(function(){
+  var hcSel = document.getElementById('hcounty-select');
+  if(hcSel) hcSel.addEventListener('change', function(){
+    if(!this.value) return;
+    browseLocation(this.value);
+    // Reset the hero back to its default chip-row state -- otherwise the
+    // search box keeps showing the picked county/town and "+ More" stays
+    // hidden after navigating away, which reads as a stuck filter on a
+    // page that has none. Re-dispatching 'change' re-enters this same
+    // handler once, but with the placeholder's empty value, so the guard
+    // above stops it there instead of looping.
+    this.selectedIndex = 0;
+    this.dispatchEvent(new Event('change', { bubbles: true }));
+    var wrap = document.getElementById('hcounty-search-wrap');
+    var chip = document.getElementById('hcounty-more-chip');
+    if(wrap) wrap.classList.remove('show');
+    if(chip) chip.style.display = '';
+  });
+})();
 calcMortg();
 updateAccSaved();
 loadSavedListingIdsCache().then(refreshSavedHeartIcons);

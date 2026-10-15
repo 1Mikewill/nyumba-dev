@@ -70,7 +70,7 @@
 // close a modal.
 
 import {
-  T, navigate,
+  T, CM, navigate,
   resetSessionScopedCaches, loadSavedListingIdsCache, refreshSavedHeartIcons,
   resetSavedListingIds, updateProfileDisplay,
 } from './ui-primitives.js';
@@ -217,8 +217,15 @@ export function updateNavAuthButton(){
     'nav-bookings-btn-mobile': ['buyer', 'agent', 'landlord'],
     'nav-agentcrm-btn': ['agent'],
     'nav-agentcrm-btn-mobile': ['agent'],
-    'nav-list-btn': ['agent', 'landlord', 'admin'],
-    'nav-list-btn-mobile': ['agent', 'landlord', 'admin'],
+    // A host already has their own "+ Add a Property" entry point inside the
+    // Host Dashboard -- this is the global nav/hamburger shortcut to the List
+    // a Property page, whose own "+ Add a Property" button opens the same
+    // openAddBuildingModal() flow, which already supports hosts correctly
+    // (type defaults to 'stay', confirmed working end to end). Missing here
+    // since the host role (d73a506) landed one day before this role-visibility
+    // map was introduced (ad3c29e) and host was never folded in.
+    'nav-list-btn': ['agent', 'landlord', 'host', 'admin'],
+    'nav-list-btn-mobile': ['agent', 'landlord', 'host', 'admin'],
   };
   Object.keys(roleVisibility).forEach(function(id){
     if (!loggedIn) return; // already hidden above
@@ -243,6 +250,11 @@ export function updateNavAuthButton(){
 }
 
 export function handleSignOut(){
+  // #m-account is created lazily by account-panel.js's ensurePanel(), only
+  // once the panel has actually been opened -- CM() itself does an
+  // unguarded getElementById().classList, so calling it before the panel
+  // has ever existed throws instead of harmlessly no-oping.
+  if(document.getElementById('m-account')) CM('m-account');
   localStorage.removeItem('omari_token');
   window.currentUser = null;
   resetSavedListingIds();

@@ -43,31 +43,31 @@ test('an agent hard-navigating directly to List a Property sees the real form, n
 
 test('Map Search\'s primary action button opens the real booking/enquiry flow for a real listing', async ({ page }) => {
   test.setTimeout(30000);
-  await page.goto('/map-search');
-  // Map Search now renders from real, geocoded listings (loadMapListings(),
+  // Map Search renders from real, geocoded listings (loadMapListings(),
   // GET /api/listings) rather than the old hardcoded PROPS/PROP_COORDS demo
   // set -- but in normal page flow that fetch, like the panel render itself,
   // only happens from inside initOmariMap()'s callback, which only fires
   // once Google's real Maps JS API script has finished loading over the
   // network. That's an external, third-party dependency this test was never
-  // actually about (its own name is about the button's dispatch, not
-  // Google's script availability or LocationIQ's), and it's not just slow in
-  // a CI environment -- a real run here once waited the full 60s budget and
-  // never got a single card, consistent with GitHub Actions' shared runner
-  // IPs hitting some restriction on the Maps API key, not ordinary cold-start
-  // latency. Seeding MAP_LISTINGS/REAL_PROPERTIES_CACHE directly and calling
-  // renderMapPanel() sidesteps that real network dependency (and the
-  // LocationIQ one) entirely, testing exactly what this test is meant to
-  // test regardless of whether either service is reachable in whatever
-  // environment this runs in.
+  // actually about (its own name is about the button's dispatch, not Google's
+  // script availability or LocationIQ's) -- and it's not just a slowness
+  // problem: once VITE_GOOGLE_MAPS_KEY started working reliably in CI, the
+  // real init flow would sometimes finish *during* this test and clobber the
+  // seed below (loadMapListings() unconditionally splices MAP_LISTINGS and
+  // re-renders the panel from whatever /api/listings actually returns),
+  // flipping this from "the script never loads in CI" to "the script loads
+  // and races the seed" -- same underlying issue, just inverted. Aborting the
+  // script request outright removes the dependency in both directions: the
+  // real init flow never fires at all, so the seed below is the only thing
+  // that ever touches MAP_LISTINGS/the panel DOM, deterministically.
+  await page.route('https://maps.googleapis.com/**', route => route.abort());
+  await page.goto('/map-search');
   await page.evaluate(() => {
     const row = { id: 999001, type: 'buy', title: 'Test Villa', price: 15000000, lat: -1.29, lng: 36.82, town: 'Karen', county: 'Nairobi' };
     window.REAL_PROPERTIES_CACHE[row.id] = row;
-    // Clears whatever loadMapListings() already fetched from the real
-    // GET /api/listings before this ran -- the dev/CI database can genuinely
-    // have other live, geocoded listings in it (this suite's own earlier
-    // tests create plenty), and .first() below needs to mean this seeded
-    // row, not whichever real one happens to sort first.
+    // MAP_LISTINGS should already be empty here -- the route block above
+    // means loadMapListings() never runs -- but clearing it defensively
+    // costs nothing and keeps .first() below unambiguous regardless.
     window.MAP_LISTINGS.length = 0;
     window.MAP_LISTINGS.push(row);
     window.renderMapPanel('all');

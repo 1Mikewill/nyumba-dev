@@ -133,6 +133,30 @@ export function renderHomePage() {
           <div class="hstab" onclick="heroSetMode(this,'stays')">🌴 Stays</div>
           <div class="hstab" onclick="heroSetMode(this,'land')">📐 Land</div>
         </div>
+        <div class="hcounty">
+          <span class="hcounty-label"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 22s7-7.2 7-12.6A7 7 0 0 0 5 9.4C5 14.8 12 22 12 22Z"/><circle cx="12" cy="9.4" r="2.4"/></svg>Popular counties</span>
+          <div class="hcounty-chips" id="hcounty-chips">
+            <button type="button" class="hcounty-chip" onclick="browseLocation('Nairobi')">Nairobi</button>
+            <button type="button" class="hcounty-chip" onclick="browseLocation('Mombasa')">Mombasa</button>
+            <button type="button" class="hcounty-chip" onclick="browseLocation('Kiambu')">Kiambu</button>
+            <button type="button" class="hcounty-chip" onclick="browseLocation('Nakuru')">Nakuru</button>
+            <button type="button" class="hcounty-chip" onclick="browseLocation('Kisumu')">Kisumu</button>
+            <button type="button" class="hcounty-chip" onclick="browseLocation('Kajiado')">Kajiado</button>
+            <button type="button" class="hcounty-chip" onclick="browseLocation('Uasin Gishu')">Uasin Gishu</button>
+            <button type="button" class="hcounty-chip" onclick="browseLocation('Kilifi')">Kilifi</button>
+            <button type="button" class="hcounty-chip hcounty-more" id="hcounty-more-chip" onclick="expandHeroCountySearch()">+ More ▾</button>
+          </div>
+          <!-- Hidden until "+ More" is tapped, then county-typeahead.js
+               progressively enhances this select into the same searchable
+               combo already used for Add Property / List Property /
+               Advanced Filters -- the interaction logic is genuinely shared,
+               though the 47-county option list itself is still hand-kept in
+               sync across all four of these selects, same as the other three
+               always were. -->
+          <div class="hcounty-search-wrap" id="hcounty-search-wrap">
+            <select class="hcounty-select-input" id="hcounty-select"><option value="" disabled selected>Search counties…</option><option>Baringo</option><option>Bomet</option><option>Bungoma</option><option>Busia</option><option>Elgeyo-Marakwet</option><option>Embu</option><option>Garissa</option><option>Homa Bay</option><option>Isiolo</option><option>Kajiado</option><option>Kakamega</option><option>Kericho</option><option>Kiambu</option><option>Kilifi</option><option>Kirinyaga</option><option>Kisii</option><option>Kisumu</option><option>Kitui</option><option>Kwale</option><option>Laikipia</option><option>Lamu</option><option>Machakos</option><option>Makueni</option><option>Mandera</option><option>Marsabit</option><option>Meru</option><option>Migori</option><option>Mombasa</option><option>Murang'a</option><option>Nairobi</option><option>Nakuru</option><option>Nandi</option><option>Narok</option><option>Nyamira</option><option>Nyandarua</option><option>Nyeri</option><option>Samburu</option><option>Siaya</option><option>Taita-Taveta</option><option>Tana River</option><option>Tharaka-Nithi</option><option>Trans-Nzoia</option><option>Turkana</option><option>Uasin Gishu</option><option>Vihiga</option><option>Wajir</option><option>West Pokot</option></select>
+          </div>
+        </div>
         <div class="sbar">
           <svg width="15" height="15" fill="none" stroke="#8A8070" stroke-width="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg>
           <input type="text" placeholder="Search by location, property type…" id="hs">
@@ -231,41 +255,6 @@ export function renderHomePage() {
           <div class="diaspora-mini-icon"><i></i><i></i><i></i><i></i></div>
           <div class="diaspora-mini-title">Legal Escrow</div>
           <div class="diaspora-mini-body">SWIFT-friendly funds held safely until the deal closes.</div>
-        </div>
-      </div>
-    </div>
-
-    <!-- EXTRA FEATURES FAN -->
-    <div class="xf-wrap">
-      <div class="xf-head">
-        <div class="xf-eyebrow">For Property Seekers &amp; Owners</div>
-        <div class="xf-title">Everything Else You Need to <span>Succeed</span></div>
-      </div>
-      <div class="xf-fan">
-        <div class="xf-card xf-c1">
-          <div class="xf-icon"><i></i><i></i><i></i><i></i></div>
-          <div class="xf-card-title">New Listing Categories</div>
-          <div class="xf-card-body">We're expanding! List rentals, sales, land and short-stay properties, all from one dashboard.</div>
-        </div>
-        <div class="xf-card xf-c2">
-          <div class="xf-icon"><i></i><i></i><i></i><i></i></div>
-          <div class="xf-card-title">Early Payouts &amp; Exports</div>
-          <div class="xf-card-body">Keep your cash flow moving. Access early rent payouts and export detailed financial statements on demand.</div>
-        </div>
-        <div class="xf-card xf-c3">
-          <div class="xf-icon"><i></i><i></i><i></i><i></i></div>
-          <div class="xf-card-title">Multi-Currency Payments</div>
-          <div class="xf-card-body">Host diaspora buyers and accept offers in the currency that works best for your listing.</div>
-        </div>
-        <div class="xf-card xf-c4">
-          <div class="xf-icon"><i></i><i></i><i></i><i></i></div>
-          <div class="xf-card-title">Powerful Promotions</div>
-          <div class="xf-card-body">Boost visibility with featured placements and shareable referral campaigns that drive real inquiries.</div>
-        </div>
-        <div class="xf-card xf-c5">
-          <div class="xf-icon"><i></i><i></i><i></i><i></i></div>
-          <div class="xf-card-title">Verified &amp; Secure</div>
-          <div class="xf-card-body">Every listing's title deed is checked before it goes live, keeping buyers, sellers and agents protected.</div>
         </div>
       </div>
     </div>

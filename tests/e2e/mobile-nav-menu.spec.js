@@ -84,4 +84,27 @@ test.describe('Mobile hamburger menu — grouped and role-aware', () => {
     await expect(page.locator('#nav-list-btn-mobile')).toBeVisible();
     await expect(page.locator('#nav-agentcrm-btn-mobile')).toBeVisible();
   });
+
+  // A host has their own Add a Property entry point inside the Host
+  // Dashboard, but until this fix had no way to reach it from the global
+  // hamburger menu at all -- "List & Manage" hid itself entirely since
+  // neither item inside it (List a Property, Agent CRM) was host-visible.
+  test('a signed-in host sees List & Manage with List a Property, but not Agent CRM', async ({ page, request }) => {
+    test.setTimeout(60000);
+    const email = `mobnav_host_${Date.now()}@example.com`;
+    const reg = await request.post('/api/auth/register', {
+      data: { name: 'Mobile Nav Host', email, password: 'Omari9!Falcon2', phone: '0700555333', role: 'host' },
+    }).then(r => r.json());
+
+    await page.goto('/');
+    await page.evaluate(token => localStorage.setItem('omari_token', token), reg.token);
+    await page.goto('/');
+    await page.locator('.hbg2').click();
+    await expect(page.locator('#mm')).toHaveClass(/op/);
+
+    await expect(page.locator('#mm-grp-manage')).toBeVisible({ timeout: 10000 });
+    await page.locator('#mm-grp-manage .ldp-nav-label').click();
+    await expect(page.locator('#nav-list-btn-mobile')).toBeVisible();
+    await expect(page.locator('#nav-agentcrm-btn-mobile')).toBeHidden();
+  });
 });
