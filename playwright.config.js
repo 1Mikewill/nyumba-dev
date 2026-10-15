@@ -18,22 +18,42 @@ export default defineConfig({
     baseURL: 'http://localhost:5173',
     trace: 'retain-on-failure',
   },
-  webServer: {
-    command: 'npm run dev',
-    url: 'http://localhost:5173',
-    reuseExistingServer: true,
-    timeout: 60000,
-    // Same reasoning and same values as tests/setup.js's identical override for
-    // the vitest-run server: this server is started fresh from the real .env
-    // (no equivalent env-swap step exists for e2e), so without this, dozens of
-    // specs each registering/logging in their own users shares one real
-    // 20-per-15-minutes budget (server/index.js's authRateLimit) and exhausts
-    // it well before the suite finishes -- a false "SyntaxError: Unexpected
-    // end of JSON input" on /api/auth/register, not a real bug.
-    env: {
-      API_RATE_LIMIT_MAX: process.env.API_RATE_LIMIT_MAX || '100000',
-      AUTH_RATE_LIMIT_MAX: process.env.AUTH_RATE_LIMIT_MAX || '100000',
-      MPESA_RATE_LIMIT_MAX: process.env.MPESA_RATE_LIMIT_MAX || '100000',
+  // Two separate entries, not one `npm run dev` -- Vite (5173) boots almost
+  // instantly, but the API (3001) awaits initDB()/initExtendedDB() (real
+  // schema-guard round trips) before it ever calls app.listen(). A single
+  // webServer pointed at 5173 only proves Vite is up; Playwright then fires
+  // the first test's request through Vite's own /api proxy (vite.config.js)
+  // straight at a backend that may not be listening yet, which the proxy
+  // turns into a response with an empty body -- surfacing as a flaky
+  // "SyntaxError: Unexpected end of JSON input" on whichever request happens
+  // to land first, unrelated to whatever that test is actually about.
+  // /api/health only ever answers once the server is actually listening
+  // (and 503s if the DB itself isn't reachable), so gating on it instead of
+  // the frontend closes the race at its source.
+  webServer: [
+    {
+      command: 'npm run dev:backend',
+      url: 'http://localhost:3001/api/health',
+      reuseExistingServer: true,
+      timeout: 60000,
+      // Same reasoning and same values as tests/setup.js's identical override
+      // for the vitest-run server: this server is started fresh from the real
+      // .env (no equivalent env-swap step exists for e2e), so without this,
+      // dozens of specs each registering/logging in their own users shares
+      // one real 20-per-15-minutes budget (server/index.js's authRateLimit)
+      // and exhausts it well before the suite finishes -- a false
+      // "Too many requests" on /api/auth/register, not a real bug.
+      env: {
+        API_RATE_LIMIT_MAX: process.env.API_RATE_LIMIT_MAX || '100000',
+        AUTH_RATE_LIMIT_MAX: process.env.AUTH_RATE_LIMIT_MAX || '100000',
+        MPESA_RATE_LIMIT_MAX: process.env.MPESA_RATE_LIMIT_MAX || '100000',
+      },
     },
-  },
+    {
+      command: 'npm run dev:frontend',
+      url: 'http://localhost:5173',
+      reuseExistingServer: true,
+      timeout: 60000,
+    },
+  ],
 });

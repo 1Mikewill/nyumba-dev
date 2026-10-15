@@ -8,6 +8,12 @@ import { postLedgerTransaction } from '../server/ledger.js';
 beforeAll(async () => { await ensureTestSchema(); });
 beforeEach(async () => { await truncateAll(); });
 
+// WI-46 gave open bookings (no service_item_id) a deposit/quote/dual-confirm
+// flow of their own -- see tests/service-deposit-quote-flow.test.js. This
+// file's job is authorization/idempotency on the generic status route
+// itself, which is unchanged for a catalog-item booking (a real, known
+// price set at creation, same as always), so every booking here is given a
+// real provider_services item to keep exercising exactly that route.
 async function makeServiceBooking() {
   const customer = await makeAuthedUser({ role: 'buyer' });
   const providerUser = await makeAuthedUser({ role: 'provider' });
@@ -18,13 +24,18 @@ async function makeServiceBooking() {
     skills: JSON.stringify(['plumbing']),
     hourly_rate: 1500,
   }).returning('id as providerId');
+  const [{ id: itemId }] = await db('provider_services').insert({
+    provider_id: providerId, name: 'Plumbing visit', price: 1500, rate_unit: 'hour', status: 'live',
+  }).returning('id');
   const [{ bookingId }] = await db('service_bookings').insert({
     reference: `SVC-TEST-${Date.now()}-${Math.random()}`,
     customer_id: customer.user.id,
     provider_id: providerId,
+    service_item_id: itemId,
     service_category: 'plumbing',
     location: 'Nairobi',
     scheduled_at: new Date(),
+    quoted_amount: 1500,
     status: 'pending',
   }).returning('id as bookingId');
   return { customer, providerUser, providerId, bookingId };
@@ -129,37 +140,6 @@ describe('completing a job releases the provider\'s held ledger earnings', () =>
     expect((await setStatus('in_progress')).status).toBe(200);
     expect((await setStatus('completed')).status).toBe(200);
     expect((await db('service_bookings').where({ id: bookingId }).first()).status).toBe('completed');
-  });
-});
-
-describe('provider can set quoted_amount on confirm', () => {
-  it('lets the assigned provider set a real quote when confirming a job with no preset hourly_rate', async () => {
-    const { providerUser, bookingId } = await makeServiceBooking();
-    const res = await request(app)
-      .patch(`/api/services/market/bookings/${bookingId}/status`)
-      .set('Authorization', `Bearer ${providerUser.token}`)
-      .send({ status: 'confirmed', quoted_amount: 4500 });
-    expect(res.status).toBe(200);
-    expect(Number((await db('service_bookings').where({ id: bookingId }).first()).quoted_amount)).toBe(4500);
-  });
-
-  it('rejects a zero or negative quoted_amount', async () => {
-    const { providerUser, bookingId } = await makeServiceBooking();
-    const res = await request(app)
-      .patch(`/api/services/market/bookings/${bookingId}/status`)
-      .set('Authorization', `Bearer ${providerUser.token}`)
-      .send({ status: 'confirmed', quoted_amount: 0 });
-    expect(res.status).toBe(400);
-  });
-
-  it('does not let the customer set their own quoted_amount', async () => {
-    const { customer, bookingId } = await makeServiceBooking();
-    const res = await request(app)
-      .patch(`/api/services/market/bookings/${bookingId}/status`)
-      .set('Authorization', `Bearer ${customer.token}`)
-      .send({ status: 'cancelled', quoted_amount: 1 });
-    expect(res.status).toBe(403);
-    expect((await db('service_bookings').where({ id: bookingId }).first()).quoted_amount).toBeNull();
   });
 });
 

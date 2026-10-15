@@ -7,6 +7,16 @@ export default defineConfig({
     port: 5173,
     open: true,
     allowedHosts: true,
+    // Playwright writes hundreds of trace/screenshot/report files into these
+    // two directories (project root, not excluded by Vite's own defaults)
+    // during every e2e run -- found after Vite's dev server kept dying mid-run
+    // under Playwright's webServer, always ~45-60s in regardless of which
+    // tests were running, reproducing consistently on this machine (Windows'
+    // own file-watching is known to be less robust under heavy churn than
+    // Linux/Mac's). Without this, every trace.zip/screenshot write is a
+    // chokidar event Vite has to process, for files that were never part of
+    // the app being served in the first place.
+    watch: { ignored: ['**/test-results/**', '**/playwright-report/**', '**/blob-report/**'] },
     proxy: {
       '/api': { target: 'http://localhost:3001', changeOrigin: true },
       // Socket.IO connects same-origin by default (as it correctly does in

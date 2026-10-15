@@ -152,6 +152,7 @@ import {
 } from './ui-primitives.js';
 import { escapeHtml } from './rendering.js';
 import { startStkPayment } from './booking-payment.js';
+import { downloadCsv } from './download.js';
 import { subscriptionBanner, topbarFor } from './landlord-portal.js';
 
 // ══════════════════════════════════════════════════════════════
@@ -264,6 +265,11 @@ function ldpUpdateSummaries() {
   set('ldp-stat-occupied', o.occupied_units + ' / ' + totalUnits);
   set('ldp-stat-income', 'KES ' + o.monthly_income.toLocaleString());
   set('ldp-stat-outstanding', 'KES ' + o.outstanding.toLocaleString());
+  // WI-47: the Balance Overview card's own Outstanding/Monthly Revenue --
+  // same real numbers as the stat tiles above, just also surfaced next to
+  // the ledger balance so they're all readable in one glance.
+  set('ldp-balance-outstanding', 'KES ' + o.outstanding.toLocaleString());
+  set('ldp-balance-monthly', 'KES ' + o.monthly_income.toLocaleString());
 
   var occPct = totalUnits > 0 ? Math.round((o.occupied_units / totalUnits) * 100) : 0;
   set('ldp-an-occupancy', occPct + '%');
@@ -563,7 +569,7 @@ export function ldpSearch(q) {
 // paths -- replaces the old static "Activity feed coming soon" card.
 var LDP_ACTIVITY_ICONS = {
   rent_charged: '💳', rent_paid: '💰',
-  maintenance_created: '🔧', maintenance_status_change: '✅',
+  maintenance_created: '🔧', maintenance_status_change: '✅', maintenance_provider_assigned: '🔧',
   tenant_added: '👤', tenant_updated: '✏️', tenant_ended: '🚪',
 };
 var LDP_ACTIVITY_LABELS = {
@@ -577,6 +583,7 @@ var LDP_ACTIVITY_LABELS = {
     var done = p.to === 'completed' || p.to === 'done';
     return 'Maintenance "' + (p.title || '') + '" ' + (done ? 'marked done' : 'status changed to ' + (p.to || ''));
   },
+  maintenance_provider_assigned: function(p) { return 'Assigned ' + (p.provider_name || 'a provider') + ' to "' + (p.title || '') + '"'; },
   tenant_added: function(p) { return 'Added tenant ' + (p.name || ''); },
   tenant_updated: function(p) { return 'Updated tenant ' + (p.name || ''); },
   tenant_ended: function(p) { return 'Ended tenancy for ' + (p.name || ''); },
@@ -591,7 +598,17 @@ function ldpRenderActivity() {
     var icon = LDP_ACTIVITY_ICONS[a.type] || '•';
     var labelFn = LDP_ACTIVITY_LABELS[a.type];
     var text = labelFn ? labelFn(a.payload || {}) : a.type;
-    return '<div class="ldp-maint-item"><div style="width:26px;text-align:center;flex-shrink:0;">' + icon + '</div>'
+    // WI-47: a real property photo instead of just an icon, wherever this
+    // row's payload carries a listing_id and that listing is in the already-
+    // loaded LDP_PROPERTIES cache -- no new fetch, same cache ldpPropTitle()
+    // already reads. Falls back to the plain icon for a row with no
+    // resolvable listing/photo, never a broken image.
+    var listingId = a.payload && a.payload.listing_id;
+    var prop = listingId != null ? LDP_PROPERTIES.find(function(x) { return x.id === listingId; }) : null;
+    var media = (prop && prop.cover_photo)
+      ? '<img src="' + prop.cover_photo + '" style="width:36px;height:36px;object-fit:cover;border-radius:8px;flex-shrink:0;">'
+      : '<div style="width:26px;text-align:center;flex-shrink:0;">' + icon + '</div>';
+    return '<div class="ldp-maint-item">' + media
       + '<div style="flex:1;min-width:0;"><div class="ldp-maint-title">' + escapeHtml(text) + '</div>'
       + '<div class="ldp-maint-meta">' + timeAgo(a.created_at) + '</div></div></div>';
   }).join('');
@@ -939,12 +956,18 @@ function ldpRenderMaintFull() {
     var badge = item.status === 'completed' || item.status === 'done' ? 'done' : item.status === 'new' ? 'new' : 'prog';
     var badgeLabel = badge === 'done' ? 'Done' : badge === 'new' ? 'New' : (item.status || 'In Progress');
     var when = item.created_at ? new Date(item.created_at).toLocaleDateString('en-KE', { month: 'short', day: 'numeric' }) : '';
+    // provider_name (real, joined server-side -- WI-9) always wins over the
+    // legacy assigned_to string when both are somehow present, since it
+    // reflects an actual service_providers row rather than free text nobody
+    // could ever actually set through this UI.
+    var assignedLabel = item.provider_name ? 'Assigned to ' + item.provider_name
+      : item.assigned_to ? 'Assigned to ' + item.assigned_to : '';
     return '<div class="ldp-maint-item">'
       +'<div class="ldp-maint-bar '+priority+'"></div>'
       +'<div style="flex:1;">'
         +'<div class="ldp-maint-title">'+item.title+'</div>'
-        +'<div class="ldp-maint-meta">'+ldpPropTitle(item.listing_id)+' · Submitted '+when+(item.assigned_to?' · Assigned to '+item.assigned_to:'')+'</div>'
-        +(badge!=='done'?'<button class="ldp-remind-btn" style="background:var(--gold);color:#0F0E0A;border:none;" onclick="assignProviderForProblem(\''+item.title.replace(/'/g,"\\'")+'\')">🔧 Find Provider →</button>':'')
+        +'<div class="ldp-maint-meta">'+ldpPropTitle(item.listing_id)+' · Submitted '+when+(assignedLabel?' · '+assignedLabel:'')+'</div>'
+        +(badge!=='done'?'<button class="ldp-remind-btn" style="background:var(--gold);color:#0F0E0A;border:none;" onclick="assignProviderForProblem('+item.id+',\''+item.title.replace(/'/g,"\\'")+'\')">🔧 Find Provider →</button>':'')
         +(badge!=='done'?'<button class="ldp-remind-btn" onclick="ldpMarkMaintDone('+item.id+')">✓ Mark Done</button>':'')
       +'</div>'
       +'<span class="ldp-maint-badge '+badge+'">'+badgeLabel+'</span>'
@@ -1059,17 +1082,10 @@ function ldpRenderIncomeStatement() {
 
 export async function ldpExportIncomeStatementCsv() {
   var qs = ldpIncomeStatementQuery();
+  const yearSel = document.getElementById('ldp-is-year');
+  const year = yearSel && yearSel.value ? yearSel.value : new Date().getFullYear();
   try {
-    const res = await fetch('/api/landlord/income-statement.csv?' + qs, { headers: crmAuthHeaders() });
-    if (!res.ok) { ldpToast('Unable to export CSV'); return; }
-    const blob = await res.blob();
-    const url = URL.createObjectURL(blob);
-    const yearSel = document.getElementById('ldp-is-year');
-    const year = yearSel && yearSel.value ? yearSel.value : new Date().getFullYear();
-    const a = document.createElement('a');
-    a.href = url; a.download = 'omari-income-statement-' + year + '.csv';
-    document.body.appendChild(a); a.click(); a.remove();
-    URL.revokeObjectURL(url);
+    await downloadCsv('/api/landlord/income-statement.csv?' + qs, 'omari-income-statement-' + year + '.csv', crmAuthHeaders());
   } catch (err) { console.error(err); ldpToast('Unable to export — check your connection'); }
 }
 

@@ -471,6 +471,23 @@
       <div class="calcres-item"><label>Total Interest</label><span id="mg-int">—</span></div>
       <div class="calcres-item"><label>Total Repayment</label><span id="mg-total">—</span></div>
     </div>
+    <!-- No Kenyan bank publishes a mortgage-calculator API -- OMARI's own
+         estimate above is the only live calculation available. These link
+         out to each bank's own official calculator instead, each opening in
+         a new tab so OMARI stays open. Stanbic is labelled "Home Loans" (not
+         "Calculator") since its page wasn't independently confirmed to have
+         a live interactive tool, only a mention of one; Absa has no verified
+         official calculator URL at all, so it's left out rather than linking
+         something unconfirmed. -->
+    <div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--bdr);">
+      <div style="font-size:12.5px;font-weight:600;color:var(--dark);margin-bottom:8px;">Compare other banks</div>
+      <div style="display:flex;gap:7px;flex-wrap:wrap;margin-bottom:8px;">
+        <a class="btn bg" style="font-size:11.5px;padding:6px 12px;" href="https://ke.kcbgroup.com/products/home-loan" target="_blank" rel="noopener noreferrer">KCB Home Loan ↗</a>
+        <a class="btn bg" style="font-size:11.5px;padding:6px 12px;" href="https://ke.ncbagroup.com/mortgage-calculator/" target="_blank" rel="noopener noreferrer">NCBA Calculator ↗</a>
+        <a class="btn bg" style="font-size:11.5px;padding:6px 12px;" href="https://www.standardbank.com/kenya/personal/products-and-services/borrow-for-your-needs/see-all-home-loans/home-loans" target="_blank" rel="noopener noreferrer">Stanbic Home Loans ↗</a>
+      </div>
+      <div style="font-size:11px;color:var(--stone);">Rates and terms are each bank's own and may differ from OMARI's estimate above.</div>
+    </div>
     <div style="margin-top:14px;display:flex;gap:8px;">
       <button class="btn bp" style="flex:1;justify-content:center;" onclick="CM('m-mortg');T('Mortgage pre-qualification form sent to your email ✓')">Apply for Pre-qualification</button>
       <button class="btn bg" onclick="CM('m-mortg')">Close</button>
@@ -570,12 +587,12 @@
   <div class="st" style="margin-bottom:4px;">Search <span id="search-query-label">Results</span></div>
   <div class="ssub" style="margin-bottom:32px;">Properties, stays, agents and service providers matching your search</div>
 
-  <div style="margin-bottom:36px;">
+  <div style="margin-bottom:36px;" id="search-properties-section">
     <div class="shdr" style="margin-bottom:14px;"><div><div class="st" style="font-size:19px;">Properties <span id="search-count-properties" style="font-size:13px;color:var(--stone);font-family:'DM Sans',sans-serif;font-weight:400;"></span></div></div></div>
     <div class="sg" id="search-properties"></div>
   </div>
 
-  <div style="margin-bottom:36px;">
+  <div style="margin-bottom:36px;" id="search-stays-section">
     <div class="shdr" style="margin-bottom:14px;"><div><div class="st" style="font-size:19px;">Stays <span id="search-count-stays" style="font-size:13px;color:var(--stone);font-family:'DM Sans',sans-serif;font-weight:400;"></span></div></div></div>
     <div class="sg" id="search-stays"></div>
   </div>
@@ -933,10 +950,6 @@
 
 <!-- FOOTER -->
 <footer id="ft" style="display:none;">
-  <div class="county-toggle" id="county-toggle-el" onclick="toggleCountyDirectory()">
-    Browse by county in Kenya <span id="county-arrow">⌄</span>
-  </div>
-  <div class="county-panel" id="county-panel" style="display:none;"></div>
   <div class="fi2">
     <div>
       <div class="flo"><img src="/omari-logo-full.png" alt="OMARI Platform" style="height:28px;width:auto;"></div>

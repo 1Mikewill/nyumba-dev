@@ -73,7 +73,7 @@ describe('POST /api/services/market/bookings -- booking a specific catalog item'
     expect(res.status).toBe(404);
   });
 
-  it('still works the old way when no service_item_id is sent (unchanged path)', async () => {
+  it('charges a flat deposit instead of a guessed price when no service_item_id is sent (WI-46)', async () => {
     const { user } = await makeAuthedUser({ role: 'host' });
     const [{ id: providerId }] = await db('service_providers').insert({
       user_id: user.id, name: 'Plain Provider', phone: '0700333444',
@@ -86,7 +86,8 @@ describe('POST /api/services/market/bookings -- booking a specific catalog item'
       scheduled_at: new Date(Date.now() + 86400000).toISOString(), estimated_hours: 2,
     });
     expect(res.status).toBe(201);
-    expect(res.body.quoted_amount).toBe(2000); // 1000/hr * 2, exactly today's existing formula
+    expect(res.body.quoted_amount).toBeNull(); // no price until the provider actually quotes it
+    expect(res.body.deposit_amount).toBeGreaterThan(0);
   });
 });
 

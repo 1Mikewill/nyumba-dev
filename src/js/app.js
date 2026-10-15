@@ -13,7 +13,7 @@ import { renderUserDashboardPage } from './pages/user-dashboard.js';
 import { renderAgentDashboardPage } from './pages/agent-dashboard.js';
 import { renderProviderDashboardPage, loadProviderDashboardData, pdLoadBalance } from './pages/provider-dashboard.js';
 import { renderLandlordDashboardPage } from './pages/landlord-dashboard.js';
-import { renderHostDashboardPage, loadAndRenderHostProperties, loadAndRenderHostFacilities, loadAndRenderHostLinkPicker, hdCloseNotifications } from './pages/host-dashboard.js';
+import { renderHostDashboardPage, loadAndRenderHostProperties, loadAndRenderHostFacilities, loadAndRenderHostLinkPicker, hdCloseNotifications, hdSetTopbarStats } from './pages/host-dashboard.js';
 import { renderAdminDashboardPage } from './pages/admin-dashboard.js';
 import { renderHomePage } from './pages/home.js';
 import { renderStaysPage } from './pages/stays.js';
@@ -179,7 +179,7 @@ import {
   waLeadChat, renderLeadsList, filterLeads, filterLeadsByStage, filterLeadsBySource,
   openLeadDetail, openAddLeadModal, submitNewLead, renderViewings, scheduleViewing,
   markViewingStatus, calcCommissionPreview, renderCommissions, recordCommission,
-  commWithdraw, renderPerformance, submitEARBLicence, runCMAReport,
+  commWithdraw, commExportCsv, renderPerformance, submitEARBLicence, runCMAReport,
   resetAgentCrmCaches, getAgentAIContext,
 } from './agent-crm.js';
 
@@ -207,6 +207,7 @@ window.calcCommissionPreview = calcCommissionPreview;
 window.renderCommissions = renderCommissions;
 window.recordCommission = recordCommission;
 window.commWithdraw = commWithdraw;
+window.commExportCsv = commExportCsv;
 window.renderPerformance = renderPerformance;
 window.submitEARBLicence = submitEARBLicence;
 window.runCMAReport = runCMAReport;
@@ -229,11 +230,12 @@ import {
   submitServiceRequest as _submitServiceRequest, payForServiceRequest, openJoinAsProvider,
   openEmergencyBooking as _openEmergencyBooking, assignProviderForProblem,
   svcBookingStatusBadge, loadMyServiceBookings, renderMyServiceBookings, paySvcBooking,
+  paySvcDeposit, approveSvcQuote, markSvcDone, requestSvcRefund,
   cancelSvcBooking, reviewSvcBooking, initTrackMap, updateProviderMarker, getLiveSocket,
   openTracking, closeTracking, trackStatusLabel, applyTrackStatus, getTrackMapState,
   startProviderLocationSharing, stopProviderLocationSharing, contactProvider,
   loadProviders, loadBookProviders as _loadBookProviders,
-  resetServicesMarketplaceCaches,
+  resetServicesMarketplaceCaches, clearAssigningMaintenance,
 } from './services-marketplace.js';
 
 // UI utility modals and widgets (WI-26 extraction out of this file -- see
@@ -267,6 +269,10 @@ window.payForServiceRequest = payForServiceRequest;
 window.openJoinAsProvider = openJoinAsProvider;
 window.assignProviderForProblem = assignProviderForProblem;
 window.paySvcBooking = paySvcBooking;
+window.paySvcDeposit = paySvcDeposit;
+window.approveSvcQuote = approveSvcQuote;
+window.markSvcDone = markSvcDone;
+window.requestSvcRefund = requestSvcRefund;
 window.cancelSvcBooking = cancelSvcBooking;
 window.reviewSvcBooking = reviewSvcBooking;
 window.getLiveSocket = getLiveSocket;
@@ -421,38 +427,7 @@ if(document.readyState === 'loading') {
   renderFooterEmail();
 }
 
-/*
-
-// ── Neighbourhood data (keyed by property ID) ────────────────
-var NBDATA={
-  buy1: {area:'Karen',      avgPsm:'178,000', chg:'+6.2%',trend:'up', yields:'5.4%', schools:'3 within 2km', commute:'35 min to CBD'},
-  buy2: {area:'Westlands',  avgPsm:'208,000', chg:'-2.4%',trend:'dn', yields:'5.1%', schools:'5 within 1km', commute:'15 min to CBD'},
-  buy3: {area:'Thika Rd',   avgPsm:'93,000',  chg:'+5.1%',trend:'up', yields:'6.2%', schools:'4 within 2km', commute:'45 min to CBD'},
-  buy4: {area:'Kilimani',   avgPsm:'131,000', chg:'-1.8%',trend:'dn', yields:'5.8%', schools:'6 within 1km', commute:'20 min to CBD'},
-  buy5: {area:'Nyali',      avgPsm:'162,000', chg:'+4.3%',trend:'up', yields:'6.8%', schools:'3 within 2km', commute:'25 min to Msa CBD'},
-  buy6: {area:'Limuru',     avgPsm:'114,000', chg:'+3.9%',trend:'up', yields:'5.6%', schools:'2 within 3km', commute:'55 min to CBD'},
-  buy7: {area:'Ruaraka',    avgPsm:'81,000',  chg:'+4.7%',trend:'up', yields:'6.4%', schools:'3 within 2km', commute:'30 min to CBD'},
-  rent1:{area:'South B',    avgPsm:'45K/mo',  chg:'+2.1%',trend:'up', yields:'N/A',  schools:'4 within 1km', commute:'25 min to CBD'},
-  rent2:{area:'Parklands',  avgPsm:'120K/mo', chg:'+1.4%',trend:'up', yields:'N/A',  schools:'7 within 1km', commute:'10 min to CBD'},
-  rent3:{area:'Nyali',      avgPsm:'280K/mo', chg:'+3.8%',trend:'up', yields:'N/A',  schools:'3 within 2km', commute:'25 min to Msa'},
-  rent5:{area:'Kisumu',     avgPsm:'65K/mo',  chg:'+2.9%',trend:'up', yields:'N/A',  schools:'5 within 2km', commute:'20 min to CBD'},
-  stay1:{area:'Diani',      avgPsm:'18K/night',chg:'+8.2%',trend:'up',yields:'12.4%',schools:'Coastal area', commute:'45 min to Ukunda'},
-  stay2:{area:'Amboseli',   avgPsm:'14K/night',chg:'+6.1%',trend:'up',yields:'11.2%',schools:'Safari area',  commute:'60 min to Namanga'},
-  land1:{area:'Ruaka',      avgPsm:'8M/plot',  chg:'+7.8%',trend:'up',yields:'Land appreciation',schools:'3 within 2km',commute:'30 min to CBD'},
-  land4:{area:'Ngong Rd',   avgPsm:'12M/acre', chg:'+5.6%',trend:'up',yields:'Land appreciation',schools:'5 within 1km',commute:'20 min to CBD'},
-};
-
-var SIM_MAP={
-  buy1:['buy5','buy6'],buy2:['buy4','buy7'],buy3:['buy6','buy2'],
-  buy4:['buy2','buy7'],buy5:['buy1','buy3'],buy6:['buy1','buy3'],buy7:['buy4','buy2'],
-  rent1:['rent4','rent2'],rent2:['rent3','rent6'],rent3:['rent2','buy5'],
-  rent4:['rent1','buy7'],rent5:['rent1','rent4'],rent6:['rent2','rent3'],
-  stay1:['stay4','stay2'],stay2:['stay3','stay1'],stay3:['stay2','stay5'],
-  stay4:['stay1','stay2'],stay5:['stay3','stay2'],
-  land1:['land4','land2'],land2:['land5','land1'],land3:['land6','land2'],
-  land4:['land1','land2'],land5:['land2','land6'],land6:['land3','land5']
-};
- global google */
+/* global google */
 
 const PROPS={
   buy1:{n:'5-Bed Garden Villa with Pool',l:'Karen, Nairobi',p:'KES 85,000,000',s:'',bdg:'For Sale',bc:'bbs',ic:'iv',beds:5,baths:4,sz:'480 m²',psm:'178K/m²',ag:'agt-ak',t:'buy',raw:85000000,feat:['Swimming Pool','Servant Quarters','Double Garage','Borehole','Solar Panels','Walled Garden','Smart Security','CCTV']},
@@ -3540,7 +3515,7 @@ window.unlockBodyScroll = unlockBodyScroll;
 // Shared by both portals -- toggles whichever one is currently open, since
 // the sidebar/backdrop/drawer CSS (.ldp-*) is generic, not portal-specific.
 function togglePortalSidebar() {
-  const portal = document.querySelector('#landlord-portal.open, #agent-portal.open, #provider-portal.open, #admin-portal.open');
+  const portal = document.querySelector('#landlord-portal.open, #agent-portal.open, #provider-portal.open, #admin-portal.open, #host-portal.open');
   if (!portal) return;
   portal.querySelector('.ldp-sidebar')?.classList.toggle('mobile-open');
   portal.querySelector('.ldp-sidebar-backdrop')?.classList.toggle('mobile-open');
@@ -3725,41 +3700,49 @@ function browseLocation(name){
   T(county ? 'Showing properties in '+(isCounty ? county : name+', '+county) : 'Showing all properties — couldn\'t match "'+name+'" to a county');
 }
 
-function toggleCountyDirectory(){
-  var panel = document.getElementById('county-panel');
-  var toggle = document.getElementById('county-toggle-el');
-  var arrow = document.getElementById('county-arrow');
-  if(!panel) return;
-  var open = panel.style.display !== 'none';
-  panel.style.display = open ? 'none' : 'block';
-  if(toggle) toggle.classList.toggle('open', !open);
-  if(arrow) arrow.textContent = open ? '⌄' : '⌃';
-  if(!open && !panel.dataset.rendered){
-    panel.dataset.rendered = '1';
-    panel.innerHTML = COUNTY_DIRECTORY.map(function(c){
-      return '<div class="cpcol">'
-        + '<div class="cpcounty" onclick="browseLocation(\''+c.county.replace(/'/g,"\\'")+'\')">'+c.county+'</div>'
-        + c.towns.map(function(t){ return '<div class="cptown" onclick="browseLocation(\''+t.replace(/'/g,"\\'")+'\')">'+t+'</div>'; }).join('')
-        + '</div>';
-    }).join('');
+window.browseLocation=browseLocation;
+
+// Swaps the hero's "+ More" chip for the real county search input in place
+// -- same compact row, no second floating panel competing with the search
+// bar directly below it for attention.
+function expandHeroCountySearch(){
+  var chip = document.getElementById('hcounty-more-chip');
+  var wrap = document.getElementById('hcounty-search-wrap');
+  if(chip) chip.style.display = 'none';
+  if(wrap){
+    wrap.classList.add('show');
+    var inp = wrap.querySelector('[data-ta-input]');
+    if(inp) inp.focus();
   }
 }
-window.browseLocation=browseLocation;
-window.toggleCountyDirectory=toggleCountyDirectory;
+window.expandHeroCountySearch = expandHeroCountySearch;
 
-// Hero search tabs (Buy / Rent / Stays / Land)
-let HERO_MODE = 'buy';
+// Hero search tabs (Buy / Rent / Stays / Land) -- reassigned, so reached by
+// search.js through a getter rather than a snapshot it could go stale
+// against, same shape as PROPERTY_COUNTY_FILTER above.
+//
+// Defaults to null, NOT 'buy' -- a real regression this caught
+// (tests/e2e/global-search.spec.js): 'buy' matched the Buy tab's default
+// *visual* ".on" styling in home.js's markup, but visual default state is
+// not the same as the user having actually chosen Buy. With a 'buy' default,
+// every general search (nobody touched the tabs) silently got filtered to
+// buy-only and the Stays section went empty, breaking the existing, already-
+// tested "one search shows all four categories" behavior. null means
+// unscoped until heroSetMode() is actually called by a real click.
+let HERO_MODE = null;
 function heroSetMode(el, mode){
   HERO_MODE = mode;
   document.querySelectorAll('.hstab').forEach(function(t){ t.classList.remove('on'); });
   if(el) el.classList.add('on');
 }
+function getHeroMode(){ return HERO_MODE; }
+window.getHeroMode = getHeroMode;
 
 // Hero search bar submit -- real implementation now lives in search.js
 // (runGlobalSearch()/doSearch()), imported below and already window-exposed
-// from that file. HERO_MODE/the Buy/Rent/Stays/Land tabs no longer route the
-// Search button anywhere specific, since results now always show all four
-// categories (properties, stays, agents, providers) together.
+// from that file. doSearch() reads HERO_MODE (via getHeroMode() above) and
+// filters the Properties/Stays sections by it -- see search.js's own header
+// comment on why Agents/Providers stay unaffected either way.
 
 // Advanced filters panel toggle
 function toggleAdv(){
@@ -3883,6 +3866,11 @@ window.pauseAlert = pauseAlert;
 async function deleteAlert(id){
   try{
     var res = await fetch('/api/alerts/'+id, {method:'DELETE', headers:{Authorization:'Bearer '+localStorage.getItem('omari_token')}});
+    // A 404 here means it's already gone (e.g. a fast double-click firing
+    // this twice) -- the end state the user wanted is already true, so just
+    // refresh the list quietly rather than showing the "check your
+    // connection" message below, which would be actively wrong here.
+    if(res.status===404){ renderAlerts(); return; }
     if(!res.ok) throw new Error('delete failed');
     T('Alert deleted');
     renderAlerts();
@@ -4194,6 +4182,46 @@ window.showMapInfoWindow=showMapInfoWindow;
 window.mapSearch=function() { mapSearchPlace(); };
 
 renderAll();
+// The home hero's "+ More" county search -- unlike adv-loc/lp-county/
+// ab-county above, #hcounty-select only exists once renderHomePage() (called
+// from inside renderAll(), just above) has actually run, so this has to come
+// after renderAll() rather than sitting in that same static-markup group.
+// Also add every town from COUNTY_DIRECTORY as its own searchable option --
+// the old footer directory let people click straight to a town, and
+// browseLocation() already resolves a town name to its parent county with
+// no changes needed, so this just gives the typeahead more to search.
+(function(){
+  var hcSel = document.getElementById('hcounty-select');
+  if(hcSel){
+    COUNTY_DIRECTORY.forEach(function(c){
+      c.towns.forEach(function(t){
+        var opt = document.createElement('option');
+        opt.textContent = t;
+        hcSel.appendChild(opt);
+      });
+    });
+  }
+})();
+initCountyTypeahead('hcounty-select');
+(function(){
+  var hcSel = document.getElementById('hcounty-select');
+  if(hcSel) hcSel.addEventListener('change', function(){
+    if(!this.value) return;
+    browseLocation(this.value);
+    // Reset the hero back to its default chip-row state -- otherwise the
+    // search box keeps showing the picked county/town and "+ More" stays
+    // hidden after navigating away, which reads as a stuck filter on a
+    // page that has none. Re-dispatching 'change' re-enters this same
+    // handler once, but with the placeholder's empty value, so the guard
+    // above stops it there instead of looping.
+    this.selectedIndex = 0;
+    this.dispatchEvent(new Event('change', { bubbles: true }));
+    var wrap = document.getElementById('hcounty-search-wrap');
+    var chip = document.getElementById('hcounty-more-chip');
+    if(wrap) wrap.classList.remove('show');
+    if(chip) chip.style.display = '';
+  });
+})();
 calcMortg();
 updateAccSaved();
 loadSavedListingIdsCache().then(refreshSavedHeartIcons);
@@ -4301,6 +4329,7 @@ async function loadHostDashboard() {
     set('hs-net-month',   'KES ' + Number(s.net_month || 0).toLocaleString());
     set('hs-bookings',    String(s.bookings_month || 0));
     set('hs-occupancy',   Number(s.occupancy_pct || 0) + '%');
+    hdSetTopbarStats(Number(s.bookings_month || 0), Number(s.occupancy_pct || 0));
   } catch (err) {
     console.error('Failed to load host dashboard:', err);
   }
@@ -4407,6 +4436,11 @@ function setSvcTab(tab) {
   // that flow must not have the surge flag silently carry into an unrelated
   // later booking.
   _pendingEmergencyBooking = false;
+  // Same reasoning, same place (WI-9): a landlord who opened "Find Provider"
+  // from a maintenance request, then switches tabs without assigning anyone,
+  // must not have that pending assignment silently apply to whichever
+  // provider they interact with next.
+  clearAssigningMaintenance();
   document.querySelectorAll('.svc-tab').forEach(t => {
     t.style.background = 'transparent';
     t.style.color = 'var(--stone)';

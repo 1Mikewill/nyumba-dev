@@ -40,10 +40,16 @@ router.post('/', requireAuth, async (req, res) => {
   } catch (err) { reportError(err, { route: 'POST /api/saved-properties', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
-// DELETE /api/saved-properties/:listingId — un-save
+// DELETE /api/saved-properties/:listingId — un-save. Fetches first so
+// deleting something never actually saved gets a real 404 instead of a
+// false 200 (WI-16). Reuses the same where-clause for the check and the
+// delete rather than assuming the table's primary-key shape.
 router.delete('/:listingId', requireAuth, async (req, res) => {
   try {
-    await db('saved_properties').where({ user_id: req.user.id, listing_id: req.params.listingId }).del();
+    const where = { user_id: req.user.id, listing_id: req.params.listingId };
+    const saved = await db('saved_properties').where(where).first();
+    if (!saved) return res.status(404).json({ error: 'Not saved' });
+    await db('saved_properties').where(where).del();
     res.json({ message: 'Removed' });
   } catch (err) { reportError(err, { route: 'DELETE /api/saved-properties/:listingId', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });

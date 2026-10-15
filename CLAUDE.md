@@ -35,10 +35,18 @@ Rules going forward, no exceptions:
 
 `main` auto-deploys to production the moment CI passes (Render's native "After CI Checks Pass" — see the deploy-pipeline notes; there is no manual approval step). Branch protection isn't available on this GitHub plan, so nothing *technically* stops a direct push to `main` — this rule is enforced by discipline, not by GitHub, which is exactly why it has to be followed deliberately rather than assumed.
 
-- Commit and push new work to `staging`, not `main`. `staging` is a persistent branch (not a one-off `fix/*` branch that gets abandoned) — always branch from and push back to it for day-to-day work.
 - `main` only ever moves forward via a deliberate `staging → main` merge (ideally as a PR, so there's a real diff to skim and a CI check to glance at before merging), done when the accumulated work on `staging` is actually meant to go live — never as a side effect of finishing a task.
 - "Testing before promotion" today means the local dev server + the real test suite (`npx vitest run`), the same as always — there is no separate deployed staging environment yet. If one gets built later (a second Render service, or a Neon database branch tied to `staging`), it'll be documented here.
-- A previous version of this pattern (`fix/phase1-cleanup`) died because nothing kept work flowing back through it once the branch was forgotten — treat `staging` as the default target for commits, not an opt-in.
+
+### Day-to-day work: a builder/reviewer split, one feature/fix branch at a time
+
+Introduced 2026-10-15, after the single-persistent-staging-branch pattern below worked for a while but offered no independent review before `staging` got a change. Two separate Claude Code sessions now split the work:
+
+- **The builder session** (the one actually writing code) never commits straight to `staging` anymore. Each piece of work gets its own branch — `feature/<short-name>` or `fix/<short-name>` — cut from the current tip of `staging`. When a piece of work is done and locally verified (full `npx vitest run` + `npx playwright test`, same as always), the builder pushes that branch (not `staging`) and gives the user a short handoff note: branch name, what changed, which files, how to test it, and anything risky (payments, tenant data, auth, migrations).
+- **The reviewer session ("OMARI REVIEWER")** is a separate session — read-only by instruction, with its own isolated checkout (never the builder's working directory). The user hands it the branch name plus the builder's handoff note; it reads the real diff and the changed files in full context, runs the real test suites itself, runs `/security-review` when the change touches payments/auth/tenant data, and reports findings in a fixed format (file, line, severity, explanation, suggested fix) — it never edits, commits, pushes, or merges anything itself, even though the GitHub App it authenticates through technically has write access; that boundary is enforced by instruction, not by GitHub.
+- **The user is the only link between the two** — neither session talks to the other directly. The user decides which of the reviewer's findings are worth fixing, carries those back to the builder, the builder fixes only the approved ones and pushes an update to the same branch, and the cycle repeats until the user is satisfied (or there's nothing worth fixing).
+- Only once the user says so does the branch merge into `staging` — never `main` directly, and never as something the builder decides on its own.
+- A previous version of a related pattern (`fix/phase1-cleanup`) died because nothing kept work flowing back through it once the branch was forgotten. The difference this time: every branch is meant to merge back into `staging` promptly as part of this same review cycle, not sit abandoned — if a branch stalls for more than a day or two with no review requested, that's worth asking about, not just leaving.
 
 ## Commit message style: plain descriptive sentences, not Conventional Commits
 

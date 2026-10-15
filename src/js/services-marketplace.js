@@ -222,7 +222,7 @@ import {
   opsPageActive, renderOps,
 } from './ui-primitives.js';
 import { escapeHtml } from './rendering.js';
-import { closeLandlordPortal } from './landlord.js';
+import { closeLandlordPortal, ldpNav } from './landlord.js';
 import { startStkPayment } from './booking-payment.js';
 import { skillsByCategory } from './service-skills.js';
 import { ensureGoogleMapsLoaded } from './maps-loader.js';
@@ -340,9 +340,42 @@ export function renderProviders(providers, targetId) {
         <button class="btn bg" style="flex:1;justify-content:center;font-size:12px;" onclick='contactProvider(${JSON.stringify(raw).replace(/'/g,"&#39;")})'>📱 Contact</button>
         <button class="btn bp" style="flex:1;justify-content:center;font-size:12px;" onclick='bookProvider(${JSON.stringify(raw).replace(/'/g,"&#39;")})'>Book Now</button>
       </div>
+      ${_assigningMaintenance ? `<button class="btn bg" style="width:100%;justify-content:center;font-size:12px;margin-top:7px;background:var(--gold);color:#0F0E0A;border:none;" onclick="assignProviderToMaintenance(${Number(raw.id)},'${p.name.replace(/'/g,"\\'")}')">✓ Assign to "${escapeHtml(_assigningMaintenance.title).replace(/'/g,"\\'")}"</button>` : ''}
     </div>`;
   }).join('');
 }
+
+// WI-9: completes the "Find Provider" flow -- writes the chosen real
+// provider back onto the maintenance record that started it, instead of
+// leaving that button as a dead-end navigation link.
+export async function assignProviderToMaintenance(providerId, providerName) {
+  if (!_assigningMaintenance) return;
+  const { id, title } = _assigningMaintenance;
+  try {
+    const token = localStorage.getItem('omari_token');
+    const res = await fetch('/api/maintenance/' + id, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+      body: JSON.stringify({ provider_id: providerId }),
+    });
+    if (!res.ok) { T('Unable to assign — check your connection'); return; }
+    _assigningMaintenance = null;
+    T(providerName + ' assigned to "' + title + '" ✓');
+    // navigate('landlord-dashboard') -> router.js's SP() already calls
+    // renderLandlordDashboardPage()/openLandlordPortal(true)/opens the
+    // overlay on its own (confirmed by reading router.js directly before
+    // writing this -- calling openLandlordPortal() again here as well would
+    // just re-render everything a second time for nothing). This only needs
+    // to additionally land on the Maintenance tab specifically, which the
+    // router's own navigation doesn't target.
+    navigate('landlord-dashboard');
+    ldpNav(null, 'ldp-maintenance');
+  } catch (err) {
+    console.error('Failed to assign provider to maintenance request:', err);
+    T('Unable to assign — check your connection');
+  }
+}
+window.assignProviderToMaintenance = assignProviderToMaintenance;
 
 export function filterProviders(q) {
   PROV_FILTERS.q = q;
@@ -600,15 +633,26 @@ export async function submitServiceRequest() {
     const data = await res.json();
     if (!res.ok) { T(data.error || 'Unable to send request'); return; }
     _rqBookingId = data.id;
-    _rqQuotedAmount = data.quoted_amount;
+    // WI-46: a catalog item still has a real, known price right away
+    // (quoted_amount). An open request has no price yet -- it charges a
+    // flat deposit instead, which is what unlocks the provider actually
+    // sending a real quote. _rqQuotedAmount doubles as "the amount to pay
+    // right now" for either case; payForServiceRequest() doesn't need to
+    // know which one it is.
+    _rqQuotedAmount = data.quoted_amount || data.deposit_amount;
 
     document.getElementById('svcrq-form').style.display = 'none';
     document.getElementById('svcrq-result').style.display = '';
     document.getElementById('svcrq-result-title').textContent = 'Request sent ✓';
     const payBlock = document.getElementById('svcrq-pay-block');
-    if (_rqQuotedAmount) {
-      document.getElementById('svcrq-result-msg').textContent = `${_rqProvider.name} has been notified. Quoted: KES ${Number(_rqQuotedAmount).toLocaleString()}.`;
-      document.getElementById('svcrq-pay-amount').textContent = 'KES ' + Number(_rqQuotedAmount).toLocaleString();
+    if (data.quoted_amount) {
+      document.getElementById('svcrq-result-msg').textContent = `${_rqProvider.name} has been notified. Quoted: KES ${Number(data.quoted_amount).toLocaleString()}.`;
+      document.getElementById('svcrq-pay-amount').textContent = 'KES ' + Number(data.quoted_amount).toLocaleString();
+      document.getElementById('svcrq-pay-phone').value = (window.currentUser && window.currentUser.phone) || '';
+      payBlock.style.display = '';
+    } else if (data.deposit_amount) {
+      document.getElementById('svcrq-result-msg').textContent = `${_rqProvider.name} has been notified. Pay the deposit below to unlock a real quote.`;
+      document.getElementById('svcrq-pay-amount').textContent = 'KES ' + Number(data.deposit_amount).toLocaleString() + ' deposit';
       document.getElementById('svcrq-pay-phone').value = (window.currentUser && window.currentUser.phone) || '';
       payBlock.style.display = '';
     } else {
@@ -728,12 +772,25 @@ var SERVICE_SKILL_NAMES = {
   'cleaning':    'Cleaning',
 };
 
+// WI-9: set while a landlord is mid-"Find Provider" flow from a specific
+// maintenance request, so renderProviders() knows to offer a real "Assign"
+// button on each card instead of just Contact/Book Now, and
+// assignProviderToMaintenance() below knows which request to write back to.
+// Cleared on a successful assignment or on leaving the Providers tab some
+// other way -- app.js's setSvcTab() already resets _pendingEmergencyBooking
+// on every tab switch for the identical reason (a half-finished flow must
+// not silently carry into an unrelated later action), and clears this flag
+// there too.
+let _assigningMaintenance = null;
+export function clearAssigningMaintenance() { _assigningMaintenance = null; }
+
 /**
  * Interprets a problem description and navigates to the matching
  * service provider on the Services page.
+ * @param {number} maintenanceId - the real maintenance request being assigned
  * @param {string} problemText  - description of the issue
  */
-export function assignProviderForProblem(problemText) {
+export function assignProviderForProblem(maintenanceId, problemText) {
   var lower = (problemText || '').toLowerCase();
   var detectedSkill = null;
 
@@ -751,6 +808,11 @@ export function assignProviderForProblem(problemText) {
     closeLandlordPortal();
     navigate('services');
     setSvcTab('providers');
+    // Set AFTER setSvcTab(), never before: setSvcTab() itself resets this
+    // same flag on every tab switch (see its own header comment in app.js),
+    // so setting it any earlier would just have it immediately cleared by
+    // this very call.
+    _assigningMaintenance = { id: maintenanceId, title: problemText };
     T('Service providers loaded — select the right specialist');
     return;
   }
@@ -762,6 +824,8 @@ export function assignProviderForProblem(problemText) {
   navigate('services');
   setTimeout(function () {
     setSvcTab('providers');
+    // Same ordering reason as the fallback branch above.
+    _assigningMaintenance = { id: maintenanceId, title: problemText };
     // Filter providers list to matching skill
     filterProvidersBySkill(detectedSkill);
     // Also highlight / toast
@@ -787,8 +851,8 @@ export function assignProviderForProblem(problemText) {
 // ever recorded the separate category quick-book flow's fake payments.
 // ══════════════════════════════════════════════════════════════
 export function svcBookingStatusBadge(status) {
-  var colors = { pending: '#C8A84B', confirmed: '#2563EB', in_progress: '#2563EB', completed: '#2A9D8F', cancelled: '#8B8880' };
-  var labels = { pending: 'Pending', confirmed: 'Confirmed', in_progress: 'In Progress', completed: 'Completed', cancelled: 'Cancelled' };
+  var colors = { pending: '#C8A84B', quoted: '#C8A84B', confirmed: '#2563EB', in_progress: '#2563EB', completed: '#2A9D8F', cancelled: '#8B8880' };
+  var labels = { pending: 'Pending', quoted: 'Quote Ready', confirmed: 'Confirmed', in_progress: 'In Progress', completed: 'Completed', cancelled: 'Cancelled' };
   return '<span style="font-size:11px;background:' + colors[status] + '1F;color:' + colors[status] + ';padding:3px 10px;border-radius:10px;font-weight:600;">' + (labels[status] || status) + '</span>';
 }
 
@@ -821,22 +885,37 @@ export function renderMyServiceBookings(rows) {
   el.innerHTML = rows.map(function(b) {
     var dt = b.scheduled_at ? new Date(b.scheduled_at) : null;
     var when = dt ? dt.toLocaleDateString('en-KE', { weekday: 'short', month: 'short', day: 'numeric' }) + ' ' + dt.toLocaleTimeString('en-KE', { hour: '2-digit', minute: '2-digit' }) : 'Unscheduled';
-    var amount = b.final_amount || b.quoted_amount;
-    var canPay = ['pending', 'confirmed', 'in_progress'].includes(b.status) && b.payment_status !== 'paid' && Number(b.quoted_amount) > 0;
-    var canCancel = ['pending', 'confirmed'].includes(b.status);
+    var isOpen = !b.service_item_id;
+    // WI-46: an open booking has no guessed price -- before a quote exists,
+    // the only real figure is the deposit already paid; once quoted, the
+    // real total is the deposit plus the provider's own remaining figure.
+    var amount = isOpen
+      ? (b.quoted_amount ? Number(b.quoted_amount) + Number(b.deposit_amount || 0) : null)
+      : (b.final_amount || b.quoted_amount);
+    var canPayDeposit = isOpen && b.status === 'pending' && b.payment_status !== 'paid' && Number(b.deposit_amount) > 0;
+    var canPay = !isOpen && ['pending', 'confirmed', 'in_progress'].includes(b.status) && b.payment_status !== 'paid' && Number(b.quoted_amount) > 0;
+    var canApproveQuote = isOpen && b.status === 'quoted';
+    var canMarkDone = isOpen && b.status === 'in_progress' && !b.customer_confirmed_at;
+    var canRequestRefund = isOpen && b.payment_status === 'paid' && ['pending', 'quoted', 'confirmed', 'in_progress'].includes(b.status);
+    var canCancel = ['pending', 'confirmed'].includes(b.status) && !canRequestRefund; // a paid deposit goes through the refund-request/admin path instead of a bare cancel
     var canReview = b.status === 'completed' && !b.rating;
     var canTrack = ['confirmed', 'in_progress'].includes(b.status);
+    var amountLabel = amount ? 'KES ' + Number(amount).toLocaleString() : (canPayDeposit ? 'Deposit: KES ' + Number(b.deposit_amount).toLocaleString() : 'Awaiting quote');
     return '<div style="background:var(--sur);border:1px solid var(--bdr);border-radius:12px;padding:14px;margin-bottom:10px;">'
       + '<div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;">'
         + '<div><div style="font-size:13px;font-weight:600;">' + escapeHtml((b.service_category||'').charAt(0).toUpperCase() + (b.service_category||'').slice(1)) + (b.description ? ' — ' + escapeHtml(b.description) : '') + '</div>'
         + '<div style="font-size:12px;color:var(--stone);margin-top:2px;">' + escapeHtml(b.location || '') + ' · ' + when + '</div></div>'
-        + '<div style="text-align:right;">' + svcBookingStatusBadge(b.status) + '<div style="font-size:13px;font-weight:700;margin-top:4px;">' + (amount ? 'KES ' + Number(amount).toLocaleString() : 'Awaiting quote') + '</div>'
-        + (b.payment_status === 'paid' ? '<div style="font-size:10.5px;color:#2A9D8F;font-weight:600;">✓ Paid</div>' : '') + '</div>'
+        + '<div style="text-align:right;">' + svcBookingStatusBadge(b.status) + '<div style="font-size:13px;font-weight:700;margin-top:4px;">' + amountLabel + '</div>'
+        + (b.payment_status === 'paid' ? '<div style="font-size:10.5px;color:#2A9D8F;font-weight:600;">✓ Deposit Paid</div>' : '') + '</div>'
       + '</div>'
-      + (canPay || canCancel || canReview || canTrack ? '<div style="display:flex;gap:7px;margin-top:10px;flex-wrap:wrap;">'
+      + (canPay || canPayDeposit || canApproveQuote || canMarkDone || canCancel || canReview || canTrack || canRequestRefund ? '<div style="display:flex;gap:7px;margin-top:10px;flex-wrap:wrap;">'
         + (canTrack ? '<button class="btn bp" style="font-size:11.5px;" onclick="openTracking(' + b.id + ')">📍 Track Provider</button>' : '')
+        + (canPayDeposit ? '<button class="btn bp" style="font-size:11.5px;" onclick="paySvcDeposit(' + b.id + ',' + b.deposit_amount + ',\'' + escapeHtml(b.service_category||'') + '\')">Pay Deposit</button>' : '')
         + (canPay ? '<button class="btn bp" style="font-size:11.5px;" onclick="paySvcBooking(' + b.id + ',' + b.quoted_amount + ',\'' + escapeHtml(b.service_category||'') + '\')">Pay Now</button>' : '')
+        + (canApproveQuote ? '<button class="btn bp" style="font-size:11.5px;" onclick="approveSvcQuote(' + b.id + ',' + b.quoted_amount + ',' + (b.deposit_amount||0) + ')">Approve Quote</button>' : '')
+        + (canMarkDone ? '<button class="btn bp" style="font-size:11.5px;" onclick="markSvcDone(' + b.id + ')">Mark Done</button>' : '')
         + (canCancel ? '<button class="btn bg" style="font-size:11.5px;" onclick="cancelSvcBooking(' + b.id + ')">Cancel</button>' : '')
+        + (canRequestRefund ? '<button class="btn bg" style="font-size:11.5px;" onclick="requestSvcRefund(' + b.id + ')">Request Refund</button>' : '')
         + (canReview ? '<button class="btn bg" style="font-size:11.5px;" onclick="reviewSvcBooking(' + b.id + ')">Leave a Review</button>' : '')
       + '</div>' : '')
     + '</div>';
@@ -851,6 +930,73 @@ export function paySvcBooking(id, quotedAmount, category) {
     description: 'Service — ' + category, successMessage: 'Payment confirmed! Your service booking is paid.',
     onSuccess: loadMyServiceBookings,
   });
+}
+
+// WI-46: a flat, category-based deposit -- not job payment, just the
+// anti-no-show filter that unlocks a real provider quote. The server
+// charges deposit_amount regardless of what's sent here (AMOUNT_SOURCES in
+// mpesa.js resolves it from the row itself), so this amount is only ever
+// what the customer sees on the button.
+export function paySvcDeposit(id, depositAmount, category) {
+  var phone = prompt('Phone number to charge (M-Pesa):', (window.currentUser && window.currentUser.phone) || '');
+  if (!phone) return;
+  startStkPayment({
+    sourceTable: 'service_bookings', sourceId: id, phone: phone.trim(), amount: depositAmount,
+    description: 'Deposit — ' + category, successMessage: 'Deposit paid! The provider can now see the job and send a quote.',
+    onSuccess: loadMyServiceBookings,
+  });
+}
+
+export async function approveSvcQuote(id, remaining, deposit) {
+  var total = Number(remaining) + Number(deposit);
+  if (!confirm('Approve this quote? Total job cost: KES ' + total.toLocaleString() + ' (KES ' + Number(deposit).toLocaleString() + ' deposit already paid + KES ' + Number(remaining).toLocaleString() + ' to the provider once the job is done).')) return;
+  try {
+    var res = await fetch('/api/services/market/bookings/' + id + '/approve-quote', {
+      method: 'PATCH', headers: { Authorization: 'Bearer ' + localStorage.getItem('omari_token') },
+    });
+    var data = await res.json();
+    if (!res.ok) { T(data.error || 'Unable to approve quote'); return; }
+    T('Quote approved');
+    loadMyServiceBookings();
+  } catch (err) { console.error(err); T('Unable to reach the server — check your connection'); }
+}
+
+export async function markSvcDone(id) {
+  if (!confirm("Mark this job as done on your side? The provider's own confirmation is what you already saw -- this is yours.")) return;
+  try {
+    var res = await fetch('/api/services/market/bookings/' + id + '/confirm-done', {
+      method: 'PATCH', headers: { Authorization: 'Bearer ' + localStorage.getItem('omari_token') },
+    });
+    var data = await res.json();
+    if (!res.ok) { T(data.error || 'Unable to confirm'); return; }
+    T(data.completed ? 'Job completed!' : "Marked done — waiting on the provider's confirmation");
+    loadMyServiceBookings();
+  } catch (err) { console.error(err); T('Unable to reach the server — check your connection'); }
+}
+
+export function requestSvcRefund(id) {
+  var reason = prompt('Why are you requesting a refund of your deposit? (an admin will review this)');
+  if (reason === null) return;
+  var input = document.createElement('input');
+  input.type = 'file'; input.accept = 'image/*'; input.multiple = true;
+  input.onchange = function () { submitSvcRefundRequest(id, reason, input.files); };
+  input.click();
+}
+
+async function submitSvcRefundRequest(id, reason, files) {
+  try {
+    var fd = new FormData();
+    fd.append('kind', 'deposit_refund');
+    fd.append('reason', reason);
+    Array.prototype.forEach.call(files || [], function (f) { fd.append('evidence', f); });
+    var res = await fetch('/api/services/market/bookings/' + id + '/disputes', {
+      method: 'POST', headers: { Authorization: 'Bearer ' + localStorage.getItem('omari_token') }, body: fd,
+    });
+    var data = await res.json();
+    if (!res.ok) { T(data.error || 'Unable to submit refund request'); return; }
+    T('Refund request submitted for admin review');
+    loadMyServiceBookings();
+  } catch (err) { console.error(err); T('Unable to reach the server — check your connection'); }
 }
 
 export async function cancelSvcBooking(id) {

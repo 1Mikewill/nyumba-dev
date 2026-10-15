@@ -63,13 +63,15 @@ test.describe('Emergency booking surge pricing', () => {
     await page.locator('#svcrq-submit-btn').click();
 
     await expect(page.locator('#svcrq-result')).toBeVisible({ timeout: 10000 });
-    // 1000/hr * 2hrs default * 1.5 emergency surge = 3000 -- the real proof
-    // the flag reached the server, not just that the checkbox looked right.
-    await expect(page.locator('#svcrq-result-msg')).toContainText('Quoted: KES 3,000');
+    // WI-46 removed the auto-computed quoted_amount (and its 1.5x emergency
+    // surge) for an open booking like this one -- the real cost is only ever
+    // set later, by the provider's own quote. The emergency flag's survival
+    // to the server is still the real thing worth proving here, just checked
+    // directly against the booking row instead of through a computed price.
+    await expect(page.locator('#svcrq-result-msg')).toContainText('deposit');
 
     const booking = await db('service_bookings').where({ customer_id: customerReg.user.id }).orderBy('id', 'desc').first();
     expect(booking.emergency).toBe(true);
-    expect(Number(booking.quoted_amount)).toBe(3000);
 
     await db('service_bookings').where({ id: booking.id }).delete();
     await db('service_providers').where({ user_id: providerReg.user.id }).delete();

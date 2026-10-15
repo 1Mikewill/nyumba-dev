@@ -7,12 +7,33 @@ import { v2 as cloudinary } from 'cloudinary';
 import { db } from '../db.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { isValidKenyanPhone } from '../phone.js';
-import { releaseEntriesForSource } from '../ledger.js';
+import { releaseEntriesForSource, postLedgerTransaction } from '../ledger.js';
 import { reportError } from '../errors.js';
+import { csvRow, sendCsv } from '../csv.js';
 
 const router = Router();
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(__dirname, '..', '..');
+
+// WI-46: deposit_amount is a flat, per-category anti-no-show filter fee --
+// deliberately well under that category's own rate_min, since it is not job
+// payment. Charged once at request time on an open booking (no
+// service_item_id); the real job cost is only known once the provider
+// actually quotes it. Module-level so both GET /categories and POST
+// /bookings (the deposit lookup) share one definition.
+const SERVICE_CATEGORIES = [
+  { id: 'cleaning',    icon: '🧹', name: 'Cleaning',          desc: 'Move-in/out, deep clean, housekeeping',  rate_min: 800,  rate_max: 2500,  deposit_amount: 150 },
+  { id: 'plumbing',    icon: '🔧', name: 'Plumbing',           desc: 'Repairs, installations, emergency',      rate_min: 1500, rate_max: 4000,  deposit_amount: 200 },
+  { id: 'electrical',  icon: '⚡', name: 'Electrical',         desc: 'Wiring, fault detection, installations', rate_min: 1800, rate_max: 5000,  deposit_amount: 200 },
+  { id: 'carpentry',   icon: '🔨', name: 'Carpentry',          desc: 'Custom furniture, wardrobes, repairs',   rate_min: 2000, rate_max: 5000,  deposit_amount: 250 },
+  { id: 'painting',    icon: '🎨', name: 'Painting',           desc: 'Interior, exterior, feature walls',      rate_min: 1500, rate_max: 4000,  deposit_amount: 200 },
+  { id: 'landscaping', icon: '🌿', name: 'Landscaping',        desc: 'Garden design, lawn care, trees',        rate_min: 1200, rate_max: 3500,  deposit_amount: 150 },
+  { id: 'security',    icon: '🔒', name: 'Security Systems',   desc: 'CCTV, alarms, access control',           rate_min: 2500, rate_max: 15000, deposit_amount: 300 },
+  { id: 'pest',        icon: '🐛', name: 'Pest Control',       desc: 'Termites, rodents, fumigation',          rate_min: 2800, rate_max: 6000,  deposit_amount: 250 },
+  { id: 'pool',        icon: '🏊', name: 'Pool Maintenance',   desc: 'Cleaning, chemicals, pump service',      rate_min: 1800, rate_max: 4000,  deposit_amount: 200 },
+  { id: 'moving',      icon: '🚛', name: 'Moving & Removals',  desc: 'Packing, transport, unpacking',          rate_min: 3000, rate_max: 12000, deposit_amount: 300 },
+];
+const DEFAULT_DEPOSIT_AMOUNT = 200; // a category not in the list above (shouldn't happen from the real UI) still gets a real, if generic, filter fee
 
 // Provider-services (catalog item) photos are public marketplace images --
 // unlike the private verification documents below, these go through
@@ -108,7 +129,30 @@ router.get('/providers/me', requireAuth, async (req, res) => {
     const provider = await db('service_providers').where({ user_id: req.user.id }).first();
     if (!provider) return res.status(404).json({ error: 'Not a provider' });
     const items = await db('provider_services').where({ provider_id: provider.id }).orderBy('created_at', 'desc');
-    res.json({ ...provider, items });
+
+    // WI-47: monthly_revenue/outstanding didn't exist for a provider anywhere
+    // before this. monthly_revenue sums (deposit_amount + quoted_amount) for
+    // every booking whose quote was approved this calendar month --
+    // confirmed_at (set the moment status first reaches 'confirmed', below)
+    // is what makes "this month" well-defined; a booking's own status can
+    // move on to in_progress/completed later without confirmed_at changing.
+    // This number is an estimate where it includes an open booking's
+    // quoted_amount -- that portion is paid directly to the provider outside
+    // the app, not verified by OMARI the way a catalog-item's full price or
+    // the deposit itself are. outstanding sums deposit_amount for requests
+    // still waiting on that deposit to be paid.
+    const now = new Date();
+    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+    const [{ monthly_revenue }] = await db('service_bookings')
+      .where({ provider_id: provider.id })
+      .where('confirmed_at', '>=', monthStart)
+      .sum({ monthly_revenue: db.raw('coalesce(deposit_amount, 0) + coalesce(quoted_amount, 0)') });
+    const [{ outstanding }] = await db('service_bookings')
+      .where({ provider_id: provider.id, status: 'pending' })
+      .whereNot('payment_status', 'paid')
+      .sum({ outstanding: db.raw('coalesce(deposit_amount, 0)') });
+
+    res.json({ ...provider, items, monthly_revenue: Number(monthly_revenue) || 0, outstanding: Number(outstanding) || 0 });
   } catch (err) { reportError(err, { route: 'GET /api/services/market/providers/me', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
@@ -330,6 +374,33 @@ router.get('/bookings/provider', requireAuth, async (req, res) => {
   } catch (err) { reportError(err, { route: 'GET /api/services/market/bookings/provider', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
+// GET /api/services/market/bookings/provider.csv — WI-47, job history export.
+// Registered before the plain /bookings/provider route's ':id' sibling below
+// so 'provider.csv' can't be swallowed as an :id. Joins the customer's real
+// name in -- the JSON route above doesn't need it (the frontend already has
+// other ways to show who's who), but a bare numeric customer_id is useless
+// in a file meant to be opened in a spreadsheet.
+router.get('/bookings/provider.csv', requireAuth, async (req, res) => {
+  try {
+    const provider = await db('service_providers').where({ user_id: req.user.id }).first();
+    if (!provider) return res.status(404).json({ error: 'Not a provider' });
+    const rows = await db('service_bookings as b')
+      .leftJoin('users as u', 'b.customer_id', 'u.id')
+      .where('b.provider_id', provider.id)
+      .orderBy('b.scheduled_at', 'desc')
+      .select('b.scheduled_at', 'u.name as customer_name', 'b.service_category', 'b.deposit_amount', 'b.quoted_amount', 'b.final_amount', 'b.status', 'b.payment_status');
+    const lines = [
+      csvRow(['Date', 'Customer', 'Category', 'Deposit', 'Quoted/Remaining', 'Final Amount', 'Status', 'Payment Status']),
+      ...rows.map(r => csvRow([
+        r.scheduled_at ? new Date(r.scheduled_at).toISOString().slice(0, 10) : '',
+        r.customer_name || '', r.service_category, r.deposit_amount ?? '', r.quoted_amount ?? '', r.final_amount ?? '',
+        r.status, r.payment_status,
+      ])),
+    ];
+    sendCsv(res, `omari-job-history-${new Date().getFullYear()}.csv`, lines);
+  } catch (err) { reportError(err, { route: 'GET /api/services/market/bookings/provider.csv', userId: req.user.id }); res.status(500).json({ error: err.message }); }
+});
+
 // GET /api/services/market/bookings/:id — one booking + its provider's live
 // position, for the tracking map. Registered after the /bookings/provider
 // literal route above so ':id' can't shadow it.
@@ -391,45 +462,45 @@ router.post('/bookings', requireAuth, async (req, res) => {
       return res.status(400).json({ error: 'service_category, location, scheduled_at required' });
     }
 
-    // Calculate quoted amount
+    // Catalog items already have a real, known, admin-reviewed price --
+    // unchanged. An open booking (no item) has no way to know the real cost
+    // until a provider actually sees the job, so it no longer guesses one;
+    // it charges a flat, category-based deposit instead (WI-46) and leaves
+    // quoted_amount null until the provider submits a real quote via PATCH
+    // /bookings/:id/quote.
     let quoted_amount = null;
+    let deposit_amount = null;
     if (item) {
       // 'day'/'event' items are priced flat per booking -- estimated_hours
       // (the only duration field this schema has today) only makes sense to
       // multiply against an hourly rate, not a day rate or a flat event fee.
       quoted_amount = item.rate_unit === 'hour' ? Number(item.price) * estimated_hours : Number(item.price);
       if (emergency) quoted_amount *= 1.5;
-    } else if (provider_id) {
-      const provider = await db('service_providers').where({ id: provider_id }).first();
-      if (provider?.hourly_rate) {
-        quoted_amount = provider.hourly_rate * estimated_hours;
-        if (emergency) quoted_amount *= 1.5; // 50% surge for emergency
-      }
+    } else {
+      const category = SERVICE_CATEGORIES.find(c => c.id === service_category);
+      deposit_amount = category?.deposit_amount ?? DEFAULT_DEPOSIT_AMOUNT;
     }
 
     const [{ id }] = await db('service_bookings').insert({
       reference: svcRef(), customer_id: req.user.id,
       provider_id, service_item_id: service_item_id || null, service_category, description, location,
       pickup_lat: pickup_lat || null, pickup_lng: pickup_lng || null,
-      scheduled_at, estimated_hours, quoted_amount,
+      scheduled_at, estimated_hours, quoted_amount, deposit_amount,
       emergency, status: 'pending',
     }).returning('id');
-    res.status(201).json({ id, reference: (await db('service_bookings').where({ id }).first()).reference, quoted_amount });
+    res.status(201).json({ id, reference: (await db('service_bookings').where({ id }).first()).reference, quoted_amount, deposit_amount });
   } catch (err) { reportError(err, { route: 'POST /api/services/market/bookings', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 // PATCH /api/services/market/bookings/:id/status — update booking status
 router.patch('/bookings/:id/status', requireAuth, async (req, res) => {
   try {
-    const { status, final_amount, quoted_amount } = req.body;
+    const { status, final_amount } = req.body;
     const valid = ['confirmed','in_progress','completed','cancelled'];
     if (!valid.includes(status)) return res.status(400).json({ error: 'Invalid status' });
 
     if (final_amount !== undefined && (!Number.isFinite(Number(final_amount)) || Number(final_amount) < 0)) {
       return res.status(400).json({ error: 'final_amount must be a non-negative number' });
-    }
-    if (quoted_amount !== undefined && (!Number.isFinite(Number(quoted_amount)) || Number(quoted_amount) <= 0)) {
-      return res.status(400).json({ error: 'quoted_amount must be a positive number' });
     }
 
     let bookingId;
@@ -456,8 +527,30 @@ router.patch('/bookings/:id/status', requireAuth, async (req, res) => {
         throw err;
       }
 
+      // WI-46: an open booking (no service_item_id) can only reach
+      // 'confirmed' through PATCH /bookings/:id/approve-quote, once a real
+      // quote exists and the customer has actually approved it -- never
+      // directly from 'pending' through this generic route, or the whole
+      // deposit/quote/approve flow could just be skipped.
+      if (status === 'confirmed' && booking.status === 'pending' && !booking.service_item_id) {
+        const err = new Error('This booking needs a provider quote and customer approval first -- see PATCH /bookings/:id/quote');
+        err.status = 409;
+        throw err;
+      }
+      // Likewise, an open booking's completion is driven by BOTH sides
+      // independently confirming (PATCH /bookings/:id/confirm-done), which
+      // is also what releases its two ledger holds (deposit + commission
+      // true-up). Completing it through this route instead would leave
+      // those holds stuck in 'pending' forever.
+      if (status === 'completed' && !booking.service_item_id) {
+        const err = new Error('An open booking is completed once both sides confirm -- see PATCH /bookings/:id/confirm-done');
+        err.status = 409;
+        throw err;
+      }
+
       const allowedTransitions = {
         pending: ['confirmed', 'cancelled'],
+        quoted: ['cancelled'], // quoted -> confirmed only via /approve-quote
         confirmed: ['in_progress', 'cancelled'],
         in_progress: ['completed', 'cancelled'],
         completed: [],
@@ -471,7 +564,7 @@ router.patch('/bookings/:id/status', requireAuth, async (req, res) => {
 
       // Customers may withdraw a not-yet-started request. Providers drive
       // fulfilment and may also decline/cancel; admins retain operational access.
-      const customerAction = status === 'cancelled' && ['pending', 'confirmed'].includes(booking.status);
+      const customerAction = status === 'cancelled' && ['pending', 'quoted', 'confirmed'].includes(booking.status);
       if (!isAdmin && !(isProvider || (isCustomer && customerAction))) {
         const err = new Error('Not authorized for this status transition');
         err.status = 403;
@@ -482,20 +575,14 @@ router.patch('/bookings/:id/status', requireAuth, async (req, res) => {
         err.status = 403;
         throw err;
       }
-      // Lets a provider without a preset hourly_rate (or one overriding the
-      // auto-quote) name a real price when confirming a job -- without this,
-      // a booking whose quoted_amount came back null at creation time could
-      // never be paid via STK at all (AMOUNT_SOURCES keys collection off
-      // quoted_amount, and there's no other route that ever sets it).
-      if (quoted_amount !== undefined && !isAdmin && !isProvider) {
-        const err = new Error('Only the assigned provider or an admin can set quoted_amount');
-        err.status = 403;
-        throw err;
-      }
 
       const update = { status, updated_at: new Date() };
       if (final_amount !== undefined) update.final_amount = Number(final_amount);
-      if (quoted_amount !== undefined) update.quoted_amount = Number(quoted_amount);
+      // WI-47: only a catalog-item booking ever reaches 'confirmed' through
+      // this generic route (the guard above sends an open booking to
+      // /approve-quote instead), so this is always its real quote-approval
+      // moment -- same meaning as /approve-quote's own confirmed_at.
+      if (status === 'confirmed') update.confirmed_at = new Date();
       await trx('service_bookings').where({ id: booking.id }).update(update);
 
       // This can execute only on the one valid in_progress -> completed
@@ -508,7 +595,9 @@ router.patch('/bookings/:id/status', requireAuth, async (req, res) => {
       // ledger.js) -- this transition is its one and only release trigger.
       // Runs inside the same trx as the status flip and provider metric
       // above, via a knex savepoint, so a job can never end up 'completed'
-      // with its earnings still stuck pending, or vice versa.
+      // with its earnings still stuck pending, or vice versa. (Only a
+      // catalog-item booking ever reaches 'completed' through this route --
+      // the guard above sends an open booking to /confirm-done instead.)
       if (status === 'completed') {
         await releaseEntriesForSource(trx, 'service_bookings', booking.id, 'service_payment');
       }
@@ -517,6 +606,198 @@ router.patch('/bookings/:id/status', requireAuth, async (req, res) => {
     io?.to(`booking:${bookingId}`).emit('booking:status', { bookingId, status });
     res.json({ message: 'Status updated' });
   } catch (err) { reportError(err, { route: 'PATCH /api/services/market/bookings/:id/status', userId: req.user.id }); res.status(err.status || 500).json({ error: err.message }); }
+});
+
+// WI-46: same rate the full-payment catalog-item path already uses
+// (mpesa.js's identical constant) -- one shared business rate, not a second
+// one to keep in sync.
+const LEDGER_COMMISSION_RATE_SERVICE = Number(process.env.LEDGER_COMMISSION_RATE_SERVICE || 0);
+
+// PATCH /api/services/market/bookings/:id/quote — the provider, having
+// actually seen the job, names the real remaining cost. Only ever applies
+// to an open booking (no service_item_id) whose deposit is already paid.
+router.patch('/bookings/:id/quote', requireAuth, async (req, res) => {
+  try {
+    const { remaining_amount } = req.body;
+    if (!Number.isFinite(Number(remaining_amount)) || Number(remaining_amount) <= 0) {
+      return res.status(400).json({ error: 'remaining_amount must be a positive number' });
+    }
+    const booking = await db('service_bookings').where({ id: req.params.id }).first();
+    if (!booking) return res.status(404).json({ error: 'Booking not found' });
+    if (booking.service_item_id) return res.status(400).json({ error: 'This booking already has a fixed price -- no quote needed' });
+
+    const provider = booking.provider_id ? await db('service_providers').where({ id: booking.provider_id }).first() : null;
+    if (provider?.user_id !== req.user.id) return res.status(403).json({ error: 'Only the assigned provider can submit a quote' });
+    if (booking.status !== 'pending') return res.status(409).json({ error: `Cannot quote a ${booking.status} booking` });
+    if (booking.payment_status !== 'paid') return res.status(409).json({ error: 'The deposit has not been paid yet' });
+
+    await db('service_bookings').where({ id: booking.id }).update({
+      quoted_amount: Number(remaining_amount), status: 'quoted', updated_at: new Date(),
+    });
+    io?.to(`booking:${booking.id}`).emit('booking:status', { bookingId: booking.id, status: 'quoted' });
+    res.json({ message: 'Quote submitted', deposit_amount: booking.deposit_amount, remaining_amount: Number(remaining_amount), total: Number(booking.deposit_amount) + Number(remaining_amount) });
+  } catch (err) { reportError(err, { route: 'PATCH /api/services/market/bookings/:id/quote', userId: req.user.id }); res.status(500).json({ error: err.message }); }
+});
+
+// PATCH /api/services/market/bookings/:id/approve-quote — the customer
+// accepts the provider's quote. This is where OMARI's real commission gets
+// worked out off the real total and netted against the PROVIDER's own
+// ledger balance -- never a second charge to the customer, who already paid
+// the deposit and settles the rest with the provider directly once the job
+// is done.
+router.patch('/bookings/:id/approve-quote', requireAuth, async (req, res) => {
+  try {
+    let bookingId;
+    await db.transaction(async trx => {
+      const booking = await trx('service_bookings').where({ id: req.params.id }).forUpdate().first();
+      if (!booking) { const err = new Error('Booking not found'); err.status = 404; throw err; }
+      if (booking.customer_id !== req.user.id) { const err = new Error('Only the customer who made this request can approve the quote'); err.status = 403; throw err; }
+      if (booking.status !== 'quoted') { const err = new Error(`Cannot approve a ${booking.status} booking`); err.status = 409; throw err; }
+
+      await trx('service_bookings').where({ id: booking.id }).update({ status: 'confirmed', confirmed_at: new Date(), updated_at: new Date() });
+
+      const total = Number(booking.deposit_amount) + Number(booking.quoted_amount);
+      const trueCommission = +(total * LEDGER_COMMISSION_RATE_SERVICE).toFixed(2);
+      const diff = +(trueCommission - Number(booking.deposit_amount)).toFixed(2);
+
+      if (Math.abs(diff) > 0.005 && booking.provider_id) {
+        const provider = await trx('service_providers').where({ id: booking.provider_id }).first();
+        if (provider?.user_id) {
+          const entries = diff > 0
+            // Deposit undershot the real commission -- the shortfall comes
+            // out of the provider's own balance, not a second customer charge.
+            ? [
+                { ownerType: 'user', ownerId: provider.user_id, direction: 'debit', amount: Math.abs(diff) },
+                { ownerType: 'platform', ownerId: null, direction: 'credit', amount: Math.abs(diff) },
+              ]
+            // Deposit overshot -- the excess belongs to the provider, not
+            // a customer refund (the deposit was never job payment anyway).
+            : [
+                { ownerType: 'platform', ownerId: null, direction: 'debit', amount: Math.abs(diff) },
+                { ownerType: 'user', ownerId: provider.user_id, direction: 'credit', amount: Math.abs(diff) },
+              ];
+          await postLedgerTransaction(trx, {
+            type: 'service_commission_trueup', sourceTable: 'service_bookings', sourceId: booking.id,
+            amount: Math.abs(diff), commissionRate: LEDGER_COMMISSION_RATE_SERVICE, entries,
+          });
+        }
+      }
+      bookingId = booking.id;
+    });
+    io?.to(`booking:${bookingId}`).emit('booking:status', { bookingId, status: 'confirmed' });
+    res.json({ message: 'Quote approved' });
+  } catch (err) { reportError(err, { route: 'PATCH /api/services/market/bookings/:id/approve-quote', userId: req.user.id }); res.status(err.status || 500).json({ error: err.message }); }
+});
+
+// Shared by PATCH /bookings/:id/confirm-done and the admin dispute-resolution
+// route below (a completion_dispute approved in the provider's favor sets
+// customer_confirmed_at on the customer's behalf) -- one place that decides
+// "are both sides confirmed yet" and does the completion side-effects, so
+// the two call sites can never drift on what "done" actually means. Must be
+// called with an open transaction.
+async function applyBookingConfirmation(trx, booking, { asProvider = false, asCustomer = false } = {}) {
+  const update = { updated_at: new Date() };
+  if (asProvider) update.provider_confirmed_at = booking.provider_confirmed_at || new Date();
+  if (asCustomer) update.customer_confirmed_at = booking.customer_confirmed_at || new Date();
+  const bothConfirmed = !!(update.provider_confirmed_at || booking.provider_confirmed_at) && !!(update.customer_confirmed_at || booking.customer_confirmed_at);
+  if (bothConfirmed) update.status = 'completed';
+  await trx('service_bookings').where({ id: booking.id }).update(update);
+
+  if (bothConfirmed) {
+    if (booking.provider_id) await trx('service_providers').where({ id: booking.provider_id }).increment('jobs_completed', 1);
+    await releaseEntriesForSource(trx, 'service_bookings', booking.id, 'service_deposit');
+    await releaseEntriesForSource(trx, 'service_bookings', booking.id, 'service_commission_trueup');
+  }
+  return bothConfirmed;
+}
+
+// PATCH /api/services/market/bookings/:id/confirm-done — either side marks
+// the job done independently; the booking only actually completes, and its
+// held ledger entries only release, once BOTH have confirmed.
+router.patch('/bookings/:id/confirm-done', requireAuth, async (req, res) => {
+  try {
+    let result;
+    await db.transaction(async trx => {
+      const booking = await trx('service_bookings').where({ id: req.params.id }).forUpdate().first();
+      if (!booking) { const err = new Error('Booking not found'); err.status = 404; throw err; }
+      if (booking.service_item_id) { const err = new Error('This booking is not part of the dual-confirmation flow -- see PATCH /bookings/:id/status'); err.status = 400; throw err; }
+      if (booking.status !== 'in_progress') { const err = new Error(`Cannot confirm done on a ${booking.status} booking`); err.status = 409; throw err; }
+
+      const provider = booking.provider_id ? await trx('service_providers').where({ id: booking.provider_id }).first() : null;
+      const isCustomer = booking.customer_id === req.user.id;
+      const isProvider = provider?.user_id === req.user.id;
+      if (!isCustomer && !isProvider) { const err = new Error('Not authorized to confirm this booking'); err.status = 403; throw err; }
+
+      const completed = await applyBookingConfirmation(trx, booking, { asProvider: isProvider, asCustomer: isCustomer });
+      result = { bookingId: booking.id, completed };
+    });
+    io?.to(`booking:${result.bookingId}`).emit('booking:status', { bookingId: result.bookingId, status: result.completed ? 'completed' : 'awaiting_other_confirmation' });
+    res.json({ message: result.completed ? 'Job marked completed' : 'Confirmed -- waiting on the other side', completed: result.completed });
+  } catch (err) { reportError(err, { route: 'PATCH /api/services/market/bookings/:id/confirm-done', userId: req.user.id }); res.status(err.status || 500).json({ error: err.message }); }
+});
+
+// WI-46 dispute/refund-request evidence -- private, admin-reviewed, same
+// disk-storage + per-record-directory shape as provider verification docs
+// above (not Cloudinary -- this isn't public marketplace content).
+const DISPUTE_EVIDENCE_UPLOAD_DIR = path.join(ROOT, 'data', 'uploads', 'service-disputes');
+const uploadDisputeEvidence = multer({
+  storage: multer.diskStorage({
+    destination: (req, _file, cb) => {
+      const dir = path.join(DISPUTE_EVIDENCE_UPLOAD_DIR, req.params.id);
+      fs.mkdirSync(dir, { recursive: true });
+      cb(null, dir);
+    },
+    filename: (_req, file, cb) => {
+      const safeName = file.originalname.replace(/[^a-zA-Z0-9.\-_]/g, '_');
+      cb(null, `${Date.now()}-${Math.round(Math.random() * 1e9)}-${safeName}`);
+    },
+  }),
+  limits: { fileSize: 10 * 1024 * 1024, files: 5 },
+  fileFilter: (_req, file, cb) => {
+    if (!PROVIDER_VERIFICATION_ALLOWED_MIME.has(file.mimetype)) return cb(new Error('Unsupported file type'));
+    cb(null, true);
+  },
+});
+
+// POST /api/services/market/bookings/:id/disputes — raise a dispute with
+// evidence. Two distinct uses of one shape: a customer requesting their
+// deposit back after rejecting a quote (kind: deposit_refund), or a
+// provider proving a job they marked done when the customer won't confirm
+// (kind: completion_dispute). Both land in the same admin review queue --
+// see server/routes/admin/service-disputes.js.
+router.post('/bookings/:id/disputes', requireAuth, (req, res, next) => {
+  uploadDisputeEvidence.array('evidence', 5)(req, res, err => {
+    if (err) return res.status(400).json({ error: err.message });
+    next();
+  });
+}, async (req, res) => {
+  try {
+    const { kind, reason } = req.body;
+    if (!['deposit_refund', 'completion_dispute'].includes(kind)) {
+      return res.status(400).json({ error: "kind must be 'deposit_refund' or 'completion_dispute'" });
+    }
+    const booking = await db('service_bookings').where({ id: req.params.id }).first();
+    if (!booking) return res.status(404).json({ error: 'Booking not found' });
+    const provider = booking.provider_id ? await db('service_providers').where({ id: booking.provider_id }).first() : null;
+    const isCustomer = booking.customer_id === req.user.id;
+    const isProvider = provider?.user_id === req.user.id;
+
+    if (kind === 'deposit_refund') {
+      if (!isCustomer) return res.status(403).json({ error: 'Only the customer who made this request can ask for the deposit back' });
+      if (['completed', 'cancelled'].includes(booking.status)) return res.status(409).json({ error: `Cannot request a refund on a ${booking.status} booking` });
+    } else {
+      if (!isProvider) return res.status(403).json({ error: 'Only the assigned provider can dispute a completion' });
+      if (!booking.provider_confirmed_at) return res.status(409).json({ error: 'Mark the job done yourself first -- see PATCH /bookings/:id/confirm-done' });
+      if (booking.status === 'completed') return res.status(409).json({ error: 'This booking is already completed' });
+    }
+
+    const evidenceUrls = (req.files || []).map(f => '/' + path.relative(ROOT, f.path).replace(/\\/g, '/'));
+    const [{ id }] = await db('service_booking_disputes').insert({
+      booking_id: booking.id, kind, raised_by: req.user.id, reason: reason || null,
+      evidence_urls: JSON.stringify(evidenceUrls), status: 'pending',
+    }).returning('id');
+    res.status(201).json({ id, message: 'Dispute submitted for review' });
+  } catch (err) { reportError(err, { route: 'POST /api/services/market/bookings/:id/disputes', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 // POST /api/services/market/bookings/:id/review — customer rates provider
@@ -552,18 +833,7 @@ router.post('/bookings/:id/review', requireAuth, async (req, res) => {
 
 // GET /api/services/market/categories — static list with price ranges
 router.get('/categories', async (_req, res) => {
-  res.json([
-    { id: 'cleaning',    icon: '🧹', name: 'Cleaning',          desc: 'Move-in/out, deep clean, housekeeping',  rate_min: 800,  rate_max: 2500 },
-    { id: 'plumbing',    icon: '🔧', name: 'Plumbing',           desc: 'Repairs, installations, emergency',      rate_min: 1500, rate_max: 4000 },
-    { id: 'electrical',  icon: '⚡', name: 'Electrical',         desc: 'Wiring, fault detection, installations', rate_min: 1800, rate_max: 5000 },
-    { id: 'carpentry',   icon: '🔨', name: 'Carpentry',          desc: 'Custom furniture, wardrobes, repairs',   rate_min: 2000, rate_max: 5000 },
-    { id: 'painting',    icon: '🎨', name: 'Painting',           desc: 'Interior, exterior, feature walls',      rate_min: 1500, rate_max: 4000 },
-    { id: 'landscaping', icon: '🌿', name: 'Landscaping',        desc: 'Garden design, lawn care, trees',        rate_min: 1200, rate_max: 3500 },
-    { id: 'security',    icon: '🔒', name: 'Security Systems',   desc: 'CCTV, alarms, access control',           rate_min: 2500, rate_max: 15000 },
-    { id: 'pest',        icon: '🐛', name: 'Pest Control',       desc: 'Termites, rodents, fumigation',          rate_min: 2800, rate_max: 6000 },
-    { id: 'pool',        icon: '🏊', name: 'Pool Maintenance',   desc: 'Cleaning, chemicals, pump service',      rate_min: 1800, rate_max: 4000 },
-    { id: 'moving',      icon: '🚛', name: 'Moving & Removals',  desc: 'Packing, transport, unpacking',          rate_min: 3000, rate_max: 12000 },
-  ]);
+  res.json(SERVICE_CATEGORIES);
 });
 
 // GET /api/services/market/stats — marketplace stats
@@ -582,4 +852,5 @@ router.get('/stats', async (_req, res) => {
   } catch (err) { reportError(err, { route: 'GET /api/services/market/stats', userId: req.user?.id }); res.status(500).json({ error: err.message }); }
 });
 
+export { applyBookingConfirmation };
 export default router;

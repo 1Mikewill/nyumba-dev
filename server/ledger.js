@@ -1,7 +1,7 @@
 import { db } from './db.js';
 
-// Five fixed hold/release policies -- a lookup object rather than a DB table,
-// since there are only ever five transaction types and this is auditable via
+// Fixed hold/release policies per transaction type -- a lookup object rather
+// than a DB table, since the type list is small and this is auditable via
 // git blame/tests just as well as a runtime-editable config would be.
 //   immediate      -- entries post straight to 'available', no separate release step
 //   check_in       -- released by the maturity sweep once bookings.check_in arrives
@@ -21,6 +21,19 @@ export const HOLD_POLICY = {
   // cancellation reversal lands, and the refund payout leg has to be able to
   // spend it in the same request. See POST /api/payouts/refunds.
   refund_payable:       'immediate',
+  // WI-46: the open-booking deposit's own hold, separate from service_payment
+  // (which still covers catalog-item bookings) so the two release paths never
+  // collide on the same {source_table, source_id, type} key.
+  service_deposit:       'job_completed',
+  // WI-46: the commission true-up posted when a provider's quote is approved
+  // (total now known) -- nets the flat deposit against the real commission on
+  // the provider's own ledger balance, never against the customer.
+  service_commission_trueup: 'job_completed',
+  // WI-46: an admin-approved deposit-refund dispute credits the customer's
+  // own ledger account, withdrawable immediately through the existing
+  // POST /api/payouts -- by the time this posts, an admin has already
+  // decided the money is owed, there is no further event to wait on.
+  service_deposit_refund: 'immediate',
 };
 
 function reference(prefix) {

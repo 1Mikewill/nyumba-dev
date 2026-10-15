@@ -241,6 +241,18 @@ export async function initDB() {
     t.string('priority').defaultTo('medium'); t.string('status').defaultTo('new');
     t.string('assigned_to'); t.decimal('cost', 10, 2); t.timestamps(true, true);
   });
+  // WI-9: a real link to the verified provider directory (service_providers),
+  // plain reference with no FK constraint -- same convention as
+  // stays_listings.listing_id elsewhere in this file. assigned_to (the loose
+  // string column above) is left exactly as it was: it was never actually
+  // settable through any UI (confirmed before adding this), so nothing reads
+  // or writes it today, but removing a column nothing currently depends on
+  // breaking isn't this change's job.
+  if (await has('maintenance') && !await db.schema.hasColumn('maintenance', 'provider_id')) {
+    await db.schema.alterTable('maintenance', t => {
+      t.integer('provider_id');
+    });
+  }
 
   if (!await has('mpesa_transactions')) await db.schema.createTable('mpesa_transactions', t => {
     t.increments('id'); t.string('checkout_request_id').unique();
@@ -596,6 +608,49 @@ export async function initExtendedDB() {
     t.string('payment_status').defaultTo('unpaid');
     t.string('mpesa_ref');
     t.boolean('emergency').defaultTo(false);
+    t.timestamps(true, true);
+  });
+
+  // WI-46: deposit + provider-quote flow for open/custom bookings (a
+  // provider or category picked with no fixed service_item_id -- catalog
+  // items keep their existing, already-known-price flow untouched).
+  // deposit_amount is charged at request time instead of a guessed
+  // quoted_amount; quoted_amount is repurposed, for these open bookings
+  // only, to mean "the remaining balance after the deposit" once the
+  // provider actually quotes it -- catalog-item bookings keep quoted_amount
+  // meaning the item's own price, unchanged. provider_confirmed_at /
+  // customer_confirmed_at are each side's own independent "job done" mark;
+  // the booking only reaches 'completed' once both are set.
+  if (await has('service_bookings') && !await db.schema.hasColumn('service_bookings', 'deposit_amount')) {
+    await db.schema.alterTable('service_bookings', t => {
+      t.decimal('deposit_amount', 10, 2);
+      t.timestamp('provider_confirmed_at');
+      t.timestamp('customer_confirmed_at');
+    });
+  }
+  // WI-47: set once, the moment a booking's status first reaches 'confirmed'
+  // (catalog-item bookings via the generic status route, open bookings via
+  // /approve-quote) -- gives the provider revenue aggregation a stable
+  // "when was this really committed" instant that the booking's own status
+  // (which keeps moving forward afterward) can't provide on its own.
+  if (await has('service_bookings') && !await db.schema.hasColumn('service_bookings', 'confirmed_at')) {
+    await db.schema.alterTable('service_bookings', t => { t.timestamp('confirmed_at'); });
+  }
+
+  // One table, one admin queue, for both "customer wants the deposit back
+  // after rejecting a quote" and "provider says the job's done, customer
+  // disagrees" -- same claim+evidence+admin-resolution shape, distinguished
+  // only by `kind` and which resolution action it triggers.
+  if (!await has('service_booking_disputes')) await db.schema.createTable('service_booking_disputes', t => {
+    t.increments('id');
+    t.integer('booking_id').notNullable();
+    t.string('kind').notNullable(); // deposit_refund, completion_dispute
+    t.integer('raised_by').notNullable();
+    t.text('reason');
+    t.json('evidence_urls').defaultTo('[]');
+    t.string('status').defaultTo('pending'); // pending, approved, rejected
+    t.text('admin_notes');
+    t.integer('resolved_by');
     t.timestamps(true, true);
   });
 

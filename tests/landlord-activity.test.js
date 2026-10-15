@@ -73,7 +73,7 @@ describe('rent activity', () => {
     const rows = await db('landlord_activity').where({ landlord_id: landlord.id, type: 'rent_paid' });
     expect(rows).toHaveLength(1);
     expect(rows[0].payload).toMatchObject({
-      rent_payment_id: charge.id, tenant_id: tenant.id, amount: 42000, period: '2026-07', mpesa_ref: 'CASH-1',
+      rent_payment_id: charge.id, tenant_id: tenant.id, amount: 42000, period: '2026-07', mpesa_ref: 'CASH-1', listing_id: listingId,
     });
   });
 
@@ -102,11 +102,12 @@ describe('tenant activity', () => {
     expect(rows).toHaveLength(1);
     expect(rows[0].payload.tenant_id).toBe(tenant.id);
     expect(rows[0].payload.changed_fields).toContain('monthly_rent');
+    expect(rows[0].payload.listing_id).toBe(listingId);
 
     await request(app).delete(`/api/landlord/tenants/${tenant.id}`).set('Authorization', `Bearer ${token}`);
     rows = await db('landlord_activity').where({ landlord_id: landlord.id, type: 'tenant_ended' });
     expect(rows).toHaveLength(1);
-    expect(rows[0].payload).toMatchObject({ tenant_id: tenant.id, name: 'Grace' });
+    expect(rows[0].payload).toMatchObject({ tenant_id: tenant.id, name: 'Grace', listing_id: listingId });
   });
 
   it('never logs activity for a tenant added against a listing the caller does not own', async () => {
@@ -156,7 +157,7 @@ describe('maintenance activity', () => {
     expect(res.status).toBe(200);
     const rows = await db('landlord_activity').where({ landlord_id: landlord.id, type: 'maintenance_status_change' });
     expect(rows).toHaveLength(1);
-    expect(rows[0].payload).toMatchObject({ maintenance_id: maintId, from: 'new', to: 'completed' });
+    expect(rows[0].payload).toMatchObject({ maintenance_id: maintId, from: 'new', to: 'completed', listing_id: listingId });
   });
 });
 

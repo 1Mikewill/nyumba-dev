@@ -7,6 +7,7 @@ import { db } from '../db.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { LANDLORD_MONTHLY_PREMIUM_KES } from './mpesa.js';
 import { logLandlordActivity } from '../landlordActivity.js';
+import { csvRow, sendCsv } from '../csv.js';
 import { getNotificationPreferences, setNotificationPreferences, LANDLORD_PREFERENCE_KEYS } from '../notificationPreferences.js';
 import { reportError } from '../errors.js';
 
@@ -109,7 +110,8 @@ router.put('/tenants/:id', async (req, res) => {
     update.updated_at = new Date();
     await db('tenants').where({ id: req.params.id }).update(update);
     await logLandlordActivity(db, req.user.id, 'tenant_updated', {
-      tenant_id: tenant.id, name: tenant.name, changed_fields: Object.keys(update).filter(k => k !== 'updated_at'),
+      tenant_id: tenant.id, name: tenant.name, listing_id: tenant.listing_id,
+      changed_fields: Object.keys(update).filter(k => k !== 'updated_at'),
     });
     res.json({ message: 'Tenant updated' });
   } catch (err) { reportError(err, { route: 'PUT /api/landlord/tenants/:id', userId: req.user.id }); res.status(500).json({ error: err.message }); }
@@ -120,7 +122,7 @@ router.delete('/tenants/:id', async (req, res) => {
     const tenant = await db('tenants').where({ id: req.params.id, landlord_id: req.user.id }).first();
     if (!tenant) return res.status(404).json({ error: 'Tenant not found' });
     await db('tenants').where({ id: req.params.id }).update({ status: 'ended', updated_at: new Date() });
-    await logLandlordActivity(db, req.user.id, 'tenant_ended', { tenant_id: tenant.id, name: tenant.name });
+    await logLandlordActivity(db, req.user.id, 'tenant_ended', { tenant_id: tenant.id, name: tenant.name, listing_id: tenant.listing_id });
     res.json({ message: 'Tenant marked as ended' });
   } catch (err) { reportError(err, { route: 'DELETE /api/landlord/tenants/:id', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
@@ -169,8 +171,13 @@ router.patch('/rent/:id/paid', async (req, res) => {
       status: 'paid', paid_date: new Date().toISOString().split('T')[0],
       mpesa_ref: mpesa_ref || null, updated_at: new Date(),
     });
+    // rent_payments itself has no listing_id -- one extra, indexed-PK lookup
+    // on the tenant it already knows about, so the activity feed can show a
+    // real photo for this row too.
+    const payingTenant = await db('tenants').where({ id: row.tenant_id }).first();
     await logLandlordActivity(db, req.user.id, 'rent_paid', {
-      rent_payment_id: row.id, tenant_id: row.tenant_id, amount: Number(row.amount), period: row.period, mpesa_ref: mpesa_ref || null,
+      rent_payment_id: row.id, tenant_id: row.tenant_id, listing_id: payingTenant?.listing_id,
+      amount: Number(row.amount), period: row.period, mpesa_ref: mpesa_ref || null,
     });
     res.json({ message: 'Marked as paid' });
   } catch (err) { reportError(err, { route: 'PATCH /api/landlord/rent/:id/paid', userId: req.user.id }); res.status(500).json({ error: err.message }); }
@@ -386,15 +393,6 @@ router.get('/income-statement', async (req, res) => {
   } catch (err) { reportError(err, { route: 'GET /api/landlord/income-statement', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
-// Comma/quote-escapes a field the way a real CSV has to -- property titles
-// are free text a landlord typed when listing, so a title containing a comma
-// or a quote must not silently corrupt the row it's in.
-function csvField(value) {
-  const s = String(value ?? '');
-  return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
-}
-function csvRow(fields) { return fields.map(csvField).join(','); }
-
 router.get('/income-statement.csv', async (req, res) => {
   try {
     const statement = await resolveIncomeStatement(req, res);
@@ -417,9 +415,7 @@ router.get('/income-statement.csv', async (req, res) => {
     ];
 
     const filename = `omari-income-statement-${statement.year}${statement.property_id ? '-property-' + statement.property_id : ''}.csv`;
-    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
-    res.send(lines.join('\r\n'));
+    sendCsv(res, filename, lines);
   } catch (err) { reportError(err, { route: 'GET /api/landlord/income-statement.csv', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 

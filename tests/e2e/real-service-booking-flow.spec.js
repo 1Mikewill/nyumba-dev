@@ -2,15 +2,16 @@ import 'dotenv/config';
 import { test, expect } from '@playwright/test';
 import knex from 'knex';
 
-// Regression coverage for the real service-booking flow: until now,
-// "Book Now" on a provider card and the Services "My Bookings" tab were both
-// pure client-side mocks with no backend behind them at all (no call to
-// POST /api/services/market/bookings ever happened). This proves the real
-// request -> provider confirm -> start -> complete lifecycle, plus a real
-// STK push reaching Safaricom's sandbox for payment, all work end to end.
+// Regression coverage for the real service-booking flow. Originally proved
+// "Book Now" -> auto-quoted price -> pay -> provider confirms/starts/
+// completes all worked end to end against the real backend. WI-46 replaced
+// the auto-quoted-price step with a deposit/quote/dual-confirm flow for an
+// open request (no fixed catalog item) -- this now proves THAT flow instead:
+// request -> pay deposit -> provider quotes -> customer approves -> provider
+// starts -> both sides independently mark done -> job completes for real.
 
 test.describe('real service booking lifecycle', () => {
-  test('customer requests a service from a real provider, pays via a real STK push, and the provider can progress the job through completion', async ({ page, request }) => {
+  test('customer requests a service from a real provider, pays a deposit, gets a real quote, and both sides confirm the job done', async ({ page, request }) => {
     test.setTimeout(90000);
     const db = knex({ client: 'pg', connection: process.env.DATABASE_URL });
     const stamp = Date.now();
@@ -56,16 +57,18 @@ test.describe('real service booking lifecycle', () => {
     await page.locator('#svcrq-submit-btn').click();
 
     await expect(page.locator('#svcrq-result')).toBeVisible({ timeout: 10000 });
-    await expect(page.locator('#svcrq-result-msg')).toContainText('Quoted: KES 2,000'); // 1000/hr * 2hrs default
+    await expect(page.locator('#svcrq-result-msg')).toContainText('deposit'); // no guessed price any more (WI-46)
 
     const booking = await db('service_bookings').where({ customer_id: customerReg.user.id, provider_id: providerId }).first();
     expect(booking).toBeTruthy();
-    expect(Number(booking.quoted_amount)).toBe(2000);
+    expect(booking.quoted_amount).toBeNull();
+    expect(Number(booking.deposit_amount)).toBeGreaterThan(0);
     expect(booking.status).toBe('pending');
+    const depositAmount = Number(booking.deposit_amount);
 
-    // ── Pay via a real STK push against Safaricom's sandbox (test MSISDN --
-    // never actually approved on a real phone, so this proves the request
-    // round-trip works, not a completed payment). ──
+    // ── Pay the deposit via a real STK push against Safaricom's sandbox
+    // (test MSISDN -- never actually approved on a real phone, so this
+    // proves the request round-trip works, not a completed payment). ──
     await page.fill('#svcrq-pay-phone', '254708374149');
     await page.locator('#svcrq-pay-block button:has-text("Pay")').click();
     await expect(page.locator('#m-stk')).toBeVisible();
@@ -76,23 +79,65 @@ test.describe('real service booking lifecycle', () => {
     expect(txn.checkout_request_id).toBeTruthy();
     await page.locator('#stk-waiting button:has-text("Close")').click();
 
-    // ── Provider: confirm, start, and complete the job via the real dashboard ──
+    // The real STK callback never actually lands in this sandbox run (no
+    // approved test MSISDN) -- mark the deposit paid directly, the same
+    // shortcut tests/service-deposit-quote-flow.test.js's own payDeposit()
+    // helper takes, so the rest of this real-UI flow has something to quote.
+    await db('service_bookings').where({ id: booking.id }).update({ payment_status: 'paid' });
+
+    // ── Provider: see the paid request and submit a real quote via the real
+    // dashboard (no more "Confirm with a guessed price") ──
     await page.evaluate(token => localStorage.setItem('omari_token', token), providerReg.token);
     await page.goto('/provider-dashboard');
     await page.waitForTimeout(1000);
     await expect(page.locator('#pd-jobs-list')).toContainText('Plumbing');
+    await expect(page.locator('#pd-jobs-list')).toContainText('Submit Quote');
 
-    page.once('dialog', d => d.accept('')); // pdConfirmBooking's quote prompt -- keep the existing quote
-    await page.locator('#pd-jobs-list button:has-text("Confirm")').click();
+    page.once('dialog', d => d.accept('4700'));
+    await page.locator('#pd-jobs-list button:has-text("Submit Quote")').click();
     await page.waitForTimeout(800);
-    await expect(page.locator('#pd-jobs-list')).toContainText('Confirmed');
+    await expect(page.locator('#pd-jobs-list')).toContainText('Waiting on the customer');
 
+    let current = await db('service_bookings').where({ id: booking.id }).first();
+    expect(current.status).toBe('quoted');
+    expect(Number(current.quoted_amount)).toBe(4700);
+
+    // ── Customer: approve the quote from the real "My Bookings" tab ──
+    await page.evaluate(token => localStorage.setItem('omari_token', token), customerReg.token);
+    await page.goto('/services');
+    await page.evaluate(() => window.setSvcTab('mybookings'));
+    await page.waitForTimeout(600);
+    await expect(page.locator('#svc-panel-mybookings')).toContainText('Approve Quote');
+    page.once('dialog', d => d.accept());
+    await page.locator('#svc-panel-mybookings button:has-text("Approve Quote")').click();
+    await page.waitForTimeout(800);
+
+    current = await db('service_bookings').where({ id: booking.id }).first();
+    expect(current.status).toBe('confirmed');
+
+    // ── Provider: start the job ──
+    await page.evaluate(token => localStorage.setItem('omari_token', token), providerReg.token);
+    await page.goto('/provider-dashboard');
+    await page.waitForTimeout(1000);
     await page.locator('#pd-jobs-list button:has-text("Start Job")').click();
     await page.waitForTimeout(800);
     await expect(page.locator('#pd-jobs-list')).toContainText('In Progress');
 
-    page.once('dialog', d => d.accept('')); // pdCompleteBooking's final-amount prompt -- keep the quote
-    await page.locator('#pd-jobs-list button:has-text("Mark Complete")').click();
+    // ── Both sides independently mark the job done -- neither alone completes it ──
+    page.once('dialog', d => d.accept());
+    await page.locator('#pd-jobs-list button:has-text("Mark Done")').click();
+    await page.waitForTimeout(800);
+    await expect(page.locator('#pd-jobs-list')).toContainText("waiting on the customer");
+
+    current = await db('service_bookings').where({ id: booking.id }).first();
+    expect(current.status).toBe('in_progress'); // not completed yet -- only one side has confirmed
+
+    await page.evaluate(token => localStorage.setItem('omari_token', token), customerReg.token);
+    await page.goto('/services');
+    await page.evaluate(() => window.setSvcTab('mybookings'));
+    await page.waitForTimeout(600);
+    page.once('dialog', d => d.accept());
+    await page.locator('#svc-panel-mybookings button:has-text("Mark Done")').click();
     await page.waitForTimeout(800);
 
     const finalBooking = await db('service_bookings').where({ id: booking.id }).first();
@@ -100,6 +145,7 @@ test.describe('real service booking lifecycle', () => {
     const provider = await db('service_providers').where({ id: providerId }).first();
     expect(provider.jobs_completed).toBe(1);
 
+    await db('service_booking_disputes').where({ booking_id: booking.id }).delete();
     await db('service_bookings').where({ id: booking.id }).delete();
     await db('mpesa_transactions').where({ source_table: 'service_bookings', source_id: booking.id }).delete();
     await db('service_providers').where({ id: providerId }).delete();

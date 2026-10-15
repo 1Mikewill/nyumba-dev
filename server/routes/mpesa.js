@@ -97,20 +97,40 @@ const LEDGER_COMMISSION_RATE_SERVICE = Number(process.env.LEDGER_COMMISSION_RATE
 async function postServicePaymentLedger(trx, serviceBookingId, grossAmount) {
   const booking = await trx('service_bookings').where({ id: serviceBookingId }).first();
   if (!booking) return;
+
+  // service_payment's/service_deposit's one release trigger is the
+  // in_progress -> completed transition (services_market.js), which only
+  // ever fires once. If the customer pays *after* the provider has already
+  // marked the job completed (a legitimate pay-on-completion ordering),
+  // that trigger has already fired and will never fire again -- post
+  // straight to 'available' instead of 'pending', or these earnings would
+  // be stuck in pending_balance forever.
+  const balanceState = booking.status === 'completed' ? 'available' : undefined;
+  const gross = Number(grossAmount);
+
+  // WI-46: an open booking's payment IS the flat deposit -- it is not job
+  // payment, so none of it is split to the provider yet. It all sits as
+  // platform-held until the provider's quote is approved, at which point
+  // the real commission is worked out and netted against the provider's
+  // own balance (see PATCH /bookings/:id/approve-quote) -- never a second
+  // charge to the customer. Only a catalog-item booking (a real, known
+  // price) still splits commission/payable right here, same as always.
+  if (!booking.service_item_id) {
+    await postLedgerTransaction(trx, {
+      type: 'service_deposit', sourceTable: 'service_bookings', sourceId: serviceBookingId, amount: gross,
+      commissionRate: 1,
+      entries: [
+        { ownerType: 'mpesa_suspense', ownerId: null, direction: 'debit', amount: gross, balanceState },
+        { ownerType: 'platform', ownerId: null, direction: 'credit', amount: gross, balanceState },
+      ],
+    });
+    return;
+  }
+
   const provider = booking.provider_id ? await trx('service_providers').where({ id: booking.provider_id }).first() : null;
   const providerUserId = provider?.user_id || null;
-
-  const gross = Number(grossAmount);
   const commissionAmt = +(gross * LEDGER_COMMISSION_RATE_SERVICE).toFixed(2);
   const payableAmt = +(gross - commissionAmt).toFixed(2);
-
-  // service_payment's one release trigger is the in_progress -> completed
-  // transition (services_market.js), which only ever fires once. If the
-  // customer pays *after* the provider has already marked the job completed
-  // (a legitimate pay-on-completion ordering), that trigger has already
-  // fired and will never fire again -- post straight to 'available' instead
-  // of 'pending', or these earnings would be stuck in pending_balance forever.
-  const balanceState = booking.status === 'completed' ? 'available' : undefined;
 
   const entries = [{ ownerType: 'mpesa_suspense', ownerId: null, direction: 'debit', amount: gross, balanceState }];
   if (providerUserId && payableAmt > 0) {
@@ -175,7 +195,11 @@ async function postLandlordSubscriptionLedger(trx, chargeId, grossAmount) {
 // this already-unauthenticated endpoint's surface to accept one.
 const AMOUNT_SOURCES = {
   bookings:         { table: 'bookings',         amountCol: 'total_amount',  isPaid: r => r.payment_status === 'paid' },
-  service_bookings: { table: 'service_bookings', amountCol: 'quoted_amount', isPaid: r => r.payment_status === 'paid' },
+  // WI-46: a catalog-item booking (service_item_id set) still charges its
+  // own already-known quoted_amount, unchanged. An open booking has no
+  // quoted_amount yet at this point -- it charges the flat deposit_amount
+  // instead; that's the only customer-facing STK charge in that path, ever.
+  service_bookings: { table: 'service_bookings', amountCol: r => r.service_item_id ? r.quoted_amount : r.deposit_amount, isPaid: r => r.payment_status === 'paid' },
   rent_payments:    { table: 'rent_payments',    amountCol: 'amount',        isPaid: r => r.status === 'paid' },
 };
 
@@ -349,7 +373,7 @@ router.post('/stk', requireAuth, async (req, res) => {
     }
 
     if (src.isPaid(row)) return res.status(409).json({ error: 'Already paid' });
-    const rowAmount = row[src.amountCol];
+    const rowAmount = typeof src.amountCol === 'function' ? src.amountCol(row) : row[src.amountCol];
     if (!rowAmount) return res.status(400).json({ error: 'Nothing due on this record' });
     // The stored record's amount is the only trustworthy figure -- never
     // charge whatever the client claims, for any source type.
