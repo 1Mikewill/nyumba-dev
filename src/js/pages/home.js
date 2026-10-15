@@ -133,6 +133,28 @@ export function renderHomePage() {
           <div class="hstab" onclick="heroSetMode(this,'stays')">🌴 Stays</div>
           <div class="hstab" onclick="heroSetMode(this,'land')">📐 Land</div>
         </div>
+        <div class="hcounty">
+          <span class="hcounty-label"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 22s7-7.2 7-12.6A7 7 0 0 0 5 9.4C5 14.8 12 22 12 22Z"/><circle cx="12" cy="9.4" r="2.4"/></svg>Popular counties</span>
+          <div class="hcounty-chips" id="hcounty-chips">
+            <div class="hcounty-chip" onclick="browseLocation('Nairobi')">Nairobi</div>
+            <div class="hcounty-chip" onclick="browseLocation('Mombasa')">Mombasa</div>
+            <div class="hcounty-chip" onclick="browseLocation('Kiambu')">Kiambu</div>
+            <div class="hcounty-chip" onclick="browseLocation('Nakuru')">Nakuru</div>
+            <div class="hcounty-chip" onclick="browseLocation('Kisumu')">Kisumu</div>
+            <div class="hcounty-chip" onclick="browseLocation('Kajiado')">Kajiado</div>
+            <div class="hcounty-chip" onclick="browseLocation('Uasin Gishu')">Uasin Gishu</div>
+            <div class="hcounty-chip" onclick="browseLocation('Kilifi')">Kilifi</div>
+            <div class="hcounty-chip hcounty-more" id="hcounty-more-chip" onclick="expandHeroCountySearch()">+ More ▾</div>
+          </div>
+          <!-- Hidden until "+ More" is tapped, then county-typeahead.js
+               progressively enhances this select into the same searchable
+               combo already used for Add Property / List Property /
+               Advanced Filters -- one real implementation, not a fourth copy
+               of the same 47-county logic. -->
+          <div class="hcounty-search-wrap" id="hcounty-search-wrap">
+            <select class="hcounty-select-input" id="hcounty-select"><option value="" disabled selected>Search counties…</option><option>Baringo</option><option>Bomet</option><option>Bungoma</option><option>Busia</option><option>Elgeyo-Marakwet</option><option>Embu</option><option>Garissa</option><option>Homa Bay</option><option>Isiolo</option><option>Kajiado</option><option>Kakamega</option><option>Kericho</option><option>Kiambu</option><option>Kilifi</option><option>Kirinyaga</option><option>Kisii</option><option>Kisumu</option><option>Kitui</option><option>Kwale</option><option>Laikipia</option><option>Lamu</option><option>Machakos</option><option>Makueni</option><option>Mandera</option><option>Marsabit</option><option>Meru</option><option>Migori</option><option>Mombasa</option><option>Murang'a</option><option>Nairobi</option><option>Nakuru</option><option>Nandi</option><option>Narok</option><option>Nyamira</option><option>Nyandarua</option><option>Nyeri</option><option>Samburu</option><option>Siaya</option><option>Taita-Taveta</option><option>Tana River</option><option>Tharaka-Nithi</option><option>Trans-Nzoia</option><option>Turkana</option><option>Uasin Gishu</option><option>Vihiga</option><option>Wajir</option><option>West Pokot</option></select>
+          </div>
+        </div>
         <div class="sbar">
           <svg width="15" height="15" fill="none" stroke="#8A8070" stroke-width="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg>
           <input type="text" placeholder="Search by location, property type…" id="hs">

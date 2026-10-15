@@ -3700,27 +3700,22 @@ function browseLocation(name){
   T(county ? 'Showing properties in '+(isCounty ? county : name+', '+county) : 'Showing all properties — couldn\'t match "'+name+'" to a county');
 }
 
-function toggleCountyDirectory(){
-  var panel = document.getElementById('county-panel');
-  var toggle = document.getElementById('county-toggle-el');
-  var arrow = document.getElementById('county-arrow');
-  if(!panel) return;
-  var open = panel.style.display !== 'none';
-  panel.style.display = open ? 'none' : 'block';
-  if(toggle) toggle.classList.toggle('open', !open);
-  if(arrow) arrow.textContent = open ? '⌄' : '⌃';
-  if(!open && !panel.dataset.rendered){
-    panel.dataset.rendered = '1';
-    panel.innerHTML = COUNTY_DIRECTORY.map(function(c){
-      return '<div class="cpcol">'
-        + '<div class="cpcounty" onclick="browseLocation(\''+c.county.replace(/'/g,"\\'")+'\')">'+c.county+'</div>'
-        + c.towns.map(function(t){ return '<div class="cptown" onclick="browseLocation(\''+t.replace(/'/g,"\\'")+'\')">'+t+'</div>'; }).join('')
-        + '</div>';
-    }).join('');
+window.browseLocation=browseLocation;
+
+// Swaps the hero's "+ More" chip for the real county search input in place
+// -- same compact row, no second floating panel competing with the search
+// bar directly below it for attention.
+function expandHeroCountySearch(){
+  var chip = document.getElementById('hcounty-more-chip');
+  var wrap = document.getElementById('hcounty-search-wrap');
+  if(chip) chip.style.display = 'none';
+  if(wrap){
+    wrap.classList.add('show');
+    var inp = wrap.querySelector('[data-ta-input]');
+    if(inp) inp.focus();
   }
 }
-window.browseLocation=browseLocation;
-window.toggleCountyDirectory=toggleCountyDirectory;
+window.expandHeroCountySearch = expandHeroCountySearch;
 
 // Hero search tabs (Buy / Rent / Stays / Land) -- reassigned, so reached by
 // search.js through a getter rather than a snapshot it could go stale
@@ -4187,6 +4182,15 @@ window.showMapInfoWindow=showMapInfoWindow;
 window.mapSearch=function() { mapSearchPlace(); };
 
 renderAll();
+// The home hero's "+ More" county search -- unlike adv-loc/lp-county/
+// ab-county above, #hcounty-select only exists once renderHomePage() (called
+// from inside renderAll(), just above) has actually run, so this has to come
+// after renderAll() rather than sitting in that same static-markup group.
+initCountyTypeahead('hcounty-select');
+(function(){
+  var hcSel = document.getElementById('hcounty-select');
+  if(hcSel) hcSel.addEventListener('change', function(){ if(this.value) browseLocation(this.value); });
+})();
 calcMortg();
 updateAccSaved();
 loadSavedListingIdsCache().then(refreshSavedHeartIcons);

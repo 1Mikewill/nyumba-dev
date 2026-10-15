@@ -6,23 +6,30 @@ import { test, expect } from '@playwright/test';
 // that only showed a toast -- it never actually filtered anything. The
 // advanced-filter Location dropdown had the same shape of gap: only 6
 // hardcoded options instead of all 47 real counties.
+//
+// The directory itself later moved from a footer toggle/panel to the home
+// hero's popular-county chip row + "+ More" search (still browseLocation()
+// underneath) -- these first two cases moved with it rather than staying
+// pinned to the removed footer markup.
 test.describe('county filtering', () => {
-  test('clicking a county in the directory actually filters the listings grid', async ({ page }) => {
+  test('clicking a popular-county chip actually filters the listings grid', async ({ page }) => {
     await page.goto('/');
-    await page.locator('[onclick*="toggleCountyDirectory"]').first().click();
-    await page.locator('#county-panel .cpcounty', { hasText: 'Kiambu' }).click();
+    await page.locator('.hcounty-chip', { hasText: 'Kiambu' }).click();
     await expect(page.locator('#properties')).toHaveClass(/act/, { timeout: 10000 });
     await expect(page).toHaveURL(/\/for-sale\/kiambu/);
   });
 
-  test('clicking a town resolves to its parent county, not a dead filter', async ({ page }) => {
+  test('the "+ More" chip reveals a real searchable county combo, and picking a result browses there', async ({ page }) => {
     await page.goto('/');
-    await page.locator('[onclick*="toggleCountyDirectory"]').first().click();
-    // Thika is a town within Kiambu county in COUNTY_DIRECTORY -- the backend
-    // only filters by county, so a town click should browse the parent county.
-    await page.locator('#county-panel .cptown', { hasText: 'Thika' }).click();
+    await page.locator('#hcounty-more-chip').click();
+    const input = page.locator('[data-ta-input="hcounty-select"]');
+    await expect(input).toBeVisible();
+    await input.fill('tur');
+    const list = page.locator('[data-ta-list="hcounty-select"]');
+    await expect(list).toContainText('Turkana');
+    await list.getByText('Turkana', { exact: true }).click();
     await expect(page.locator('#properties')).toHaveClass(/act/, { timeout: 10000 });
-    await expect(page).toHaveURL(/\/for-sale\/kiambu/);
+    await expect(page).toHaveURL(/\/for-sale\/turkana/);
   });
 
   test('the advanced-filter Location dropdown lists all 47 counties, not a hardcoded handful', async ({ page }) => {
