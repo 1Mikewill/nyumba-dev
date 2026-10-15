@@ -70,7 +70,7 @@
 // close a modal.
 
 import {
-  T, navigate,
+  T, CM, navigate,
   resetSessionScopedCaches, loadSavedListingIdsCache, refreshSavedHeartIcons,
   resetSavedListingIds, updateProfileDisplay,
 } from './ui-primitives.js';
@@ -243,6 +243,11 @@ export function updateNavAuthButton(){
 }
 
 export function handleSignOut(){
+  // #m-account is created lazily by account-panel.js's ensurePanel(), only
+  // once the panel has actually been opened -- CM() itself does an
+  // unguarded getElementById().classList, so calling it before the panel
+  // has ever existed throws instead of harmlessly no-oping.
+  if(document.getElementById('m-account')) CM('m-account');
   localStorage.removeItem('omari_token');
   window.currentUser = null;
   resetSavedListingIds();
