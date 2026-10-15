@@ -32,6 +32,36 @@ test.describe('county filtering', () => {
     await expect(page).toHaveURL(/\/for-sale\/turkana/);
   });
 
+  // Direct town-level browsing (the old footer directory's other half)
+  // moved here too: COUNTY_DIRECTORY's towns are appended as extra options
+  // on the same select, and browseLocation() already resolves a town name
+  // to its parent county, so picking "Thika" should land on Kiambu.
+  test('the "+ More" search also finds towns, resolving to their parent county', async ({ page }) => {
+    await page.goto('/');
+    await page.locator('#hcounty-more-chip').click();
+    const input = page.locator('[data-ta-input="hcounty-select"]');
+    await input.fill('thika');
+    const list = page.locator('[data-ta-list="hcounty-select"]');
+    await expect(list).toContainText('Thika');
+    await list.getByText('Thika', { exact: true }).click();
+    await expect(page.locator('#properties')).toHaveClass(/act/, { timeout: 10000 });
+    await expect(page).toHaveURL(/\/for-sale\/kiambu/);
+  });
+
+  // After a pick, the hero should reset to its default state rather than
+  // keep showing the stale search text with "+ More" hidden.
+  test('picking a result resets the hero search back to its default chip-row state', async ({ page }) => {
+    await page.goto('/');
+    await page.locator('#hcounty-more-chip').click();
+    const input = page.locator('[data-ta-input="hcounty-select"]');
+    await input.fill('tur');
+    await page.locator('[data-ta-list="hcounty-select"]').getByText('Turkana', { exact: true }).click();
+    await expect(page.locator('#properties')).toHaveClass(/act/, { timeout: 10000 });
+    await page.goBack();
+    await expect(page.locator('#hcounty-more-chip')).toBeVisible();
+    await expect(page.locator('#hcounty-search-wrap')).not.toHaveClass(/show/);
+  });
+
   test('the advanced-filter Location dropdown lists all 47 counties, not a hardcoded handful', async ({ page }) => {
     await page.goto('/for-sale');
     const options = await page.locator('#adv-loc option').allTextContents();

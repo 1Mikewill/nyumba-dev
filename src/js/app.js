@@ -4186,10 +4186,41 @@ renderAll();
 // ab-county above, #hcounty-select only exists once renderHomePage() (called
 // from inside renderAll(), just above) has actually run, so this has to come
 // after renderAll() rather than sitting in that same static-markup group.
+// Also add every town from COUNTY_DIRECTORY as its own searchable option --
+// the old footer directory let people click straight to a town, and
+// browseLocation() already resolves a town name to its parent county with
+// no changes needed, so this just gives the typeahead more to search.
+(function(){
+  var hcSel = document.getElementById('hcounty-select');
+  if(hcSel){
+    COUNTY_DIRECTORY.forEach(function(c){
+      c.towns.forEach(function(t){
+        var opt = document.createElement('option');
+        opt.textContent = t;
+        hcSel.appendChild(opt);
+      });
+    });
+  }
+})();
 initCountyTypeahead('hcounty-select');
 (function(){
   var hcSel = document.getElementById('hcounty-select');
-  if(hcSel) hcSel.addEventListener('change', function(){ if(this.value) browseLocation(this.value); });
+  if(hcSel) hcSel.addEventListener('change', function(){
+    if(!this.value) return;
+    browseLocation(this.value);
+    // Reset the hero back to its default chip-row state -- otherwise the
+    // search box keeps showing the picked county/town and "+ More" stays
+    // hidden after navigating away, which reads as a stuck filter on a
+    // page that has none. Re-dispatching 'change' re-enters this same
+    // handler once, but with the placeholder's empty value, so the guard
+    // above stops it there instead of looping.
+    this.selectedIndex = 0;
+    this.dispatchEvent(new Event('change', { bubbles: true }));
+    var wrap = document.getElementById('hcounty-search-wrap');
+    var chip = document.getElementById('hcounty-more-chip');
+    if(wrap) wrap.classList.remove('show');
+    if(chip) chip.style.display = '';
+  });
 })();
 calcMortg();
 updateAccSaved();
