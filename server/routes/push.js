@@ -42,7 +42,12 @@ router.post('/unsubscribe', requireAuth, async (req, res) => {
   try {
     const { endpoint } = req.body || {};
     if (!endpoint) return res.status(400).json({ error: 'endpoint is required' });
-    await db('push_subscriptions').where({ endpoint, user_id: req.user.id }).delete();
+    // Fetches first so unsubscribing an endpoint that was never this user's
+    // (or already removed) gets a real 404 instead of a false 200 (WI-16).
+    const where = { endpoint, user_id: req.user.id };
+    const sub = await db('push_subscriptions').where(where).first();
+    if (!sub) return res.status(404).json({ error: 'Subscription not found' });
+    await db('push_subscriptions').where(where).delete();
     res.json({ message: 'Unsubscribed from push notifications' });
   } catch (err) { reportError(err, { route: 'POST /api/push/unsubscribe', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });

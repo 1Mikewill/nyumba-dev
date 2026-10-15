@@ -75,9 +75,15 @@ router.post('/', requireAuth, async (req, res) => {
   } catch (err) { reportError(err, { route: 'POST /api/alerts', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
+// Fetches first so deleting a bad id, someone else's alert, or an already-
+// deleted one gets a real 404 instead of a false 200 (WI-16) -- same
+// active:true-scoped fetch-first shape as the /pause route right below,
+// which already did this correctly.
 router.delete('/:id', requireAuth, async (req, res) => {
   try {
-    await db('alerts').where({ id: req.params.id, user_id: req.user.id }).update({ active: false });
+    const alert = await db('alerts').where({ id: req.params.id, user_id: req.user.id, active: true }).first();
+    if (!alert) return res.status(404).json({ error: 'Alert not found' });
+    await db('alerts').where({ id: alert.id }).update({ active: false });
     res.json({ message: 'Alert deleted' });
   } catch (err) { reportError(err, { route: 'DELETE /api/alerts/:id', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });

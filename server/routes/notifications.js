@@ -19,10 +19,17 @@ router.get('/', async (req, res) => {
 });
 
 // PATCH /api/notifications/:id/read — ownership-scoped so one user can never
-// mark another's notification read by guessing an id.
+// mark another's notification read by guessing an id. Fetches first so a bad
+// or foreign id gets a real 404 instead of a false 200 -- this used to
+// update() unconditionally and report success regardless of whether any row
+// actually matched (WI-16). Scoped to id+user_id only, not read:false, so
+// re-marking an already-read notification (a harmless double-click) still
+// succeeds rather than 404ing.
 router.patch('/:id/read', async (req, res) => {
   try {
-    await db('notifications').where({ id: req.params.id, user_id: req.user.id }).update({ read: true });
+    const notif = await db('notifications').where({ id: req.params.id, user_id: req.user.id }).first();
+    if (!notif) return res.status(404).json({ error: 'Notification not found' });
+    await db('notifications').where({ id: notif.id }).update({ read: true });
     res.json({ message: 'Marked as read' });
   } catch (err) { reportError(err, { route: 'PATCH /api/notifications/:id/read', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });

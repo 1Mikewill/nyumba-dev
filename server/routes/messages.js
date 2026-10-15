@@ -41,10 +41,14 @@ router.post('/', requireAuth, async (req, res) => {
   } catch (err) { reportError(err, { route: 'POST /api/messages', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
-// PATCH /api/messages/:id/read
+// PATCH /api/messages/:id/read -- fetches first so a bad or foreign id gets
+// a real 404 instead of a false 200 (WI-16); scoped to id+recipient_id only,
+// not read:false, so re-marking an already-read message still succeeds.
 router.patch('/:id/read', requireAuth, async (req, res) => {
   try {
-    await db('messages').where({ id: req.params.id, recipient_id: req.user.id }).update({ read: true });
+    const msg = await db('messages').where({ id: req.params.id, recipient_id: req.user.id }).first();
+    if (!msg) return res.status(404).json({ error: 'Message not found' });
+    await db('messages').where({ id: msg.id }).update({ read: true });
     res.json({ message: 'Marked as read' });
   } catch (err) { reportError(err, { route: 'PATCH /api/messages/:id/read', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });

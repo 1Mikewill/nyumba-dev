@@ -3865,6 +3865,11 @@ window.pauseAlert = pauseAlert;
 async function deleteAlert(id){
   try{
     var res = await fetch('/api/alerts/'+id, {method:'DELETE', headers:{Authorization:'Bearer '+localStorage.getItem('omari_token')}});
+    // A 404 here means it's already gone (e.g. a fast double-click firing
+    // this twice) -- the end state the user wanted is already true, so just
+    // refresh the list quietly rather than showing the "check your
+    // connection" message below, which would be actively wrong here.
+    if(res.status===404){ renderAlerts(); return; }
     if(!res.ok) throw new Error('delete failed');
     T('Alert deleted');
     renderAlerts();
