@@ -38,7 +38,7 @@ router.post('/', requireAuth, async (req, res) => {
   try {
     // `total_amount` is deliberately never read from req.body here -- every
     // type below re-derives it server-side (see the big comment further down).
-    const { listing_id, type, check_in, check_out, guests, notes } = req.body;
+    const { listing_id, type, check_in, check_out, guests, notes, facility_ids } = req.body;
     if (!listing_id || !type) return res.status(400).json({ error: 'listing_id and type required' });
 
     const insert = {
@@ -67,6 +67,9 @@ router.post('/', requireAuth, async (req, res) => {
     // leadListing are, so the host-notification block further down (WI-42)
     // can reach it without a second fetch.
     let stayListing = null;
+    // Hoisted the same way, so the booking_facilities insert after the main
+    // booking insert below can reach what was actually booked and charged.
+    let bookedFacilities = [];
     if (type === 'rent') {
       rentListing = await db('listings').where({ id: listing_id }).first();
       if (!rentListing) return res.status(404).json({ error: 'Listing not found' });
@@ -95,8 +98,37 @@ router.post('/', requireAuth, async (req, res) => {
       if (!Number.isFinite(nights)) return res.status(400).json({ error: 'Invalid check_in/check_out dates' });
       const nightlyRate = Number(stayListing.nightly_rate || stayListing.price);
       const cleaningFee = Number(stayListing.cleaning_fee || 0);
-      const serviceFee = Math.round((nightlyRate * nights + cleaningFee) * 0.08);
-      insert.total_amount = nightlyRate * nights + cleaningFee + serviceFee;
+
+      // Facilities (Spa, Go-Karting, a Conference Room) are optional add-ons
+      // scoped to this listing's own property (or the listing itself, for a
+      // standalone stay) -- re-fetched and re-validated here rather than
+      // trusting facility_ids' prices from the client, same "never trust the
+      // client for money" principle the rest of this route already follows.
+      // An id that doesn't resolve to a live facility actually belonging to
+      // this listing is silently dropped, not charged for and not an error:
+      // a facility could have gone hidden between the booking modal loading
+      // and this submit, which isn't the guest's fault.
+      if (Array.isArray(facility_ids) && facility_ids.length) {
+        const candidates = stayListing.property_id
+          ? await db('listing_facilities').where({ property_id: stayListing.property_id, status: 'live' })
+          : await db('listing_facilities').where({ listing_id: stayListing.id, status: 'live' });
+        const byId = new Map(candidates.map(f => [f.id, f]));
+        bookedFacilities = facility_ids
+          .map(id => byId.get(Number(id)))
+          .filter(Boolean)
+          .map(f => ({
+            facility_id: f.id, name: f.name, price: Number(f.price),
+            quantity: f.rate_unit === 'per_night' ? nights : f.rate_unit === 'per_guest' ? Math.max(1, Number(guests) || 1) : 1,
+          }));
+      }
+      const facilitiesTotal = bookedFacilities.reduce((sum, f) => sum + f.price * f.quantity, 0);
+
+      // facilitiesTotal is part of the 8% base, same as cleaningFee -- must
+      // match calcBookStay()'s own client-side preview exactly (booking-
+      // payment.js), or the number a guest sees before paying would never
+      // equal what they're actually charged.
+      const serviceFee = Math.round((nightlyRate * nights + cleaningFee + facilitiesTotal) * 0.08);
+      insert.total_amount = nightlyRate * nights + cleaningFee + facilitiesTotal + serviceFee;
     } else if (type === 'land') {
       // Land has no separate deposit/agency-fee concept the way rent does --
       // the listing's own asking price is the only trustworthy figure.
@@ -113,6 +145,12 @@ router.post('/', requireAuth, async (req, res) => {
     }
 
     const [{ id }] = await db('bookings').insert(insert).returning('id');
+
+    if (bookedFacilities.length) {
+      await db('booking_facilities').insert(
+        bookedFacilities.map(f => ({ booking_id: id, ...f }))
+      );
+    }
 
     // An "Enquire" is a real buyer-interest signal for that listing's agent --
     // file it as a real Pipeline lead (New Inquiry stage) rather than leaving

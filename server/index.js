@@ -37,6 +37,7 @@ import requestsRoutes from './routes/requests.js';
 import notificationsRoutes from './routes/notifications.js';
 import pushRoutes from './routes/push.js';
 import platformRoutes from './routes/platform.js';
+import facilitiesRoutes from './routes/facilities.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app  = express();
@@ -143,6 +144,7 @@ app.use('/api/mpesa/', rateLimit({ windowMs: 60 * 1000, max: Number(process.env.
 app.use('/api/auth',        authRoutes);
 app.use('/api/listings',    listingsRoutes);
 app.use('/api/properties',  propertiesRoutes);
+app.use('/api/facilities',  facilitiesRoutes);
 app.use('/api/agents',      agentsRoutes);
 app.use('/api/avatars',     avatarRoutes);
 app.use('/api/bookings',    bookingsRoutes);

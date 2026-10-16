@@ -180,6 +180,52 @@ export async function initDB() {
     });
   }
 
+  // A host's bookable extras (Sawela Resort's Spa, Go-Karting, a Conference
+  // Room) -- deliberately a separate table from provider_services below, not
+  // a repurposing of it: provider_services is an independent service
+  // business's own catalog (a cleaning company's "Deep Clean" item), with
+  // visibility driven entirely by the provider's own skills tags. Facilities
+  // instead belong to a listing or its parent property, same ownership model
+  // as the listing/property itself, and must never be reachable through a
+  // service-category search the way a provider's whole catalog is -- that
+  // exact mixing (a Conference Room surfacing under Pest Control because it
+  // shared a provider row with real pest-control items) was the bug this
+  // table exists to make structurally impossible. Exactly one of
+  // property_id/listing_id is ever set: property-level when the listing has
+  // one (shared across every room type under that property, matching how
+  // listings.property_id already groups unit types), listing-level for a
+  // standalone stay with no parent property.
+  if (!await has('listing_facilities')) await db.schema.createTable('listing_facilities', t => {
+    t.increments('id');
+    t.integer('property_id');
+    t.integer('listing_id');
+    t.string('name').notNullable();
+    t.text('description');
+    t.decimal('price', 10, 2).notNullable();
+    t.string('rate_unit').defaultTo('per_booking'); // per_booking, per_night, per_guest, per_session
+    t.json('photos').defaultTo('[]'); t.string('cover_photo');
+    // No admin review queue -- a facility belongs to an already-verified
+    // property/listing the host already owns, so this is host-managed
+    // directly (live/hidden toggle only), unlike provider_services'
+    // pending/live/rejected moderation queue for an independent business.
+    t.string('status').defaultTo('live'); // live, hidden
+    t.timestamps(true, true);
+  });
+
+  // Snapshots the facilities picked at booking time -- name/price frozen the
+  // same "never trust/re-derive live" way deposit_amount/agency_fee_amount
+  // above already are, so a later price change to the facility (or its
+  // deletion) never retroactively alters what a past booking actually owes.
+  if (!await has('booking_facilities')) await db.schema.createTable('booking_facilities', t => {
+    t.increments('id');
+    t.integer('booking_id').notNullable();
+    t.integer('facility_id').notNullable();
+    t.string('name').notNullable();
+    t.decimal('price', 10, 2).notNullable();
+    t.integer('quantity').defaultTo(1);
+    t.timestamps(true, true);
+  });
+
   if (!await has('saved_properties')) await db.schema.createTable('saved_properties', t => {
     t.increments('id'); t.integer('user_id').notNullable(); t.integer('listing_id').notNullable();
     t.unique(['user_id', 'listing_id']); t.timestamps(true, true);
