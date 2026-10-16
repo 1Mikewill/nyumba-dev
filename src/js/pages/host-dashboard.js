@@ -468,49 +468,95 @@ export async function loadAndRenderHostBookings() {
 }
 window.loadAndRenderHostBookings = loadAndRenderHostBookings;
 
-// Fetches the caller's own provider_services catalog (if they've registered
-// one -- registering is optional and separate from having a host account,
-// see openAddFacilityModal() in app.js) and renders every item regardless
-// of review status, same "owner sees everything, public sees only live"
-// split as loadAndRenderHostProperties() above.
+// Fetches every facility the host owns across every property/stay listing
+// (GET /api/facilities/mine already attaches each one's parent title) and
+// groups them under that property/listing, same "owner sees everything"
+// idea as loadAndRenderHostProperties() above -- there's no review queue
+// here (see server/db.js's listing_facilities comment), so "everything"
+// just means both live and hidden, not a pending/rejected distinction.
 export async function loadAndRenderHostFacilities() {
   const el = document.getElementById('host-facilities-full');
   if (!el) return;
   el.innerHTML = '<div style="text-align:center;padding:40px;color:var(--stone);">Loading…</div>';
   try {
     const token = localStorage.getItem('omari_token');
-    const res = await fetch('/api/services/market/providers/me', { headers: { Authorization: 'Bearer ' + token } });
-    if (res.status === 404) {
-      el.innerHTML = '<div style="text-align:center;padding:40px;color:var(--stone);font-size:13px;">No facilities registered yet. Use "Add a Facility" to list your first one — a meeting room, event space, or other bookable extra.</div>';
-      return;
-    }
+    const res = await fetch('/api/facilities/mine', { headers: { Authorization: 'Bearer ' + token } });
     if (!res.ok) { el.innerHTML = '<div style="text-align:center;padding:40px;color:var(--stone);">Unable to load — check your connection</div>'; return; }
-    const provider = await res.json();
-    const items = provider.items || [];
+    const items = await res.json();
 
     if (!items.length) {
-      el.innerHTML = '<div style="text-align:center;padding:40px;color:var(--stone);font-size:13px;">Registered as <b>' + escapeHtml(provider.name) + '</b> — no facilities added yet. Use "Add a Facility" to list your first one.</div>';
+      el.innerHTML = '<div style="text-align:center;padding:40px;color:var(--stone);font-size:13px;">No facilities added yet. Use "Add a Facility" to list your first one — a Spa, Go-Karting, a Conference Room, or any other bookable extra.</div>';
       return;
     }
 
-    const rows = items.map(function(it) {
-      const status = it.status === 'live' ? 'Active' : it.status === 'pending' ? 'Pending Review' : it.status;
-      const rateLabel = 'KES ' + Number(it.price).toLocaleString() + '/' + it.rate_unit;
-      return '<tr><td>' + escapeHtml(it.name) + (it.capacity ? ' <span style="color:var(--stone);font-size:11.5px;">(' + it.capacity + ' people)</span>' : '') + '</td>'
-        + '<td>' + rateLabel + '</td>'
-        + '<td><span class="ldp-pill ' + (it.status === 'live' ? 'high' : 'mid') + '"><span class="ldp-dot2"></span>' + status + '</span></td>'
-      + '</tr>';
+    // Group by parent (property_title if it has one, else the standalone
+    // listing's own title) so Sawela Resort's Spa and Go-Karting show under
+    // one "Sawela Resort" card, not as two unrelated rows.
+    const groups = new Map();
+    items.forEach(function(it) {
+      const groupKey = it.property_title || it.listing_title || 'Unknown';
+      if (!groups.has(groupKey)) groups.set(groupKey, []);
+      groups.get(groupKey).push(it);
+    });
+
+    const cards = Array.from(groups.entries()).map(function([title, facilities]) {
+      const rows = facilities.map(function(it) {
+        const rateLabels = { per_booking: 'per booking', per_night: 'per night', per_guest: 'per guest', per_session: 'per session' };
+        const rateLabel = 'KES ' + Number(it.price).toLocaleString() + ' ' + (rateLabels[it.rate_unit] || it.rate_unit);
+        return '<tr><td>' + escapeHtml(it.name) + '</td>'
+          + '<td>' + rateLabel + '</td>'
+          + '<td><span class="ldp-pill ' + (it.status === 'live' ? 'high' : 'mid') + '"><span class="ldp-dot2"></span>' + (it.status === 'live' ? 'Visible' : 'Hidden') + '</span></td>'
+          + '<td><span class="ldp-card-act" onclick="facToggleStatus(' + it.id + ',\'' + it.status + '\')">' + (it.status === 'live' ? 'Hide' : 'Unhide') + '</span>'
+          + ' &nbsp;<span class="ldp-card-act" onclick="facDeleteItem(' + it.id + ')">Delete</span></td>'
+        + '</tr>';
+      }).join('');
+      return '<div style="background:var(--sur);border:1px solid var(--bdr);border-radius:var(--rl);overflow:hidden;margin-bottom:14px;">'
+        + '<div style="padding:14px 18px;background:var(--sur2);font-weight:700;color:var(--dark);">🤝 ' + escapeHtml(title) + '</div>'
+        + '<table class="ldp-table"><tbody>' + rows + '</tbody></table>'
+      + '</div>';
     }).join('');
 
-    el.innerHTML = '<div style="background:var(--sur);border:1px solid var(--bdr);border-radius:var(--rl);overflow:hidden;">'
-      + '<div style="padding:14px 18px;background:var(--sur2);font-weight:700;color:var(--dark);">🤝 ' + escapeHtml(provider.name) + '</div>'
-      + '<table class="ldp-table"><tbody>' + rows + '</tbody></table>'
-    + '</div>';
+    el.innerHTML = cards;
   } catch (err) {
     console.error('Failed to load host facilities:', err);
     el.innerHTML = '<div style="text-align:center;padding:40px;color:var(--stone);">Unable to load — check your connection</div>';
   }
 }
+
+// Hide/Unhide and Delete actions on an existing facility -- live here
+// rather than in app.js's submit-time openAddFacilityModal()/submitFacility()
+// pair, since they act on a facility already shown in this exact list, not
+// on the add-facility modal's own state.
+export async function facToggleStatus(id, currentStatus) {
+  const token = localStorage.getItem('omari_token');
+  const nextStatus = currentStatus === 'live' ? 'hidden' : 'live';
+  try {
+    const res = await fetch('/api/facilities/' + id, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+      body: JSON.stringify({ status: nextStatus }),
+    });
+    if (!res.ok) { T('Unable to update — check your connection'); return; }
+    loadAndRenderHostFacilities();
+  } catch (err) {
+    console.error('Failed to update facility status:', err);
+    T('Unable to update — check your connection');
+  }
+}
+window.facToggleStatus = facToggleStatus;
+
+export async function facDeleteItem(id) {
+  const token = localStorage.getItem('omari_token');
+  try {
+    const res = await fetch('/api/facilities/' + id, { method: 'DELETE', headers: { Authorization: 'Bearer ' + token } });
+    if (!res.ok) { T('Unable to delete — check your connection'); return; }
+    loadAndRenderHostFacilities();
+  } catch (err) {
+    console.error('Failed to delete facility:', err);
+    T('Unable to delete — check your connection');
+  }
+}
+window.facDeleteItem = facDeleteItem;
 window.loadAndRenderHostFacilities = loadAndRenderHostFacilities;
 
 // ── Share & Activate a Listing ──────────────────────────────────────────
