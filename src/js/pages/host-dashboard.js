@@ -501,12 +501,21 @@ export async function loadAndRenderHostFacilities() {
 
     const cards = Array.from(groups.entries()).map(function([title, facilities]) {
       const rows = facilities.map(function(it) {
+        // rate_unit is allowlisted server-side now (server/routes/facilities.js),
+        // same defense-in-depth reasoning as booking-payment.js's own fix for
+        // this exact field (OMARI REVIEWER finding, Low -- same root cause as
+        // the High finding there, just /mine only ever returns the caller's
+        // own rows today, so this one was lower severity). status is also now
+        // a real enum ('live'/'hidden') -- normalized rather than trusted raw
+        // into the onclick string below, since the old value went straight
+        // into a JS string literal, not just HTML.
         const rateLabels = { per_booking: 'per booking', per_night: 'per night', per_guest: 'per guest', per_session: 'per session' };
-        const rateLabel = 'KES ' + Number(it.price).toLocaleString() + ' ' + (rateLabels[it.rate_unit] || it.rate_unit);
+        const rateLabel = 'KES ' + Number(it.price).toLocaleString() + ' ' + (rateLabels[it.rate_unit] || escapeHtml(String(it.rate_unit)));
+        const safeStatus = it.status === 'live' ? 'live' : 'hidden';
         return '<tr><td>' + escapeHtml(it.name) + '</td>'
           + '<td>' + rateLabel + '</td>'
-          + '<td><span class="ldp-pill ' + (it.status === 'live' ? 'high' : 'mid') + '"><span class="ldp-dot2"></span>' + (it.status === 'live' ? 'Visible' : 'Hidden') + '</span></td>'
-          + '<td><span class="ldp-card-act" onclick="facToggleStatus(' + it.id + ',\'' + it.status + '\')">' + (it.status === 'live' ? 'Hide' : 'Unhide') + '</span>'
+          + '<td><span class="ldp-pill ' + (safeStatus === 'live' ? 'high' : 'mid') + '"><span class="ldp-dot2"></span>' + (safeStatus === 'live' ? 'Visible' : 'Hidden') + '</span></td>'
+          + '<td><span class="ldp-card-act" onclick="facToggleStatus(' + it.id + ',\'' + safeStatus + '\')">' + (safeStatus === 'live' ? 'Hide' : 'Unhide') + '</span>'
           + ' &nbsp;<span class="ldp-card-act" onclick="facDeleteItem(' + it.id + ')">Delete</span></td>'
         + '</tr>';
       }).join('');

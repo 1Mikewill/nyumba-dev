@@ -188,12 +188,18 @@ async function loadStayFacilities(listingId){
     if(!res.ok) return;
     _stayFacilities = await res.json();
     if(!_stayFacilities.length) return;
+    // rate_unit is now allowlisted server-side (server/routes/facilities.js),
+    // but escaping it here too is defense in depth, not redundant -- the
+    // server check is the real fix for the stored-XSS this closed (OMARI
+    // REVIEWER finding, High: this exact field reached innerHTML unescaped),
+    // this is what stops a future regression there from reopening it here.
     const unitLabel = { per_booking:'per booking', per_night:'per night', per_guest:'per guest', per_session:'per session' };
     list.innerHTML = _stayFacilities.map(function(f){
+      var safeUnit = escapeHtml(String(f.rate_unit));
       return '<label style="display:flex;align-items:center;gap:8px;padding:8px 0;font-size:13px;cursor:pointer;">'
-        +'<input type="checkbox" value="'+f.id+'" data-rate-unit="'+f.rate_unit+'" data-price="'+f.price+'" onchange="calcBookStay()">'
+        +'<input type="checkbox" value="'+f.id+'" data-rate-unit="'+safeUnit+'" data-price="'+Number(f.price)+'" onchange="calcBookStay()">'
         +'<span style="flex:1;">'+escapeHtml(f.name)+'</span>'
-        +'<span style="color:var(--stone);">KES '+Number(f.price).toLocaleString()+' '+(unitLabel[f.rate_unit]||f.rate_unit)+'</span>'
+        +'<span style="color:var(--stone);">KES '+Number(f.price).toLocaleString()+' '+(unitLabel[f.rate_unit]||safeUnit)+'</span>'
       +'</label>';
     }).join('');
     wrap.style.display = '';

@@ -22,6 +22,30 @@ cloudinary.config({
   api_secret: process.env.CLOUDINARY_API_SECRET,
 });
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } });
+
+// OMARI REVIEWER finding (High, confirmed): rate_unit went straight from the
+// request body into the database and back out to the public booking page's
+// innerHTML with no escaping on that one field (name is escaped; rate_unit
+// was simply missed) -- a host could PATCH it to a script payload and steal
+// a guest's or admin's session the moment they opened that stay's booking
+// modal. Closing it here, not just on the client: an allowlist is the real
+// fix (nothing reaches the page that was never a real option to begin with),
+// client-side escaping is defense in depth, not the primary fix.
+const VALID_RATE_UNITS = ['per_booking', 'per_night', 'per_guest', 'per_session'];
+const VALID_STATUSES = ['live', 'hidden'];
+// Same reasoning for price: a negative value would subtract from a stay's
+// total (and shrink the service fee and any commission with it), and a
+// non-numeric value reaches the decimal column as a raw, unhandled 500.
+// MAX_PRICE is a generous sanity ceiling, not a real business limit --
+// nothing in Kenyan market pricing for a bookable extra should ever
+// approach it, so it only exists to catch a typo or an attempted overflow.
+const MAX_PRICE = 10_000_000;
+function priceError(price) {
+  const n = Number(price);
+  if (!Number.isFinite(n) || n < 0) return 'price must be a non-negative number';
+  if (n > MAX_PRICE) return `price must not exceed ${MAX_PRICE}`;
+  return null;
+}
 function uploadToCloudinary(buffer, folder) {
   return new Promise((resolve, reject) => {
     const stream = cloudinary.uploader.upload_stream({ folder }, (err, result) => {
@@ -95,6 +119,11 @@ router.post('/', requireAuth, async (req, res) => {
       return res.status(400).json({ error: 'Provide exactly one of property_id or listing_id' });
     }
     if (!name || price == null) return res.status(400).json({ error: 'name and price required' });
+    const priceErr = priceError(price);
+    if (priceErr) return res.status(400).json({ error: priceErr });
+    if (rate_unit !== undefined && !VALID_RATE_UNITS.includes(rate_unit)) {
+      return res.status(400).json({ error: `rate_unit must be one of: ${VALID_RATE_UNITS.join(', ')}` });
+    }
 
     const ownerId = await resolveOwner(property_id, listing_id);
     if (ownerId == null) return res.status(404).json({ error: 'Property or listing not found' });
@@ -104,7 +133,7 @@ router.post('/', requireAuth, async (req, res) => {
 
     const [{ id }] = await db('listing_facilities').insert({
       property_id: property_id || null, listing_id: listing_id || null,
-      name, description: description || null, price,
+      name, description: description || null, price: Number(price),
       rate_unit: rate_unit || 'per_booking',
     }).returning('id');
     res.status(201).json({ id });
@@ -120,9 +149,21 @@ router.patch('/:id', requireAuth, async (req, res) => {
     if (ownerId !== req.user.id && req.user.role !== 'admin') {
       return res.status(403).json({ error: 'Not your facility' });
     }
+    if (req.body.price !== undefined) {
+      const priceErr = priceError(req.body.price);
+      if (priceErr) return res.status(400).json({ error: priceErr });
+    }
+    if (req.body.rate_unit !== undefined && !VALID_RATE_UNITS.includes(req.body.rate_unit)) {
+      return res.status(400).json({ error: `rate_unit must be one of: ${VALID_RATE_UNITS.join(', ')}` });
+    }
+    if (req.body.status !== undefined && !VALID_STATUSES.includes(req.body.status)) {
+      return res.status(400).json({ error: `status must be one of: ${VALID_STATUSES.join(', ')}` });
+    }
+
     const allowed = ['name', 'description', 'price', 'rate_unit', 'status'];
     const update = {};
     allowed.forEach(k => { if (req.body[k] !== undefined) update[k] = req.body[k]; });
+    if (update.price !== undefined) update.price = Number(update.price);
     await db('listing_facilities').where({ id: facility.id }).update(update);
     res.json({ message: 'Updated' });
   } catch (err) { reportError(err, { route: 'PATCH /api/facilities/:id', userId: req.user.id }); res.status(500).json({ error: err.message }); }

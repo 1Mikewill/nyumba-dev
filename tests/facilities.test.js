@@ -67,6 +67,40 @@ describe('Listing facilities', () => {
         .send({ name: 'X', price: 100 });
       expect(neitherRes.status).toBe(400);
     });
+
+    // OMARI REVIEWER finding (High, confirmed): rate_unit reached the
+    // public booking page's innerHTML unescaped, so an unchecked value here
+    // was a real stored-XSS vector -- a host could PATCH in a script payload
+    // that ran in every guest's (or admin's) browser the moment they opened
+    // that stay's booking modal, with no review queue to catch it afterward.
+    it('rejects a rate_unit that is not one of the four real values, closing the stored-XSS path', async () => {
+      const { token, user: host } = await makeAuthedUser({ role: 'host' });
+      const [{ id: listingId }] = await db('listings').insert({
+        slug: 'xss-rate-unit-listing', title: 'XSS Test Cabin', type: 'stay', county: 'Nyeri', town: 'Nyeri Town',
+        price: 8000, agent_id: host.id, status: 'live',
+      }).returning('id');
+
+      const res = await request(app).post('/api/facilities').set('Authorization', `Bearer ${token}`)
+        .send({ listing_id: listingId, name: 'Spa', price: 1000, rate_unit: '"><img src=x onerror=alert(1)>' });
+      expect(res.status).toBe(400);
+      expect(await db('listing_facilities').where({ listing_id: listingId })).toHaveLength(0);
+    });
+
+    it('rejects a negative or non-numeric price', async () => {
+      const { token, user: host } = await makeAuthedUser({ role: 'host' });
+      const [{ id: listingId }] = await db('listings').insert({
+        slug: 'bad-price-listing', title: 'Bad Price Cabin', type: 'stay', county: 'Nyeri', town: 'Nyeri Town',
+        price: 8000, agent_id: host.id, status: 'live',
+      }).returning('id');
+
+      const negativeRes = await request(app).post('/api/facilities').set('Authorization', `Bearer ${token}`)
+        .send({ listing_id: listingId, name: 'Spa', price: -500 });
+      expect(negativeRes.status).toBe(400);
+      const nonNumericRes = await request(app).post('/api/facilities').set('Authorization', `Bearer ${token}`)
+        .send({ listing_id: listingId, name: 'Spa', price: 'abc' });
+      expect(nonNumericRes.status).toBe(400);
+      expect(await db('listing_facilities').where({ listing_id: listingId })).toHaveLength(0);
+    });
   });
 
   describe('GET /api/facilities/for-listing/:listingId', () => {
@@ -185,6 +219,31 @@ describe('Listing facilities', () => {
       expect(patchRes.status).toBe(403);
       const deleteRes = await request(app).delete(`/api/facilities/${facilityId}`).set('Authorization', `Bearer ${attackerToken}`);
       expect(deleteRes.status).toBe(403);
+    });
+
+    it('rejects a PATCH with a bad rate_unit, price, or status, leaving the facility unchanged', async () => {
+      const { token: hostToken, user: host } = await makeAuthedUser({ role: 'host' });
+      const [{ id: propertyId }] = await db('properties').insert({
+        title: 'Sawela Resort', county: 'Nakuru', town: 'Naivasha', agent_id: host.id, status: 'live',
+      }).returning('id');
+      const [{ id: facilityId }] = await db('listing_facilities').insert({
+        property_id: propertyId, name: 'Spa', price: 3500, rate_unit: 'per_guest', status: 'live',
+      }).returning('id');
+
+      const badRateUnit = await request(app).patch(`/api/facilities/${facilityId}`).set('Authorization', `Bearer ${hostToken}`)
+        .send({ rate_unit: '"><script>alert(1)</script>' });
+      expect(badRateUnit.status).toBe(400);
+      const badPrice = await request(app).patch(`/api/facilities/${facilityId}`).set('Authorization', `Bearer ${hostToken}`)
+        .send({ price: -100 });
+      expect(badPrice.status).toBe(400);
+      const badStatus = await request(app).patch(`/api/facilities/${facilityId}`).set('Authorization', `Bearer ${hostToken}`)
+        .send({ status: 'pending' }); // a real value elsewhere in this app, just not a valid one here
+      expect(badStatus.status).toBe(400);
+
+      const facility = await db('listing_facilities').where({ id: facilityId }).first();
+      expect(facility.rate_unit).toBe('per_guest');
+      expect(Number(facility.price)).toBe(3500);
+      expect(facility.status).toBe('live');
     });
   });
 

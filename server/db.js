@@ -212,6 +212,34 @@ export async function initDB() {
     t.timestamps(true, true);
   });
 
+  // Defense in depth behind server/routes/facilities.js's own allowlist
+  // checks (OMARI REVIEWER finding, High: rate_unit reached the public
+  // booking page's innerHTML unescaped, so an unchecked value here was a
+  // real stored-XSS vector, not just a data-quality one). The route is the
+  // actual fix; this just means a future write path can't reintroduce the
+  // hole by skipping that check. Added as a separate, unconditional step
+  // (not inside the createTable block above) the same way
+  // bookings_no_overlapping_stay_dates is below -- that block only runs for
+  // a brand-new table, so a constraint added there would never reach a
+  // database where listing_facilities already exists, like this session's
+  // own local/test databases already do.
+  if (await has('listing_facilities')) {
+    const existing = await db.raw(`
+      SELECT conname FROM pg_constraint
+      WHERE conname IN ('listing_facilities_rate_unit_check', 'listing_facilities_status_check', 'listing_facilities_price_nonnegative_check')
+    `);
+    const existingNames = new Set(existing.rows.map(r => r.conname));
+    if (!existingNames.has('listing_facilities_rate_unit_check')) {
+      await db.raw(`ALTER TABLE listing_facilities ADD CONSTRAINT listing_facilities_rate_unit_check CHECK (rate_unit IN ('per_booking','per_night','per_guest','per_session'))`);
+    }
+    if (!existingNames.has('listing_facilities_status_check')) {
+      await db.raw(`ALTER TABLE listing_facilities ADD CONSTRAINT listing_facilities_status_check CHECK (status IN ('live','hidden'))`);
+    }
+    if (!existingNames.has('listing_facilities_price_nonnegative_check')) {
+      await db.raw(`ALTER TABLE listing_facilities ADD CONSTRAINT listing_facilities_price_nonnegative_check CHECK (price >= 0)`);
+    }
+  }
+
   // Snapshots the facilities picked at booking time -- name/price frozen the
   // same "never trust/re-derive live" way deposit_amount/agency_fee_amount
   // above already are, so a later price change to the facility (or its
