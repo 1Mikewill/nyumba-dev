@@ -548,6 +548,10 @@ export function openSocialComingSoon(platform){
 // "- " as a list item -- the same lightweight convention openBlogArticle()
 // already uses for its own long-form modal content, extended with headings
 // since a legal document needs real section structure, not just paragraphs.
+// A line starting with "<" (the Privacy Policy's own fees/purposes table, the
+// one place this content needs a real table rather than flattened bullets)
+// passes through unwrapped instead of being nested inside a <p> -- the author
+// controls every line here, never user input, so raw HTML is safe to allow.
 function legalContentToHtml(text){
   var html = '';
   var inList = false;
@@ -559,6 +563,9 @@ function legalContentToHtml(text){
     } else if(line.indexOf('- ')===0){
       if(!inList){ html+='<ul style="margin:0 0 12px;padding-left:20px;">'; inList=true; }
       html += '<li style="font-size:13.5px;color:var(--stone);line-height:1.7;margin-bottom:4px;">'+line.slice(2)+'</li>';
+    } else if(line.indexOf('<')===0){
+      if(inList){ html+='</ul>'; inList=false; }
+      html += line;
     } else if(line){
       if(inList){ html+='</ul>'; inList=false; }
       html += '<p style="font-size:13.5px;color:var(--stone);line-height:1.75;margin:0 0 12px;">'+line+'</p>';
@@ -568,7 +575,7 @@ function legalContentToHtml(text){
   return html;
 }
 
-var LEGAL_DRAFT_NOTICE = '<div style="background:#FDF0ED;border:1px solid #F0C9C0;border-radius:var(--r);padding:12px 14px;margin-bottom:18px;font-size:12.5px;color:#9C3B2E;line-height:1.6;"><strong>Draft — not yet reviewed by counsel.</strong> This document was prepared to give the platform a real starting point instead of a placeholder, and describes OMARI\'s actual data handling and payment mechanics accurately as of the date below. It has not been reviewed by a lawyer and should not be treated as the operative legal document until it has.</div>';
+var LEGAL_DRAFT_NOTICE = '<div style="background:#FDF0ED;border:1px solid #F0C9C0;border-radius:var(--r);padding:12px 14px;margin-bottom:18px;font-size:12.5px;color:#9C3B2E;line-height:1.6;"><strong>Draft.</strong> This document still has a small number of items marked in [brackets] that need a real, confirmed answer (for example, the Data Protection Officer\'s contact, our ODPC registration number, and a couple of policy choices still being finalised) before it is the operative legal document. Everything else reflects OMARI\'s actual data handling and payment mechanics as of the date below.</div>';
 
 export function openPrivacyPolicy(){
   var existing = document.getElementById('m-privacy');
@@ -580,34 +587,82 @@ export function openPrivacyPolicy(){
     document.body.appendChild(existing);
   }
   var body = [
-    'Effective date: 29 August 2026 · OMARI Platform Ltd, Westlands, Nairobi (Reg. PVT-2024-KE-08812) is the data controller for the personal data described below.',
-    '## 1. What We Collect',
-    'Account details you provide directly: name, email, phone number, and password (stored as a bcrypt hash, never in plain text). Depending on your role, we also collect: an EARB licence number and issue/expiry dates (agents); property ownership documents such as a title deed or lease agreement (landlords and agents, for listing verification); skills, location, and hourly rate (service providers).',
-    'Property and booking data: listings you create, viewings and stays you book, service jobs you request or fulfil, and rent records if you use the Landlord Portal.',
-    'Payment data: M-Pesa phone number, transaction amounts, and Safaricom-issued receipt numbers for every payment made or received through OMARI. We never see or store your M-Pesa PIN — that is entered directly on your own phone via Safaricom\'s STK prompt.',
-    'Usage data: pages visited, searches performed, and alerts you set, used to show you relevant listings and to operate saved-search notifications.',
-    '## 2. How We Use It',
-    '- To create and secure your account, and to show you the dashboard appropriate to your role.',
-    '- To process payments: collecting rent, bookings, and service fees via M-Pesa, and paying out verified balances to agents, landlords, and service providers.',
-    '- To verify listings, agent licences, and service provider profiles before they are shown publicly, so that a "Verified" badge means something real.',
-    '- To send you transactional communications: booking confirmations, payment receipts, alert matches, and account-security notices.',
-    '- To investigate fraud or abuse reports, including comparing listing prices and photos against other listings to catch copy-paste scam patterns.',
-    '## 3. Legal Basis for Processing',
-    'We process your data under the Data Protection Act, 2019 (Kenya) on the following bases: performance of a contract (creating your account, processing a booking or payment you requested), your consent (marketing communications, which you can withdraw at any time), and our legitimate interest in keeping the platform safe from fraud and abuse.',
-    '## 4. Who We Share It With',
-    'We share the minimum data necessary with the following processors, each bound by their own data protection obligations: Safaricom (M-Pesa collection and payouts), Cloudinary (photo and document storage), Google (sign-in via Google Identity Services, and Maps for location features), and our email provider (transactional email delivery). We do not sell personal data to third parties, ever.',
-    '## 5. How Long We Keep It',
-    'Account and transaction data is kept for as long as your account is active, and for a reasonable period afterward to meet our legal and tax record-keeping obligations. Verification documents (title deeds, licences) are retained only as long as needed to support the verification they were submitted for, and are deleted on request once no longer required for an active or disputed listing.',
-    '## 6. Your Rights',
-    'Under the Data Protection Act, 2019, you have the right to: access the personal data we hold about you; request correction of inaccurate data; request deletion of your data, subject to our legal retention obligations; object to processing based on legitimate interest; and lodge a complaint with the Office of the Data Protection Commissioner (ODPC) if you believe your rights have been violated. To exercise any of these rights, contact us using the details below.',
-    '## 7. Security',
-    'Passwords are hashed with bcrypt and never stored in plain text. Sessions use JWTs that are immediately revoked platform-wide on password reset or role change. Payment amounts are always verified server-side, never trusted from your device. Despite these measures, no system is perfectly secure, and we encourage you to use a strong, unique password.',
-    '## 8. Children\'s Privacy',
-    'OMARI is not directed at, and does not knowingly collect data from, anyone under 18. If you believe a minor has created an account, contact us and we will remove it.',
-    '## 9. Changes to This Policy',
-    'We will update the effective date above whenever this policy changes, and post the updated version here. Material changes will also be announced on the platform.',
-    '## 10. Contact Us',
-    'OMARI Platform Ltd · Westlands, Nairobi, Kenya · info@omariplatform.co.ke · +254 797 330 662',
+    'Effective date: 12/10/2026 · Last updated: 12/10/2026',
+    '## 1. Introduction',
+    'This Privacy Policy explains how Agora Prasis Group Limited, a private limited company registered in Kenya (Company No. PVT-YQ1DYQRD), ("we", "us"), collects, uses, shares and protects your personal data when you use the OMARI Platform, including omariplatform.co.ke and our related apps and features. We process personal data in accordance with the Data Protection Act, 2019 and the Data Protection (General) Regulations, 2021, and other applicable Kenyan law.',
+    'For most of the data described below, we are the data controller. [Registration: we are registered with the Office of the Data Protection Commissioner (ODPC) as a data controller/processor, registration no. [●].] Our Data Protection Officer can be contacted at [DPO email].',
+    '## 2. Personal Data We Collect',
+    '<p style="font-size:12.5px;font-weight:700;color:var(--dark);text-transform:uppercase;letter-spacing:.03em;margin:0 0 8px;">Data you give us</p>',
+    '- <strong>Account data:</strong> name, email address, phone number, password (stored in hashed form), role (buyer, agent, landlord, tenant, diaspora investor), profile photo.',
+    '- <strong>Verification data:</strong> for agents, EARB registration details and business information; for providers, trade qualifications and business information; [for landlords and hosts, proof of ownership or authorisation]; [national ID or passport number where required for verification, bookings or compliance].',
+    '- <strong>Listing and transaction data:</strong> property details, photos, location, bookings, viewing requests, enquiries, ratings and reviews, messages with other users.',
+    '- <strong>Payment data:</strong> M-Pesa phone number, transaction reference, amount and status. We do not receive or store your M-Pesa PIN or full card numbers.',
+    '- <strong>Agent CRM data:</strong> leads, notes and pipeline information that agents enter about their own clients.',
+    '- Communications you send to us, including support requests.',
+    '<p style="font-size:12.5px;font-weight:700;color:var(--dark);text-transform:uppercase;letter-spacing:.03em;margin:16px 0 8px;">Data collected automatically</p>',
+    '- <strong>Device and usage data:</strong> IP address, device type, operating system, browser, pages viewed, actions in the app, log and crash data, and approximate location from your IP address.',
+    '- <strong>Precise location</strong> (for example for map features, emergency dispatch or nearby search) only if you permit it in your device settings.',
+    '- Cookies and similar technologies (see section 9).',
+    '<p style="font-size:12.5px;font-weight:700;color:var(--dark);text-transform:uppercase;letter-spacing:.03em;margin:16px 0 8px;">Data from others</p>',
+    '- From payment providers (confirmation of payment), EARB or other registries (verification results), and from other users (for example, a review or an enquiry about you).',
+    'We do not knowingly collect sensitive personal data (as defined in the Data Protection Act) such as health, ethnic origin or religious belief, and ask you not to put such data in listings or messages. If you provide it, we will handle it with the heightened protection the law requires.',
+    '## 3. How and Why We Use Your Data',
+    '<table style="width:100%;border-collapse:collapse;margin:0 0 16px;font-size:12.5px;"><thead><tr><th style="text-align:left;padding:7px 8px;background:var(--sur2);border:1px solid var(--bdr);color:var(--dark);">Purpose</th><th style="text-align:left;padding:7px 8px;background:var(--sur2);border:1px solid var(--bdr);color:var(--dark);">Legal basis (Data Protection Act, 2019)</th></tr></thead><tbody>'
+      +'<tr><td style="padding:7px 8px;border:1px solid var(--bdr);color:var(--stone);">Create and manage your account; provide Platform features</td><td style="padding:7px 8px;border:1px solid var(--bdr);color:var(--stone);">Performance of a contract</td></tr>'
+      +'<tr><td style="padding:7px 8px;border:1px solid var(--bdr);color:var(--stone);">Process payments, deposits, bookings and refunds</td><td style="padding:7px 8px;border:1px solid var(--bdr);color:var(--stone);">Performance of a contract; legal obligation</td></tr>'
+      +'<tr><td style="padding:7px 8px;border:1px solid var(--bdr);color:var(--stone);">Verify agents, providers, hosts and users; prevent fraud and abuse</td><td style="padding:7px 8px;border:1px solid var(--bdr);color:var(--stone);">Legitimate interests; legal obligation</td></tr>'
+      +'<tr><td style="padding:7px 8px;border:1px solid var(--bdr);color:var(--stone);">Match maintenance requests to providers; recommend listings and services</td><td style="padding:7px 8px;border:1px solid var(--bdr);color:var(--stone);">Performance of a contract; legitimate interests</td></tr>'
+      +'<tr><td style="padding:7px 8px;border:1px solid var(--bdr);color:var(--stone);">Send service messages (confirmations, receipts, security alerts)</td><td style="padding:7px 8px;border:1px solid var(--bdr);color:var(--stone);">Performance of a contract</td></tr>'
+      +'<tr><td style="padding:7px 8px;border:1px solid var(--bdr);color:var(--stone);">Send marketing communications and promotions</td><td style="padding:7px 8px;border:1px solid var(--bdr);color:var(--stone);">Consent (you may withdraw at any time)</td></tr>'
+      +'<tr><td style="padding:7px 8px;border:1px solid var(--bdr);color:var(--stone);">Improve, secure and debug the Platform; analytics</td><td style="padding:7px 8px;border:1px solid var(--bdr);color:var(--stone);">Legitimate interests</td></tr>'
+      +'<tr><td style="padding:7px 8px;border:1px solid var(--bdr);color:var(--stone);">Comply with tax, accounting, anti-money-laundering and other legal duties; respond to lawful requests from authorities</td><td style="padding:7px 8px;border:1px solid var(--bdr);color:var(--stone);">Legal obligation</td></tr>'
+      +'<tr><td style="padding:7px 8px;border:1px solid var(--bdr);color:var(--stone);">Establish, exercise or defend legal claims</td><td style="padding:7px 8px;border:1px solid var(--bdr);color:var(--stone);">Legitimate interests; legal obligation</td></tr>'
+      +'</tbody></table>',
+    'Where we rely on consent, you may withdraw it at any time. Withdrawal does not affect processing already done. We do not make decisions that produce legal effects solely by automated means without human involvement; our smart-routing and recommendation tools are used to assist, not finally decide, such matters. [Confirm.]',
+    '## 4. Who We Share Data With',
+    'We do not sell your personal data. We share it only as follows:',
+    '- <strong>Other users</strong>, as needed for a transaction: for example, your name, contact details and enquiry are shared with the agent, landlord, host or provider you contact; an agent\'s public profile and verification status are visible to users. Review and rating content is public.',
+    '- <strong>Service providers (data processors)</strong> who help us run the Platform, under written contracts: hosting and infrastructure, Safaricom (M-Pesa Daraja), Google (Maps), Cloudinary (image and media hosting), email and SMS providers, analytics and security tools.',
+    '- <strong>Verification bodies</strong>, such as EARB, to confirm registrations.',
+    '- <strong>Government and regulators</strong>, courts, law enforcement or the Kenya Revenue Authority where required by law or to protect rights, safety and the integrity of the Platform.',
+    '- <strong>Professional advisers</strong> (lawyers, auditors, insurers) under a duty of confidentiality.',
+    '- <strong>Corporate transactions:</strong> a prospective or actual investor, acquirer or successor in a merger, funding round or sale, who will be bound to protect your data on terms no less protective than this Policy.',
+    '## 5. Transfers Outside Kenya',
+    'Some of our service providers (for example cloud hosting, media storage or maps) and some users (such as diaspora investors) are outside Kenya. Where we transfer personal data outside Kenya, we do so in line with sections 48 to 50 of the Data Protection Act, 2019: that is, only where there are appropriate safeguards (such as contractual protections), the destination provides adequate protection, you have consented where required, or another lawful ground applies. Certain categories of data may be required by law to be processed in Kenya, and we will comply with those requirements. [Confirm hosting location(s).]',
+    '## 6. How Long We Keep Your Data',
+    'We keep personal data only as long as needed for the purposes in this Policy, or as the law requires.',
+    '- <strong>Account data:</strong> while your account is active and for up to [24] months after closure, unless a longer period is required.',
+    '- <strong>Transaction and payment records:</strong> [7] years for tax and accounting purposes.',
+    '- <strong>Verification records:</strong> for as long as the verification is relied on, and up to [24] months afterwards.',
+    '- <strong>Marketing data:</strong> until you withdraw consent or object.',
+    '- <strong>Logs and analytics:</strong> [12] months.',
+    'When no longer needed, we delete or anonymise the data.',
+    '## 7. How We Protect Your Data',
+    'We apply appropriate technical and organisational measures, including encrypted connections (HTTPS/TLS), hashed passwords, token-based authentication, role-based access controls, verification of payment callbacks, regular security reviews and backups, and restricting staff access on a need-to-know basis. No system is completely secure; please use a strong, unique password and keep it confidential.',
+    '<strong>Data breaches.</strong> If a personal data breach is likely to put your rights and freedoms at risk, we will notify the ODPC within 72 hours of becoming aware of it, and will notify you without unreasonable delay where required by law.',
+    '## 8. Your Rights',
+    'Under the Data Protection Act, 2019 you have the right to:',
+    '- be informed of how your data is used;',
+    '- <strong>access</strong> your personal data;',
+    '- <strong>object</strong> to processing of all or part of your data, including for direct marketing;',
+    '- <strong>correct</strong> inaccurate or incomplete data;',
+    '- <strong>delete</strong> (erase) data that is false, misleading, no longer needed or unlawfully held;',
+    '- <strong>data portability</strong>, in a commonly used format where applicable;',
+    '- withdraw consent at any time;',
+    '- not be subject to a decision based solely on automated processing that significantly affects you, in the circumstances set out in the Act.',
+    'To exercise a right, contact [DPO email] with enough information to verify your identity. We will respond within the period set by law (generally within 30 days). Some requests may be limited where we must keep data for legal reasons or to protect others\' rights; we will explain if so.',
+    '<strong>Complaints.</strong> If you are unhappy with how we handle your data, please contact us first. You also have the right to lodge a complaint with the Office of the Data Protection Commissioner, Kenya (website: odpc.go.ke).',
+    '## 9. Cookies and Similar Technologies',
+    'We use cookies and similar technologies to keep you signed in, remember preferences, protect against fraud, understand how the Platform is used, and improve it. You can manage cookies through your browser settings; disabling essential cookies may stop parts of the Platform from working. [Where we use non-essential analytics or advertising cookies we will ask for your consent.]',
+    '## 10. Children',
+    'The Platform is not intended for anyone under 18, and we do not knowingly collect children\'s data. If you believe a child has given us data, please contact us and we will delete it. The Data Protection Act requires verification and parental or guardian consent before a child\'s data is processed.',
+    '## 11. Information You Share With Others',
+    'When you contact another user or post a review, listing or message, that information is visible to others as described in section 4. Agents, landlords, hosts and providers who receive your data are responsible for using it lawfully, but we cannot control what they do once they hold it. Do not share sensitive data or payment details in messages.',
+    '## 12. Changes to This Policy',
+    'We may update this Policy. We will post the new version with its date and notify you of material changes by email or in-app notice. Where the law requires your consent for a new use, we will ask for it.',
+    '## 13. Contact',
+    'Data Controller: Agora Prasis Group Limited',
+    'Kabiria Road, Riruta, Dagoretti, Nairobi, P.O. Box 4378 – 00100',
   ].join('\n');
   existing.innerHTML = '<div class="md mdw" style="max-width:640px;">'
     +'<div class="mh"><div class="mt">Privacy Policy</div><button class="mx" onclick="CM(\'m-privacy\')">✕</button></div>'
@@ -627,34 +682,99 @@ export function openTermsOfService(){
     document.body.appendChild(existing);
   }
   var body = [
-    'Effective date: 29 August 2026 · These Terms govern your use of the OMARI platform, operated by OMARI Platform Ltd, Westlands, Nairobi (Reg. PVT-2024-KE-08812). By creating an account or using OMARI, you agree to these Terms.',
-    '## 1. Eligibility',
-    'You must be at least 18 years old and able to form a binding contract under Kenyan law to create an OMARI account.',
-    '## 2. Accounts and Roles',
-    'OMARI offers five account types — buyer, agent, landlord, service provider, and admin — each with role-specific capabilities. You are responsible for keeping your password confidential and for all activity under your account. Agents must submit a real EARB licence for verification before receiving a Verified badge; service providers remain hidden from the public marketplace until an administrator verifies their profile.',
-    '## 3. Listings and Verification',
-    'Agents and landlords are solely responsible for the accuracy of the listings they create, including price, description, and legal status of the property. OMARI\'s listing verification (an automated price/duplicate-content check, plus human review of submitted ownership documents) is a fraud-reduction measure, not a guarantee of legal title, and does not make OMARI a party to any resulting sale or lease. Report suspected fraudulent listings to info@omariplatform.co.ke.',
-    '## 4. Payments',
-    'Bookings, rent, and service jobs are paid via M-Pesa directly through the platform. OMARI records every payment in a real, auditable ledger and takes a commission on stay bookings and, where configured, service jobs — never on rent payments, which are passed to the landlord in full. Landlords may separately subscribe to a recurring monthly premium for the rent-collection feature.',
-    'Held funds (for example, a stay booking\'s payment) are released to the payee\'s available balance according to the type of transaction — at check-in for a stay, on job completion for a service job, or after a short holding window for rent — and can then be withdrawn to the recipient\'s own verified M-Pesa number. Withdrawals above a threshold set by OMARI require administrator approval before they are sent, as a fraud-prevention measure. Payout functionality may be unavailable at OMARI\'s discretion while it is being rolled out.',
-    '## 5. Service Marketplace',
-    'Service providers listed on OMARI are independent contractors, not OMARI employees or agents. A service booking made through OMARI forms a contract between you and the provider directly; OMARI facilitates the connection, the request/quote/payment flow, and holds the payment until the job is confirmed complete, but is not a party to the underlying service agreement and does not guarantee the quality of work performed.',
-    '## 6. Prohibited Conduct',
-    '- Listing a property you do not have the legal right to sell, rent, or advertise.',
-    '- Submitting fraudulent verification documents or impersonating another person or business.',
-    '- Attempting to circumvent OMARI\'s payment system to avoid applicable commissions.',
-    '- Using the platform to harass, defraud, or discriminate against another user.',
-    '- Attempting to interfere with, probe, or bypass the platform\'s security measures.',
-    '## 7. Disclaimers and Limitation of Liability',
-    'OMARI is provided "as is." To the maximum extent permitted by Kenyan law, OMARI is not liable for indirect, incidental, or consequential damages arising from your use of the platform, disputes between users, or the accuracy of listings or provider work. Nothing in these Terms limits liability that cannot be excluded under Kenyan law.',
-    '## 8. Suspension and Termination',
-    'OMARI may suspend or terminate an account that violates these Terms, engages in fraud, or poses a risk to other users, with or without notice depending on severity. You may close your account at any time by contacting us.',
-    '## 9. Governing Law',
-    'These Terms are governed by the laws of the Republic of Kenya. Any dispute arising from these Terms or your use of OMARI will be subject to the exclusive jurisdiction of the courts of Kenya.',
-    '## 10. Changes to These Terms',
-    'We will update the effective date above whenever these Terms change, and post the updated version here. Continued use of OMARI after a change constitutes acceptance of the updated Terms.',
-    '## 11. Contact Us',
-    'OMARI Platform Ltd · Westlands, Nairobi, Kenya · info@omariplatform.co.ke · +254 797 330 662',
+    'Effective date: 12/10/2026 · Last updated: 12/10/2026',
+    '## 1. About These Terms',
+    '1.1 These Terms of Service ("Terms") govern your access to and use of the OMARI Platform (the "Platform"), including the website at omariplatform.co.ke, any mobile or web applications, and all related features, such as property listings, the Agent CRM, Stays (BNB), the Services Marketplace, the Diaspora dashboard and payment features.',
+    '1.2 The Platform is operated by Agora Prasis Group Limited, a private limited company registered in Kenya (Company No. PVT-YQ1DYQRD), trading as OMARI, with its registered office at Kabiria Road, Riruta, Dagoretti, Nairobi, P.O. Box 4378 – 00100 ("OMARI", "we", "us", "our").',
+    '1.3 By creating an account or using the Platform, you agree to these Terms and to our Privacy Policy. If you do not agree, do not use the Platform. If you use the Platform on behalf of a company or other organisation, you confirm that you are authorised to bind it.',
+    '## 2. Eligibility and Accounts',
+    '2.1 You must be at least 18 years old and have legal capacity to enter a binding contract under the laws of Kenya.',
+    '2.2 Accounts are offered in the following roles: buyer, agent, landlord, tenant and diaspora investor. Some features are available only to specific roles. We may require you to complete verification for a role before granting access to its features.',
+    '2.3 You must provide accurate, current and complete information, and keep it up to date. You are responsible for all activity under your account and for keeping your login credentials confidential. Notify us immediately at [support email] if you suspect unauthorised access.',
+    '2.4 One person may not hold multiple accounts for the same role without our consent. Accounts may not be sold or transferred.',
+    '## 3. Our Role',
+    '3.1 OMARI PLATFORM is a technology platform that connects buyers, sellers, landlords, tenants, agents, guests, hosts and service providers. Unless we expressly state otherwise in writing, we are not a party to any sale, lease, stay, service or other transaction between users, and we are not an estate agent, valuer, lawyer, bank, insurer or contractor.',
+    '3.2 We do not own, inspect, manage or control the properties and services listed by users, and we do not guarantee their accuracy, quality, safety, legality or availability. You are responsible for your own due diligence, including title searches at the relevant land registry, site visits, and independent legal and financial advice before any transaction.',
+    '3.3 Verification badges (for example, EARB-verified agents or verified providers) indicate only that we checked specific information at a point in time. They are not a warranty of competence, solvency or good conduct.',
+    '## 4. Listings and User Content',
+    '4.1 You may post listings, reviews, ratings, photos, messages and other content ("User Content") only if it is accurate, lawful, not misleading, and you have the right to post it. For property listings you confirm that you are the owner or are duly authorised by the owner to advertise the property.',
+    '4.2 You grant OMARI PLATFORM a worldwide, non-exclusive, royalty-free, sub-licensable licence to host, store, reproduce, adapt, display and distribute your User Content for operating, promoting and improving the Platform. You keep ownership of your User Content. This licence ends when you delete the content or your account, except where content has been shared with others, or we must retain it by law or for legitimate record-keeping.',
+    '4.3 We may remove or edit User Content, and refuse or suspend listings, that we reasonably believe breach these Terms, are inaccurate or fraudulent, infringe rights, or expose us or others to harm.',
+    '4.4 Photos and media must be of the actual property or service. Use of images you do not have rights to is prohibited.',
+    '## 5. Provisions for Agents',
+    '5.1 Agents must hold, and keep current, all licences and registrations required by Kenyan law, including registration with the Estate Agents Registration Board (EARB) where applicable. You authorise us to verify your registration with EARB and to display its status.',
+    '5.2 Agents must comply with the Estate Agents Act, the Code of Conduct and applicable regulations, must act honestly with clients, and must disclose any interest they hold in a property they are marketing.',
+    '5.3 Leads, viewing requests and client data that agents receive through the Platform (including through the CRM) may be used only to provide the service the client requested and in compliance with our Privacy Policy and the Data Protection Act, 2019. Agents act as independent data controllers for client data they collect outside the Platform.',
+    '5.4 Agents are solely responsible for their commissions and for their own tax obligations.',
+    '## 6. Provisions for Landlords and Tenants',
+    '6.1 Landlords are responsible for the legality of their tenancy terms, for compliance with the Landlord and Tenant legislation and other laws that apply to their premises, and for the condition of the premises.',
+    '6.2 Any lease, tenancy agreement or sale agreement is solely between the parties. We recommend that you put agreements in writing and have them reviewed by an advocate.',
+    '6.3 Tenants and buyers must not pay deposits, rent or purchase money to anyone they have not verified, and must be careful of requests for payment outside the Platform.',
+    '## 7. Stays (BNB, Medium-Term and Corporate)',
+    '7.1 Hosts are responsible for the accuracy of their listing, pricing, house rules, availability and the safety of the premises, and for holding any licences, permits and insurance required by law or by the owner of the premises.',
+    '7.2 Guests must follow the house rules, treat the premises with care and are liable for damage they cause. Cancellation and refund terms are those stated on the listing at the time of booking, subject to applicable consumer law.',
+    '7.3 Hosts are responsible for declaring and paying all taxes arising from their rental income. Where the Platform generates tax-related reports (including for the Kenya Revenue Authority), these are provided for convenience only and are not tax advice.',
+    '7.4 Corporate portal users confirm that they are authorised to make bookings on behalf of their organisation.',
+    '## 8. Services Marketplace',
+    '8.1 Service providers (for example, plumbers, electricians, cleaners and other fundis) are independent contractors and not employees, agents or partners of OMARI PLATFORM. The contract for any service is between the customer and the provider.',
+    '8.2 Suggestions made by our smart-routing tool (which matches a maintenance request to a type of provider) are automated recommendations only. They are not a diagnosis, quotation or professional advice.',
+    '8.3 Emergency dispatch features aim to connect you with available providers quickly, but we do not guarantee response times, availability or outcomes. In a life-threatening emergency, call 999 or 112 first.',
+    '8.4 Ratings and reviews must be honest and based on genuine experience. We may remove reviews that are fake, abusive or paid for.',
+    '## 9. Payments, Fees and Escrow',
+    '9.1 Payments on the Platform are processed through M-Pesa (Safaricom Daraja) and other payment methods that we may add. By paying, you also agree to the terms of the relevant payment provider. We do not store your M-Pesa PIN or full card details.',
+    '9.2 <strong>Fees.</strong> We may charge subscription, listing, booking, service, commission or other fees, which will be shown to you before you confirm a payment. Fees are [inclusive/exclusive] of VAT and other applicable taxes. We may change our fees on [30] days\' notice; changes do not affect transactions already confirmed.',
+    '9.3 <strong>Viewing deposits.</strong> Where an agent requests a viewing deposit through the Platform, the terms for refund or application of that deposit will be shown at the time of payment. [Confirm policy: refundable if the viewing is cancelled by the agent or landlord; non-refundable if the user fails to attend without notice.]',
+    '9.4 <strong>Escrow.</strong> [If and when the escrow feature is live: Funds held in escrow are released according to the release conditions stated for the transaction. We act only as a facilitator of the release instructions agreed by the parties and, in a dispute, may hold funds until the parties agree or a court or arbitrator directs otherwise. Escrow is not a bank deposit and is not insured by the Kenya Deposit Insurance Corporation.] <em>Drafting note: confirm with counsel whether holding client funds requires licensing or a partner institution under Kenyan payment-services and financial-sector law before this feature is offered.</em>',
+    '9.5 <strong>Refunds.</strong> Unless the law or these Terms say otherwise, payments are non-refundable once the service has been delivered. Where a refund is due, we will process it to the original payment method within [14] working days.',
+    '9.6 <strong>Fraud and compliance.</strong> We may delay, decline or reverse a payment, and share information with authorities, where we reasonably suspect fraud, money laundering, terrorist financing or a breach of law, including the Proceeds of Crime and Anti-Money Laundering Act, 2009.',
+    '9.7 Users are responsible for their own taxes. Do not make payments outside the Platform for transactions you found on the Platform where doing so would avoid applicable fees, or where you cannot verify the recipient.',
+    '## 10. Diaspora Investors',
+    '10.1 Diaspora investors are responsible for complying with the laws of Kenya and of their country of residence, including exchange control, tax reporting and rules on foreign ownership of land (for example, restrictions on freehold land held by non-citizens).',
+    '10.2 Information on the Platform about markets, yields and returns is general and not investment, legal or tax advice. Past performance does not indicate future results. Property investment carries risk, including loss of capital.',
+    '10.3 Diaspora investors should appoint their own advocate, ideally in Kenya, and should not rely on the Platform to verify title, planning approval or the identity of sellers.',
+    '## 11. Acceptable Use',
+    'You must not:',
+    '- post false, misleading or fraudulent listings, or advertise property or services you are not authorised to offer;',
+    '- impersonate any person or misrepresent your qualifications, licences or affiliation;',
+    '- harass, discriminate against, or threaten any person, or discriminate unlawfully in housing on grounds such as ethnicity, religion, gender, disability or marital status;',
+    '- scrape, crawl or harvest data from the Platform, or use it to build a competing service, without our written consent;',
+    '- interfere with or attempt to bypass the Platform\'s security, authentication or payment systems, or introduce malware, in breach of the Computer Misuse and Cybercrimes Act, 2018;',
+    '- use the Platform for money laundering, fraud or any other unlawful purpose;',
+    '- circumvent the Platform to avoid fees on a transaction introduced through it, where our fees are payable.',
+    '## 12. Intellectual Property',
+    '12.1 The Platform, including its software, design, text, graphics, logos, the names "OMARI" and "OMARI Platform" and all related marks (registered or applied for), are owned by or licensed to Agora Prasis Group Limited and protected by Kenyan and international law.',
+    '12.2 We grant you a limited, revocable, non-exclusive, non-transferable licence to use the Platform for its intended purpose. You may not copy, modify, reverse-engineer or exploit any part of it except as permitted by law.',
+    '12.3 If you believe content on the Platform infringes your rights, send a notice to agoraprasisgroup@gmail.com with details of your work, the infringing content and your contact information. We will review it and act as appropriate.',
+    '## 13. Third-Party Services',
+    'The Platform uses third-party services such as Google Maps, Cloudinary, Safaricom M-Pesa and EARB verification. These are subject to their own terms, and we are not responsible for their availability or conduct. Links to third-party websites are provided for convenience and are not endorsements.',
+    '## 14. Disclaimers',
+    '14.1 The Platform is provided "as is" and "as available". To the fullest extent permitted by law, we disclaim all warranties, express or implied, including fitness for a particular purpose, accuracy, uninterrupted or error-free operation, and non-infringement.',
+    '14.2 We do not warrant that listings, valuations, market data, comparative market analysis (CMA) outputs, ratings or verifications are accurate or complete. Nothing on the Platform is legal, financial, tax or valuation advice.',
+    '14.3 Nothing in these Terms excludes or limits any right you have under the Consumer Protection Act, 2012 or any liability that cannot lawfully be excluded.',
+    '## 15. Limitation of Liability',
+    '15.1 To the extent permitted by law, OMARI is not liable for any indirect, incidental, special or consequential loss, loss of profit, revenue, goodwill or data, or for any loss arising from transactions between users, user conduct, or the quality of any property or service.',
+    '15.2 Subject to clause 14.3, our total aggregate liability to you for any claim arising from the Platform is limited to the greater of (a) the fees you paid to OMARI before the claim arose and (b) KES 10,000.',
+    '## 16. Indemnity',
+    'You will indemnify and hold harmless OMARI, its directors, shareholders, employees and agents against claims, losses, damages and reasonable legal costs arising from your User Content, your breach of these Terms or the law, or your dealings with other users.',
+    '## 17. Suspension and Termination',
+    '17.1 You may close your account at any time through your account settings or by contacting us.',
+    '17.2 We may suspend or terminate your access, with or without notice, if we reasonably believe you have breached these Terms, pose a risk of fraud or harm, or if required by law. Where practicable and lawful, we will tell you why.',
+    '17.3 On termination your licence to use the Platform ends. Clauses that by their nature should survive (including 4.2, 9, 12, 14 to 16, 18 and 19) will continue to apply.',
+    '## 18. Dispute Resolution',
+    '18.1 <strong>Between you and OMARI:</strong> please first write to supportomariplatform@gmail.com to give us the chance to resolve your complaint informally. We will acknowledge within 5 working days and aim to respond substantively within 30 days.',
+    '18.2 If the dispute is not resolved within 30 days, it will be referred to mediation, and failing that to arbitration in Nairobi under the Arbitration Act, 1995, before a single arbitrator appointed by the Chairperson of the Chartered Institute of Arbitrators, in English. Either party may seek urgent injunctive relief from the courts. <em>Consumers keep any right they have to approach the courts or the relevant consumer authority.</em>',
+    '18.3 <strong>Between users:</strong> disputes are between those users. We may, at our discretion and without obligation, help facilitate communication or, where escrow applies, act on agreed release instructions.',
+    '## 19. Governing Law',
+    'These Terms are governed by the laws of Kenya. Subject to clause 18, the courts of Kenya in Nairobi have exclusive jurisdiction.',
+    '## 20. Changes to These Terms',
+    'We may update these Terms from time to time. We will notify you of material changes by email, in-app notice or on the Platform at least 14 days before they take effect. Continued use after the effective date means you accept the revised Terms.',
+    '## 21. General',
+    'These Terms and the Privacy Policy are the entire agreement between you and OMARI about the Platform. If any provision is unenforceable, the rest remain in effect. A failure to enforce a right is not a waiver. You may not assign these Terms without our consent; we may assign them in connection with a merger, restructuring or sale of the business. Notices to you may be sent to the email or phone number on your account.',
+    '## 22. Contact',
+    'Agora Prasis Group Limited (trading as OMARI)',
+    'Kabiria Road, Riruta, Dagoretti, Nairobi',
+    'P.O. Box 4378 – 00100, Nairobi',
+    'Website: omariplatform.co.ke',
   ].join('\n');
   existing.innerHTML = '<div class="md mdw" style="max-width:640px;">'
     +'<div class="mh"><div class="mt">Terms of Service</div><button class="mx" onclick="CM(\'m-terms\')">✕</button></div>'
