@@ -1336,7 +1336,17 @@ body.host-mode #ft { display: none !important; }
 .cptag{background:var(--sur2);border:1px solid var(--bdr);border-radius:8px;padding:6px 12px;font-size:12px;font-weight:600;color:var(--dark);display:flex;align-items:center;gap:6px;}
 .cptag button{background:none;border:none;cursor:pointer;font-size:14px;color:var(--stone);padding:0;line-height:1;}
 @media(max-width:900px){.nls,.nr .bg{display:none;}.hbg2{display:flex;}.hero h1{font-size:36px;}.hbg{display:none;}.pg,.agd,.cg{grid-template-columns:1fr 1fr;}.sg{grid-template-columns:1fr 1fr;}.fi2{grid-template-columns:1fr 1fr;gap:24px;}.sec{padding:40px 16px;}nav{padding:0 16px;}.hero{padding:48px 16px 68px;}.hsts{gap:24px;}.bkg{grid-template-columns:1fr 1fr;}.fr{grid-template-columns:1fr;}}
-@media(max-width:560px){.pg,.agd,.cg,.sg{grid-template-columns:1fr;}.hero h1{font-size:28px;}.hbtns{flex-direction:column;align-items:flex-start;}.hsts{flex-wrap:wrap;gap:16px;}.fi2{grid-template-columns:1fr;gap:20px;}.sbar{flex-direction:column;padding:10px;gap:7px;}.sdv{width:100%;height:1px;}.bkg{grid-template-columns:1fr;}.mft{flex-direction:column;}.msps{gap:10px;}.mfg{grid-template-columns:1fr;}.pg2{grid-template-columns:1fr;}.calcres{grid-template-columns:1fr;}}
+@media(max-width:560px){.pg,.agd,.cg,.sg{grid-template-columns:1fr;}.hero h1{font-size:28px;}.hbtns{flex-direction:column;align-items:flex-start;}.hsts{flex-wrap:wrap;gap:16px;}.fi2{grid-template-columns:1fr;gap:20px;}.sbar{flex-direction:column;padding:10px;gap:7px;}.sdv{width:100%;height:1px;}.bkg{grid-template-columns:1fr;}.mft{flex-direction:column;}.msps{gap:10px;}.mfg{grid-template-columns:1fr;}.pg2{grid-template-columns:1fr;}.calcres{grid-template-columns:1fr;}
+  /* Each footer link group (.flg -- Properties/Platform/Company) reads as
+     one long one-per-line list once .fi2 above collapses to a single column
+     -- full viewport width is sitting there unused per line. Pairing links
+     two-per-row cuts that height roughly in half without touching desktop,
+     where .fi2's own multi-column layout already uses the width. The title
+     (.fct) explicitly spans both columns so it sits on its own row above
+     the pairs, not sharing a row with the first link. */
+  .flg{display:grid;grid-template-columns:1fr 1fr;column-gap:12px;}
+  .flg .fct{grid-column:1/-1;}
+}
 
 /* User Dashboard (buyer hub) and Provider Dashboard (provider hub) use inline
    grid-template-columns rather than a shared class, so they're targeted here
