@@ -121,6 +121,7 @@ export function renderHostDashboardPage() {
                  Portal's (WI-34) -- a second mounted panel, not a second
                  notification concept (WI-42). See app.js's own
                  NOTIF_LIST_TARGETS/NOTIF_EXTRA_BADGE_TARGETS. -->
+            <div class="ldp-icon-btn" onclick="toggleTheme()" title="Toggle dark mode"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg></div>
             <div class="ldp-icon-btn" id="hd-notif-btn" onclick="hdToggleNotifications(event)">
               🔔<div class="ldp-dot" id="hd-notif-dot" style="display:none;"></div>
               <div class="ldp-notif-panel" id="hd-notif-panel" onclick="event.stopPropagation()">
