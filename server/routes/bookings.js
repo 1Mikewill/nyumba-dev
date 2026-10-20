@@ -41,10 +41,19 @@ router.post('/', requireAuth, async (req, res) => {
     const { listing_id, type, check_in, check_out, guests, notes, facility_ids } = req.body;
     if (!listing_id || !type) return res.status(400).json({ error: 'listing_id and type required' });
 
+    // guests is an integer column -- rounded once here, not per use site, so
+    // a fractional value from a buggy or malicious client never reaches it
+    // (this was a real, pre-existing gap: ANY stay booking with a fractional
+    // guest count already 500'd on this insert, facilities or not -- found
+    // while fixing a related OMARI REVIEWER finding about guests feeding a
+    // facility's quantity unrounded). Left undefined/null for a type that
+    // never collects guests at all (buy/rent/land).
+    const guestCount = guests != null ? Math.max(1, Math.floor(Number(guests)) || 1) : undefined;
+
     const insert = {
       reference: ref(), user_id: req.user.id,
       listing_id, type, check_in, check_out,
-      guests, notes, status: 'pending',
+      guests: guestCount, notes, status: 'pending',
     };
 
     // A booking's amount is money -- never trust the client for it, for ANY
@@ -113,12 +122,22 @@ router.post('/', requireAuth, async (req, res) => {
           ? await db('listing_facilities').where({ property_id: stayListing.property_id, status: 'live' })
           : await db('listing_facilities').where({ listing_id: stayListing.id, status: 'live' });
         const byId = new Map(candidates.map(f => [f.id, f]));
-        bookedFacilities = facility_ids
-          .map(id => byId.get(Number(id)))
+        // De-duplicated (OMARI REVIEWER nit): a repeated id -- [5,5,5] from a
+        // double-click or a retried request -- is a real facility picked
+        // once, not three separate bookable extras, so it's charged and
+        // snapshotted once.
+        const uniqueIds = [...new Set(facility_ids.map(Number))];
+        // Reuses the same guestCount rounded above -- a per_guest facility's
+        // quantity (OMARI REVIEWER finding, Medium) and the booking's own
+        // guests column must agree, not be rounded independently in two
+        // places. Wrapping both inserts in one transaction below closes the
+        // "orphaned booking" gap structurally, on top of this.
+        bookedFacilities = uniqueIds
+          .map(id => byId.get(id))
           .filter(Boolean)
           .map(f => ({
             facility_id: f.id, name: f.name, price: Number(f.price),
-            quantity: f.rate_unit === 'per_night' ? nights : f.rate_unit === 'per_guest' ? Math.max(1, Number(guests) || 1) : 1,
+            quantity: f.rate_unit === 'per_night' ? nights : f.rate_unit === 'per_guest' ? (guestCount || 1) : 1,
           }));
       }
       const facilitiesTotal = bookedFacilities.reduce((sum, f) => sum + f.price * f.quantity, 0);
@@ -144,13 +163,23 @@ router.post('/', requireAuth, async (req, res) => {
       insert.total_amount = Number(listing.price);
     }
 
-    const [{ id }] = await db('bookings').insert(insert).returning('id');
-
-    if (bookedFacilities.length) {
-      await db('booking_facilities').insert(
-        bookedFacilities.map(f => ({ booking_id: id, ...f }))
-      );
-    }
+    // One transaction (OMARI REVIEWER finding, Medium): the booking row and
+    // its facilities snapshot must succeed or fail together. Previously a
+    // failure on the second insert (a fractional guest count was the one
+    // proven way to trigger it, now rounded away above, but this closes the
+    // gap structurally rather than for just that one cause) left a real,
+    // payable booking behind with no record of which facilities were on it
+    // or what it was actually charged for -- unexplainable and unrefundable
+    // line by line.
+    const id = await db.transaction(async trx => {
+      const [{ id: bookingId }] = await trx('bookings').insert(insert).returning('id');
+      if (bookedFacilities.length) {
+        await trx('booking_facilities').insert(
+          bookedFacilities.map(f => ({ booking_id: bookingId, ...f }))
+        );
+      }
+      return bookingId;
+    });
 
     // An "Enquire" is a real buyer-interest signal for that listing's agent --
     // file it as a real Pipeline lead (New Inquiry stage) rather than leaving

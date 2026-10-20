@@ -303,5 +303,52 @@ describe('Listing facilities', () => {
       expect(Number(booking.total_amount)).toBe(5400);
       expect(await db('booking_facilities').where({ booking_id: booking.id })).toHaveLength(0);
     });
+
+    // OMARI REVIEWER finding (Medium, confirmed): a fractional guest count
+    // (2.5) reached booking_facilities.quantity, an integer column, and the
+    // insert was rejected -- but only after the bookings row had already
+    // been written, leaving a real payable booking with no record of what
+    // it was actually for. Guests are now floored before use; this proves
+    // the booking succeeds cleanly instead of 500ing.
+    it('rounds a fractional guest count down before pricing a per_guest facility, never 500ing', async () => {
+      const { user: host } = await makeAuthedUser({ role: 'host' });
+      const { token: buyerToken } = await makeAuthedUser({ role: 'buyer' });
+      const [{ id: listingId }] = await db('listings').insert({
+        slug: 'fractional-guests-room', title: 'Fractional Room', type: 'stay', county: 'Nakuru', town: 'Naivasha',
+        price: 10000, nightly_rate: 10000, cleaning_fee: 0, agent_id: host.id, status: 'live',
+      }).returning('id');
+      const [{ id: facilityId }] = await db('listing_facilities').insert({
+        listing_id: listingId, name: 'Spa', price: 1000, rate_unit: 'per_guest', status: 'live',
+      }).returning('id');
+
+      const res = await request(app).post('/api/bookings').set('Authorization', `Bearer ${buyerToken}`)
+        .send({ listing_id: listingId, type: 'stay', check_in: '2026-11-01', check_out: '2026-11-02', guests: 2.5, facility_ids: [facilityId] });
+      expect(res.status).toBe(201);
+
+      const bf = await db('booking_facilities').where({ booking_id: res.body.id }).first();
+      expect(bf.quantity).toBe(2); // floor(2.5), not rejected as a non-integer
+    });
+
+    it('charges a repeated facility_id once, not once per repetition', async () => {
+      const { user: host } = await makeAuthedUser({ role: 'host' });
+      const { token: buyerToken } = await makeAuthedUser({ role: 'buyer' });
+      const [{ id: listingId }] = await db('listings').insert({
+        slug: 'dup-facility-room', title: 'Dup Room', type: 'stay', county: 'Nakuru', town: 'Naivasha',
+        price: 10000, nightly_rate: 10000, cleaning_fee: 0, agent_id: host.id, status: 'live',
+      }).returning('id');
+      const [{ id: facilityId }] = await db('listing_facilities').insert({
+        listing_id: listingId, name: 'Spa', price: 1000, rate_unit: 'per_booking', status: 'live',
+      }).returning('id');
+
+      const res = await request(app).post('/api/bookings').set('Authorization', `Bearer ${buyerToken}`)
+        .send({ listing_id: listingId, type: 'stay', check_in: '2026-11-01', check_out: '2026-11-02', guests: 1, facility_ids: [facilityId, facilityId, facilityId] });
+      expect(res.status).toBe(201);
+
+      const rows = await db('booking_facilities').where({ booking_id: res.body.id });
+      expect(rows).toHaveLength(1);
+      // 10000 (1 night) + 1000 (spa, once) = 11000, +8% = 11880 -- not charged three times.
+      const booking = await db('bookings').where({ id: res.body.id }).first();
+      expect(Number(booking.total_amount)).toBe(11880);
+    });
   });
 });
