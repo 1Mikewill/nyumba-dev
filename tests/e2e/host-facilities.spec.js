@@ -95,4 +95,71 @@ test.describe('Host Dashboard — Facilities', () => {
     await db('users').where({ id: guestReg.user.id }).delete();
     await db.destroy();
   });
+
+  // OMARI REVIEWER finding (Low, confirmed): nothing stopped a slower,
+  // earlier fetch from overwriting a faster, later one -- open the booking
+  // modal for stay A, switch to stay B before A's request resolves, and A's
+  // facilities would render under B, showing the guest an add-on the server
+  // would silently drop at submit time. Mirrors the same proven pattern
+  // tests/e2e/service-tracking-bugs.spec.js already uses for an equivalent
+  // race in live tracking.
+  test('switching to a different stay before a slow facilities fetch resolves never shows the wrong stay\'s facilities', async ({ page, request }) => {
+    test.setTimeout(30000);
+    const db = knex({ client: 'pg', connection: process.env.DATABASE_URL });
+    const stamp = Date.now();
+    const email = `host_race_test_${stamp}@example.com`;
+    const reg = await request.post('/api/auth/register', {
+      data: { name: 'Race Host', email, password: 'Omari9!Falcon2', phone: '0700999222', role: 'host' },
+    }).then(r => r.json());
+
+    const [{ id: listingAId }] = await db('listings').insert({
+      slug: `race-stay-a-${stamp}`, title: `Race Stay A ${stamp}`, type: 'stay', county: 'Nakuru', town: 'Naivasha',
+      price: 9000, nightly_rate: 9000, cleaning_fee: 0, agent_id: reg.user.id, status: 'live',
+    }).returning('id');
+    const [{ id: listingBId }] = await db('listings').insert({
+      slug: `race-stay-b-${stamp}`, title: `Race Stay B ${stamp}`, type: 'stay', county: 'Nakuru', town: 'Naivasha',
+      price: 7000, nightly_rate: 7000, cleaning_fee: 0, agent_id: reg.user.id, status: 'live',
+    }).returning('id');
+    await db('listing_facilities').insert([
+      { listing_id: listingAId, name: `Facility A ${stamp}`, price: 1000, rate_unit: 'per_booking', status: 'live' },
+      { listing_id: listingBId, name: `Facility B ${stamp}`, price: 2000, rate_unit: 'per_booking', status: 'live' },
+    ]);
+
+    await page.goto('/');
+    await page.evaluate(token => localStorage.setItem('omari_token', token), reg.token);
+    // A second navigation so the app boots with the token already in
+    // localStorage and window.currentUser actually gets populated --
+    // OS_stay() silently no-ops without it (same pattern the earlier guest
+    // flow in this file, and three-qa-fixes.spec.js, already use).
+    await page.goto('/');
+
+    // Stay A's own facilities fetch is artificially slow -- long enough to
+    // still be in flight once Stay B's (fast, unintercepted) has already
+    // rendered.
+    await page.route(`**/api/facilities/for-listing/${listingAId}`, async route => {
+      await new Promise(r => setTimeout(r, 2000));
+      await route.continue();
+    });
+
+    await page.evaluate(({ aId, aTitle, bId, bTitle }) => {
+      window.REAL_PROPERTIES_CACHE[aId] = { id: aId, type: 'stay', title: aTitle, town: 'Naivasha', county: 'Nakuru', price: 9000, nightly_rate: 9000, cleaning_fee: 0 };
+      window.REAL_PROPERTIES_CACHE[bId] = { id: bId, type: 'stay', title: bTitle, town: 'Naivasha', county: 'Nakuru', price: 7000, nightly_rate: 7000, cleaning_fee: 0 };
+      window.OS_stay(aId);
+    }, { aId: listingAId, aTitle: `Race Stay A ${stamp}`, bId: listingBId, bTitle: `Race Stay B ${stamp}` });
+    await page.waitForTimeout(200); // let A's (slow) request actually start before switching
+    await page.evaluate(id => { window.OS_stay(id); }, listingBId);
+
+    await expect(page.locator('#bks-facilities-list')).toContainText(`Facility B ${stamp}`, { timeout: 5000 });
+    await expect(page.locator('#bks-facilities-list')).not.toContainText(`Facility A ${stamp}`);
+
+    // Wait past A's artificial delay -- its stale response has landed by now.
+    await page.waitForTimeout(2500);
+    await expect(page.locator('#bks-facilities-list')).not.toContainText(`Facility A ${stamp}`);
+    await expect(page.locator('#bks-facilities-list')).toContainText(`Facility B ${stamp}`);
+
+    await db('listing_facilities').whereIn('listing_id', [listingAId, listingBId]).delete();
+    await db('listings').whereIn('id', [listingAId, listingBId]).delete();
+    await db('users').where({ id: reg.user.id }).delete();
+    await db.destroy();
+  });
 });

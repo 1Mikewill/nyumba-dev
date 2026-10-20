@@ -185,8 +185,20 @@ async function loadStayFacilities(listingId){
   list.innerHTML = '';
   try{
     const res = await fetch('/api/facilities/for-listing/'+listingId);
+    // Low severity (OMARI REVIEWER, confirmed): nothing stopped a slower,
+    // earlier fetch from overwriting a faster, later one -- open the modal
+    // for stay A, close it, open stay B before A's fetch has resolved, and
+    // A's facilities would render under B. The guest could then tick an
+    // add-on the server will silently drop (it's scoped to A's property/
+    // listing, not B's -- see POST /api/bookings' own facility_ids
+    // validation), so the price preview shown would be higher than what's
+    // actually charged. _activeBooking.listingId is the single source of
+    // truth for which stay the modal is currently open for; if it's moved
+    // on by the time this resolves, the response is simply stale.
+    if(!_activeBooking || _activeBooking.listingId!==listingId) return;
     if(!res.ok) return;
     _stayFacilities = await res.json();
+    if(_activeBooking.listingId!==listingId) return;
     if(!_stayFacilities.length) return;
     // rate_unit is now allowlisted server-side (server/routes/facilities.js),
     // but escaping it here too is defense in depth, not redundant -- the
