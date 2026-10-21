@@ -1,4 +1,17 @@
+import 'dotenv/config';
 import { defineConfig } from '@playwright/test';
+
+// Same "refuse to guess and risk running against the real database" guard
+// tests/setup.js uses for vitest. Without it, a local Playwright run that
+// starts its own backend falls through to .env's real DATABASE_URL -- which
+// is exactly what was happening here before this file existed: every e2e
+// run on this machine was quietly accumulating real rows (test users,
+// providers, listings) in the actual dev database, never a disposable one.
+// CI never hit this because its DATABASE_URL is set at the job level before
+// anything runs; nothing locally did the equivalent until now.
+if (!process.env.CI && !process.env.TEST_DATABASE_URL) {
+  throw new Error('TEST_DATABASE_URL must be set to run Playwright locally (see .env.example) -- refusing to guess and risk running e2e tests against the real database.');
+}
 
 export default defineConfig({
   testDir: './tests/e2e',
@@ -36,17 +49,21 @@ export default defineConfig({
       url: 'http://localhost:3001/api/health',
       reuseExistingServer: true,
       timeout: 60000,
-      // Same reasoning and same values as tests/setup.js's identical override
-      // for the vitest-run server: this server is started fresh from the real
-      // .env (no equivalent env-swap step exists for e2e), so without this,
-      // dozens of specs each registering/logging in their own users shares
-      // one real 20-per-15-minutes budget (server/index.js's authRateLimit)
-      // and exhausts it well before the suite finishes -- a false
-      // "Too many requests" on /api/auth/register, not a real bug.
+      // Rate limits: same reasoning and same values as tests/setup.js's
+      // identical override for the vitest-run server -- dozens of specs each
+      // registering/logging in their own users shares one real
+      // 20-per-15-minutes budget (server/index.js's authRateLimit) and
+      // exhausts it well before the suite finishes -- a false "Too many
+      // requests" on /api/auth/register, not a real bug.
+      //
+      // DATABASE_URL: the top-of-file guard above guarantees TEST_DATABASE_URL
+      // is set outside CI; CI sets DATABASE_URL itself at the job level, so
+      // this override is a no-op there and only matters locally.
       env: {
         API_RATE_LIMIT_MAX: process.env.API_RATE_LIMIT_MAX || '100000',
         AUTH_RATE_LIMIT_MAX: process.env.AUTH_RATE_LIMIT_MAX || '100000',
         MPESA_RATE_LIMIT_MAX: process.env.MPESA_RATE_LIMIT_MAX || '100000',
+        DATABASE_URL: process.env.TEST_DATABASE_URL || process.env.DATABASE_URL,
       },
     },
     {
