@@ -835,7 +835,7 @@ function realPropCard(row){
   var waDigits = normalizeKenyanPhone(row.agent_phone);
   var badgeText = row.type==='rent' ? 'For Rent' : row.type==='land' ? 'Land' : row.type==='stay' ? 'BnB & Stays' : 'For Sale';
   var badgeClass = row.type==='rent' ? 'bbr' : row.type==='land' ? 'bbl' : row.type==='stay' ? 'bby' : 'bbs';
-  var realActMap = {stay:{label:'Book', fn:'OS_stay'}, rent:{label:'Enquire', fn:'ORent'}, buy:{label:'Schedule Viewing', fn:'OBuy'}, land:{label:'Enquire', fn:'ORealLand'}};
+  var realActMap = {stay:{label:'Book', fn:'OS_stay'}, rent:{label:'Enquire', fn:'ORent'}, buy:{label:'Enquire', fn:'OBuy'}, land:{label:'Enquire', fn:'ORealLand'}};
   var realAction = realActMap[row.type];
   var actionBtn = realAction ? '<button class="pcta" onclick="event.stopPropagation();'+realAction.fn+'('+row.id+')">'+realAction.label+'</button>' : '';
   return '<div class="pc" data-pid="'+row.id+'" onclick="showRealListingQuickView('+row.id+')">'
@@ -937,7 +937,7 @@ async function showBuildingQuickView(propertyId){
     if(coverUrl){ mainImg.src=coverUrl; mainImg.style.display='block'; noPhoto.style.display='none'; }
     else { mainImg.style.display='none'; noPhoto.style.display='flex'; }
 
-    var realActMap = {stay:{label:'Book', fn:'OS_stay'}, rent:{label:'Enquire', fn:'ORent'}, buy:{label:'Schedule Viewing', fn:'OBuy'}, land:{label:'Enquire', fn:'ORealLand'}};
+    var realActMap = {stay:{label:'Book', fn:'OS_stay'}, rent:{label:'Enquire', fn:'ORent'}, buy:{label:'Enquire', fn:'OBuy'}, land:{label:'Enquire', fn:'ORealLand'}};
     var unitTypes = building.unit_types || [];
     document.getElementById('bv-unit-types').innerHTML = unitTypes.length
       ? unitTypes.map(function(u){

@@ -65,43 +65,38 @@ let _activeBooking = null;
 export function getActiveBooking() { return _activeBooking; }
 export function setActiveBooking(v) { _activeBooking = v; }
 
-// ── Buy: schedule a viewing (no payment) ──────────────────────────────────
+// ── Buy: enquire (no payment) ─────────────────────────────────────────────
 export function OBuy(id){
   const row=window.REAL_PROPERTIES_CACHE[id];if(!row)return;
-  if(!window.currentUser){ T('Please sign in to schedule a viewing'); navigate('signin'); return; }
+  if(!window.currentUser){ T('Please sign in to enquire'); navigate('signin'); return; }
   _activeBooking={type:'buy',listingId:id};
   document.getElementById('bkb-nm').textContent=row.title;
   document.getElementById('bkb-lc').textContent='📍 '+(row.town||row.area||'')+', '+row.county+' · KES '+Number(row.price).toLocaleString();
-  document.getElementById('bkb-date').value=new Date().toISOString().split('T')[0];
-  document.getElementById('bkb-time').selectedIndex=0;
   document.getElementById('bkb-ph').value='';
   document.getElementById('bkb-notes').value='';
   OM2('m-book-buy');
 }
 
 export async function startBuyBooking(){
-  if(!window.currentUser){ T('Please sign in to schedule a viewing'); navigate('signin'); return; }
+  if(!window.currentUser){ T('Please sign in to enquire'); navigate('signin'); return; }
   var b=_activeBooking; if(!b||b.type!=='buy') return;
-  var date=(document.getElementById('bkb-date')||{}).value;
-  var time=(document.getElementById('bkb-time')||{}).value;
   var phone=(document.getElementById('bkb-ph')||{}).value.trim();
   var notes=(document.getElementById('bkb-notes')||{}).value.trim();
-  if(!date||!phone){ T('Please fill in a preferred date and phone number'); return; }
+  if(!phone){ T('Please enter your phone number'); return; }
   var btn=document.getElementById('bkb-submit-btn');
   if(btn){ btn.disabled=true; btn.textContent='Submitting…'; }
   try{
     var res=await fetch('/api/bookings',{
       method:'POST', headers:{'Content-Type':'application/json', Authorization:'Bearer '+localStorage.getItem('omari_token')},
-      body: JSON.stringify({ listing_id:b.listingId, type:'buy', check_in:date,
-        notes:'Preferred time: '+time+' · Phone: '+phone+(notes?'\n'+notes:'') }),
+      body: JSON.stringify({ listing_id:b.listingId, type:'buy', notes:'Phone: '+phone+(notes?'\n'+notes:'') }),
     });
     var data=await res.json();
-    if(!res.ok){ T(data.error||'Unable to schedule viewing'); return; }
+    if(!res.ok){ T(data.error||'Unable to send enquiry'); return; }
     CM('m-book-buy');
-    T('Viewing requested! An agent will confirm shortly ✓');
+    T('Enquiry sent! Agent will contact you shortly ✓');
     if(typeof renderBookings==='function') renderBookings();
-  } catch(err){ console.error('Failed to schedule viewing:',err); T('Unable to submit — check your connection'); }
-  finally{ if(btn){ btn.disabled=false; btn.textContent='Request Viewing'; } }
+  } catch(err){ console.error('Failed to send enquiry:',err); T('Unable to submit — check your connection'); }
+  finally{ if(btn){ btn.disabled=false; btn.textContent='Send Enquiry'; } }
 }
 
 // ── Rent: pay a deposit (+ agency fee where applicable) via M-Pesa ───────

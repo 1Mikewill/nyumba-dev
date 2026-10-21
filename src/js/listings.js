@@ -147,7 +147,7 @@ export function showRealListingQuickView(id){
   // same reason: it's only ever called lazily from inside this function body
   // (never at this module's own top-level evaluation), by which point app.js
   // has always already run and assigned window.ORealLand.
-  var realActMap = {stay:{label:'📅 Book Now', fn:OS_stay}, rent:{label:'💬 Enquire', fn:ORent}, buy:{label:'📅 Schedule Viewing', fn:OBuy}, land:{label:'💬 Enquire', fn:openLandEnquiry}};
+  var realActMap = {stay:{label:'📅 Book Now', fn:OS_stay}, rent:{label:'💬 Enquire', fn:ORent}, buy:{label:'💬 Enquire', fn:OBuy}, land:{label:'💬 Enquire', fn:openLandEnquiry}};
   var act = realActMap[row.type];
   var actionBtn = document.getElementById('rv-action-btn');
   if(act){
