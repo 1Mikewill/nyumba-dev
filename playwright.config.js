@@ -12,6 +12,23 @@ import { defineConfig } from '@playwright/test';
 if (!process.env.CI && !process.env.TEST_DATABASE_URL) {
   throw new Error('TEST_DATABASE_URL must be set to run Playwright locally (see .env.example) -- refusing to guess and risk running e2e tests against the real database.');
 }
+// The webServer env override below only repoints the SPAWNED BACKEND's own
+// DATABASE_URL -- it has no effect on the spec files themselves, which each
+// do their own `import 'dotenv/config'` + `knex({ connection:
+// process.env.DATABASE_URL })` for direct seeding/lookups, running in this
+// test-runner process (and its workers, which inherit process.env at spawn
+// time) rather than the spawned backend's. Without this, the real server
+// correctly talks to the test database while every spec's own queries keep
+// hitting the real one -- a split-brain that surfaced as `Cannot
+// destructure property 'id' of undefined` (a user registered via the API,
+// in the test DB, looked up via the test's own connection, in the dev DB)
+// and a wide spread of unrelated-looking failures with the same shape.
+// Same swap tests/setup.js already does for vitest, same reasoning: set
+// before any other module's import resolves, so dotenv's "don't override an
+// already-set var" behavior makes every later `process.env.DATABASE_URL`
+// read -- here, in the spawned server, and in every worker -- resolve to
+// the same test database.
+if (!process.env.CI) process.env.DATABASE_URL = process.env.TEST_DATABASE_URL;
 
 export default defineConfig({
   testDir: './tests/e2e',
@@ -56,14 +73,14 @@ export default defineConfig({
       // exhausts it well before the suite finishes -- a false "Too many
       // requests" on /api/auth/register, not a real bug.
       //
-      // DATABASE_URL: the top-of-file guard above guarantees TEST_DATABASE_URL
-      // is set outside CI; CI sets DATABASE_URL itself at the job level, so
-      // this override is a no-op there and only matters locally.
+      // DATABASE_URL: already swapped to the test database by the top-of-file
+      // assignment outside CI; CI sets it itself at the job level. Just
+      // forwarding the already-correct value here, not re-deciding it.
       env: {
         API_RATE_LIMIT_MAX: process.env.API_RATE_LIMIT_MAX || '100000',
         AUTH_RATE_LIMIT_MAX: process.env.AUTH_RATE_LIMIT_MAX || '100000',
         MPESA_RATE_LIMIT_MAX: process.env.MPESA_RATE_LIMIT_MAX || '100000',
-        DATABASE_URL: process.env.TEST_DATABASE_URL || process.env.DATABASE_URL,
+        DATABASE_URL: process.env.DATABASE_URL,
       },
     },
     {
