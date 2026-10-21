@@ -213,7 +213,7 @@ export async function setCRMTab(tab, navEl) {
     navEl.classList.add('ldp-active');
     const grp = navEl.closest('.ldp-nav-group'); if (grp) grp.classList.remove('collapsed');
   }
-  ['pipeline','leads','viewings','commission','earb','performance','market','listings'].forEach(p => {
+  ['pipeline','leads','viewings','requests','commission','earb','performance','market','listings'].forEach(p => {
     const el = document.getElementById('crm-panel-' + p);
     if (el) el.style.display = p === tab ? '' : 'none';
   });
@@ -227,6 +227,7 @@ export async function setCRMTab(tab, navEl) {
   if (tab === 'pipeline')    renderKanban();
   if (tab === 'leads')       renderLeadsList(CRM_LEADS);
   if (tab === 'viewings')    renderViewings();
+  if (tab === 'requests')    renderAgentRequests();
   if (tab === 'commission')  { renderCommissions(); commLoadBalance(); }
   if (tab === 'performance') renderPerformance();
   if (tab === 'earb')        loadEARBStatus();
@@ -497,6 +498,43 @@ export function renderViewings() {
   const ss = document.getElementById('v-stat-scheduled'); if(ss) ss.textContent = scheduled;
   const sc = document.getElementById('v-stat-completed'); if(sc) sc.textContent = completed;
   const sg = document.getElementById('v-stat-ghost');     if(sg) sg.textContent = ghostRate + '%';
+}
+
+// GET /api/requests, now agent-authed, returns the real open pool (see the
+// requests-privacy fix) -- this is that same data, just surfaced inside the
+// agent's own workspace instead of the old standalone public page. No new
+// backend work: reuses the endpoint, the WhatsApp-contact pattern, and
+// app.js's own requestSummary()/requestBudgetLabel() formatting rather than
+// duplicating it.
+export async function renderAgentRequests() {
+  const el = document.getElementById('agp-requests-list');
+  if (!el) return;
+  let rows = [];
+  try {
+    const res = await fetch('/api/requests', { headers: crmAuthHeaders() });
+    if (res.ok) rows = await res.json();
+  } catch (err) { console.error('Failed to load requests:', err); }
+
+  const badge = document.getElementById('agp-badge-requests');
+  if (badge) badge.textContent = rows.length;
+
+  el.innerHTML = rows.map(r => {
+    const waDigits = normalizeKenyanPhone(r.contact_phone);
+    const waBtn = waDigits
+      ? `<a href="https://wa.me/${waDigits}" target="_blank" rel="noopener" style="font-size:11px;padding:5px 10px;background:#25D366;color:#fff;border-radius:6px;text-decoration:none;">📱 WhatsApp</a>`
+      : '';
+    return `
+    <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:12px;padding:14px;margin-bottom:10px;">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:8px;">
+        <div>
+          <div style="font-size:13px;font-weight:600;">${window.requestSummary(r)}</div>
+          <div style="font-size:12px;color:var(--stone);">💰 ${window.requestBudgetLabel(r)} · By ${r.contact_name}</div>
+        </div>
+        <span style="font-size:10px;padding:2px 8px;border-radius:20px;background:var(--sur2);color:var(--stone);border:1px solid var(--bdr);">${r.req_type.toUpperCase()}</span>
+      </div>
+      <div style="margin-top:10px;display:flex;gap:6px;flex-wrap:wrap;">${waBtn}</div>
+    </div>`;
+  }).join('') || '<div style="color:var(--stone);font-size:13px;padding:20px 0;">No open requests right now</div>';
 }
 
 export async function scheduleViewing() {

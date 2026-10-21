@@ -1971,13 +1971,24 @@ window.submitRequest = submitRequest;
 
 async function renderRequests(){
   var el=document.getElementById('g-requests');if(!el)return;
+  var headingEl = document.getElementById('rq-list-heading');
+  var isAgent = window.currentUser && window.currentUser.role === 'agent';
+  if(headingEl) headingEl.textContent = isAgent ? 'Active Requests' : 'Your Requests';
+
+  if(!window.currentUser){
+    el.innerHTML = '<div style="background:var(--sur2);border-radius:var(--r);padding:16px;border:1px solid var(--bdr);font-size:13px;color:var(--stone);">Sign in to see your submitted requests and have agents reach out.</div>';
+    return;
+  }
+
   var rows = [];
   try{
-    var res = await fetch('/api/requests');
+    var res = await fetch('/api/requests', { headers:{ Authorization:'Bearer '+localStorage.getItem('omari_token') } });
     if(res.ok) rows = await res.json();
   } catch(err){ console.error('Failed to load requests:', err); }
   if(rows.length===0){
-    el.innerHTML = '<div style="background:var(--sur2);border-radius:var(--r);padding:16px;border:1px solid var(--bdr);font-size:13px;color:var(--stone);">No open requests right now — be the first to submit one.</div>';
+    el.innerHTML = '<div style="background:var(--sur2);border-radius:var(--r);padding:16px;border:1px solid var(--bdr);font-size:13px;color:var(--stone);">'
+      + (isAgent ? 'No open requests right now.' : 'No requests yet — submit one and agents will be notified.')
+      + '</div>';
     return;
   }
   el.innerHTML=rows.map(function(r){
@@ -1997,6 +2008,11 @@ async function renderRequests(){
   }).join('');
 }
 window.renderRequests = renderRequests;
+// Reached by agent-crm.js's own requests-tab renderer the same way every
+// other leaf module reaches an app.js-owned function -- these two are pure
+// formatting helpers with no reason to duplicate.
+window.requestSummary = requestSummary;
+window.requestBudgetLabel = requestBudgetLabel;
 
 // BOOKING_STATUS_PILL/BOOKING_STATUS_LABEL, bookingFields()/bookingActions(),
 // openCancelModal(), renderBookings() and confirmCancelBooking() -- the "My
