@@ -16,7 +16,17 @@ export default defineConfig({
     // Linux/Mac's). Without this, every trace.zip/screenshot write is a
     // chokidar event Vite has to process, for files that were never part of
     // the app being served in the first place.
-    watch: { ignored: ['**/test-results/**', '**/playwright-report/**', '**/blob-report/**'] },
+    //
+    // .claude/worktrees/** is the same bug class in a different location:
+    // a Claude Code agent running with worktree isolation gets its own full
+    // checkout under here, and active file edits inside it are real chokidar
+    // churn too -- confirmed via a captured Vite log showing a reload
+    // triggered by a worktree's own index.html, immediately followed by the
+    // /api proxy timing out for the rest of that Playwright run. Only
+    // surfaces when a worktree-isolated agent is actively writing at the
+    // same moment a dev server (or Playwright's own webServer) is running,
+    // which is why it reproduced intermittently rather than every time.
+    watch: { ignored: ['**/test-results/**', '**/playwright-report/**', '**/blob-report/**', '**/.claude/worktrees/**'] },
     proxy: {
       '/api': { target: 'http://localhost:3001', changeOrigin: true },
       // Socket.IO connects same-origin by default (as it correctly does in
