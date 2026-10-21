@@ -259,13 +259,58 @@ export function renderHomePage() {
       </div>
     </div>
 
-    <!-- CTA BANNER -->
-    <div style="background:var(--sur);border-radius:var(--rl);padding:32px 28px;border:1px solid var(--bdr);margin-top:48px;text-align:center;">
-      <div style="font-family:'Playfair Display',serif;font-size:26px;font-weight:700;color:var(--dark);margin-bottom:8px;">Have a property to sell or rent?</div>
-      <div style="font-size:14px;color:var(--stone);margin-bottom:20px;">List it once and reach buyers and renters across Kenya. Submit your title deed for verification and your listing carries a verified badge.</div>
-      <div style="display:flex;gap:12px;justify-content:center;flex-wrap:wrap;">
-        <button class="btn bgo" onclick="SP('list-property')" style="font-size:14px;padding:11px 24px;">List a Property →</button>
-        <button class="btn bg" onclick="SP('agents')" style="font-size:14px;padding:11px 24px;">Find an Agent</button>
+    <!-- WHO OMARI IS FOR -->
+    <div class="shdr" style="margin-top:48px;"><div><div class="st">Who <span>OMARI</span> is for</div><div class="ssub">Whatever brings you here, there's a dedicated space built for it</div></div></div>
+    <div class="pcg">
+      <div class="pcard" style="background-image:url('/persona-buyer.jpg');">
+        <div class="ci">🏠</div>
+        <div class="cn">Buyer &amp; Renter</div>
+        <ul class="pcb">
+          <li>Search &amp; save properties</li>
+          <li>Price-drop alerts</li>
+          <li>Message agents &amp; hosts</li>
+        </ul>
+        <button class="btn bg" onclick="SP('properties')">Browse Properties →</button>
+      </div>
+      <div class="pcard" style="background-image:url('/persona-agent.jpg');">
+        <div class="ci">🧑‍💼</div>
+        <div class="cn">Agent</div>
+        <ul class="pcb">
+          <li>List client properties</li>
+          <li>Track leads &amp; viewings</li>
+          <li>Commission payouts</li>
+        </ul>
+        <button class="btn bg" onclick="signupAs('agent')">Get Started as an Agent →</button>
+      </div>
+      <div class="pcard" style="background-image:url('/persona-landlord.jpg');">
+        <div class="ci">🔑</div>
+        <div class="cn">Landlord</div>
+        <ul class="pcb">
+          <li>Manage tenants &amp; rent</li>
+          <li>Maintenance tracking</li>
+          <li>Income statements (CSV)</li>
+        </ul>
+        <button class="btn bg" onclick="signupAs('landlord')">Get Started as a Landlord →</button>
+      </div>
+      <div class="pcard" style="background-image:url('/persona-host.jpg');">
+        <div class="ci">🌴</div>
+        <div class="cn">BnB Host</div>
+        <ul class="pcb">
+          <li>List your BnB &amp; facilities</li>
+          <li>Manage bookings &amp; calendar</li>
+          <li>Guest messaging</li>
+        </ul>
+        <button class="btn bg" onclick="signupAs('host')">Get Started as a Host →</button>
+      </div>
+      <div class="pcard" style="background-image:url('/persona-provider.jpg');">
+        <div class="ci">🛠️</div>
+        <div class="cn">Service Provider</div>
+        <ul class="pcb">
+          <li>List your services</li>
+          <li>Manage quotes &amp; jobs</li>
+          <li>Get paid via M-Pesa</li>
+        </ul>
+        <button class="btn bg" onclick="signupAs('provider')">Get Started as a Provider →</button>
       </div>
     </div>
   </div>

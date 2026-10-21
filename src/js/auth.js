@@ -432,6 +432,16 @@ export function toggleAgentFields(role){
   providerEls.forEach(function(e){ e.style.display = (role==='provider') ? 'block' : 'none'; });
 }
 
+// Lets a marketing entry point (the homepage "Who OMARI is for" cards, the
+// footer's Landlord Tools link, etc.) land a guest on signup with the right
+// role already selected, instead of everyone landing on the generic default
+// ("User") and having to know to change it themselves.
+export function signupAs(role){
+  window.SP('signup');
+  var sel=document.getElementById('su-role');
+  if(sel){ sel.value=role; toggleAgentFields(role); }
+}
+
 export async function handleSignUp(){
   var name=document.getElementById('su-name')?.value.trim();
   var email=document.getElementById('su-email')?.value.trim();

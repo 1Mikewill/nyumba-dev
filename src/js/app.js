@@ -95,6 +95,7 @@ import {
   restoreSession, updateNavAuthButton, handleSignOut, initGoogleSignIn,
   togglePasswordVisibility, updatePasswordStrengthHint, handleSignIn,
   handleForgotPassword, handleResetPassword, handleSignUp, toggleAgentFields,
+  signupAs,
 } from './auth.js';
 
 // Same reasoning as the booking-payment.js/listings.js blocks above: these
@@ -109,6 +110,7 @@ window.handleForgotPassword = handleForgotPassword;
 window.handleResetPassword = handleResetPassword;
 window.handleSignOut = handleSignOut;
 window.toggleAgentFields = toggleAgentFields;
+window.signupAs = signupAs;
 
 // Landlord Portal (WI-22 extraction out of this file -- see landlord.js's
 // own header comment for the full rationale, including why closeLandlordPortal()

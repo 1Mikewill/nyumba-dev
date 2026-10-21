@@ -185,6 +185,15 @@ nav{position:fixed;top:0;left:0;right:0;z-index:300;background:rgba(245,240,232,
 .ci{font-size:28px;margin-bottom:9px;}
 .cn{font-weight:600;font-size:13px;color:var(--dark);margin-bottom:3px;}
 .cct{font-size:11px;color:var(--stone);}
+.pcg{display:grid;grid-template-columns:repeat(5,1fr);gap:13px;margin-bottom:48px;}
+.pcard{position:relative;isolation:isolate;min-height:280px;border-radius:var(--rl);padding:24px 18px;text-align:center;border:1px solid var(--bdr);display:flex;flex-direction:column;align-items:center;background-size:cover;background-position:center;overflow:hidden;}
+.pcard::before{content:'';position:absolute;inset:0;z-index:-1;background:linear-gradient(rgba(20,16,10,.58),rgba(12,10,7,.86));}
+.pcard .cn{font-size:14px;margin-bottom:12px;color:#fff;}
+.pcb{list-style:none;padding:0;margin:0 0 18px;font-size:11.5px;color:#EDE7DA;text-align:left;display:inline-block;}
+.pcb li{padding:3px 0 3px 16px;position:relative;}
+.pcb li::before{content:'✓';position:absolute;left:0;color:var(--gold);font-weight:700;}
+.pcard .btn{margin-top:auto;font-size:11px;padding:9px 8px;width:100%;white-space:nowrap;background:rgba(255,255,255,.1);color:#fff;border:1px solid rgba(255,255,255,.55);}
+.pcard .btn:hover{background:rgba(255,255,255,.22);}
 .sg{display:grid;grid-template-columns:repeat(3,1fr);gap:13px;}
 .sc{background:var(--sur);border-radius:var(--rl);padding:20px;border:1px solid var(--bdr);transition:all .2s;}
 .sc:hover{box-shadow:var(--shd);transform:translateY(-2px);}
@@ -1335,8 +1344,8 @@ body.host-mode #ft { display: none !important; }
 .cpbar{display:flex;gap:8px;margin-bottom:20px;align-items:center;flex-wrap:wrap;}
 .cptag{background:var(--sur2);border:1px solid var(--bdr);border-radius:8px;padding:6px 12px;font-size:12px;font-weight:600;color:var(--dark);display:flex;align-items:center;gap:6px;}
 .cptag button{background:none;border:none;cursor:pointer;font-size:14px;color:var(--stone);padding:0;line-height:1;}
-@media(max-width:900px){.nls,.nr .bg{display:none;}.hbg2{display:flex;}.hero h1{font-size:36px;}.hbg{display:none;}.pg,.agd,.cg{grid-template-columns:1fr 1fr;}.sg{grid-template-columns:1fr 1fr;}.fi2{grid-template-columns:1fr 1fr;gap:24px;}.sec{padding:40px 16px;}nav{padding:0 16px;}.hero{padding:48px 16px 68px;}.hsts{gap:24px;}.bkg{grid-template-columns:1fr 1fr;}.fr{grid-template-columns:1fr;}}
-@media(max-width:560px){.pg,.agd,.cg,.sg{grid-template-columns:1fr;}.hero h1{font-size:28px;}.hbtns{flex-direction:column;align-items:flex-start;}.hsts{flex-wrap:wrap;gap:16px;}.fi2{grid-template-columns:1fr;gap:20px;}.sbar{flex-direction:column;padding:10px;gap:7px;}.sdv{width:100%;height:1px;}.bkg{grid-template-columns:1fr;}.mft{flex-direction:column;}.msps{gap:10px;}.mfg{grid-template-columns:1fr;}.pg2{grid-template-columns:1fr;}.calcres{grid-template-columns:1fr;}}
+@media(max-width:900px){.nls,.nr .bg{display:none;}.hbg2{display:flex;}.hero h1{font-size:36px;}.hbg{display:none;}.pg,.agd,.cg,.pcg{grid-template-columns:1fr 1fr;}.sg{grid-template-columns:1fr 1fr;}.fi2{grid-template-columns:1fr 1fr;gap:24px;}.sec{padding:40px 16px;}nav{padding:0 16px;}.hero{padding:48px 16px 68px;}.hsts{gap:24px;}.bkg{grid-template-columns:1fr 1fr;}.fr{grid-template-columns:1fr;}}
+@media(max-width:560px){.pg,.agd,.cg,.sg,.pcg{grid-template-columns:1fr;}.hero h1{font-size:28px;}.hbtns{flex-direction:column;align-items:flex-start;}.hsts{flex-wrap:wrap;gap:16px;}.fi2{grid-template-columns:1fr;gap:20px;}.sbar{flex-direction:column;padding:10px;gap:7px;}.sdv{width:100%;height:1px;}.bkg{grid-template-columns:1fr;}.mft{flex-direction:column;}.msps{gap:10px;}.mfg{grid-template-columns:1fr;}.pg2{grid-template-columns:1fr;}.calcres{grid-template-columns:1fr;}}
 
 /* User Dashboard (buyer hub) and Provider Dashboard (provider hub) use inline
    grid-template-columns rather than a shared class, so they're targeted here
