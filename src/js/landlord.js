@@ -173,6 +173,7 @@ var LDP_NOTIF_PREFS = null; // GET /api/landlord/notification-preferences
 var LDP_INCOME_STATEMENT = null; // GET /api/landlord/income-statement?year=&property_id= -- fetched lazily on nav, not part of ldpLoadAll()
 var LDP_LOADED = false;
 var LDP_SEARCH_FILTER = ''; // lowercased topbar search query; '' means unfiltered
+var LDP_VACANT_ONLY_FILTER = false; // Properties tab's own toggle, independent of the topbar search above -- both can be active together
 
 var _ldpActiveMsgThread = null;
 
@@ -300,7 +301,26 @@ function ldpUpdateSummaries() {
     // widget only has 4 columns and shows 5 rows total, so one row per
     // *building* (not per unit type) keeps it a portfolio-level glance, not
     // a duplicate of the Properties tab's own per-unit-type table.
-    propsBody.innerHTML = ldpGroupedProperties(LDP_PROPERTIES).slice(0, 5).map(function(g) {
+    //
+    // Sorted lowest-occupancy-first before the slice, not left in whatever
+    // order grouping happened to return -- a landlord with more than 5
+    // properties should see the ones that actually need attention here, not
+    // an arbitrary 5. A fully-occupied portfolio just keeps its original
+    // order (nothing to prioritize), so this changes nothing for the common
+    // case of a landlord with 5 or fewer properties.
+    var sortedGroups = ldpGroupedProperties(LDP_PROPERTIES).map(function(g) {
+      var occ, cap;
+      if (g.kind === 'standalone') {
+        occ = LDP_TENANTS.some(function(t) { return t.listing_id === g.listing.id && t.status === 'active'; }) ? 1 : 0;
+        cap = 1;
+      } else {
+        occ = g.units.reduce(function(sum, p) { return sum + LDP_TENANTS.filter(function(t) { return t.listing_id === p.id && t.status === 'active'; }).length; }, 0);
+        cap = g.units.reduce(function(sum, p) { return sum + (p.unit_count || 1); }, 0);
+      }
+      g._occFrac = cap > 0 ? occ / cap : 0;
+      return g;
+    }).sort(function(a, b) { return a._occFrac - b._occFrac; });
+    propsBody.innerHTML = sortedGroups.slice(0, 5).map(function(g) {
       if (g.kind === 'standalone') {
         var p = g.listing;
         var occupied = LDP_TENANTS.some(function(t) { return t.listing_id === p.id && t.status === 'active'; });
@@ -535,6 +555,21 @@ function ldpPropertyMatchesFilter(p) {
   return (p.title||'').toLowerCase().includes(LDP_SEARCH_FILTER)
     || (p.area||'').toLowerCase().includes(LDP_SEARCH_FILTER)
     || (p.town||'').toLowerCase().includes(LDP_SEARCH_FILTER);
+}
+// Same occupied-vs-capacity math already used for row rendering (standalone
+// listings implicitly have capacity 1), reused here as a filter predicate --
+// works identically for a standalone listing or one building's individual
+// unit-type row, since LDP_PROPERTIES holds both as flat listing rows.
+function ldpListingHasVacancy(p) {
+  var occupiedCount = LDP_TENANTS.filter(function(t) { return t.listing_id === p.id && t.status === 'active'; }).length;
+  var capacity = p.unit_count || 1;
+  return occupiedCount < capacity;
+}
+export function ldpToggleVacantOnly() {
+  LDP_VACANT_ONLY_FILTER = !LDP_VACANT_ONLY_FILTER;
+  var btn = document.getElementById('ldp-vacant-only-btn');
+  if (btn) btn.classList.toggle('ldp-active', LDP_VACANT_ONLY_FILTER);
+  ldpRenderProperties();
 }
 function ldpTenantMatchesFilter(t) {
   return (t.name||'').toLowerCase().includes(LDP_SEARCH_FILTER)
@@ -1194,13 +1229,18 @@ export async function ldpDeleteDocument(id) {
 // ── Render: Properties full view ─────────────────────────────
 function ldpRenderProperties() {
   var el = document.getElementById('ldp-props-full'); if (!el) return;
-  var list = LDP_SEARCH_FILTER ? LDP_PROPERTIES.filter(ldpPropertyMatchesFilter) : LDP_PROPERTIES;
+  var list = LDP_PROPERTIES;
+  if (LDP_SEARCH_FILTER) list = list.filter(ldpPropertyMatchesFilter);
+  if (LDP_VACANT_ONLY_FILTER) list = list.filter(ldpListingHasVacancy);
   if (!LDP_PROPERTIES.length) {
     el.innerHTML = '<div style="text-align:center;padding:40px;color:#8B8880;font-size:13px;">No properties listed yet. Use "Add Property" to list your first one.</div>';
     return;
   }
   if (!list.length) {
-    el.innerHTML = '<div style="text-align:center;padding:40px;color:#8B8880;font-size:13px;">No properties match "'+LDP_SEARCH_FILTER+'".</div>';
+    var emptyMsg = LDP_SEARCH_FILTER
+      ? 'No properties match "'+LDP_SEARCH_FILTER+'"' + (LDP_VACANT_ONLY_FILTER ? ' with a vacancy.' : '.')
+      : 'No vacant properties right now — everything is occupied.';
+    el.innerHTML = '<div style="text-align:center;padding:40px;color:#8B8880;font-size:13px;">'+emptyMsg+'</div>';
     return;
   }
   el.innerHTML = '<div style="overflow-x:auto;"><table class="ldp-table"><thead><tr>'
@@ -1394,7 +1434,7 @@ export function resetLandlordPortalCaches(){
   // because ldpRenderMsgThreads()'s auto-open-first-thread guard
   // (`if (!_ldpActiveMsgThread) ...`) stays falsy from A's stale value.
   // LDP_INCOME_STATEMENT is the same shape of risk with real financial data.
-  LDP_ACTIVITY = []; LDP_NOTIF_PREFS = null; LDP_INCOME_STATEMENT = null; LDP_SEARCH_FILTER = '';
+  LDP_ACTIVITY = []; LDP_NOTIF_PREFS = null; LDP_INCOME_STATEMENT = null; LDP_SEARCH_FILTER = ''; LDP_VACANT_ONLY_FILTER = false;
   _ldpActiveMsgThread = null;
 }
 
