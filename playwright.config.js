@@ -15,7 +15,11 @@ export default defineConfig({
   retries: process.env.CI ? 1 : 0,
   reporter: 'list',
   use: {
-    baseURL: 'http://localhost:5173',
+    // WI-58 candidate fix: 127.0.0.1, not the ambiguous 'localhost' -- see
+    // the matching comment on vite.config.js's server.host/proxy and
+    // server/index.js's listen call, which now consistently bind/target
+    // the same literal address this points at.
+    baseURL: 'http://127.0.0.1:5173',
     trace: 'retain-on-failure',
   },
   // Two separate entries, not one `npm run dev` -- Vite (5173) boots almost
@@ -33,7 +37,7 @@ export default defineConfig({
   webServer: [
     {
       command: 'npm run dev:backend',
-      url: 'http://localhost:3001/api/health',
+      url: 'http://127.0.0.1:3001/api/health',
       reuseExistingServer: true,
       timeout: 60000,
       // Same reasoning and same values as tests/setup.js's identical override
@@ -51,7 +55,7 @@ export default defineConfig({
     },
     {
       command: 'npm run dev:frontend',
-      url: 'http://localhost:5173',
+      url: 'http://127.0.0.1:5173',
       reuseExistingServer: true,
       timeout: 60000,
     },
