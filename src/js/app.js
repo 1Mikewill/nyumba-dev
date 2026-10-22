@@ -132,7 +132,7 @@ import {
   ldpUploadVerificationFile, ldpDeleteDocument,
   ldpOpenThread, ldpCloseMobileThread, ldpSendMsg,
   resetLandlordPortalCaches, getLandlordAIContext,
-ldpRefreshActivity,
+ldpRefreshActivity, ldpToggleVacantOnly,
 } from './landlord.js';
 
 // Same reasoning as the booking-payment.js/listings.js/auth.js blocks above:
@@ -144,6 +144,7 @@ window.ldpNav = ldpNav;
 window.ldpTab = ldpTab;
 window.ldpToast = ldpToast;
 window.ldpSearch = ldpSearch;
+window.ldpToggleVacantOnly = ldpToggleVacantOnly;
 window.ldpSubmitTenant = ldpSubmitTenant;
 window.ldpSubmitMaintenance = ldpSubmitMaintenance;
 window.ldpSaveNotificationPreferences = ldpSaveNotificationPreferences;

@@ -973,6 +973,16 @@ body.host-mode #ft { display: none !important; }
   transition: all .15s;
 }
 .ldp-btn-gold:hover { background: var(--gl); transform: translateY(-1px); }
+.ldp-toggle-btn {
+  background: transparent; color: var(--dark);
+  border: 1px solid var(--bdr); border-radius: 8px;
+  padding: 8px 16px; font-size: 12.5px; font-weight: 600;
+  font-family: 'DM Sans', sans-serif;
+  cursor: pointer; display: flex; align-items: center; gap: 6px;
+  transition: all .15s;
+}
+.ldp-toggle-btn:hover { border-color: var(--gold); }
+.ldp-toggle-btn.ldp-active { background: var(--gold); color: var(--dark); border-color: var(--gold); }
 .ldp-btn-outline {
   background: transparent; color: var(--gm);
   border: 1px solid rgba(212,175,55,.4); border-radius: 8px;
