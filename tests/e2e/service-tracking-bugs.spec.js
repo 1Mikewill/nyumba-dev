@@ -180,25 +180,33 @@ test.describe('Switching tracked bookings mid-request', () => {
     await page.goto('/services');
     await page.waitForFunction(() => !!window.currentUser);
 
-    // Booking A's own fetch is artificially slow -- long enough to still be
-    // in flight once booking B's (fast, unintercepted) tracking has already
-    // rendered.
+    // Booking A's response is held open by a gate the test controls directly,
+    // not a guessed wall-clock delay -- the old `setTimeout(2500)` version
+    // was flaky under system load (this machine's test suite has repeatedly
+    // run slow enough to throw off fixed-duration assumptions), since it was
+    // really a race between real elapsed time and whatever the test guessed.
+    // Holding A open until B has *provably* rendered, then releasing it,
+    // makes the ordering a fact instead of a bet: B is guaranteed to have
+    // rendered before A's stale response is even allowed to land.
+    let releaseA;
+    const gateA = new Promise(resolve => { releaseA = resolve; });
     await page.route('**/api/services/market/bookings/' + bookingAId, async route => {
-      await new Promise(r => setTimeout(r, 2500));
+      await gateA;
       await route.continue();
     });
 
     await page.evaluate(id => { window.openTracking(id); }, bookingAId);
-    await page.waitForTimeout(200); // let A's (slow) request actually start before switching
     await page.evaluate(id => { window.openTracking(id); }, bookingBId);
 
     await expect(page.locator('#track-provider-card')).toContainText(`Race Provider Beta ${stamp}`, { timeout: 5000 });
 
-    // Now wait past A's artificial 2.5s delay -- its stale response has
-    // landed by this point. Before the fix, openTracking() applied whichever
-    // response arrived last, regardless of which booking the customer had
-    // actually switched to -- silently showing them the wrong provider.
-    await page.waitForTimeout(3000);
+    // B is confirmed rendered -- only now let A's held-open response through.
+    // Before the fix, openTracking() applied whichever response arrived
+    // last, regardless of which booking the customer had actually switched
+    // to -- silently showing them the wrong provider. expect()'s own polling
+    // absorbs however long A's now-released response actually takes to
+    // land, so there's no second guessed duration here either.
+    releaseA();
     await expect(page.locator('#track-provider-card')).toContainText(`Race Provider Beta ${stamp}`);
     await expect(page.locator('#track-provider-card')).not.toContainText(`Race Provider Alpha ${stamp}`);
     const state = await page.evaluate(() => window.getTrackMapState());
