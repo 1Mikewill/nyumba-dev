@@ -102,6 +102,10 @@ export function renderAgentDashboardPage() {
                 <span class="ldp-nav-icon">📅</span> Viewings
                 <span class="ldp-badge" id="agp-badge-viewings">—</span>
               </div>
+              <div class="ldp-nav-item" onclick="setCRMTab('requests',this)">
+                <span class="ldp-nav-icon">🏘️</span> Requests
+                <span class="ldp-badge" id="agp-badge-requests">—</span>
+              </div>
             </div>
           </div>
 
@@ -244,6 +248,11 @@ export function renderAgentDashboardPage() {
                 </div>
               </div>
             </div>
+          </div>
+
+          <div id="crm-panel-requests" style="display:none;">
+            <div style="font-size:12px;font-weight:700;color:var(--stone);text-transform:uppercase;letter-spacing:.06em;margin-bottom:14px;">Open Property Requests</div>
+            <div id="agp-requests-list"></div>
           </div>
 
           <div id="crm-panel-listings" style="display:none;">
