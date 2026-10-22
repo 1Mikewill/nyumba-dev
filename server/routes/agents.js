@@ -14,7 +14,14 @@ router.get('/', async (req, res) => {
       .join('users', 'agents.user_id', 'users.id')
       .select('agents.*', 'users.name', 'users.email', 'users.phone', 'users.avatar_url')
       .where('agents.verified', true)
-      .orderBy('agents.rating', 'desc')
+      // created_at as a tiebreaker (same fix as WI-59's identical bug on
+      // GET /api/services/market/providers): with no secondary sort, a tie
+      // at rating 0 -- which every never-reviewed agent starts at --
+      // resolves in arbitrary database row order, so a newly-verified
+      // agent isn't guaranteed to land in the first `limit` rows once
+      // enough other zero-rated agents exist. Newest-first among ties
+      // means a fresh verification is reliably visible immediately.
+      .orderBy([{ column: 'agents.rating', order: 'desc' }, { column: 'agents.created_at', order: 'desc' }])
       .limit(Number(limit));
     if (location) query = query.where('agents.location', location);
     if (q) query = query.whereLike('users.name', `%${q}%`);
