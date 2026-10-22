@@ -352,7 +352,7 @@ export function renderAgentDashboardPage() {
                         <input class="fi" id="earb-expiry" type="date" style="font-size:13px;">
                       </div>
                     </div>
-                    <button class="btn bp" style="width:100%;justify-content:center;" onclick="submitEARBLicence()">Submit for Verification →</button>
+                    <button class="btn bp" id="earb-submit-btn" style="width:100%;justify-content:center;" onclick="submitEARBLicence()">Submit for Verification →</button>
                   </div>
                 </div>
                 <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:20px;">

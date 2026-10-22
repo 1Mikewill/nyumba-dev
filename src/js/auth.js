@@ -390,6 +390,8 @@ export async function handleSignIn(){
 export async function handleForgotPassword(){
   const email = document.getElementById('fp-email')?.value.trim();
   if(!email){ T('Please enter your email'); return; }
+  const btn = document.getElementById('fp-submit-btn');
+  if(btn){ btn.disabled = true; btn.textContent = 'Sending…'; }
   try {
     await fetch('/api/auth/forgot-password', {
       method: 'POST', headers: {'Content-Type':'application/json'},
@@ -397,6 +399,8 @@ export async function handleForgotPassword(){
     });
   } catch(err) {
     console.error('Forgot-password request failed:', err);
+  } finally {
+    if(btn){ btn.disabled = false; btn.textContent = 'Send Reset Link'; }
   }
   // Same confirmation regardless of outcome -- matches the backend, which
   // never reveals whether the email actually belongs to an account.

@@ -733,6 +733,8 @@ export async function submitEARBLicence() {
   const issue  = document.getElementById('earb-issue')?.value;
   const expiry = document.getElementById('earb-expiry')?.value;
   if (!num) { T('Please enter your EARB licence number'); return; }
+  const btn = document.getElementById('earb-submit-btn');
+  if (btn) { btn.disabled = true; btn.textContent = 'Submitting…'; }
   try {
     const res = await fetch('/api/crm/licence', {
       method: 'POST', headers: crmAuthHeaders(),
@@ -745,6 +747,8 @@ export async function submitEARBLicence() {
   } catch (err) {
     console.error('Failed to submit EARB licence:', err);
     T('Unable to submit — check your connection');
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = 'Submit for Verification →'; }
   }
 }
 
