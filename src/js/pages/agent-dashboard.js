@@ -430,7 +430,14 @@ export function renderAgentDashboardPage() {
               <div>
                 <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:20px;margin-bottom:16px;">
                   <div style="font-size:14px;font-weight:700;margin-bottom:4px;">📊 Comparative Market Analysis (CMA)</div>
-                  <div style="font-size:12.5px;color:var(--stone);margin-bottom:14px;">Pull a CMA for any location - share it with sellers to justify pricing or with buyers to validate an offer. Branded with your name.</div>
+                  <!-- The numbers below are placeholder sample data, not real
+                       listings data -- this panel's description used to invite
+                       agents to "share it with sellers/buyers", which would
+                       mean handing a client fabricated figures believing
+                       they're real. Relabeled honestly until a real,
+                       database-backed version replaces this. -->
+                  <div style="font-size:11.5px;font-weight:700;color:#A8882B;background:rgba(200,168,75,.12);border:1px solid rgba(200,168,75,.35);border-radius:8px;padding:6px 10px;margin-bottom:10px;display:inline-block;">⚠️ Sample data for preview only — not yet connected to real listings. Do not share these figures with clients.</div>
+                  <div style="font-size:12.5px;color:var(--stone);margin-bottom:14px;">Preview how a CMA report would look for a given location. Real, data-backed reports are coming soon.</div>
                   <div style="display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap;">
                     <select class="fi" id="cma-location" style="flex:1;font-size:13px;">
                       <option value="">Select neighbourhood…</option>
