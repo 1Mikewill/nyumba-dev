@@ -104,12 +104,15 @@ router.post('/', requireAuth, async (req, res) => {
       if (!leadListing) return res.status(404).json({ error: 'Listing not found' });
       insert.total_amount = Number(leadListing.price);
     } else {
-      // 'buy' (a viewing/reservation booking) and any other type not
-      // otherwise handled above: same principle -- the listing's own asking
-      // price, never a client-supplied figure.
-      const listing = await db('listings').where({ id: listing_id }).first();
-      if (!listing) return res.status(404).json({ error: 'Listing not found' });
-      insert.total_amount = Number(listing.price);
+      // 'buy' (a plain enquiry, same as rent/land -- no payment at this
+      // step) and any other type not otherwise handled above: same
+      // principle -- the listing's own asking price, never a
+      // client-supplied figure. Assigned to leadListing (not just a local
+      // const) so the createLeadForAgent call below can see it for 'buy'
+      // the same way it already does for rent/land.
+      leadListing = await db('listings').where({ id: listing_id }).first();
+      if (!leadListing) return res.status(404).json({ error: 'Listing not found' });
+      insert.total_amount = Number(leadListing.price);
     }
 
     const [{ id }] = await db('bookings').insert(insert).returning('id');
@@ -122,8 +125,12 @@ router.post('/', requireAuth, async (req, res) => {
     // own terms (see server/leads.js), this just makes sure that failure (or
     // success) is fully settled before we respond, not orphaned afterward.
     // Originally rent-only; extended to land the same way once Land Enquiry
-    // got wired to real listings instead of the mock PROPS array.
-    if ((type === 'rent' || type === 'land') && leadListing && leadListing.agent_id) {
+    // got wired to real listings instead of the mock PROPS array; extended
+    // again to buy once "Schedule Viewing" was replaced with the same plain
+    // Enquire pattern rent/land already used -- buy falls into the same
+    // default notes wording as rent below, since they're now the same kind
+    // of plain enquiry (land is the only type with extra notes to fold in).
+    if ((type === 'rent' || type === 'land' || type === 'buy') && leadListing && leadListing.agent_id) {
       await createLeadForAgent(db, {
         agentId: leadListing.agent_id, buyerId: req.user.id, source: 'listing',
         propertyType: leadListing.property_type, preferredLocation: leadListing.county,
