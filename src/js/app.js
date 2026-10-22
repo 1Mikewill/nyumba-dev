@@ -25,7 +25,7 @@ import { slugifyCounty, unslugifyCounty, PAGE_META, updatePageMeta, dashboardPag
 import { escapeHtml, safeAssetUrl, safeInteger, escapeInlineHandlerValue } from './rendering.js';
 import { getAIReply as buildAIReply } from './ai-assistant.js';
 import { subscriptionBanner, topbarFor } from './landlord-portal.js';
-import { OM2, CM, T, normalizeKenyanPhone, crmAuthHeaders, timeAgo } from './ui-primitives.js';
+import { OM2, CM, T, normalizeKenyanPhone, crmAuthHeaders, timeAgo, toggleTheme } from './ui-primitives.js';
 import { initCountyTypeahead } from './county-typeahead.js';
 import { ensureGoogleMapsLoaded } from './maps-loader.js';
 // Booking creation + M-Pesa payment (WI-19 extraction out of this file --
@@ -4125,6 +4125,7 @@ window.calcMortg=calcMortg;
 window.openRev=openRev;
 window.CM=CM;
 window.OM2=OM2;
+window.toggleTheme=toggleTheme;
 window.rg=rg;
 window.renderAll=renderAll;
 window.renderHomeAgents=renderHomeAgents;

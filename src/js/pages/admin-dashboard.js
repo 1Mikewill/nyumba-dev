@@ -326,6 +326,7 @@ export function renderAdminDashboardPage() {
             <div class="ldp-topbar-sub">A live snapshot of users, listings, bookings, and payments across the platform.</div>
           </div>
           <div class="ldp-topbar-right">
+            <div class="ldp-icon-btn" onclick="toggleTheme()" title="Toggle dark mode"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg></div>
             <button class="ldp-btn-outline" onclick="closeAdminPortal()">← Exit Portal</button>
           </div>
         </div>

@@ -58,6 +58,22 @@
     setTimeout(window.__omariDismissSplash, 700);
   })();
   </script>
+  <script>
+  // Same reasoning as the splash-dismiss script above: a plain classic
+  // script, positioned before any stylesheet, so an explicit saved theme
+  // choice is reflected on <html> before CSS is even parsed -- no flash of
+  // the wrong theme on load. No saved choice means no attribute is set at
+  // all, leaving main.css's own @media(prefers-color-scheme:dark) block to
+  // decide, exactly as it should for a visitor who's never toggled anything.
+  (function(){
+    try{
+      var saved = localStorage.getItem('omari_theme');
+      if(saved === 'dark' || saved === 'light'){
+        document.documentElement.setAttribute('data-theme', saved);
+      }
+    }catch(e){}
+  })();
+  </script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=5, user-scalable=yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -133,6 +149,7 @@
     <button class="btn bg" id="nav-bookings-btn" onclick="SP('bookings')">My Bookings</button>
     <button class="btn bg" id="nav-agentcrm-btn" style="font-size:12.5px;" onclick="SP('agent-dashboard')">📋 Agent CRM</button>
     <button class="btn bg" id="nav-list-btn" style="font-size:12.5px;" onclick="SP('list-property')">+ List</button>
+    <button class="theme-toggle-btn" onclick="toggleTheme()" title="Toggle dark mode"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg></button>
     <button class="btn bg" style="position:relative;padding:9px 13px;" onclick="openNotifications()" title="Notifications" id="notif-btn">
       🔔<span id="notif-badge" style="position:absolute;top:4px;right:4px;width:16px;height:16px;border-radius:50%;background:#E63946;color:#fff;font-size:9px;font-weight:700;display:none;align-items:center;justify-content:center;line-height:1;">0</span>
     </button>
