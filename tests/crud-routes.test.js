@@ -61,9 +61,12 @@ describe('recently-viewed', () => {
 });
 
 describe('requests', () => {
-  it('GET is public -- no auth required', async () => {
+  // Used to be a public feed with no auth, exposing every requester's real
+  // name and phone to anyone. Requests are meant for agents to act on, not
+  // a public directory -- GET now requires auth and row-filters by caller.
+  it('GET requires auth', async () => {
     const res = await request(app).get('/api/requests');
-    expect(res.status).toBe(200);
+    expect(res.status).toBe(401);
   });
 
   it('POST requires auth', async () => {
@@ -71,13 +74,25 @@ describe('requests', () => {
     expect(res.status).toBe(401);
   });
 
-  it('a submitted request appears in the public feed', async () => {
-    const { token } = await makeAuthedUser();
-    const post = await request(app).post('/api/requests').set('Authorization', `Bearer ${token}`)
+  it('an agent sees every open request, including other people\'s contact info', async () => {
+    const { token: buyerToken } = await makeAuthedUser({ role: 'buyer' });
+    const { token: agentToken } = await makeAuthedUser({ role: 'agent' });
+    const post = await request(app).post('/api/requests').set('Authorization', `Bearer ${buyerToken}`)
       .send({ req_type: 'buy', contact_name: 'Test Requester', contact_phone: '0700000000', location: 'Kilimani' });
     expect(post.status).toBe(201);
-    const list = await request(app).get('/api/requests');
+    const list = await request(app).get('/api/requests').set('Authorization', `Bearer ${agentToken}`);
     expect(list.body.some(r => r.contact_name === 'Test Requester')).toBe(true);
+  });
+
+  it('a non-agent only sees their own requests, never a stranger\'s contact info', async () => {
+    const { token: aliceToken } = await makeAuthedUser({ role: 'buyer' });
+    const { token: bobToken } = await makeAuthedUser({ role: 'buyer' });
+    await request(app).post('/api/requests').set('Authorization', `Bearer ${aliceToken}`)
+      .send({ req_type: 'buy', contact_name: 'Alice', contact_phone: '0700000001', location: 'Kilimani' });
+    const bobsList = await request(app).get('/api/requests').set('Authorization', `Bearer ${bobToken}`);
+    expect(bobsList.body.some(r => r.contact_name === 'Alice')).toBe(false);
+    const alicesList = await request(app).get('/api/requests').set('Authorization', `Bearer ${aliceToken}`);
+    expect(alicesList.body.some(r => r.contact_name === 'Alice')).toBe(true);
   });
 });
 

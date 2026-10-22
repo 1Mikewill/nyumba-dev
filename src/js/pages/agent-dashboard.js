@@ -102,6 +102,10 @@ export function renderAgentDashboardPage() {
                 <span class="ldp-nav-icon">📅</span> Viewings
                 <span class="ldp-badge" id="agp-badge-viewings">—</span>
               </div>
+              <div class="ldp-nav-item" onclick="setCRMTab('requests',this)">
+                <span class="ldp-nav-icon">🏘️</span> Requests
+                <span class="ldp-badge" id="agp-badge-requests">—</span>
+              </div>
             </div>
           </div>
 
@@ -166,6 +170,7 @@ export function renderAgentDashboardPage() {
               <span style="color:var(--stone);font-size:13px">🔍</span>
               <input type="text" id="agp-search" placeholder="Search leads…" oninput="agpSearchLeads(this.value)">
             </div>
+            <div class="ldp-icon-btn" onclick="toggleTheme()" title="Toggle dark mode"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg></div>
             <div class="ldp-icon-btn" onclick="T('3 notifications - all read')">
               🔔<div class="ldp-dot"></div>
             </div>
@@ -243,6 +248,11 @@ export function renderAgentDashboardPage() {
                 </div>
               </div>
             </div>
+          </div>
+
+          <div id="crm-panel-requests" style="display:none;">
+            <div style="font-size:12px;font-weight:700;color:var(--stone);text-transform:uppercase;letter-spacing:.06em;margin-bottom:14px;">Open Property Requests</div>
+            <div id="agp-requests-list"></div>
           </div>
 
           <div id="crm-panel-listings" style="display:none;">

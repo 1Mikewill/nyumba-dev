@@ -222,7 +222,16 @@ if (PROD) {
 async function start() {
   await initDB();
   await initExtendedDB();
-  server = app.listen(PORT, () => {
+  // WI-58 candidate fix, dev-only: 'localhost' is ambiguous on a dual-stack
+  // machine (Node 17+ resolves it to IPv6 first), and Vite's dev proxy
+  // (vite.config.js) now targets the literal IPv4 loopback address -- so
+  // this has to actually be listening there too, or the two sides can
+  // disagree about which stack they're talking over. Never applied in
+  // production: binding only to 127.0.0.1 there would make the server
+  // unreachable from outside the container (Render's own networking needs
+  // every interface, not just loopback).
+  const listenArgs = PROD ? [PORT] : [PORT, '127.0.0.1'];
+  server = app.listen(...listenArgs, () => {
     console.log(`\n🏠 OMARI API  →  http://localhost:${PORT}`);
     console.log(`   Health      →  http://localhost:${PORT}/api/health`);
     console.log(`   M-Pesa STK  →  POST http://localhost:${PORT}/api/mpesa/stk\n`);

@@ -105,7 +105,16 @@ router.get('/providers', async (req, res) => {
     let query = db('service_providers as sp')
       .leftJoin('users as u', 'sp.user_id', 'u.id')
       .where({ 'sp.verified': true, 'sp.available': true })
-      .orderBy('sp.rating', 'desc')
+      // created_at as a tiebreaker (WI-59): with no secondary sort, a tie at
+      // rating 0 -- which every never-reviewed provider starts at, and a lot
+      // of providers end up permanently stuck at if they only ever get
+      // approved and never actually reviewed -- resolves in arbitrary
+      // database row order. A newly-approved provider isn't guaranteed to
+      // land in the first `limit` rows among a large enough tie, even though
+      // it's correctly verified and available. Newest-first among ties means
+      // a fresh approval is reliably visible immediately, not dependent on
+      // how many other zero-rated providers happen to already exist.
+      .orderBy([{ column: 'sp.rating', order: 'desc' }, { column: 'sp.created_at', order: 'desc' }])
       .limit(Number(limit))
       .select('sp.*', 'u.email', 'u.avatar_url'); // email is needed for the real contact links (WhatsApp/SMS/Email use sp.phone directly)
     if (location) query = query.where('sp.location', location);

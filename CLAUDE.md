@@ -69,6 +69,12 @@ Rules going forward, no exceptions:
 2. **Never report a process as killed or cleaned up without verifying it first.** For a dev server, that means a real `curl -s -o /dev/null -w "%{http_code}" http://localhost:<port>/` coming back connection-refused — not just "the kill command didn't error." A command exiting 0 is not proof its target is gone, especially across a shell-wrapper/child-process boundary like this one.
 3. **Any verification session that started one or more dev servers should end with a full process sweep** (`Get-CimInstance Win32_Process -Filter "Name='node.exe'"`) confirming only the processes meant to still be running (e.g. the shared backend) remain — not just re-checking the one port you think you started.
 
+## GitHub CLI (`gh`) is not installed on this machine
+
+Discovered 2026-10-22: `gh` is not in PATH, not in any common Windows install location, and no `GH_TOKEN`/`GITHUB_TOKEN` env var exists as a fallback for calling the GitHub API directly with curl. Plain `git push`/`pull` work fine (they go through Windows' own credential manager — `git config credential.helper` reports `manager`), but anything needing `gh pr create`, `gh pr merge`, etc. does not currently work here.
+
+Don't try to install and self-authenticate it mid-task — `gh auth login` needs an interactive browser OAuth flow or a personal access token, neither of which this session can complete on its own. If a task calls for PR creation/merging, say so plainly and offer the alternative (push the branch and hand over the direct "create PR" link `git push` itself prints, or fall back to local `git merge` with the user approving each one) rather than assuming `gh` is available the way the general Claude Code guidance on using it for GitHub tasks implies.
+
 ## Check memory before heavy work, and say what the user can do about it
 
 Test suites, dev servers, and browser checks all compete for the same ~8GB of RAM on this machine, and memory pressure has repeatedly caused false test failures (`Worker exited unexpectedly`) that cost hours of re-running. So:

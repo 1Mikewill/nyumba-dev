@@ -25,7 +25,7 @@ import { slugifyCounty, unslugifyCounty, PAGE_META, updatePageMeta, dashboardPag
 import { escapeHtml, safeAssetUrl, safeInteger, escapeInlineHandlerValue } from './rendering.js';
 import { getAIReply as buildAIReply } from './ai-assistant.js';
 import { subscriptionBanner, topbarFor } from './landlord-portal.js';
-import { OM2, CM, T, normalizeKenyanPhone, crmAuthHeaders, timeAgo } from './ui-primitives.js';
+import { OM2, CM, T, normalizeKenyanPhone, crmAuthHeaders, timeAgo, toggleTheme } from './ui-primitives.js';
 import { initCountyTypeahead } from './county-typeahead.js';
 import { ensureGoogleMapsLoaded } from './maps-loader.js';
 // Booking creation + M-Pesa payment (WI-19 extraction out of this file --
@@ -95,6 +95,7 @@ import {
   restoreSession, updateNavAuthButton, handleSignOut, initGoogleSignIn,
   togglePasswordVisibility, updatePasswordStrengthHint, handleSignIn,
   handleForgotPassword, handleResetPassword, handleSignUp, toggleAgentFields,
+  signupAs,
 } from './auth.js';
 
 // Same reasoning as the booking-payment.js/listings.js blocks above: these
@@ -109,6 +110,7 @@ window.handleForgotPassword = handleForgotPassword;
 window.handleResetPassword = handleResetPassword;
 window.handleSignOut = handleSignOut;
 window.toggleAgentFields = toggleAgentFields;
+window.signupAs = signupAs;
 
 // Landlord Portal (WI-22 extraction out of this file -- see landlord.js's
 // own header comment for the full rationale, including why closeLandlordPortal()
@@ -132,7 +134,7 @@ import {
   ldpUploadVerificationFile, ldpDeleteDocument,
   ldpOpenThread, ldpCloseMobileThread, ldpSendMsg,
   resetLandlordPortalCaches, getLandlordAIContext,
-ldpRefreshActivity,
+ldpRefreshActivity, ldpToggleVacantOnly,
 } from './landlord.js';
 
 // Same reasoning as the booking-payment.js/listings.js/auth.js blocks above:
@@ -144,6 +146,7 @@ window.ldpNav = ldpNav;
 window.ldpTab = ldpTab;
 window.ldpToast = ldpToast;
 window.ldpSearch = ldpSearch;
+window.ldpToggleVacantOnly = ldpToggleVacantOnly;
 window.ldpSubmitTenant = ldpSubmitTenant;
 window.ldpSubmitMaintenance = ldpSubmitMaintenance;
 window.ldpSaveNotificationPreferences = ldpSaveNotificationPreferences;
@@ -835,7 +838,7 @@ function realPropCard(row){
   var waDigits = normalizeKenyanPhone(row.agent_phone);
   var badgeText = row.type==='rent' ? 'For Rent' : row.type==='land' ? 'Land' : row.type==='stay' ? 'BnB & Stays' : 'For Sale';
   var badgeClass = row.type==='rent' ? 'bbr' : row.type==='land' ? 'bbl' : row.type==='stay' ? 'bby' : 'bbs';
-  var realActMap = {stay:{label:'Book', fn:'OS_stay'}, rent:{label:'Enquire', fn:'ORent'}, buy:{label:'Schedule Viewing', fn:'OBuy'}, land:{label:'Enquire', fn:'ORealLand'}};
+  var realActMap = {stay:{label:'Book', fn:'OS_stay'}, rent:{label:'Enquire', fn:'ORent'}, buy:{label:'Enquire', fn:'OBuy'}, land:{label:'Enquire', fn:'ORealLand'}};
   var realAction = realActMap[row.type];
   var actionBtn = realAction ? '<button class="pcta" onclick="event.stopPropagation();'+realAction.fn+'('+row.id+')">'+realAction.label+'</button>' : '';
   return '<div class="pc" data-pid="'+row.id+'" onclick="showRealListingQuickView('+row.id+')">'
@@ -937,7 +940,7 @@ async function showBuildingQuickView(propertyId){
     if(coverUrl){ mainImg.src=coverUrl; mainImg.style.display='block'; noPhoto.style.display='none'; }
     else { mainImg.style.display='none'; noPhoto.style.display='flex'; }
 
-    var realActMap = {stay:{label:'Book', fn:'OS_stay'}, rent:{label:'Enquire', fn:'ORent'}, buy:{label:'Schedule Viewing', fn:'OBuy'}, land:{label:'Enquire', fn:'ORealLand'}};
+    var realActMap = {stay:{label:'Book', fn:'OS_stay'}, rent:{label:'Enquire', fn:'ORent'}, buy:{label:'Enquire', fn:'OBuy'}, land:{label:'Enquire', fn:'ORealLand'}};
     var unitTypes = building.unit_types || [];
     document.getElementById('bv-unit-types').innerHTML = unitTypes.length
       ? unitTypes.map(function(u){
@@ -1971,13 +1974,24 @@ window.submitRequest = submitRequest;
 
 async function renderRequests(){
   var el=document.getElementById('g-requests');if(!el)return;
+  var headingEl = document.getElementById('rq-list-heading');
+  var isAgent = window.currentUser && window.currentUser.role === 'agent';
+  if(headingEl) headingEl.textContent = isAgent ? 'Active Requests' : 'Your Requests';
+
+  if(!window.currentUser){
+    el.innerHTML = '<div style="background:var(--sur2);border-radius:var(--r);padding:16px;border:1px solid var(--bdr);font-size:13px;color:var(--stone);">Sign in to see your submitted requests and have agents reach out.</div>';
+    return;
+  }
+
   var rows = [];
   try{
-    var res = await fetch('/api/requests');
+    var res = await fetch('/api/requests', { headers:{ Authorization:'Bearer '+localStorage.getItem('omari_token') } });
     if(res.ok) rows = await res.json();
   } catch(err){ console.error('Failed to load requests:', err); }
   if(rows.length===0){
-    el.innerHTML = '<div style="background:var(--sur2);border-radius:var(--r);padding:16px;border:1px solid var(--bdr);font-size:13px;color:var(--stone);">No open requests right now — be the first to submit one.</div>';
+    el.innerHTML = '<div style="background:var(--sur2);border-radius:var(--r);padding:16px;border:1px solid var(--bdr);font-size:13px;color:var(--stone);">'
+      + (isAgent ? 'No open requests right now.' : 'No requests yet — submit one and agents will be notified.')
+      + '</div>';
     return;
   }
   el.innerHTML=rows.map(function(r){
@@ -1997,6 +2011,11 @@ async function renderRequests(){
   }).join('');
 }
 window.renderRequests = renderRequests;
+// Reached by agent-crm.js's own requests-tab renderer the same way every
+// other leaf module reaches an app.js-owned function -- these two are pure
+// formatting helpers with no reason to duplicate.
+window.requestSummary = requestSummary;
+window.requestBudgetLabel = requestBudgetLabel;
 
 // BOOKING_STATUS_PILL/BOOKING_STATUS_LABEL, bookingFields()/bookingActions(),
 // openCancelModal(), renderBookings() and confirmCancelBooking() -- the "My
@@ -4125,6 +4144,7 @@ window.calcMortg=calcMortg;
 window.openRev=openRev;
 window.CM=CM;
 window.OM2=OM2;
+window.toggleTheme=toggleTheme;
 window.rg=rg;
 window.renderAll=renderAll;
 window.renderHomeAgents=renderHomeAgents;

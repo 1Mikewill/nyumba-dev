@@ -13,6 +13,21 @@
 export function OM2(id){document.getElementById(id).classList.add('op');document.body.style.overflow='hidden';}
 export function CM(id){document.getElementById(id).classList.remove('op');document.body.style.overflow='';}
 
+// Dark-mode toggle. The no-flash inline script in index.html's <head>
+// already applies a saved choice before first paint -- this just handles
+// the live, in-session flip and persists it the same way. Toggling off an
+// explicit choice back to "follow the OS" isn't exposed here: a plain
+// on/off switch matching the two-state icon it's attached to is simpler
+// than a three-state control, and most visitors who bother to toggle want
+// a definite choice remembered, not a path back to "system default".
+export function toggleTheme(){
+  var html = document.documentElement;
+  var current = html.getAttribute('data-theme') || (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+  var next = current === 'dark' ? 'light' : 'dark';
+  html.setAttribute('data-theme', next);
+  try{ localStorage.setItem('omari_theme', next); }catch(e){}
+}
+
 // Toast notification (called 80+ times across the app).
 export function T(msg){
   var t=document.getElementById('toast');

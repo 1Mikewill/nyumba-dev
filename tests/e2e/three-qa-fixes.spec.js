@@ -84,5 +84,5 @@ test('Map Search\'s primary action button opens the real booking/enquiry flow fo
   // button reaches the real booking flow instead of doing nothing: T()
   // renders its toast into #toast-container (or similar), so this asserts on
   // the actual message text rather than a specific container selector.
-  await expect(page.getByText('Please sign in to schedule a viewing', { exact: false })).toBeVisible({ timeout: 5000 });
+  await expect(page.getByText('Please sign in to enquire', { exact: false })).toBeVisible({ timeout: 5000 });
 });

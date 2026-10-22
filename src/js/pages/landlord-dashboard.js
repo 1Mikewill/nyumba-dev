@@ -139,6 +139,7 @@ export function renderLandlordDashboardPage() {
               <span style="color:var(--stone);font-size:13px">🔍</span>
               <input type="text" placeholder="Search properties, tenants…" oninput="ldpSearch(this.value)">
             </div>
+            <div class="ldp-icon-btn" onclick="toggleTheme()" title="Toggle dark mode"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg></div>
             <div class="ldp-icon-btn" id="ldp-notif-btn" onclick="ldpToggleNotifications(event)">
               🔔<div class="ldp-dot" id="ldp-notif-dot" style="display:none;"></div>
               <div class="ldp-notif-panel" id="ldp-notif-panel" onclick="event.stopPropagation()">
@@ -425,6 +426,7 @@ export function renderLandlordDashboardPage() {
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;">
               <div><div style="font-family:'Playfair Display',serif;font-size:22px;font-weight:700;color:var(--dark);">My Properties</div><div style="font-size:12px;color:var(--stone);margin-top:2px;" id="ldp-props-sub">Loading…</div></div>
               <div style="display:flex;gap:8px;">
+                <button class="ldp-toggle-btn" id="ldp-vacant-only-btn" onclick="ldpToggleVacantOnly()">Vacant only</button>
                 <button class="ldp-btn-gold" onclick="openAddBuildingModal()">🏢 Add a Property</button>
               </div>
               <input type="file" id="ldp-verify-file-input" style="display:none;" accept=".pdf,.jpg,.jpeg,.png,.doc,.docx" onchange="ldpUploadVerificationFile(this.files[0]);this.value=''">
