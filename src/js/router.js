@@ -57,6 +57,14 @@ import { ensureGoogleMapsLoaded } from './maps-loader.js';
 function SP(id,btn){
   // The old account page is gone. Account lands on the signed-in user's dashboard, and guests go to sign-in.
   if(id==='account') id = window.currentUser ? dashboardPageForRole(window.currentUser.role) : 'signin';
+  // A signed-in user landing on signup/signin (e.g. a "Get Started as a
+  // Landlord" card for a role they don't hold) should bounce to their own
+  // dashboard, not see a blank create-account form under their own session --
+  // same reasoning as the 'account' redirect just above.
+  if((id==='signup'||id==='signin') && window.currentUser){
+    T("You're already signed in as "+window.currentUser.name);
+    return SP(dashboardPageForRole(window.currentUser.role));
+  }
   var requiredRole = ROLE_DASHBOARD_PAGES[id];
   if(requiredRole){
     if(!window.currentUser){ T('Sign in to view this page'); return SP('signin'); }
