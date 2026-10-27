@@ -733,6 +733,8 @@ export async function submitEARBLicence() {
   const issue  = document.getElementById('earb-issue')?.value;
   const expiry = document.getElementById('earb-expiry')?.value;
   if (!num) { T('Please enter your EARB licence number'); return; }
+  const btn = document.getElementById('earb-submit-btn');
+  if (btn) { btn.disabled = true; btn.textContent = 'Submitting…'; }
   try {
     const res = await fetch('/api/crm/licence', {
       method: 'POST', headers: crmAuthHeaders(),
@@ -745,6 +747,8 @@ export async function submitEARBLicence() {
   } catch (err) {
     console.error('Failed to submit EARB licence:', err);
     T('Unable to submit — check your connection');
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = 'Submit for Verification →'; }
   }
 }
 
@@ -806,7 +810,14 @@ export function runCMAReport() {
   const location = document.getElementById('cma-location')?.value;
   if (!location) { T('Please select a location'); return; }
 
-  // Mock market data
+  // Mock market data -- deliberately still mock, not an oversight. This
+  // panel used to invite agents to share these numbers with real clients,
+  // which meant handing out fabricated figures as if real; the UI now
+  // labels it clearly as sample-only until it's rebuilt on real listings
+  // data (real avg price/rent/comps from the DB, a real PDF export --
+  // "12-month trend" specifically can't become real without a price-history
+  // table this schema doesn't have yet). See the CMA scope discussion for
+  // the planned real version.
   const data = {
     'Kilimani':    { avg_psm: 131000, avg_rent: 95000, trend: '+3.2%', listings: 47, type: 'Apartment' },
     'Westlands':   { avg_psm: 208000, avg_rent: 140000, trend: '-1.4%', listings: 62, type: 'Apartment' },
@@ -826,7 +837,8 @@ export function runCMAReport() {
     el.style.display = '';
     el.innerHTML = `
       <div style="background:var(--sur2);border-radius:10px;padding:14px;">
-        <div style="font-weight:700;font-size:13px;margin-bottom:12px;">📊 CMA Report — ${location}</div>
+        <div style="font-weight:700;font-size:13px;margin-bottom:4px;">📊 CMA Preview — ${location}</div>
+        <div style="font-size:11px;font-weight:700;color:#A8882B;margin-bottom:10px;">⚠️ Sample figures, not real market data</div>
         <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-bottom:10px;">
           <div style="text-align:center;background:var(--sur);border-radius:8px;padding:10px;">
             <div style="font-size:11px;color:var(--stone);margin-bottom:4px;">Avg. Price/m²</div>
@@ -841,8 +853,8 @@ export function runCMAReport() {
             <div style="font-weight:700;font-size:14px;color:${trendColor};">${d.trend}</div>
           </div>
         </div>
-        <div style="font-size:12px;color:var(--stone);">${d.listings} active listings · Dominant type: ${d.type} · Data: OMARI Market Index Q2 2026</div>
-        <button onclick="T('CMA report downloaded as PDF — share with your client')" style="margin-top:12px;padding:7px 14px;font-size:12px;background:var(--dark);color:var(--cream);border:none;border-radius:7px;cursor:pointer;font-weight:600;">📄 Download PDF Report →</button>
+        <div style="font-size:12px;color:var(--stone);">${d.listings} active listings (sample) · Dominant type: ${d.type}</div>
+        <button onclick="T('PDF export isn\\'t built yet — this is a preview only')" style="margin-top:12px;padding:7px 14px;font-size:12px;background:var(--sur);color:var(--stone);border:1px solid var(--bdr);border-radius:7px;cursor:pointer;font-weight:600;">📄 Download PDF Report (coming soon)</button>
       </div>`;
   }
   const compsEl = document.getElementById('cma-comparables');

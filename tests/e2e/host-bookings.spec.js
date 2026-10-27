@@ -60,8 +60,13 @@ test.describe('Host Dashboard — Bookings and notifications', () => {
     // The preference checkbox: defaults on, and actually persists when toggled.
     const pref = page.locator('#hd-pref-new_booking_received');
     await expect(pref).toBeChecked({ timeout: 10000 });
+    const preferenceSave = page.waitForResponse(response =>
+      response.url().includes('/api/stays/ext/host-dashboard/notification-preferences')
+      && response.request().method() === 'PUT',
+    );
     await pref.uncheck();
-    await page.waitForTimeout(300); // let the PUT land
+    const saveResponse = await preferenceSave;
+    expect(saveResponse.ok()).toBe(true);
     const prefRow = await db('notification_preferences').where({ user_id: hostReg.user.id }).first();
     expect(prefRow.new_booking_received).toBe(false);
 
