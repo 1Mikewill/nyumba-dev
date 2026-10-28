@@ -584,7 +584,7 @@ function renderAll(){
   // setTgl() (Properties) and the SP() page-show hooks (Land, Stays).
   loadBookProviders(); renderAgents();
   renderHomeAgents(); renderWish(); renderRecentlyViewed();
-  renderRequests(); renderMsgThreads();
+  renderRequests();
   loadPlatformStats();
 }
 
