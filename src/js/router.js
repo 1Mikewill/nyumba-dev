@@ -65,6 +65,10 @@ function SP(id,btn){
     T("You're already signed in as "+window.currentUser.name);
     return SP(dashboardPageForRole(window.currentUser.role));
   }
+  if(id==='messages' && !window.currentUser){
+    T('Sign in to view your messages');
+    return SP('signin');
+  }
   var requiredRole = ROLE_DASHBOARD_PAGES[id];
   if(requiredRole){
     if(!window.currentUser){ T('Sign in to view this page'); return SP('signin'); }
@@ -109,7 +113,7 @@ function SP(id,btn){
   if(id==='bookings')        renderBookings();
   if(id==='home')            window.renderRecentlyViewed();
   if(id==='land')            loadListingsGrid('g-land', 'land', null, null, 'land parcels');
-  if(id==='messages')        { if(typeof window.renderMsgThreads==='function'){ window.renderMsgThreads(); window.openThread('t1', false); } }
+  if(id==='messages')        { if(typeof window.renderMsgThreads==='function') window.renderMsgThreads(); }
   if(id==='requests')        { if(typeof window.renderRequests==='function') window.renderRequests(); }
   if(id==='user-dashboard')  { if(typeof renderUserDashboardPage==='function') renderUserDashboardPage(); }
   if(id==='agent-dashboard') {
@@ -325,7 +329,7 @@ document.addEventListener('click', function(e){
     // race, not because they actually lack access. ROLE_DASHBOARD_PAGES is a
     // `var` defined later in the file but already assigned by the time this
     // async callback actually runs (same reasoning as the comment below).
-    if (typeof ROLE_DASHBOARD_PAGES !== 'undefined' && ROLE_DASHBOARD_PAGES[route.id]) {
+    if ((typeof ROLE_DASHBOARD_PAGES !== 'undefined' && ROLE_DASHBOARD_PAGES[route.id]) || route.id === 'messages') {
       await restoreSession(); // imported from auth.js -- a live binding, always safely callable here
     }
     if (route.id === 'properties') {
@@ -340,13 +344,14 @@ document.addEventListener('click', function(e){
   else setTimeout(dispatch, 0); // defer -- module scripts run before later const/let declarations in this same file are initialized
 })();
 
-window.addEventListener('popstate', function(){
+window.addEventListener('popstate', async function(){
   const route = pathToRoute(window.location.pathname);
   if (route.id === 'properties') {
     setPropertyCountyFilter(route.county);
     SP('properties');
     setTgl(route.mode || 'buy');
   } else {
+    if (route.id === 'messages') await restoreSession();
     SP(route.id);
   }
 });

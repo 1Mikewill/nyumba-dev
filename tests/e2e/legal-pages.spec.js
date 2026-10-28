@@ -8,6 +8,8 @@ import { test, expect } from '@playwright/test';
 
 test('Privacy Policy opens a real modal with real content, not a toast', async ({ page }) => {
   await page.goto('/');
+  await page.evaluate(() => window.SP('home'));
+  await expect(page.locator('#ft')).toBeVisible();
   await page.getByText('Privacy Policy', { exact: true }).click();
   await expect(page.locator('#m-privacy')).toBeVisible();
   await expect(page.locator('#m-privacy')).toContainText('Data Protection Act');
@@ -16,6 +18,8 @@ test('Privacy Policy opens a real modal with real content, not a toast', async (
 
 test('Terms of Service opens a real modal with real content, not a toast', async ({ page }) => {
   await page.goto('/');
+  await page.evaluate(() => window.SP('home'));
+  await expect(page.locator('#ft')).toBeVisible();
   await page.getByText('Terms of Service', { exact: true }).click();
   await expect(page.locator('#m-terms')).toBeVisible();
   await expect(page.locator('#m-terms')).toContainText('Governing Law');

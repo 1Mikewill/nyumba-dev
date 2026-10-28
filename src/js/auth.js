@@ -198,7 +198,7 @@ export function updateNavAuthButton(){
   // listed, or to be notified about yet. Mirrors each desktop id with its
   // mobile-menu equivalent (the old mobile menu was a flat, unfiltered list --
   // same items, just never gated the way their desktop counterparts already were).
-  ['nl-wishlist', 'nav-bookings-btn', 'nav-list-btn', 'notif-btn', 'nav-agentcrm-btn',
+  ['nl-wishlist', 'nav-bookings-btn', 'nav-messages-btn', 'nav-list-btn', 'notif-btn', 'nav-agentcrm-btn',
    'nav-wishlist-mobile', 'nav-bookings-btn-mobile', 'nav-list-btn-mobile', 'nav-agentcrm-btn-mobile',
    'nav-alerts-mobile', 'nav-requests-mobile', 'nav-messages-mobile', 'nav-profile-btn-mobile'].forEach(function(id){
     const el = document.getElementById(id);

@@ -20,7 +20,7 @@ import avatarRoutes      from './routes/avatars.js';
 import bookingsRoutes    from './routes/bookings.js';
 import alertsRoutes      from './routes/alerts.js';
 import enquiriesRoutes   from './routes/enquiries.js';
-import messagesRoutes    from './routes/messages.js';
+import messagesRoutes, { setMessagesSocketIO } from './routes/messages.js';
 import maintenanceRoutes from './routes/maintenance.js';
 import crmRoutes        from './routes/crm.js';
 import svcMktRoutes, { setBookingSocketIO } from './routes/services_market.js';
@@ -238,6 +238,7 @@ async function start() {
   });
   const socketIO = initSockets(server);
   setBookingSocketIO(socketIO);
+  setMessagesSocketIO(socketIO);
   setOpsSocketIO(socketIO);
 
   // Releases rent_payment (net_t_plus_1) and booking_payment (check_in) holds
