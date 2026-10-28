@@ -46,6 +46,8 @@ export function initSockets(httpServer) {
   io.use(authenticateSocket);
 
   io.on('connection', socket => {
+    socket.join(`user:${socket.user.id}`);
+
     socket.on('booking:join', async (bookingId, ack) => {
       try {
         if (!(await userCanJoinBooking(socket.user, bookingId))) {

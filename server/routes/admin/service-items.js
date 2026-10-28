@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { db } from '../../db.js';
 import { computeListSummary, logAdminAction } from './helpers.js';
 import { reportError } from '../../errors.js';
+import { emitAdminDecision } from './realtime.js';
 
 const router = Router();
 
@@ -44,8 +45,10 @@ router.patch('/service-items/:id/status', async (req, res) => {
     }
     const item = await db('provider_services').where({ id: req.params.id }).first();
     if (!item) return res.status(404).json({ error: 'Service item not found' });
+    const provider = await db('service_providers').where({ id: item.provider_id }).first();
     await db('provider_services').where({ id: req.params.id }).update({ status, updated_at: new Date() });
     await logAdminAction(db, req.user.id, 'service_item.status', 'service_item', item.id, { from: item.status, to: status });
+    if (item.status !== status) emitAdminDecision(provider?.user_id, 'service_item', item.id, status);
     res.json({ message: `Item marked ${status}` });
   } catch (err) { reportError(err, { route: 'PATCH /api/admin/service-items/:id/status', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });

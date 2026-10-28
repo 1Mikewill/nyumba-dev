@@ -30,7 +30,7 @@ import geocodeRoutes    from './routes/geocode.js';
 import mpesaRoutes       from './routes/mpesa.js';
 import payoutsRoutes     from './routes/payouts.js';
 import landlordRoutes    from './routes/landlord.js';
-import adminRoutes       from './routes/admin/index.js';
+import adminRoutes, { setAdminDecisionSocketIO } from './routes/admin/index.js';
 import savedPropertiesRoutes from './routes/saved-properties.js';
 import recentlyViewedRoutes  from './routes/recently-viewed.js';
 import requestsRoutes from './routes/requests.js';
@@ -239,6 +239,7 @@ async function start() {
   const socketIO = initSockets(server);
   setBookingSocketIO(socketIO);
   setOpsSocketIO(socketIO);
+  setAdminDecisionSocketIO(socketIO);
 
   // Releases rent_payment (net_t_plus_1) and booking_payment (check_in) holds
   // once their maturity condition arrives. Hold periods here are measured in

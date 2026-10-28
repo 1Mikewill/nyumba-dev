@@ -386,9 +386,12 @@ export async function loadAndRenderHostProperties() {
       ? '<div style="background:var(--sur);border:1px solid var(--bdr);border-radius:var(--rl);margin-bottom:16px;overflow:hidden;">'
         + '<table class="ldp-table"><tbody>' + standalone.map(function(l) {
             const lStatus = l.status === 'live' ? 'Active' : l.status === 'pending' ? 'Pending Review' : l.status;
-            return '<tr><td>🏠 ' + escapeHtml(l.title) + '</td>'
-              + '<td>KES ' + Number(l.price).toLocaleString() + '/night</td>'
-              + '<td><span class="ldp-pill ' + (l.status === 'live' ? 'high' : 'mid') + '"><span class="ldp-dot2"></span>' + lStatus + '</span></td>'
+          const verificationStatus = l.verification_tier && l.verification_tier !== 'unverified'
+            ? ' · Ownership ' + (l.verification_tier === 'verified' ? 'verified' : l.verification_tier === 'rejected' ? 'verification rejected' : 'verification pending')
+            : '';
+          return '<tr><td>🏠 ' + escapeHtml(l.title) + '</td>'
+            + '<td>KES ' + Number(l.price).toLocaleString() + '/night</td>'
+            + '<td><span class="ldp-pill ' + (l.status === 'live' ? 'high' : 'mid') + '"><span class="ldp-dot2"></span>' + lStatus + '</span>' + escapeHtml(verificationStatus) + '</td>'
             + '</tr>';
           }).join('') + '</tbody></table>'
       + '</div>'
@@ -401,9 +404,12 @@ export async function loadAndRenderHostProperties() {
         + escapeHtml(b.county || '') + "','" + escapeHtml(b.town || '') + "')";
       var unitRows = units.map(function(u) {
         var uStatus = u.status === 'live' ? 'Active' : u.status === 'pending' ? 'Pending Review' : u.status;
+        var verificationStatus = u.verification_tier && u.verification_tier !== 'unverified'
+          ? ' · Ownership ' + (u.verification_tier === 'verified' ? 'verified' : u.verification_tier === 'rejected' ? 'verification rejected' : 'verification pending')
+          : '';
         return '<tr><td style="padding-left:24px;">' + escapeHtml(u.unit_type || u.title) + '</td>'
           + '<td>KES ' + Number(u.price).toLocaleString() + '/night</td>'
-          + '<td><span class="ldp-pill ' + (u.status === 'live' ? 'high' : 'mid') + '"><span class="ldp-dot2"></span>' + uStatus + '</span></td>'
+          + '<td><span class="ldp-pill ' + (u.status === 'live' ? 'high' : 'mid') + '"><span class="ldp-dot2"></span>' + uStatus + '</span>' + escapeHtml(verificationStatus) + '</td>'
         + '</tr>';
       }).join('');
       return '<div style="background:var(--sur);border:1px solid var(--bdr);border-radius:var(--rl);margin-bottom:16px;overflow:hidden;">'

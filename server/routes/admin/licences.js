@@ -3,6 +3,7 @@ import { db } from '../../db.js';
 import { notifyUser } from '../../notify.js';
 import { computeListSummary, logAdminAction } from './helpers.js';
 import { reportError } from '../../errors.js';
+import { emitAdminDecision } from './realtime.js';
 
 const router = Router();
 
@@ -69,6 +70,7 @@ router.patch('/agent-licences/:id/status', async (req, res) => {
     // second connection while this one was still held, which deadlocked the
     // whole API under concurrent approvals.
     let sendPush;
+    let agentUserId;
     await db.transaction(async trx => {
       await trx('agent_licences').where({ id: req.params.id }).update({
         status,
@@ -78,12 +80,14 @@ router.patch('/agent-licences/:id/status', async (req, res) => {
       await trx('agents').where({ id: licence.agent_id }).update({ verified: status === 'verified' });
       await logAdminAction(trx, req.user.id, 'agent_licence.status', 'agent_licence', licence.id, { from: licence.status, to: status, rejection_reason: rejection_reason || null });
       const agent = await trx('agents').where({ id: licence.agent_id }).first();
+      agentUserId = agent?.user_id;
       sendPush = await notifyUser(trx, {
-        userId: agent?.user_id, type: 'agent_licence_status', link: 'agent-dashboard',
+        userId: agentUserId, type: 'agent_licence_status', link: 'agent-dashboard',
         text: `Your EARB licence submission was marked ${status}${status === 'rejected' ? ' — check it for details' : ''}.`,
       });
     });
     await sendPush?.();
+    if (licence.status !== status) emitAdminDecision(agentUserId, 'agent_licence', licence.id, status);
     res.json({ message: `Licence marked ${status}` });
   } catch (err) { reportError(err, { route: 'PATCH /api/admin/agent-licences/:id/status', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
