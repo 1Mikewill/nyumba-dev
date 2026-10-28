@@ -117,6 +117,7 @@ function SP(id,btn){
   if(id==='requests')        { if(typeof window.renderRequests==='function') window.renderRequests(); }
   if(id==='user-dashboard')  { if(typeof renderUserDashboardPage==='function') renderUserDashboardPage(); }
   if(id==='agent-dashboard') {
+    if(typeof window.watchOwnerDecisionUpdates==='function') window.watchOwnerDecisionUpdates();
     if(typeof renderAgentDashboardPage==='function') renderAgentDashboardPage();
     if(typeof window.renderAgentDashboard==='function') window.renderAgentDashboard();
     // #agent-portal is a fixed full-screen overlay (see main.css) hidden
@@ -142,6 +143,7 @@ function SP(id,btn){
     }
   }
   if(id==='landlord-dashboard') {
+    if(typeof window.watchOwnerDecisionUpdates==='function') window.watchOwnerDecisionUpdates();
     if(typeof renderLandlordDashboardPage==='function') renderLandlordDashboardPage();
     if(typeof openLandlordPortal==='function') openLandlordPortal(true);
     // #landlord-portal is a fixed full-screen overlay (see main.css) hidden
@@ -157,6 +159,7 @@ function SP(id,btn){
   // .open is present) is built fresh by renderHostDashboardPage() above, so
   // it must have already run before this toggles it open.
   if(id==='host-dashboard') {
+    if(typeof window.watchOwnerDecisionUpdates==='function') window.watchOwnerDecisionUpdates();
     if(typeof renderHostDashboardPage==='function') renderHostDashboardPage();
     if(typeof window.loadHostDashboard==='function') window.loadHostDashboard();
     if(typeof loadAndRenderHostProperties==='function') loadAndRenderHostProperties();
@@ -200,6 +203,7 @@ function SP(id,btn){
     }
   }
   if(id==='provider-dashboard') {
+    if(typeof window.watchOwnerDecisionUpdates==='function') window.watchOwnerDecisionUpdates();
     var pdRoot = document.getElementById('provider-dashboard');
     var pdAlreadyRendered = pdRoot && pdRoot.dataset.rendered === '1';
     if(typeof renderProviderDashboardPage==='function') renderProviderDashboardPage();

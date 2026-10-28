@@ -133,7 +133,7 @@ import {
   ldpDownloadDocument, ldpUploadDocumentFile, ldpStartVerificationUpload,
   ldpUploadVerificationFile, ldpDeleteDocument,
   ldpOpenThread, ldpCloseMobileThread, ldpSendMsg,
-  resetLandlordPortalCaches, getLandlordAIContext,
+  resetLandlordPortalCaches, getLandlordAIContext, refreshLandlordListings, ldpLoadBalance,
 ldpRefreshActivity, ldpToggleVacantOnly,
 } from './landlord.js';
 
@@ -184,6 +184,7 @@ import {
   markViewingStatus, calcCommissionPreview, renderCommissions, recordCommission,
   commWithdraw, commExportCsv, renderPerformance, submitEARBLicence, runCMAReport,
   resetAgentCrmCaches, getAgentAIContext,
+  refreshAgentListings, refreshAgentLicenceStatus, refreshAgentFinance,
 } from './agent-crm.js';
 
 // Same reasoning as the blocks above: these are referenced from inline
@@ -283,6 +284,52 @@ window.requestSvcRefund = requestSvcRefund;
 window.cancelSvcBooking = cancelSvcBooking;
 window.reviewSvcBooking = reviewSvcBooking;
 window.getLiveSocket = getLiveSocket;
+let _ownerDecisionSocket = null;
+function refreshOwnerDataOnDecision(data) {
+  if (!data || !Number.isFinite(Number(data.entityId)) || typeof data.kind !== 'string') return;
+  const role = window.currentUser && window.currentUser.role;
+  const pageActive = function(id) {
+    return document.getElementById(id)?.classList.contains('act');
+  };
+  if (['listing', 'listing_verification'].includes(data.kind)) {
+    if (role === 'host' && pageActive('host-dashboard')) loadAndRenderHostProperties();
+    if (role === 'agent' && pageActive('agent-dashboard')) {
+      refreshAgentListings();
+    }
+    if (role === 'landlord' && pageActive('landlord-dashboard')) refreshLandlordListings();
+  } else if (data.kind === 'property') {
+    if (role === 'host' && pageActive('host-dashboard')) loadAndRenderHostProperties();
+    if (role === 'landlord' && pageActive('landlord-dashboard')) refreshLandlordListings();
+  } else if (data.kind === 'agent_licence') {
+    if (role === 'agent' && pageActive('agent-dashboard')) refreshAgentLicenceStatus();
+  } else if (['service_provider', 'provider_verification', 'service_item'].includes(data.kind)) {
+    if (role === 'provider' && pageActive('provider-dashboard')) loadProviderDashboardData();
+  } else if (data.kind === 'commission') {
+    if (role === 'agent' && pageActive('agent-dashboard')) refreshAgentFinance();
+  } else if (data.kind === 'payout') {
+    if (role === 'provider' && pageActive('provider-dashboard')) pdLoadBalance();
+    if (role === 'landlord' && pageActive('landlord-dashboard')) ldpLoadBalance();
+    if (role === 'agent' && pageActive('agent-dashboard')) refreshAgentFinance();
+    if (role === 'host' && pageActive('host-dashboard') && typeof window.loadHostDashboard === 'function') window.loadHostDashboard();
+    if (pageActive('agent-dashboard') || pageActive('landlord-dashboard')
+        || pageActive('provider-dashboard') || pageActive('host-dashboard')) {
+      T('Your payout status is now ' + data.status + '.');
+    }
+  }
+  if (data.kind === 'service_item' && role === 'provider' && pageActive('provider-dashboard')) {
+    T('A service listing was marked ' + data.status + '.');
+  }
+}
+function watchOwnerDecisionUpdates() {
+  const socket = getLiveSocket();
+  if (!socket) return;
+  if (_ownerDecisionSocket === socket) return;
+  if (_ownerDecisionSocket) _ownerDecisionSocket.off('owner:decision', refreshOwnerDataOnDecision);
+  _ownerDecisionSocket = socket;
+  socket.on('owner:decision', refreshOwnerDataOnDecision);
+}
+window.watchOwnerDecisionUpdates = watchOwnerDecisionUpdates;
+window.watchListingModerationUpdates = watchOwnerDecisionUpdates;
 window.openTracking = openTracking;
 window.closeTracking = closeTracking;
 // initTrackMap/updateProviderMarker/applyTrackStatus/getTrackMapState have

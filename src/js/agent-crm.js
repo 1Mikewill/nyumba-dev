@@ -254,17 +254,33 @@ function renderMyListings() {
   list.innerHTML = CRM_LISTINGS.map(function (row) {
     var st = LISTING_STATUS_STYLE[row.status] || { bg: 'var(--sur2)', color: 'var(--stone)', label: row.status };
     var priceLabel = 'KES ' + Number(row.price).toLocaleString() + (row.type === 'rent' ? '/mo' : row.type === 'stay' ? '/night' : '');
+    var verificationLabel = row.verification_tier === 'verified'
+      ? ' · Ownership verified'
+      : row.verification_tier === 'rejected' ? ' · Ownership verification rejected' : '';
     var cover = row.cover_photo ? '<img src="' + row.cover_photo + '" style="width:64px;height:52px;object-fit:cover;border-radius:8px;flex-shrink:0;">' : '<div style="width:64px;height:52px;border-radius:8px;background:var(--sur2);display:flex;align-items:center;justify-content:center;font-size:20px;flex-shrink:0;">🏠</div>';
     return '<div style="display:flex;align-items:center;gap:14px;background:var(--sur);border:1px solid var(--bdr);border-radius:12px;padding:12px 14px;margin-bottom:10px;">'
       + cover
       + '<div style="flex:1;min-width:0;">'
         + '<div style="font-size:13.5px;font-weight:700;color:var(--dark);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + escapeHtml(row.title) + '</div>'
-        + '<div style="font-size:12px;color:var(--stone);margin-top:2px;">' + escapeHtml(row.town || row.area || '') + (row.county ? ', ' + escapeHtml(row.county) : '') + ' · ' + priceLabel + '</div>'
+        + '<div style="font-size:12px;color:var(--stone);margin-top:2px;">' + escapeHtml(row.town || row.area || '') + (row.county ? ', ' + escapeHtml(row.county) : '') + ' · ' + priceLabel + escapeHtml(verificationLabel) + '</div>'
       + '</div>'
       + '<div style="font-size:11px;font-weight:700;padding:4px 10px;border-radius:20px;background:' + st.bg + ';color:' + st.color + ';white-space:nowrap;">' + st.label + '</div>'
       + '<button class="btn bg" style="font-size:11px;padding:6px 10px;flex-shrink:0;" onclick="openShareModal(' + row.id + ')" title="Share this listing">📢 Share</button>'
     + '</div>';
   }).join('');
+}
+
+export async function refreshAgentListings() {
+  try {
+    const res = await fetch('/api/listings/mine', { headers: crmAuthHeaders() });
+    if (!res.ok) throw new Error(`Request failed (${res.status})`);
+    CRM_LISTINGS = await res.json();
+    CRM_LISTINGS.forEach(function (l) { getPropertyCache()[l.id] = l; });
+    renderMyListings();
+  } catch (err) {
+    console.error('Failed to refresh agent listings:', err);
+    T('Unable to refresh your listings — check your connection');
+  }
 }
 
 function agpUpdateBadges() {
@@ -760,6 +776,18 @@ async function loadEARBStatus() {
     console.error('Failed to load licence status:', err);
     renderEARBStatus({ status: 'not_registered' });
   }
+}
+
+export function refreshAgentLicenceStatus() {
+  return loadEARBStatus();
+}
+
+export async function refreshAgentFinance() {
+  await loadCRMData(true);
+  renderCommissions();
+  await commLoadBalance();
+  const performancePanel = document.getElementById('crm-panel-performance');
+  if (performancePanel && performancePanel.style.display !== 'none') renderPerformance();
 }
 
 const EARB_STATUS_UI = {

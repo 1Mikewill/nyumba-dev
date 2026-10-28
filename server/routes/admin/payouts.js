@@ -5,6 +5,7 @@ import { notifyUser } from '../../notify.js';
 import { initiateB2C } from '../../mpesaB2C.js';
 import { computeListSummary, logAdminAction } from './helpers.js';
 import { reportError } from '../../errors.js';
+import { emitAdminDecision } from './realtime.js';
 
 const router = Router();
 
@@ -66,6 +67,7 @@ router.patch('/payouts/:id/approve', async (req, res) => {
         userId: payout.requested_by, type: 'payout_status', link: 'my-dashboard',
         text: `Your KES ${Number(payout.amount).toLocaleString()} ${label} failed to send and the funds were released back to your balance.`,
       });
+      emitAdminDecision(payout.requested_by, 'payout', payout.id, 'failed');
       return res.status(502).json({ error: 'Approved, but B2C initiation failed -- funds released back to the requester', details: err.message });
     }
     await logAdminAction(db, req.user.id, 'payout.approve', 'payout_request', payout.id, { amount: payout.amount, kind: payout.kind });
@@ -73,6 +75,7 @@ router.patch('/payouts/:id/approve', async (req, res) => {
       userId: payout.requested_by, type: 'payout_status', link: 'my-dashboard',
       text: `Your KES ${Number(payout.amount).toLocaleString()} ${label} was approved and is on its way.`,
     });
+    emitAdminDecision(payout.requested_by, 'payout', payout.id, 'processing');
     res.json({ message: isRefund ? 'Refund approved and initiated' : 'Payout approved and initiated' });
   } catch (err) { reportError(err, { route: 'PATCH /api/admin/payouts/:id/approve', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
@@ -99,6 +102,7 @@ router.patch('/payouts/:id/reject', async (req, res) => {
       userId: payout.requested_by, type: 'payout_status', link: 'my-dashboard',
       text: `Your KES ${Number(payout.amount).toLocaleString()} ${label} was rejected and the funds were released back to your balance.`,
     });
+    emitAdminDecision(payout.requested_by, 'payout', payout.id, 'rejected');
     res.json({ message: payout.kind === 'refund' ? 'Refund rejected and funds released' : 'Payout rejected and funds released' });
   } catch (err) { reportError(err, { route: 'PATCH /api/admin/payouts/:id/reject', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });

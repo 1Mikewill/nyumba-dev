@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { db } from '../../db.js';
 import { computeListSummary, logAdminAction } from './helpers.js';
 import { reportError } from '../../errors.js';
+import { emitAdminDecision } from './realtime.js';
 
 const router = Router();
 
@@ -43,6 +44,7 @@ router.patch('/properties/:id/status', async (req, res) => {
     if (!property) return res.status(404).json({ error: 'Property not found' });
     await db('properties').where({ id: req.params.id }).update({ status, updated_at: new Date() });
     await logAdminAction(db, req.user.id, 'property.status', 'property', property.id, { from: property.status, to: status });
+    if (property.status !== status) emitAdminDecision(property.agent_id, 'property', property.id, status);
     res.json({ message: `Property marked ${status}` });
   } catch (err) { reportError(err, { route: 'PATCH /api/admin/properties/:id/status', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });

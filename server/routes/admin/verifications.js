@@ -6,6 +6,7 @@ import { db } from '../../db.js';
 import { notifyUser } from '../../notify.js';
 import { computeListSummary, logAdminAction } from './helpers.js';
 import { reportError } from '../../errors.js';
+import { emitAdminDecision } from './realtime.js';
 
 const router = Router();
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -71,6 +72,9 @@ router.patch('/listing-verifications/:id/status', async (req, res) => {
       });
     });
     await sendPush?.();
+    if (verification.status !== status) {
+      emitAdminDecision(verification.submitted_by, 'listing_verification', verification.listing_id, status);
+    }
     res.json({ message: `Verification marked ${status}` });
   } catch (err) { reportError(err, { route: 'PATCH /api/admin/listing-verifications/:id/status', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });

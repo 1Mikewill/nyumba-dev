@@ -909,7 +909,7 @@ export function ldpCollectRentMpesa(id) {
 }
 
 // ── Balance / Withdraw (payment ledger) ───────────────────────
-async function ldpLoadBalance() {
+export async function ldpLoadBalance() {
   try {
     const res = await fetch('/api/payouts/balance', { headers: crmAuthHeaders() });
     if (!res.ok) return;
@@ -1285,6 +1285,25 @@ function ldpRenderProperties() {
   +'</tbody></table></div>';
 }
 
+export async function refreshLandlordListings() {
+  try {
+    const [listingsRes, buildingsRes] = await Promise.all([
+      fetch('/api/listings/mine', { headers: crmAuthHeaders() }),
+      fetch('/api/properties/mine', { headers: crmAuthHeaders() }),
+    ]);
+    if (!listingsRes.ok || !buildingsRes.ok) {
+      throw new Error(`Request failed (${listingsRes.status}, ${buildingsRes.status})`);
+    }
+    LDP_PROPERTIES = await listingsRes.json();
+    LDP_BUILDINGS = await buildingsRes.json();
+    LDP_PROPERTIES.forEach(function (p) { getPropertyCache()[p.id] = p; });
+    ldpRenderProperties();
+  } catch (err) {
+    console.error('Failed to refresh landlord listings:', err);
+    ldpToast('Unable to refresh your listings — check your connection');
+  }
+}
+
 // A plain, ungrouped listing (property_id is null) -- rendered identically
 // to before this file supported buildings at all, so nothing already
 // working changes for a landlord with no multi-unit-type buildings.
@@ -1321,7 +1340,10 @@ function ldpRenderBuildingRows(building, units) {
   var addUnitBtn = building
     ? '<span class="ldp-card-act" onclick="openAddUnitTypeModal('+building.id+',\''+escapeHtml(title).replace(/'/g,"\\'")+'\',\''+escapeHtml(building.county||'')+'\',\''+escapeHtml(building.town||'')+'\')">+ Add Unit Type</span>'
     : '';
-  var heading = '<tr style="background:var(--sur2);"><td colspan="5"><div style="display:flex;justify-content:space-between;align-items:center;"><div><div class="ldp-prop-name">🏢 '+escapeHtml(title)+'</div><div class="ldp-prop-loc">📍 '+escapeHtml(loc)+'</div></div>'+addUnitBtn+'</div></td></tr>';
+  var buildingStatus = building
+    ? '<span class="ldp-pill '+(building.status==='live'?'high':'mid')+'">'+(building.status==='live'?'Active':building.status==='pending'?'Pending Review':escapeHtml(building.status))+'</span>'
+    : '';
+  var heading = '<tr style="background:var(--sur2);"><td colspan="5"><div style="display:flex;justify-content:space-between;align-items:center;"><div><div class="ldp-prop-name">🏢 '+escapeHtml(title)+'</div><div class="ldp-prop-loc">📍 '+escapeHtml(loc)+'</div></div><div style="display:flex;align-items:center;gap:10px;">'+buildingStatus+addUnitBtn+'</div></div></td></tr>';
   var rows = units.map(function(p) {
     var occupiedCount = LDP_TENANTS.filter(function(t) { return t.listing_id === p.id && t.status === 'active'; }).length;
     var capacity = p.unit_count || 1;
