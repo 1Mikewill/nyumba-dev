@@ -65,6 +65,10 @@ function SP(id,btn){
     T("You're already signed in as "+window.currentUser.name);
     return SP(dashboardPageForRole(window.currentUser.role));
   }
+  if(id==='messages' && !window.currentUser){
+    T('Sign in to view your messages');
+    return SP('signin');
+  }
   var requiredRole = ROLE_DASHBOARD_PAGES[id];
   if(requiredRole){
     if(!window.currentUser){ T('Sign in to view this page'); return SP('signin'); }
@@ -109,10 +113,11 @@ function SP(id,btn){
   if(id==='bookings')        renderBookings();
   if(id==='home')            window.renderRecentlyViewed();
   if(id==='land')            loadListingsGrid('g-land', 'land', null, null, 'land parcels');
-  if(id==='messages')        { if(typeof window.renderMsgThreads==='function'){ window.renderMsgThreads(); window.openThread('t1', false); } }
+  if(id==='messages')        { if(typeof window.renderMsgThreads==='function') window.renderMsgThreads(); }
   if(id==='requests')        { if(typeof window.renderRequests==='function') window.renderRequests(); }
   if(id==='user-dashboard')  { if(typeof renderUserDashboardPage==='function') renderUserDashboardPage(); }
   if(id==='agent-dashboard') {
+    if(typeof window.watchOwnerDecisionUpdates==='function') window.watchOwnerDecisionUpdates();
     if(typeof renderAgentDashboardPage==='function') renderAgentDashboardPage();
     if(typeof window.renderAgentDashboard==='function') window.renderAgentDashboard();
     // #agent-portal is a fixed full-screen overlay (see main.css) hidden
@@ -138,6 +143,7 @@ function SP(id,btn){
     }
   }
   if(id==='landlord-dashboard') {
+    if(typeof window.watchOwnerDecisionUpdates==='function') window.watchOwnerDecisionUpdates();
     if(typeof renderLandlordDashboardPage==='function') renderLandlordDashboardPage();
     if(typeof openLandlordPortal==='function') openLandlordPortal(true);
     // #landlord-portal is a fixed full-screen overlay (see main.css) hidden
@@ -153,6 +159,7 @@ function SP(id,btn){
   // .open is present) is built fresh by renderHostDashboardPage() above, so
   // it must have already run before this toggles it open.
   if(id==='host-dashboard') {
+    if(typeof window.watchOwnerDecisionUpdates==='function') window.watchOwnerDecisionUpdates();
     if(typeof renderHostDashboardPage==='function') renderHostDashboardPage();
     if(typeof window.loadHostDashboard==='function') window.loadHostDashboard();
     if(typeof loadAndRenderHostProperties==='function') loadAndRenderHostProperties();
@@ -196,6 +203,7 @@ function SP(id,btn){
     }
   }
   if(id==='provider-dashboard') {
+    if(typeof window.watchOwnerDecisionUpdates==='function') window.watchOwnerDecisionUpdates();
     var pdRoot = document.getElementById('provider-dashboard');
     var pdAlreadyRendered = pdRoot && pdRoot.dataset.rendered === '1';
     if(typeof renderProviderDashboardPage==='function') renderProviderDashboardPage();
@@ -325,7 +333,7 @@ document.addEventListener('click', function(e){
     // race, not because they actually lack access. ROLE_DASHBOARD_PAGES is a
     // `var` defined later in the file but already assigned by the time this
     // async callback actually runs (same reasoning as the comment below).
-    if (typeof ROLE_DASHBOARD_PAGES !== 'undefined' && ROLE_DASHBOARD_PAGES[route.id]) {
+    if ((typeof ROLE_DASHBOARD_PAGES !== 'undefined' && ROLE_DASHBOARD_PAGES[route.id]) || route.id === 'messages') {
       await restoreSession(); // imported from auth.js -- a live binding, always safely callable here
     }
     if (route.id === 'properties') {
@@ -340,13 +348,14 @@ document.addEventListener('click', function(e){
   else setTimeout(dispatch, 0); // defer -- module scripts run before later const/let declarations in this same file are initialized
 })();
 
-window.addEventListener('popstate', function(){
+window.addEventListener('popstate', async function(){
   const route = pathToRoute(window.location.pathname);
   if (route.id === 'properties') {
     setPropertyCountyFilter(route.county);
     SP('properties');
     setTgl(route.mode || 'buy');
   } else {
+    if (route.id === 'messages') await restoreSession();
     SP(route.id);
   }
 });

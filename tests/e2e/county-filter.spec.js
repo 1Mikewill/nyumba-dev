@@ -12,6 +12,12 @@ import { test, expect } from '@playwright/test';
 // underneath) -- these first two cases moved with it rather than staying
 // pinned to the removed footer markup.
 test.describe('county filtering', () => {
+  test('a guest landing on the homepage stays on the homepage', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.locator('#home')).toHaveClass(/act/);
+    await expect(page.locator('#signin')).not.toHaveClass(/act/);
+  });
+
   test('clicking a popular-county chip actually filters the listings grid', async ({ page }) => {
     await page.goto('/');
     await page.locator('.hcounty-chip', { hasText: 'Kiambu' }).click();

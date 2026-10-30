@@ -176,6 +176,38 @@ var LDP_SEARCH_FILTER = ''; // lowercased topbar search query; '' means unfilter
 var LDP_VACANT_ONLY_FILTER = false; // Properties tab's own toggle, independent of the topbar search above -- both can be active together
 
 var _ldpActiveMsgThread = null;
+var _ldpMessageSocket = null;
+
+async function ldpRefreshMessages() {
+  const res = await fetch('/api/messages', { headers: crmAuthHeaders() });
+  if (!res.ok) throw new Error('Inbox request failed (' + res.status + ')');
+  LDP_MESSAGES = await res.json();
+  const activeThread = ldpThreads().find(function(t) { return t.key === _ldpActiveMsgThread; });
+  ldpRenderMsgThreads();
+  if (activeThread) ldpOpenThread(activeThread.contactId, activeThread.listingId, false);
+}
+
+function ldpHandleRealtimeMessages() {
+  if (!document.getElementById('landlord-dashboard')?.classList.contains('act')) return;
+  ldpRefreshMessages().catch(function(err) {
+    console.error('Failed to refresh landlord messages:', err);
+    ldpToast('Unable to refresh messages — check your connection');
+  });
+}
+
+function ldpListenForMessages() {
+  const socket = typeof window.getLiveSocket === 'function' ? window.getLiveSocket() : null;
+  if (socket === _ldpMessageSocket) return;
+  if (_ldpMessageSocket) {
+    _ldpMessageSocket.off('message:new', ldpHandleRealtimeMessages);
+    _ldpMessageSocket.off('connect', ldpHandleRealtimeMessages);
+  }
+  _ldpMessageSocket = socket;
+  if (_ldpMessageSocket) {
+    _ldpMessageSocket.on('message:new', ldpHandleRealtimeMessages);
+    _ldpMessageSocket.on('connect', ldpHandleRealtimeMessages);
+  }
+}
 
 async function ldpLoadAll(force) {
   if (LDP_LOADED && !force) return;
@@ -206,6 +238,7 @@ async function ldpLoadAll(force) {
     LDP_ACTIVITY    = activityRes.ok ? (await activityRes.json()).data : [];
     LDP_NOTIF_PREFS = prefsRes.ok ? await prefsRes.json() : null;
     LDP_LOADED = true;
+    ldpListenForMessages();
   } catch (err) {
     console.error('Failed to load landlord data:', err);
     ldpToast('Unable to load your portfolio — check your connection');
@@ -876,7 +909,7 @@ export function ldpCollectRentMpesa(id) {
 }
 
 // ── Balance / Withdraw (payment ledger) ───────────────────────
-async function ldpLoadBalance() {
+export async function ldpLoadBalance() {
   try {
     const res = await fetch('/api/payouts/balance', { headers: crmAuthHeaders() });
     if (!res.ok) return;
@@ -1252,6 +1285,25 @@ function ldpRenderProperties() {
   +'</tbody></table></div>';
 }
 
+export async function refreshLandlordListings() {
+  try {
+    const [listingsRes, buildingsRes] = await Promise.all([
+      fetch('/api/listings/mine', { headers: crmAuthHeaders() }),
+      fetch('/api/properties/mine', { headers: crmAuthHeaders() }),
+    ]);
+    if (!listingsRes.ok || !buildingsRes.ok) {
+      throw new Error(`Request failed (${listingsRes.status}, ${buildingsRes.status})`);
+    }
+    LDP_PROPERTIES = await listingsRes.json();
+    LDP_BUILDINGS = await buildingsRes.json();
+    LDP_PROPERTIES.forEach(function (p) { getPropertyCache()[p.id] = p; });
+    ldpRenderProperties();
+  } catch (err) {
+    console.error('Failed to refresh landlord listings:', err);
+    ldpToast('Unable to refresh your listings — check your connection');
+  }
+}
+
 // A plain, ungrouped listing (property_id is null) -- rendered identically
 // to before this file supported buildings at all, so nothing already
 // working changes for a landlord with no multi-unit-type buildings.
@@ -1288,7 +1340,10 @@ function ldpRenderBuildingRows(building, units) {
   var addUnitBtn = building
     ? '<span class="ldp-card-act" onclick="openAddUnitTypeModal('+building.id+',\''+escapeHtml(title).replace(/'/g,"\\'")+'\',\''+escapeHtml(building.county||'')+'\',\''+escapeHtml(building.town||'')+'\')">+ Add Unit Type</span>'
     : '';
-  var heading = '<tr style="background:var(--sur2);"><td colspan="5"><div style="display:flex;justify-content:space-between;align-items:center;"><div><div class="ldp-prop-name">🏢 '+escapeHtml(title)+'</div><div class="ldp-prop-loc">📍 '+escapeHtml(loc)+'</div></div>'+addUnitBtn+'</div></td></tr>';
+  var buildingStatus = building
+    ? '<span class="ldp-pill '+(building.status==='live'?'high':'mid')+'">'+(building.status==='live'?'Active':building.status==='pending'?'Pending Review':escapeHtml(building.status))+'</span>'
+    : '';
+  var heading = '<tr style="background:var(--sur2);"><td colspan="5"><div style="display:flex;justify-content:space-between;align-items:center;"><div><div class="ldp-prop-name">🏢 '+escapeHtml(title)+'</div><div class="ldp-prop-loc">📍 '+escapeHtml(loc)+'</div></div><div style="display:flex;align-items:center;gap:10px;">'+buildingStatus+addUnitBtn+'</div></div></td></tr>';
   var rows = units.map(function(p) {
     var occupiedCount = LDP_TENANTS.filter(function(t) { return t.listing_id === p.id && t.status === 'active'; }).length;
     var capacity = p.unit_count || 1;
@@ -1306,22 +1361,24 @@ function ldpRenderBuildingRows(building, units) {
 }
 
 // ── Render: Message threads ───────────────────────────────────
-// /api/messages is generic (sender/recipient ids, no names) -- group into
-// threads by counterpart id client-side, same approach as the buyer-facing
-// messages page.
+// Group by counterpart and listing so one contact can have distinct threads
+// for separate properties.
 function ldpThreads() {
   var myId = window.currentUser && window.currentUser.id;
   var byContact = {};
   LDP_MESSAGES.forEach(function(m) {
-    var contactId = m.sender_id === myId ? m.recipient_id : m.sender_id;
-    if (!byContact[contactId]) byContact[contactId] = [];
-    byContact[contactId].push(m);
+    var contactId = Number(m.sender_id) === myId ? Number(m.recipient_id) : Number(m.sender_id);
+    var listingId = m.listing_id == null ? null : Number(m.listing_id);
+    var key = (listingId || 0) + ':' + contactId;
+    if (!byContact[key]) byContact[key] = { contactId: contactId, listingId: listingId, msgs: [] };
+    byContact[key].msgs.push(m);
   });
-  return Object.keys(byContact).map(function(cid) {
-    var msgs = byContact[cid].sort(function(a, b) { return new Date(a.created_at) - new Date(b.created_at); });
+  return Object.keys(byContact).map(function(key) {
+    var thread = byContact[key];
+    var msgs = thread.msgs.sort(function(a, b) { return new Date(a.created_at) - new Date(b.created_at); });
     var last = msgs[msgs.length - 1];
-    var unread = msgs.some(function(m) { return !m.read && m.recipient_id === myId; });
-    return { contactId: Number(cid), msgs: msgs, last: last, unread: unread };
+    var unread = msgs.some(function(m) { return !m.read && Number(m.recipient_id) === myId; });
+    return { key: key, contactId: thread.contactId, listingId: thread.listingId, msgs: msgs, last: last, unread: unread };
   }).sort(function(a, b) { return new Date(b.last.created_at) - new Date(a.last.created_at); });
 }
 function ldpRenderMsgThreads() {
@@ -1333,12 +1390,12 @@ function ldpRenderMsgThreads() {
   }
   el.innerHTML = threads.map(function(t) {
     var time = new Date(t.last.created_at).toLocaleDateString('en-KE', { month: 'short', day: 'numeric' });
-    var active = t.contactId === _ldpActiveMsgThread;
-    return '<div onclick="ldpOpenThread('+t.contactId+')" style="padding:12px 14px;border-bottom:1px solid var(--bdr);cursor:pointer;display:flex;gap:9px;align-items:center;background:'+(active?'var(--sur2)':'var(--sur)')+';">'
+    var active = t.key === _ldpActiveMsgThread;
+    return '<div onclick="ldpOpenThread('+t.contactId+','+(t.listingId || 'null')+')" style="padding:12px 14px;border-bottom:1px solid var(--bdr);cursor:pointer;display:flex;gap:9px;align-items:center;background:'+(active?'var(--sur2)':'var(--sur)')+';">'
       +'<div style="width:34px;height:34px;border-radius:50%;background:#C8A84B;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:12px;color:#0F0E0A;flex-shrink:0;">#'+t.contactId+'</div>'
       +'<div style="flex:1;min-width:0;">'
         +'<div style="display:flex;justify-content:space-between;margin-bottom:2px;">'
-          +'<span style="font-size:12.5px;font-weight:'+(t.unread?'600':'400')+';color:var(--dark);">Contact #'+t.contactId+'</span>'
+          +'<span style="font-size:12.5px;font-weight:'+(t.unread?'600':'400')+';color:var(--dark);">Contact #'+t.contactId+(t.last.listing_title?' · '+escapeHtml(t.last.listing_title):'')+'</span>'
           +(t.unread?'<span style="width:7px;height:7px;border-radius:50%;background:var(--gold);flex-shrink:0;margin-top:5px;"></span>':'<span style="font-size:10px;color:var(--stone);">'+time+'</span>')
         +'</div>'
         +'<div style="font-size:11.5px;color:var(--stone);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">'+escapeHtml(t.last.body)+'</div>'
@@ -1351,24 +1408,23 @@ function ldpRenderMsgThreads() {
   // infinite mutual-recursion loop (ldpOpenThread -> ldpRenderMsgThreads ->
   // ldpOpenThread -> ...) that crashed the tab the moment any thread was
   // opened -- a real, pre-existing bug this specific test finally surfaced.
-  if (!_ldpActiveMsgThread) ldpOpenThread(threads[0].contactId, false);
+  if (!_ldpActiveMsgThread) ldpOpenThread(threads[0].contactId, threads[0].listingId, false);
 }
 
 // Below 700px (see main.css), the thread list and the active conversation
 // take turns filling the whole width -- same fix as the main My Messages
 // page. userInitiated defaults true (a real tap on a thread) so the
-// unmodified onclick="ldpOpenThread(id)" calls above still switch to the
-// conversation view; the initial auto-load call above passes false so a
-// mobile visitor lands on the thread list first, not straight into a chat.
+// inline thread actions switch to the conversation view; the initial
+// auto-load call above passes false so mobile visitors first see the list.
 export function ldpCloseMobileThread(){
   var grid = document.getElementById('ldp-msg-grid');
   if (grid) grid.classList.remove('conversation-active');
 }
 
-export function ldpOpenThread(contactId, userInitiated) {
-  _ldpActiveMsgThread = contactId;
+export function ldpOpenThread(contactId, listingId, userInitiated) {
+  _ldpActiveMsgThread = (listingId || 0) + ':' + contactId;
   var myId = window.currentUser && window.currentUser.id;
-  var thread = ldpThreads().find(function(t) { return t.contactId === contactId; });
+  var thread = ldpThreads().find(function(t) { return t.key === _ldpActiveMsgThread; });
   var body = document.getElementById('ldp-msg-body'); if (!body || !thread) return;
   if (userInitiated !== false) {
     var grid = document.getElementById('ldp-msg-grid');
@@ -1389,8 +1445,9 @@ export function ldpOpenThread(contactId, userInitiated) {
   body.scrollTop = body.scrollHeight;
 
   // Mark unread messages from this contact as read
-  thread.msgs.filter(function(m) { return !m.read && m.recipient_id === myId; }).forEach(function(m) {
-    fetch('/api/messages/'+m.id+'/read', { method: 'PATCH', headers: crmAuthHeaders() }).catch(function() {});
+  thread.msgs.filter(function(m) { return !m.read && Number(m.recipient_id) === myId; }).forEach(function(m) {
+    fetch('/api/messages/'+m.id+'/read', { method: 'PATCH', headers: crmAuthHeaders() })
+      .catch(function(err) { console.error('Failed to mark landlord message as read:', err); });
     m.read = true;
   });
   ldpRenderMsgThreads();
@@ -1400,19 +1457,22 @@ export async function ldpSendMsg() {
   var inp = document.getElementById('ldp-msg-input'); if (!inp || !inp.value.trim()) return;
   var text = inp.value.trim();
   if (!_ldpActiveMsgThread) return;
+  var thread = ldpThreads().find(function(t) { return t.key === _ldpActiveMsgThread; });
+  if (!thread) return;
   try {
     const res = await fetch('/api/messages', {
       method: 'POST', headers: crmAuthHeaders(),
-      body: JSON.stringify({ recipient_id: _ldpActiveMsgThread, body: text }),
+      body: JSON.stringify({ recipient_id: thread.contactId, listing_id: thread.listingId, body: text }),
     });
     const data = await res.json();
     if (!res.ok) { ldpToast(data.error || 'Failed to send'); return; }
     inp.value = '';
     LDP_MESSAGES.push({
-      id: data.id, sender_id: window.currentUser.id, recipient_id: _ldpActiveMsgThread,
-      body: text, read: true, created_at: new Date().toISOString(),
+      id: data.id, sender_id: window.currentUser.id, recipient_id: thread.contactId,
+      listing_id: thread.listingId, listing_title: thread.last.listing_title,
+      sender_name: window.currentUser.name, body: text, read: true, created_at: new Date().toISOString(),
     });
-    ldpOpenThread(_ldpActiveMsgThread);
+    ldpOpenThread(thread.contactId, thread.listingId);
   } catch (err) { console.error(err); ldpToast('Unable to send — check your connection'); }
 }
 
@@ -1436,6 +1496,11 @@ export function resetLandlordPortalCaches(){
   // LDP_INCOME_STATEMENT is the same shape of risk with real financial data.
   LDP_ACTIVITY = []; LDP_NOTIF_PREFS = null; LDP_INCOME_STATEMENT = null; LDP_SEARCH_FILTER = ''; LDP_VACANT_ONLY_FILTER = false;
   _ldpActiveMsgThread = null;
+  if (_ldpMessageSocket) {
+    _ldpMessageSocket.off('message:new', ldpHandleRealtimeMessages);
+    _ldpMessageSocket.off('connect', ldpHandleRealtimeMessages);
+  }
+  _ldpMessageSocket = null;
 }
 
 // ── AI-assistant bridge, called from app.js's getAIReplyFull() ──────────

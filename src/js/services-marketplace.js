@@ -226,6 +226,7 @@ import { closeLandlordPortal, ldpNav } from './landlord.js';
 import { startStkPayment } from './booking-payment.js';
 import { skillsByCategory } from './service-skills.js';
 import { ensureGoogleMapsLoaded } from './maps-loader.js';
+import { startProviderConversation } from './messages.js';
 
 // ══════════════════════════════════════════════════════════════
 // SERVICES MARKETPLACE — Providers, Bookings, Emergency
@@ -312,6 +313,8 @@ export function renderProviders(providers, targetId) {
     return;
   }
   el.innerHTML = providers.map(raw => {
+    const providerId = Number(raw.id);
+    const providerUserId = Number(raw.user_id);
     const p = {
       ...raw,
       name: escapeHtml(raw.name),
@@ -319,6 +322,10 @@ export function renderProviders(providers, targetId) {
       skills: (Array.isArray(raw.skills) ? raw.skills : []).map(escapeHtml),
       bio: escapeHtml(raw.bio || ''),
     };
+    const messageButton = Number.isSafeInteger(providerId) && providerId > 0
+      && Number.isSafeInteger(providerUserId) && providerUserId > 0
+      ? `<button class="btn bg" style="flex:1;justify-content:center;font-size:12px;" onclick='startProviderConversation(${providerId},${providerUserId},${JSON.stringify(encodeURIComponent(raw.name || '').replace(/'/g, '%27'))})'>Message</button>`
+      : '';
     return `
     <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:16px;">
       <div style="display:flex;align-items:center;gap:12px;margin-bottom:12px;">
@@ -337,6 +344,7 @@ export function renderProviders(providers, targetId) {
         <span style="color:${p.available?'#2A9D8F':'#E63946'};font-weight:600;">${p.available?'✓ Available':'Busy'}</span>
       </div>
       <div style="display:flex;gap:7px;">
+        ${messageButton}
         <button class="btn bg" style="flex:1;justify-content:center;font-size:12px;" onclick='contactProvider(${JSON.stringify(raw).replace(/'/g,"&#39;")})'>📱 Contact</button>
         <button class="btn bp" style="flex:1;justify-content:center;font-size:12px;" onclick='bookProvider(${JSON.stringify(raw).replace(/'/g,"&#39;")})'>Book Now</button>
       </div>

@@ -110,11 +110,16 @@ describe('PATCH /api/notifications/read-all', () => {
 describe('real trigger points create a real notification', () => {
   it('a new message creates a notification for the recipient', async () => {
     const { user: sender, token: senderToken } = await makeAuthedUser({ name: 'Amina Kamau' });
-    const { user: recipient } = await makeAuthedUser();
+    const { user: recipient } = await makeAuthedUser({ role: 'agent' });
+    const [{ id: listingId }] = await db('listings').insert({
+      slug: `message-notif-${Date.now()}`, title: 'Message Notification Listing',
+      type: 'buy', county: 'Nairobi', town: 'CBD', price: 1000000,
+      agent_id: recipient.id, status: 'live',
+    }).returning('id');
 
     const res = await request(app).post('/api/messages')
       .set('Authorization', `Bearer ${senderToken}`)
-      .send({ recipient_id: recipient.id, body: 'Hello there' });
+      .send({ recipient_id: recipient.id, listing_id: listingId, body: 'Hello there' });
     expect(res.status).toBe(201);
 
     const notif = await db('notifications').where({ user_id: recipient.id, type: 'message' }).first();
