@@ -55,28 +55,32 @@ async function loadAdminOverview() {
 function renderAdminOverview(o) {
   const el = document.getElementById('ad-overview');
   if (!el) return;
-  const byRole = Object.entries(o.users.byRole || {}).map(([r, n]) => `${r}: ${n}`).join(' · ');
-  const listingStatus = Object.entries(o.listings.byStatus || {}).map(([s, n]) => `${s}: ${n}`).join(' · ') || 'none yet';
-  const bookingStatus = Object.entries(o.bookings.byStatus || {}).map(([s, n]) => `${s}: ${n}`).join(' · ') || 'none yet';
-  const mpesaStatus = Object.entries(o.mpesa.byStatus || {}).map(([s, n]) => `${s}: ${n}`).join(' · ') || 'none yet';
-  const svcStatus = Object.entries(o.serviceBookings.byStatus || {}).map(([s, n]) => `${s}: ${n}`).join(' · ') || 'none yet';
+  const chipsFor = statuses => Object.entries(statuses || {}).map(([label, value]) => ({
+    label: label.replace(/_/g, ' '),
+    value,
+  }));
+  const byRole = chipsFor(o.users.byRole);
+  const listingStatus = chipsFor(o.listings.byStatus);
+  const bookingStatus = chipsFor(o.bookings.byStatus);
+  const mpesaStatus = chipsFor(o.mpesa.byStatus);
+  const svcStatus = chipsFor(o.serviceBookings.byStatus);
   const pendingListings = o.listings.byStatus?.pending || 0;
   const pendingLicences = o.agentLicences.byStatus?.pending || 0;
 
   el.innerHTML = `
-  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;margin-bottom:14px;">
-    ${statCard('Total Users', o.users.total, byRole || 'no users yet')}
-    ${statCard('Suspended Users', o.users.suspended)}
-    ${statCard('Listings', Object.values(o.listings.byStatus || {}).reduce((a, b) => a + b, 0), listingStatus)}
-    ${statCard('Pending Moderation', pendingListings + pendingLicences, `${pendingListings} listings · ${pendingLicences} licences`)}
-    ${statCard('Bookings', Object.values(o.bookings.byStatus || {}).reduce((a, b) => a + b, 0), bookingStatus)}
-    ${statCard('Paid Booking Revenue', fmtKES(o.bookings.paidRevenue))}
-    ${statCard('M-Pesa Transactions', Object.values(o.mpesa.byStatus || {}).reduce((a, b) => a + b, 0), mpesaStatus)}
-    ${statCard('M-Pesa Confirmed Revenue', fmtKES(o.mpesa.successAmount))}
-    ${statCard('Service Bookings', Object.values(o.serviceBookings.byStatus || {}).reduce((a, b) => a + b, 0), svcStatus)}
-    ${statCard('Service Providers', o.serviceProviders.total, `${o.serviceProviders.unverified} unverified`)}
+  <div class="ad-overview-metrics">
+    ${statCard('Pending Moderation', pendingListings + pendingLicences, [{ label: 'Listings', value: pendingListings }, { label: 'Licences', value: pendingLicences }], 'ad-metric-card ad-metric-card--pending')}
+    ${statCard('Total Users', o.users.total, byRole.length ? byRole : 'no users yet', 'ad-metric-card')}
+    ${statCard('Suspended Users', o.users.suspended, '', 'ad-metric-card')}
+    ${statCard('Listings', Object.values(o.listings.byStatus || {}).reduce((a, b) => a + b, 0), listingStatus.length ? listingStatus : 'none yet', 'ad-metric-card')}
+    ${statCard('Bookings', Object.values(o.bookings.byStatus || {}).reduce((a, b) => a + b, 0), bookingStatus.length ? bookingStatus : 'none yet', 'ad-metric-card')}
+    ${statCard('Paid Booking Revenue', fmtKES(o.bookings.paidRevenue), '', 'ad-metric-card')}
+    ${statCard('M-Pesa Transactions', Object.values(o.mpesa.byStatus || {}).reduce((a, b) => a + b, 0), mpesaStatus.length ? mpesaStatus : 'none yet', 'ad-metric-card')}
+    ${statCard('M-Pesa Confirmed Revenue', fmtKES(o.mpesa.successAmount), '', 'ad-metric-card')}
+    ${statCard('Service Bookings', Object.values(o.serviceBookings.byStatus || {}).reduce((a, b) => a + b, 0), svcStatus.length ? svcStatus : 'none yet', 'ad-metric-card')}
+    ${statCard('Service Providers', o.serviceProviders.total, [{ label: 'unverified', value: o.serviceProviders.unverified }], 'ad-metric-card')}
   </div>
-  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px;align-items:start;">
+  <div class="ad-overview-charts">
     ${renderTrendChart(o.bookingsTrend || [], { title: 'Bookings, last 30 days', unitLabel: 'booking' })}
     ${renderListingsByCountyChart(o.listingsByCounty || { data: [], total: 0 })}
   </div>`;
@@ -323,7 +327,6 @@ export function renderAdminDashboardPage() {
           <div class="ldp-hamburger" onclick="togglePortalSidebar()">☰</div>
           <div id="ad-topbar-info">
             <div class="ldp-topbar-title">Overview</div>
-            <div class="ldp-topbar-sub">A live snapshot of users, listings, bookings, and payments across the platform.</div>
           </div>
           <div class="ldp-topbar-right">
             <div class="ldp-icon-btn" onclick="toggleTheme()" title="Toggle dark mode"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg></div>
@@ -336,7 +339,6 @@ export function renderAdminDashboardPage() {
       <div id="ad-section-overview" class="ldp-view active">
         <div style="margin-bottom:24px;">
           <div class="st" style="margin-bottom:4px;">Platform <span>Overview</span></div>
-          <div class="ssub">A live snapshot of users, listings, bookings, and payments across the platform.</div>
         </div>
         <div id="ad-overview"></div>
       </div>

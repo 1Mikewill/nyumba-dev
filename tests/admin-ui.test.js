@@ -64,6 +64,15 @@ describe('statCard', () => {
     expect(withSub).toContain('none yet');
     expect(withoutSub.match(/<div/g).length).toBe(withSub.match(/<div/g).length - 1);
   });
+
+  it('renders opt-in overview cards with escaped summary chips', () => {
+    const html = statCard('Total Users', 8, [{ label: '<b>agents</b>', value: 5 }], 'ad-metric-card');
+    expect(html).toContain('class="ad-metric-card"');
+    expect(html).toContain('class="ad-summary-chip"');
+    expect(html).toContain('&lt;b&gt;agents&lt;/b&gt;');
+    expect(html).toContain('<strong>5</strong>');
+    expect(html).not.toContain('<b>agents</b>');
+  });
 });
 
 describe('adminColorFor / adminLabelFor', () => {

@@ -32,12 +32,20 @@ export function adminShowAuthRequired(elId) {
 // ── Overview ─────────────────────────────────────────────────────────────
 export function fmtKES(n) { return 'KES ' + Number(n || 0).toLocaleString(); }
 
-export function statCard(label, value, sub) {
+export function statCard(label, value, sub, className = '') {
+  const classes = className ? `class="${className}"` : '';
+  const cardStyle = className ? '' : 'background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:18px;';
+  const labelStyle = className ? '' : 'font-size:11.5px;color:var(--stone);text-transform:uppercase;letter-spacing:.04em;';
+  const valueStyle = className ? '' : 'font-size:24px;font-weight:700;margin-top:6px;';
+  const subStyle = className ? '' : 'font-size:11.5px;color:var(--stone);margin-top:4px;';
+  const summary = Array.isArray(sub)
+    ? `<div class="ad-summary-chips">${sub.map(({ label: chipLabel, value: chipValue }) => `<span class="ad-summary-chip"><span>${escapeHtml(chipLabel)}</span>${chipValue === '' ? '' : `<strong>${escapeHtml(String(chipValue))}</strong>`}</span>`).join('')}</div>`
+    : escapeHtml(sub || '');
   return `
-  <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:18px;">
-    <div style="font-size:11.5px;color:var(--stone);text-transform:uppercase;letter-spacing:.04em;">${escapeHtml(label)}</div>
-    <div style="font-size:24px;font-weight:700;margin-top:6px;">${escapeHtml(String(value))}</div>
-    ${sub ? `<div style="font-size:11.5px;color:var(--stone);margin-top:4px;">${escapeHtml(sub)}</div>` : ''}
+  <div ${classes} style="${cardStyle}">
+    <div class="ad-metric-label" style="${labelStyle}">${escapeHtml(label)}</div>
+    <div class="ad-metric-value" style="${valueStyle}">${escapeHtml(String(value))}</div>
+    ${sub ? `<div class="ad-metric-sub" style="${subStyle}">${summary}</div>` : ''}
   </div>`;
 }
 
@@ -95,29 +103,29 @@ export function renderListingsByCountyChart(payload) {
   const rows = payload.data || [];
   const total = payload.total || 0;
   if (!rows.length) {
-    return `<div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:18px;margin-bottom:14px;color:var(--stone);font-size:12.5px;">No live listings yet -- county breakdown will appear once some go live.</div>`;
+    return `<div class="ad-overview-chart-card" style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:18px;margin-bottom:14px;color:var(--stone);font-size:12.5px;">No live listings yet -- county breakdown will appear once some go live.</div>`;
   }
   const max = Math.max(...rows.map(r => r.count));
   const bars = rows.map(r => {
     const pct = Math.max((r.count / max) * 100, 4); // floor so a count of 1 next to a large max stays visible/hoverable
     const safeCounty = escapeHtml(r.county || 'Unknown');
     return `
-    <div style="display:flex;align-items:center;gap:10px;margin-bottom:7px;">
-      <div style="width:100px;flex-shrink:0;font-size:11.5px;color:var(--stone);text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${safeCounty}">${safeCounty}</div>
-      <div style="flex:1;background:var(--sur2);border-radius:4px;height:18px;">
+    <div class="ad-overview-county-row" style="display:flex;align-items:center;gap:10px;margin-bottom:7px;">
+    <div class="ad-overview-county-label" style="width:100px;flex-shrink:0;font-size:11.5px;color:var(--stone);text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${safeCounty}">${safeCounty}</div>
+    <div class="ad-overview-county-track" style="flex:1;background:var(--sur2);border-radius:4px;height:18px;">
         <div style="width:${pct.toFixed(1)}%;height:18px;background:${COUNTY_BAR_COLOR};border-radius:0 4px 4px 0;transition:filter .1s;"
           onmouseenter="this.style.filter='brightness(1.12)';window.adminChartTooltipShow(event,'${safeCounty}: ${r.count} listing${r.count === 1 ? '' : 's'}')"
           onmousemove="window.adminChartTooltipShow(event,'${safeCounty}: ${r.count} listing${r.count === 1 ? '' : 's'}')"
           onmouseleave="this.style.filter='';window.adminChartTooltipHide()"
           ontouchstart="window.adminChartTooltipTouch(event,'${safeCounty}: ${r.count} listing${r.count === 1 ? '' : 's'}')"></div>
       </div>
-      <div style="width:28px;flex-shrink:0;font-size:11.5px;font-weight:600;">${r.count}</div>
+      <div class="ad-overview-county-value" style="width:28px;flex-shrink:0;font-size:11.5px;font-weight:600;">${r.count}</div>
     </div>`;
   }).join('');
 
   const moreCount = total - rows.length;
   return `
-  <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:18px;margin-bottom:14px;">
+  <div class="ad-overview-chart-card" style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:18px;margin-bottom:14px;">
     <div style="font-size:13px;font-weight:700;margin-bottom:2px;">Live listings by county</div>
     <div style="font-size:11.5px;color:var(--stone);margin-bottom:12px;">Top ${rows.length} of ${total} ${total === 1 ? 'county' : 'counties'} with a live listing</div>
     ${bars}
@@ -177,7 +185,7 @@ export function renderTrendChart(trend, { title, unitLabel = 'item', color = TRE
   const total = trend.reduce((a, d) => a + d.count, 0);
 
   return `
-  <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:18px;">
+  <div class="ad-overview-chart-card" style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:18px;">
     <div style="font-size:13px;font-weight:700;margin-bottom:2px;">${escapeHtml(title)}</div>
     <div style="font-size:11.5px;color:var(--stone);margin-bottom:10px;">${total} total, last 30 days &middot; tap or hover a day for the exact count</div>
     <svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block;" role="img" aria-label="${escapeHtml(title)}">
