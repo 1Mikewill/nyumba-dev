@@ -29,6 +29,15 @@ async function makeLandlord() {
   return { landlord: user, token };
 }
 
+async function makeMessageListing(landlordId) {
+  const [{ id }] = await db('listings').insert({
+    slug: `message-pref-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+    title: 'Message Preference Listing', type: 'rent', county: 'Nairobi',
+    town: 'Kilimani', price: 40000, agent_id: landlordId, status: 'live',
+  }).returning('id');
+  return id;
+}
+
 describe('GET/PUT /api/landlord/notification-preferences', () => {
   it('returns real defaults for a landlord who has never saved any', async () => {
     const { token } = await makeLandlord();
@@ -78,12 +87,13 @@ describe('preferences actually gate real notifications', () => {
   it('"New tenant message" off stops the message notification from firing', async () => {
     const { landlord, token: landlordToken } = await makeLandlord();
     const { token: senderToken } = await makeAuthedUser();
+    const listingId = await makeMessageListing(landlord.id);
 
     await request(app).put('/api/landlord/notification-preferences')
       .set('Authorization', `Bearer ${landlordToken}`).send({ new_tenant_message: false });
 
     const res = await request(app).post('/api/messages').set('Authorization', `Bearer ${senderToken}`)
-      .send({ recipient_id: landlord.id, body: 'Hi landlord' });
+      .send({ recipient_id: landlord.id, listing_id: listingId, body: 'Hi landlord' });
     expect(res.status).toBe(201);
     expect(await db('notifications').where({ user_id: landlord.id }).count('id as n').first().then(r => Number(r.n))).toBe(0);
   });
@@ -91,9 +101,10 @@ describe('preferences actually gate real notifications', () => {
   it('a recipient with no saved preferences still gets notified (default stays on)', async () => {
     const { landlord } = await makeLandlord(); // never saves any preference
     const { token: senderToken } = await makeAuthedUser();
+    const listingId = await makeMessageListing(landlord.id);
 
     const res = await request(app).post('/api/messages').set('Authorization', `Bearer ${senderToken}`)
-      .send({ recipient_id: landlord.id, body: 'Hi landlord' });
+      .send({ recipient_id: landlord.id, listing_id: listingId, body: 'Hi landlord' });
     expect(res.status).toBe(201);
     expect(await db('notifications').where({ user_id: landlord.id, type: 'message' }).first()).toBeTruthy();
   });

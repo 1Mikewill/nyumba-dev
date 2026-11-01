@@ -7,6 +7,7 @@ import { notifyUser } from '../../notify.js';
 import { createLeadForAgent } from '../../leads.js';
 import { computeListSummary, logAdminAction } from './helpers.js';
 import { reportError } from '../../errors.js';
+import { emitAdminDecision } from './realtime.js';
 
 const router = Router();
 
@@ -213,6 +214,7 @@ router.patch('/listings/:id/status', async (req, res) => {
     await db('listings').where({ id: req.params.id }).update({ status, updated_at: new Date() });
     await logAdminAction(db, req.user.id, 'listing.status', 'listing', listing.id, { from: listing.status, to: status });
     if (status !== listing.status) {
+      emitAdminDecision(listing.agent_id, 'listing', listing.id, status);
       await notifyUser(db, {
         // 'my-dashboard' -- the owner may be an agent or a landlord, and only
         // the client knows which of its own two dashboards that resolves to.

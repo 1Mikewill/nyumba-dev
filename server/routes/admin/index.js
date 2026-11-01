@@ -17,6 +17,7 @@ import ledgerRoutes from './ledger.js';
 import usersRoutes from './users.js';
 import avatarRoutes from './avatars.js';
 import serviceDisputesRoutes from './service-disputes.js';
+import { setAdminDecisionSocketIO } from './realtime.js';
 
 // The entire admin surface used to live in one 930-line server/routes/admin.js
 // -- split here into one file per resource (see the user's own audit: that
@@ -29,6 +30,7 @@ import serviceDisputesRoutes from './service-disputes.js';
 // with router.use(...) and no path prefix merges them at this router's root,
 // identical to how they all lived directly on one router before.
 const router = Router();
+export { setAdminDecisionSocketIO };
 
 router.use(requireAuth, requireRole('admin'));
 

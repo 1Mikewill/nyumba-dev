@@ -6,6 +6,7 @@ import { db } from '../../db.js';
 import { notifyUser } from '../../notify.js';
 import { computeListSummary, logAdminAction } from './helpers.js';
 import { reportError } from '../../errors.js';
+import { emitAdminDecision } from './realtime.js';
 
 const router = Router();
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -56,6 +57,9 @@ router.patch('/service-providers/:id/verify', async (req, res) => {
     if (!provider) return res.status(404).json({ error: 'Service provider not found' });
     await db('service_providers').where({ id: req.params.id }).update({ verified });
     await logAdminAction(db, req.user.id, 'service_provider.verify', 'service_provider', provider.id, { from: provider.verified, to: verified });
+    if (!!provider.verified !== verified) {
+      emitAdminDecision(provider.user_id, 'service_provider', provider.id, verified ? 'verified' : 'unverified');
+    }
     await notifyUser(db, {
       userId: provider.user_id, type: 'service_provider_verify', link: 'provider-dashboard',
       text: verified ? 'You are now a verified provider and visible in the marketplace.' : 'Your provider verification was revoked.',
@@ -105,6 +109,7 @@ router.patch('/provider-verifications/:id/status', async (req, res) => {
     // second connection while this one was still held, which deadlocked the
     // whole API under concurrent approvals.
     let sendPush;
+    let providerUserId;
     await db.transaction(async trx => {
       await trx('provider_verifications').where({ id: req.params.id }).update({
         status,
@@ -118,12 +123,16 @@ router.patch('/provider-verifications/:id/status', async (req, res) => {
       });
       await logAdminAction(trx, req.user.id, 'provider_verification.status', 'provider_verification', verification.id, { from: verification.status, to: status, rejection_reason: rejection_reason || null });
       const provider = await trx('service_providers').where({ id: verification.provider_id }).first();
+      providerUserId = provider?.user_id;
       sendPush = await notifyUser(trx, {
-        userId: provider?.user_id, type: 'provider_verification_status', link: 'provider-dashboard',
+        userId: providerUserId, type: 'provider_verification_status', link: 'provider-dashboard',
         text: `Your provider verification document was marked ${status}${status === 'rejected' ? ' — check it for details' : ''}.`,
       });
     });
     await sendPush?.();
+    if (verification.status !== status) {
+      emitAdminDecision(providerUserId, 'provider_verification', verification.provider_id, status);
+    }
     res.json({ message: `Verification marked ${status}` });
   } catch (err) { reportError(err, { route: 'PATCH /api/admin/provider-verifications/:id/status', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });

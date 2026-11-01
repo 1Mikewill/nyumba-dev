@@ -133,7 +133,7 @@ import {
   ldpDownloadDocument, ldpUploadDocumentFile, ldpStartVerificationUpload,
   ldpUploadVerificationFile, ldpDeleteDocument,
   ldpOpenThread, ldpCloseMobileThread, ldpSendMsg,
-  resetLandlordPortalCaches, getLandlordAIContext,
+  resetLandlordPortalCaches, getLandlordAIContext, refreshLandlordListings, ldpLoadBalance,
 ldpRefreshActivity, ldpToggleVacantOnly,
 } from './landlord.js';
 
@@ -184,6 +184,7 @@ import {
   markViewingStatus, calcCommissionPreview, renderCommissions, recordCommission,
   commWithdraw, commExportCsv, renderPerformance, submitEARBLicence, runCMAReport,
   resetAgentCrmCaches, getAgentAIContext,
+  refreshAgentListings, refreshAgentLicenceStatus, refreshAgentFinance,
 } from './agent-crm.js';
 
 // Same reasoning as the blocks above: these are referenced from inline
@@ -240,6 +241,10 @@ import {
   loadProviders, loadBookProviders as _loadBookProviders,
   resetServicesMarketplaceCaches, clearAssigningMaintenance,
 } from './services-marketplace.js';
+import {
+  renderMsgThreads, openThread, closeMobileThread, sendMsg,
+  startListingConversation, startProviderConversation, resetMessagesSession,
+} from './messages.js';
 
 // UI utility modals and widgets (WI-26 extraction out of this file -- see
 // ui-utility.js's own header comment for the full rationale, including the
@@ -279,6 +284,52 @@ window.requestSvcRefund = requestSvcRefund;
 window.cancelSvcBooking = cancelSvcBooking;
 window.reviewSvcBooking = reviewSvcBooking;
 window.getLiveSocket = getLiveSocket;
+let _ownerDecisionSocket = null;
+function refreshOwnerDataOnDecision(data) {
+  if (!data || !Number.isFinite(Number(data.entityId)) || typeof data.kind !== 'string') return;
+  const role = window.currentUser && window.currentUser.role;
+  const pageActive = function(id) {
+    return document.getElementById(id)?.classList.contains('act');
+  };
+  if (['listing', 'listing_verification'].includes(data.kind)) {
+    if (role === 'host' && pageActive('host-dashboard')) loadAndRenderHostProperties();
+    if (role === 'agent' && pageActive('agent-dashboard')) {
+      refreshAgentListings();
+    }
+    if (role === 'landlord' && pageActive('landlord-dashboard')) refreshLandlordListings();
+  } else if (data.kind === 'property') {
+    if (role === 'host' && pageActive('host-dashboard')) loadAndRenderHostProperties();
+    if (role === 'landlord' && pageActive('landlord-dashboard')) refreshLandlordListings();
+  } else if (data.kind === 'agent_licence') {
+    if (role === 'agent' && pageActive('agent-dashboard')) refreshAgentLicenceStatus();
+  } else if (['service_provider', 'provider_verification', 'service_item'].includes(data.kind)) {
+    if (role === 'provider' && pageActive('provider-dashboard')) loadProviderDashboardData();
+  } else if (data.kind === 'commission') {
+    if (role === 'agent' && pageActive('agent-dashboard')) refreshAgentFinance();
+  } else if (data.kind === 'payout') {
+    if (role === 'provider' && pageActive('provider-dashboard')) pdLoadBalance();
+    if (role === 'landlord' && pageActive('landlord-dashboard')) ldpLoadBalance();
+    if (role === 'agent' && pageActive('agent-dashboard')) refreshAgentFinance();
+    if (role === 'host' && pageActive('host-dashboard') && typeof window.loadHostDashboard === 'function') window.loadHostDashboard();
+    if (pageActive('agent-dashboard') || pageActive('landlord-dashboard')
+        || pageActive('provider-dashboard') || pageActive('host-dashboard')) {
+      T('Your payout status is now ' + data.status + '.');
+    }
+  }
+  if (data.kind === 'service_item' && role === 'provider' && pageActive('provider-dashboard')) {
+    T('A service listing was marked ' + data.status + '.');
+  }
+}
+function watchOwnerDecisionUpdates() {
+  const socket = getLiveSocket();
+  if (!socket) return;
+  if (_ownerDecisionSocket === socket) return;
+  if (_ownerDecisionSocket) _ownerDecisionSocket.off('owner:decision', refreshOwnerDataOnDecision);
+  _ownerDecisionSocket = socket;
+  socket.on('owner:decision', refreshOwnerDataOnDecision);
+}
+window.watchOwnerDecisionUpdates = watchOwnerDecisionUpdates;
+window.watchListingModerationUpdates = watchOwnerDecisionUpdates;
 window.openTracking = openTracking;
 window.closeTracking = closeTracking;
 // initTrackMap/updateProviderMarker/applyTrackStatus/getTrackMapState have
@@ -298,6 +349,7 @@ window.ensureGoogleMapsLoaded = ensureGoogleMapsLoaded;
 window.startProviderLocationSharing = startProviderLocationSharing;
 window.stopProviderLocationSharing = stopProviderLocationSharing;
 window.contactProvider = contactProvider;
+window.startProviderConversation = startProviderConversation;
 
 // Thin same-name pass-throughs, not duplicates: tests/no-unwired-backend-fakes.test.js
 // and tests/no-fake-payment-flow.test.js each regex-match this file's own
@@ -579,7 +631,7 @@ function renderAll(){
   // setTgl() (Properties) and the SP() page-show hooks (Land, Stays).
   loadBookProviders(); renderAgents();
   renderHomeAgents(); renderWish(); renderRecentlyViewed();
-  renderRequests(); renderMsgThreads();
+  renderRequests();
   loadPlatformStats();
 }
 
@@ -836,6 +888,7 @@ function realPropCard(row){
   if(row.bathrooms) specs+='<span class="psp">🚿 '+row.bathrooms+'</span>';
   if(row.size)      specs+='<span class="psp">📐 '+row.size+'</span>';
   var waDigits = normalizeKenyanPhone(row.agent_phone);
+  var agentId = safeInteger(row.agent_id);
   var badgeText = row.type==='rent' ? 'For Rent' : row.type==='land' ? 'Land' : row.type==='stay' ? 'BnB & Stays' : 'For Sale';
   var badgeClass = row.type==='rent' ? 'bbr' : row.type==='land' ? 'bbl' : row.type==='stay' ? 'bby' : 'bbs';
   var realActMap = {stay:{label:'Book', fn:'OS_stay'}, rent:{label:'Enquire', fn:'ORent'}, buy:{label:'Enquire', fn:'OBuy'}, land:{label:'Enquire', fn:'ORealLand'}};
@@ -862,6 +915,7 @@ function realPropCard(row){
       +'<div class="pf">'
         +(row.agent_name ? '<div class="pag"><div class="agn">'+row.agent_name+'</div></div>' : '<span></span>')
         +'<div style="display:flex;gap:5px;align-items:center;">'
+          +(agentId !== null ? '<button class="pcta" onclick="event.stopPropagation();startListingConversation('+row.id+')">'+(row.type === 'stay' ? 'Message Host' : 'Message')+'</button>' : '')
           +(waDigits ? '<a class="wa-btn" href="https://wa.me/'+waDigits+'" target="_blank" rel="noopener" onclick="event.stopPropagation()">WhatsApp</a>' : '')
           +actionBtn
           +'<button class="pcta" onclick="event.stopPropagation();showRealListingQuickView('+row.id+')">View</button>'
@@ -1320,6 +1374,7 @@ function calcMortg(){
 // and CRM_* via resetAgentCrmCaches(), imported from agent-crm.js (WI-23
 // extraction) -- neither array lives in this file anymore.
 function resetSessionScopedCaches(){
+  resetMessagesSession();
   resetLandlordPortalCaches();
   resetAgentCrmCaches();
   resetServicesMarketplaceCaches();
@@ -1819,93 +1874,6 @@ function openDecorBooking(skill){
   filterProvidersBySkill(skill||'');
 }
 window.openDecorBooking=openDecorBooking;
-
-// ══════════════════════════════════════════════════
-// MESSAGING SYSTEM
-// ══════════════════════════════════════════════════
-var MSG_THREADS=[
-  {id:'t1',name:'Amina Kamau',role:'Property Agent',av:'AK',avc:'a1',prop:'5-Bed Garden Villa',last:'I can arrange a viewing this Saturday at 10am',time:'2h',unread:2},
-  {id:'t2',name:'James Mutua',role:'Investment Specialist',av:'JM',avc:'a2',prop:'3-Bed Apartment',last:'The price is negotiable — owner is motivated',time:'5h',unread:0},
-  {id:'t3',name:'CleanPro Kenya',role:'Service Provider',av:'CP',avc:'a3',prop:'Cleaning Service',last:'Service confirmed for Friday 9am. Please ensure access.',time:'1d',unread:1},
-  {id:'t4',name:'Fatuma Wanjiku',role:'Coastal Property Expert',av:'FW',avc:'a4',prop:'Diani Beach Villa',last:'Virtual tour recording sent to your email',time:'2d',unread:0},
-];
-
-var MSG_CONVO={
-  t1:[
-    {from:'agent',text:'Hello! Thank you for enquiring about the 5-Bed Garden Villa in Karen.',time:'Yesterday 2:30pm'},
-    {from:'me',   text:'Hi Amina, yes I\'m very interested. Is the price negotiable?',time:'Yesterday 3:15pm'},
-    {from:'agent',text:'The owner is open to offers above KES 80M. I can arrange a viewing.',time:'Yesterday 4:00pm'},
-    {from:'me',   text:'That sounds great. What days work best?',time:'Yesterday 4:45pm'},
-    {from:'agent',text:'I can arrange a viewing this Saturday at 10am. Does that work for you?',time:'2 hours ago'},
-  ]
-};
-
-var _activeMsgThread='t1';
-
-function renderMsgThreads(){
-  var el=document.getElementById('msg-threads');if(!el)return;
-  el.innerHTML=MSG_THREADS.map(function(t){
-    var active=t.id===_activeMsgThread;
-    return '<div onclick="openThread(\'' + t.id + '\')" style="padding:13px 16px;border-bottom:1px solid var(--bdr);cursor:pointer;display:flex;gap:10px;align-items:center;background:'+(active?'var(--sur2)':'var(--sur)')+';">'
-      +'<div class="av '+t.avc+'" style="width:38px;height:38px;font-size:13px;flex-shrink:0;">'+t.av+'</div>'
-      +'<div style="flex:1;min-width:0;">'
-        +'<div style="display:flex;justify-content:space-between;margin-bottom:2px;">'
-          +'<span style="font-weight:600;font-size:13px;color:var(--dark);">'+t.name+'</span>'
-          +(t.unread>0?'<span style="background:var(--dark);color:var(--cream);font-size:10px;font-weight:700;padding:1px 7px;border-radius:20px;">'+t.unread+'</span>':'<span style="font-size:11px;color:var(--stone);">'+t.time+'</span>')
-        +'</div>'
-        +'<div style="font-size:11.5px;color:var(--stone);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">'+t.last+'</div>'
-      +'</div>'
-    +'</div>';
-  }).join('');
-}
-
-// Below 700px (see main.css), the thread list and the active conversation
-// take turns filling the whole width instead of splitting it -- opening a
-// thread switches to the conversation pane, and ← Back returns to the list.
-// A no-op above that breakpoint, where both panes already show together.
-function closeMobileThread(){
-  var body=document.getElementById('msg-body');
-  if(body) body.classList.remove('conversation-active');
-}
-
-function openThread(id, userInitiated){
-  _activeMsgThread=id;
-  // Only a real tap on a thread should switch mobile to the conversation
-  // view -- the initial page-load call that pre-populates the default
-  // conversation for desktop's side-by-side layout must leave a mobile
-  // visitor looking at the thread list first, not drop them straight into
-  // a chat with no thread list in sight.
-  if(userInitiated!==false){
-    var body=document.getElementById('msg-body');
-    if(body) body.classList.add('conversation-active');
-  }
-  renderMsgThreads();
-  var t=MSG_THREADS.find(function(x){return x.id===id;})||MSG_THREADS[0];
-  var msgs=MSG_CONVO[id]||MSG_CONVO.t1;
-  var chat=document.getElementById('msg-chat');if(!chat)return;
-  chat.innerHTML=msgs.map(function(m){
-    var isMe=m.from==='me';
-    return '<div style="display:flex;'+(isMe?'justify-content:flex-end':'justify-content:flex-start')+';margin-bottom:10px;">'
-      +'<div style="max-width:72%;background:'+(isMe?'var(--dark)':'var(--sur2)')+';color:'+(isMe?'var(--cream)':'var(--dark)')+';border-radius:12px;padding:10px 14px;font-size:13px;line-height:1.5;">'
-        +'<div>'+m.text+'</div>'
-        +'<div style="font-size:10px;color:'+(isMe?'rgba(255,255,255,.5)':'var(--stone)')+';margin-top:4px;text-align:'+(isMe?'right':'left')+';">'+m.time+'</div>'
-      +'</div></div>';
-  }).join('');
-  chat.scrollTop=chat.scrollHeight;
-}
-
-function sendMsg(){
-  var inp=document.getElementById('msg-input');if(!inp||!inp.value.trim())return;
-  var text=inp.value.trim(); inp.value='';
-  var convo=MSG_CONVO[_activeMsgThread]=MSG_CONVO[_activeMsgThread]||[];
-  convo.push({from:'me',text:text,time:'Just now'});
-  openThread(_activeMsgThread);
-  // Simulate reply
-  setTimeout(function(){
-    convo.push({from:'agent',text:'Thanks for your message! I\'ll get back to you shortly.',time:'Just now'});
-    openThread(_activeMsgThread);
-  }, 1200);
-}
 
 // ══════════════════════════════════════════════════
 // PROPERTY REQUESTS
@@ -4132,6 +4100,7 @@ window.openVirtualTour2=openVirtualTour2;
 window.openThread=openThread;
 window.closeMobileThread=closeMobileThread;
 window.sendMsg=sendMsg;
+window.startListingConversation=startListingConversation;
 window.tFav=tFav;
 window.waChat=waChat;
 window.requestCallback=requestCallback;

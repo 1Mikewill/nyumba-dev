@@ -2196,3 +2196,136 @@ body.host-mode #ft { display: none !important; }
 @media (max-width:700px){
   .ops-bot{width:26px;height:26px;font-size:13px;}
 }
+
+/* Admin Overview responsive refinements stay isolated from the other portals,
+   which share the ldp shell and stat-card helpers. */
+#admin-portal .ldp-main,
+#admin-portal .ldp-content,
+#admin-dashboard #ad-overview {
+  min-width: 0;
+}
+
+#admin-dashboard .ad-overview-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 14px;
+  margin-bottom: 14px;
+}
+
+#admin-dashboard .ad-metric-card {
+  min-width: 0;
+  padding: 18px;
+  background: var(--sur);
+  border: 1px solid var(--bdr);
+  border-radius: 14px;
+}
+
+#admin-dashboard .ad-metric-label {
+  color: var(--stone);
+  font-size: 11.5px;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+}
+
+#admin-dashboard .ad-metric-value {
+  margin-top: 6px;
+  font-size: 24px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+#admin-dashboard .ad-metric-card--pending {
+  border-color: rgba(192, 57, 43, .4);
+  background: linear-gradient(135deg, rgba(230, 57, 70, .07), var(--sur) 75%);
+}
+
+#admin-dashboard .ad-metric-card--pending .ad-metric-label {
+  color: var(--text);
+  font-weight: 700;
+}
+
+#admin-dashboard .ad-metric-sub {
+  margin-top: 8px;
+  color: var(--stone);
+  font-size: 11.5px;
+}
+
+#admin-dashboard .ad-summary-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+#admin-dashboard .ad-summary-chip {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  max-width: 100%;
+  padding: 3px 7px;
+  border: 1px solid var(--bdr);
+  border-radius: 999px;
+  background: var(--sur2);
+  color: var(--text);
+  font-size: 10.5px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+#admin-dashboard .ad-summary-chip strong {
+  font-weight: 700;
+}
+
+#admin-dashboard .ad-overview-charts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  align-items: start;
+}
+
+#admin-dashboard .ad-overview-chart-card {
+  min-width: 0;
+  margin-bottom: 0 !important;
+}
+
+#admin-dashboard .ad-overview-county-row {
+  min-width: 0;
+}
+
+#admin-dashboard .ad-overview-county-label {
+  width: min(100px, 27%) !important;
+  min-width: 56px;
+}
+
+#admin-dashboard .ad-overview-county-track {
+  min-width: 0;
+}
+
+@media (max-width: 900px) {
+  #admin-dashboard .ad-overview-charts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 700px) {
+  #admin-dashboard .ad-overview-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  #admin-dashboard .ad-metric-card {
+    padding: 14px;
+  }
+
+  #admin-dashboard .ad-metric-value {
+    font-size: clamp(17px, 5vw, 21px);
+  }
+
+  #admin-dashboard .ad-overview-chart-card {
+    padding: 14px !important;
+  }
+}
+
+@media (max-width: 359px) {
+  #admin-dashboard .ad-overview-metrics {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

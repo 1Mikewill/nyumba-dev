@@ -4,6 +4,7 @@ import { postLedgerTransaction } from '../../ledger.js';
 import { notifyUser } from '../../notify.js';
 import { computeListSummary, logAdminAction } from './helpers.js';
 import { reportError } from '../../errors.js';
+import { emitAdminDecision } from './realtime.js';
 
 const router = Router();
 
@@ -81,6 +82,9 @@ router.patch('/commissions/:id/status', async (req, res) => {
         });
       });
       await sendPush?.();
+      if (commission.status !== 'verified') {
+        emitAdminDecision(commission.agent_id, 'commission', commission.id, 'verified');
+      }
       return res.json({ message: "Commission verified and credited to the agent's balance" });
     }
 
@@ -95,6 +99,7 @@ router.patch('/commissions/:id/status', async (req, res) => {
         text: `Your ${commission.deal_type} commission submission was rejected — check it for details.`,
       });
     }
+    if (commission.status !== status) emitAdminDecision(commission.agent_id, 'commission', commission.id, status);
     res.json({ message: `Commission marked ${status}` });
   } catch (err) { reportError(err, { route: 'PATCH /api/admin/commissions/:id/status', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });

@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import rateLimit from 'express-rate-limit';
 import { db } from '../db.js';
 import { requireAuth } from '../middleware/auth.js';
 import { notifyUser } from '../notify.js';
@@ -6,36 +7,124 @@ import { shouldNotify } from '../notificationPreferences.js';
 import { reportError } from '../errors.js';
 
 const router = Router();
+let io = null;
 
-// GET /api/messages — all threads for current user
+function positiveId(value) {
+  if (typeof value !== 'number' && typeof value !== 'string') return null;
+  const parsed = Number(value);
+  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null;
+}
+
+export function setMessagesSocketIO(socketIO) {
+  io = socketIO;
+}
+
+const sendMessageLimit = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 60,
+  keyGenerator: req => String(req.user.id),
+  message: { error: 'Too many messages. Please try again later.' },
+});
+
+// GET /api/messages — all messages involving the authenticated user
 router.get('/', requireAuth, async (req, res) => {
   try {
-    const rows = await db('messages')
-      .where({ recipient_id: req.user.id })
-      .orWhere({ sender_id: req.user.id })
-      .orderBy('created_at', 'desc');
+    const rows = await db('messages as m')
+      .leftJoin('users as sender', 'm.sender_id', 'sender.id')
+      .leftJoin('users as recipient', 'm.recipient_id', 'recipient.id')
+      .leftJoin('listings as l', 'm.listing_id', 'l.id')
+      .leftJoin('service_providers as sp', 'm.provider_id', 'sp.id')
+      .where('m.recipient_id', req.user.id)
+      .orWhere('m.sender_id', req.user.id)
+      .orderBy('m.created_at', 'asc')
+      .select(
+        'm.*',
+        'sender.name as sender_name',
+        'recipient.name as recipient_name',
+        'l.title as listing_title',
+        'l.type as listing_type',
+        'sp.name as provider_name',
+      );
     res.json(rows);
   } catch (err) { reportError(err, { route: 'GET /api/messages', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 // POST /api/messages
-router.post('/', requireAuth, async (req, res) => {
+router.post('/', requireAuth, sendMessageLimit, async (req, res) => {
   try {
-    const { recipient_id, listing_id, body } = req.body;
-    if (!recipient_id || !body) return res.status(400).json({ error: 'recipient_id and body required' });
+    const {
+      recipient_id,
+      listing_id: rawListingId,
+      provider_id: rawProviderId,
+      body: rawBody,
+    } = req.body;
+    const recipientId = positiveId(recipient_id);
+    const listingId = rawListingId == null || rawListingId === '' ? null : positiveId(rawListingId);
+    const providerId = rawProviderId == null || rawProviderId === '' ? null : positiveId(rawProviderId);
+    const body = typeof rawBody === 'string' ? rawBody.trim() : '';
+    if (recipientId === null || !body) {
+      return res.status(400).json({ error: 'recipient_id and a non-empty body are required' });
+    }
+    if (body.length > 4000) return res.status(400).json({ error: 'Message must be 4000 characters or fewer' });
+    if (rawListingId != null && rawListingId !== '' && listingId === null) {
+      return res.status(400).json({ error: 'Invalid listing_id' });
+    }
+    if (rawProviderId != null && rawProviderId !== '' && providerId === null) {
+      return res.status(400).json({ error: 'Invalid provider_id' });
+    }
+    if (listingId !== null && providerId !== null) {
+      return res.status(400).json({ error: 'Choose a listing or a service provider, not both' });
+    }
+    if (recipientId === req.user.id) return res.status(400).json({ error: 'You cannot message yourself' });
+
+    const existingThread = await db('messages')
+      .where({ listing_id: listingId, provider_id: providerId })
+      .andWhere(query => query
+        .where({ sender_id: req.user.id, recipient_id: recipientId })
+        .orWhere({ sender_id: recipientId, recipient_id: req.user.id }))
+      .first();
+    if (!existingThread) {
+      if (listingId === null && providerId === null) {
+        return res.status(403).json({ error: 'Start a conversation from a listing or provider profile' });
+      }
+      if (listingId !== null) {
+        const listing = await db('listings')
+          .where({ id: listingId, status: 'live', agent_id: recipientId })
+          .first();
+        if (!listing) {
+          return res.status(403).json({ error: 'You can only start a conversation with the contact for a live listing' });
+        }
+      } else {
+        const provider = await db('service_providers')
+          .where({ id: providerId, user_id: recipientId, verified: true, available: true })
+          .first();
+        if (!provider) {
+          return res.status(403).json({ error: 'You can only start a conversation with a verified, available service provider' });
+        }
+      }
+    }
+
     const [{ id }] = await db('messages').insert({
-      sender_id: req.user.id, recipient_id, listing_id, body
+      sender_id: req.user.id, recipient_id: recipientId, listing_id: listingId, provider_id: providerId, body,
     }).returning('id');
     const sender = await db('users').where({ id: req.user.id }).first();
-    // Gated on the recipient's own "New tenant message" preference (Landlord
-    // Portal > Settings) -- a recipient who has never set one (any non-landlord,
-    // or a landlord who hasn't opened Settings) has never opted out, so this
-    // stays true and behaves exactly as before.
-    if (await shouldNotify(db, recipient_id, 'new_tenant_message')) {
-      await notifyUser(db, {
-        userId: recipient_id, type: 'message', link: 'messages',
-        text: `${sender?.name || 'Someone'} sent you a message`,
-      });
+    io?.to(`user:${recipientId}`).emit('message:new', {
+      id,
+      sender_id: req.user.id,
+      recipient_id: recipientId,
+      listing_id: listingId,
+      provider_id: providerId,
+    });
+
+    try {
+      if (await shouldNotify(db, recipientId, 'new_tenant_message')) {
+        await notifyUser(db, {
+          userId: recipientId, type: 'message', link: 'messages',
+          text: `${sender?.name || 'Someone'} sent you a message`,
+        });
+      }
+    } catch (notifyErr) {
+      reportError(notifyErr, { route: 'POST /api/messages (notify recipient)', userId: req.user.id });
     }
     res.status(201).json({ id });
   } catch (err) { reportError(err, { route: 'POST /api/messages', userId: req.user.id }); res.status(500).json({ error: err.message }); }

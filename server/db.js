@@ -231,9 +231,12 @@ export async function initDB() {
 
   if (!await has('messages')) await db.schema.createTable('messages', t => {
     t.increments('id'); t.integer('sender_id'); t.integer('recipient_id');
-    t.integer('listing_id'); t.text('body').notNullable();
+    t.integer('listing_id'); t.integer('provider_id'); t.text('body').notNullable();
     t.boolean('read').defaultTo(false); t.timestamps(true, true);
   });
+  if (await has('messages') && !await db.schema.hasColumn('messages', 'provider_id')) {
+    await db.schema.alterTable('messages', t => { t.integer('provider_id'); });
+  }
 
   if (!await has('maintenance')) await db.schema.createTable('maintenance', t => {
     t.increments('id'); t.integer('listing_id'); t.integer('tenant_id');

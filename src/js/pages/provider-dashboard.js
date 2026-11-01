@@ -447,6 +447,7 @@ export async function loadProviderDashboardData() {
     setAvatarVerifiedRing('pd-user-avatar', !!provider.verified);
     _ppProviderId = provider.id;
     pdLoadVerificationStatus();
+    renderProviderServiceItems(provider.items || []);
     const bookings = bookingsRes.ok ? await bookingsRes.json() : [];
 
     const upcoming = bookings.filter(b => ['pending', 'quoted', 'confirmed', 'in_progress'].includes(b.status));
@@ -478,6 +479,26 @@ export async function loadProviderDashboardData() {
             return `<div>${known ? known.icon + ' ' + known.label : '✏️ ' + escapeHtml(s)}</div>`;
           }).join('')
         : '<div>No skills listed yet</div>';
+    }
+
+    function renderProviderServiceItems(items) {
+      const el = document.getElementById('pd-service-items');
+      if (!el) return;
+      const statusStyles = {
+        pending: ['#FFF6E0', '#9C6B1F', 'Pending Review'],
+        live: ['#E8F5EE', '#2A9D8F', 'Live'],
+        rejected: ['#FBE9E7', '#C0392B', 'Rejected'],
+      };
+      el.innerHTML = items.length
+        ? items.map(item => {
+          const style = statusStyles[item.status] || ['var(--sur2)', 'var(--stone)', item.status];
+          return `<div style="display:flex;justify-content:space-between;gap:12px;padding:12px;border-radius:10px;background:var(--sur2);">
+            <div><div style="font-size:13px;font-weight:600;">${escapeHtml(item.name)}</div>
+              <div style="font-size:11px;color:var(--stone);">KES ${Number(item.price).toLocaleString()} / ${escapeHtml(item.rate_unit || 'hour')}</div></div>
+            <span class="vbdg" style="background:${style[0]};color:${style[1]};">${escapeHtml(style[2])}</span>
+          </div>`;
+        }).join('')
+        : '<div style="color:var(--stone);font-size:13px;">No service listings yet.</div>';
     }
 
     if (jobsEl) {
@@ -608,6 +629,10 @@ export function renderProviderDashboardPage() {
               <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;"><div><div style="font-size:14px;font-weight:700;">Upcoming Service Requests</div><div style="font-size:12px;color:var(--stone);">Respond quickly to keep your rating high.</div></div></div>
               <div id="pd-jobs-list" style="display:flex;flex-direction:column;gap:12px;">
                 <div style="color:var(--stone);font-size:13px;padding:20px 0;">Loading…</div>
+              </div>
+              <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:20px;margin-top:18px;">
+                <div style="font-size:14px;font-weight:700;margin-bottom:12px;">My Service Listings</div>
+                <div id="pd-service-items" style="display:flex;flex-direction:column;gap:10px;">Loading…</div>
               </div>
             </div>
           </div>
