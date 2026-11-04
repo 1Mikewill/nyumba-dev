@@ -29,6 +29,7 @@ import { loadAdminProviders, adminProvidersSearch, adminProvidersFilterVerified,
 import { loadAdminServiceDisputes, adminServiceDisputesPage, adminSetServiceDisputeStatus, adminRejectServiceDispute, adminSetServiceDisputeTab, adminDownloadServiceDisputeEvidence } from '../admin-service-disputes.js';
 import { loadAdminBookings, adminBookingsSearch, adminBookingsFilterStatus, adminBookingsFilterPayment, adminBookingsPage } from '../admin-bookings.js';
 import { loadAdminMpesa, adminMpesaSearch, adminMpesaFilterStatus, adminMpesaPage } from '../admin-mpesa.js';
+import { loadAdminPaybill, adminVerifyPaybillAccount, adminVerifyPaybillReceipt, adminAssignPaybillReceipt } from '../admin-paybill.js';
 import { loadAdminAudit, adminAuditFilterAction, adminAuditPage } from '../admin-audit.js';
 import { loadAdminUsers, adminUsersSearch, adminUsersFilterRole, adminUsersFilterSuspended, adminUsersPage, adminToggleUserSuspend, adminToggleLandlordSubscription, adminChangeUserRole } from '../admin-users.js';
 
@@ -118,6 +119,7 @@ function adminSetSection(section, el) {
     providers: ['Service Providers', 'Verify service providers before they appear in the public marketplace.'],
     bookings: ['Bookings', 'Every property and stay booking made on the platform.'],
     mpesa: ['Payments', 'Every M-Pesa STK transaction, read-only by design.'],
+    paybill: ['Landlord Paybill', 'Verify landlord-owned rent accounts and reconcile direct Paybill receipts.'],
     commissions: ['Commissions', 'Review and verify agent commission claims before they post to the ledger.'],
     payouts: ['Payouts', 'Approve or reject payout requests above the auto-approval threshold.'],
     ledger: ['Ledger', 'Real double-entry account balances, reconciled against posted transactions.'],
@@ -151,6 +153,7 @@ function adminSetSection(section, el) {
   if (section === 'ledger' && !ledgerEl.dataset.loaded) { ledgerEl.dataset.loaded = '1'; loadAdminLedgerAccounts(); }
   if (section === 'audit' && !auditEl.dataset.loaded) { auditEl.dataset.loaded = '1'; loadAdminAudit(); }
   if (section === 'users' && !usersEl.dataset.loaded) { usersEl.dataset.loaded = '1'; loadAdminUsers(); }
+  if (section === 'paybill') loadAdminPaybill();
 }
 
 // Referenced from onclick="" attributes in the template below, which run in
@@ -213,6 +216,10 @@ window.adminApprovePayout = adminApprovePayout;
 window.adminRejectPayout = adminRejectPayout;
 window.adminSetPayoutTab = adminSetPayoutTab;
 window.adminRunLedgerReconcile = adminRunLedgerReconcile;
+window.loadAdminPaybill = loadAdminPaybill;
+window.adminVerifyPaybillAccount = adminVerifyPaybillAccount;
+window.adminVerifyPaybillReceipt = adminVerifyPaybillReceipt;
+window.adminAssignPaybillReceipt = adminAssignPaybillReceipt;
 
 export function renderAdminDashboardPage() {
   const root = document.getElementById('admin-dashboard');
@@ -287,6 +294,9 @@ export function renderAdminDashboardPage() {
               </div>
               <div class="ldp-nav-item" onclick="adminSetSection('ledger', this)">
                 <span class="ldp-nav-icon">📊</span> Ledger
+              </div>
+              <div class="ldp-nav-item" onclick="adminSetSection('paybill', this)">
+                <span class="ldp-nav-icon">💸</span> Landlord Paybill
               </div>
             </div>
           </div>
@@ -581,6 +591,21 @@ export function renderAdminDashboardPage() {
           <span id="ad-users-page-info" style="font-size:12px;color:var(--stone);">0–0 of 0</span>
           <button class="btn bg" id="ad-users-next" style="font-size:12px;" onclick="adminUsersPage(1)">Next →</button>
         </div>
+      </div>
+
+      <div id="ad-section-paybill" class="ldp-view">
+        <div style="margin-bottom:24px;">
+          <div class="st" style="margin-bottom:4px;">Landlord <span>Paybill</span></div>
+          <div class="ssub">Verify Paybill ownership and each receipt against Safaricom statement evidence before any rent allocation.</div>
+        </div>
+        <div id="ad-paybill-message" role="status" style="margin-bottom:16px;color:var(--stone);"></div>
+        <button class="btn bg" style="margin-bottom:16px;" onclick="loadAdminPaybill()">Refresh queues</button>
+        <h3>Paybill accounts</h3>
+        <div id="ad-paybill-accounts"></div>
+        <h3 style="margin-top:24px;">Receipts awaiting evidence review</h3>
+        <div id="ad-paybill-receipts"></div>
+        <h3 style="margin-top:24px;">Unknown-shortcode quarantine</h3>
+        <div id="ad-paybill-quarantine"></div>
       </div>
 
       <div id="ad-section-audit" class="ldp-view">

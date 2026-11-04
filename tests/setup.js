@@ -7,8 +7,28 @@ import 'dotenv/config';
 if (!process.env.TEST_DATABASE_URL) {
   throw new Error('TEST_DATABASE_URL must be set to run tests (see .env.example) -- refusing to guess and risk running against the real database.');
 }
+const testDatabaseUrl = new URL(process.env.TEST_DATABASE_URL);
+const configuredDatabaseUrl = process.env.DATABASE_URL ? new URL(process.env.DATABASE_URL) : null;
+const testDatabaseName = decodeURIComponent(testDatabaseUrl.pathname.replace(/^\/+/, ''));
+if (!/test/i.test(testDatabaseName)) {
+  throw new Error(`TEST_DATABASE_URL must name a test database; refusing to run against '${testDatabaseName}'.`);
+}
+if (configuredDatabaseUrl &&
+  configuredDatabaseUrl.host === testDatabaseUrl.host &&
+  configuredDatabaseUrl.pathname === testDatabaseUrl.pathname) {
+  throw new Error('DATABASE_URL and TEST_DATABASE_URL point to the same database; refusing to run destructive tests.');
+}
 process.env.DATABASE_URL = process.env.TEST_DATABASE_URL;
 process.env.JWT_SECRET = process.env.JWT_SECRET || 'test-only-jwt-secret-not-used-in-production';
+
+const { db } = await import('../server/db.js');
+const currentDatabase = await db.raw('SELECT current_database() AS database_name');
+const actualDatabaseName = currentDatabase.rows[0]?.database_name;
+console.info(`[test-db] Verified PostgreSQL database: ${actualDatabaseName}`);
+if (actualDatabaseName !== testDatabaseName) {
+  await db.destroy();
+  throw new Error(`Connected database '${actualDatabaseName}' does not match TEST_DATABASE_URL database '${testDatabaseName}'.`);
+}
 
 // server/index.js reads these at import time to size its rate limiters
 // (default 300/15min general, 20/15min auth, 30/min M-Pesa). The whole

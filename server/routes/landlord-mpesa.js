@@ -1,0 +1,555 @@
+import { Router } from 'express';
+import axios from 'axios';
+import { db } from '../db.js';
+import { requireAuth, requireRole } from '../middleware/auth.js';
+import { logLandlordActivity } from '../landlordActivity.js';
+import { decryptSecret, encryptSecret, redactForLog } from '../mpesaCredentials.js';
+import { addRentBalances, normalizeRentReference } from '../rentPayments.js';
+import { MPESA_BASE } from '../mpesaAuth.js';
+
+const router = Router();
+const PAGE_SIZE = 50;
+const MIN_EVIDENCE_LENGTH = 8;
+
+router.use(requireAuth, requireRole('landlord', 'admin'));
+
+function landlordOnly(req, res, next) {
+  if (req.user.role !== 'landlord') return res.status(403).json({ error: 'Landlord access required' });
+  next();
+}
+
+function accountView(account) {
+  if (!account) return null;
+  const shortcode = String(account.shortcode);
+  return {
+    id: account.id,
+    shortcode,
+    shortcode_masked: shortcode.length > 4 ? `${shortcode.slice(0, 2)}••••${shortcode.slice(-2)}` : '••••',
+    account_type: account.account_type,
+    registration_status: account.registration_status,
+    registered_at: account.registered_at,
+    verification_state: account.verification_state,
+    auto_allocate_enabled: account.auto_allocate_enabled,
+    updated_at: account.updated_at,
+  };
+}
+
+async function rentRowsWithBalances(rows, trx = db) {
+  return addRentBalances(rows, trx);
+}
+
+async function receiptViews(rows, trx = db) {
+  if (!rows.length) return [];
+  const ids = rows.map(row => row.id);
+  const totals = await trx('landlord_receipt_allocations')
+    .whereIn('receipt_id', ids)
+    .groupBy('receipt_id')
+    .select('receipt_id')
+    .sum('amount as allocated_amount');
+  const allocatedByReceipt = new Map(totals.map(row => [Number(row.receipt_id), Number(row.allocated_amount)]));
+  const rentIds = [...new Set(
+    (await trx('landlord_receipt_allocations').whereIn('receipt_id', ids).pluck('rent_payment_id')).map(Number)
+  )];
+  const rentRows = rentIds.length
+    ? await trx('rent_payments').whereIn('id', rentIds).select('id', 'tenant_id', 'period', 'payment_reference')
+    : [];
+  const tenantIds = [...new Set(rentRows.map(row => row.tenant_id))];
+  const tenants = tenantIds.length
+    ? await trx('tenants').whereIn('id', tenantIds).select('id', 'name', 'unit_label')
+    : [];
+  const rentById = new Map(rentRows.map(row => [Number(row.id), row]));
+  const tenantById = new Map(tenants.map(row => [Number(row.id), row]));
+  const allocations = await trx('landlord_receipt_allocations')
+    .whereIn('receipt_id', ids)
+    .select('receipt_id', 'rent_payment_id', 'amount');
+
+  return rows.map(row => {
+    const allocated = allocatedByReceipt.get(Number(row.id)) || 0;
+    const receiptAllocations = allocations
+      .filter(allocation => Number(allocation.receipt_id) === Number(row.id))
+      .map(allocation => {
+        const rent = rentById.get(Number(allocation.rent_payment_id));
+        const tenant = rent ? tenantById.get(Number(rent.tenant_id)) : null;
+        return {
+          rent_payment_id: Number(allocation.rent_payment_id),
+          amount: Number(allocation.amount),
+          period: rent?.period || null,
+          payment_reference: rent?.payment_reference || null,
+          tenant_name: tenant?.name || null,
+          unit_label: tenant?.unit_label || null,
+        };
+      });
+    return {
+      ...row,
+      amount: Number(row.amount),
+      allocated_amount: allocated,
+      unallocated_amount: Math.max(0, Number(row.amount) - allocated),
+      allocations: receiptAllocations,
+    };
+  });
+}
+
+function requireEvidence(value) {
+  return typeof value === 'string' && value.trim().length >= MIN_EVIDENCE_LENGTH
+    ? value.trim().slice(0, 1000)
+    : null;
+}
+
+function publicOrigin() {
+  const raw = process.env.PAYBILL_PUBLIC_ORIGIN;
+  if (!raw) throw new Error('PAYBILL_PUBLIC_ORIGIN is not configured');
+  const parsed = new URL(raw);
+  if (parsed.protocol !== 'https:' || parsed.pathname !== '/' || parsed.search || parsed.hash) {
+    throw new Error('PAYBILL_PUBLIC_ORIGIN must be a canonical HTTPS origin without a path');
+  }
+  return parsed.origin;
+}
+
+function isManualRegistrationError(err) {
+  return JSON.stringify(err.response?.data || {}).includes('500.003.1001');
+}
+
+async function registerAccount(accountId) {
+  const account = await db('landlord_mpesa_accounts').where({ id: accountId }).first();
+  if (!account) return { status: 404, error: 'Paybill account not found' };
+  if (account.registration_status === 'registered') return { status: 200, account: accountView(account) };
+
+  const pendingStk = await db('mpesa_transactions as mt')
+    .join('rent_payments as rp', 'mt.source_id', 'rp.id')
+    .where('rp.landlord_id', account.landlord_id)
+    .where({ 'mt.status': 'pending', 'mt.source_table': 'rent_payments' })
+    .first('mt.id');
+  if (pendingStk) {
+    return { status: 409, error: 'Resolve pending OMARI STK rent payments before registering a Paybill.' };
+  }
+  await db('landlord_mpesa_accounts').where({ id: accountId }).update({
+    registration_status: 'registering',
+    updated_at: new Date(),
+  });
+
+  try {
+    const consumerKey = await decryptSecret(JSON.parse(account.encrypted_consumer_key));
+    const consumerSecret = await decryptSecret(JSON.parse(account.encrypted_consumer_secret));
+    const credentials = Buffer.from(`${consumerKey}:${consumerSecret}`).toString('base64');
+    const { data: tokenData } = await axios.get(
+      `${MPESA_BASE}/oauth/v1/generate?grant_type=client_credentials`,
+      { headers: { Authorization: `Basic ${credentials}` } }
+    );
+    const origin = publicOrigin();
+    const callbackUrl = `${origin}/api/paybill/confirm`;
+    const { data } = await axios.post(
+      `${MPESA_BASE}/mpesa/c2b/v1/registerurl`,
+      {
+        ShortCode: account.shortcode,
+        ResponseType: 'Completed',
+        ValidationURL: `${callbackUrl.replace(/\/confirm$/, '')}/validate`,
+        ConfirmationURL: callbackUrl,
+      },
+      { headers: { Authorization: `Bearer ${tokenData.access_token}` } }
+    );
+    if (data?.ResponseCode !== '0' && data?.ResponseCode !== 0) {
+      throw Object.assign(new Error('Safaricom did not confirm URL registration'), { response: { data } });
+    }
+    await db('landlord_mpesa_accounts').where({ id: accountId }).update({
+      registration_status: 'registered',
+      registered_at: new Date(),
+      updated_at: new Date(),
+    });
+    return { status: 200, account: accountView(await db('landlord_mpesa_accounts').where({ id: accountId }).first()) };
+  } catch (err) {
+    const status = isManualRegistrationError(err) ? 'manual_required' : 'failed';
+    await db('landlord_mpesa_accounts').where({ id: accountId }).update({ registration_status: status, updated_at: new Date() });
+    console.error('[paybill-register] registration failed:', redactForLog(err));
+    return isManualRegistrationError(err)
+      ? { status: 409, error: 'Delete the existing callback URLs in Daraja URL Management, then retry registration.' }
+      : { status: 502, error: 'Safaricom callback registration failed. Check account details and try again.' };
+  }
+}
+
+async function autoAllocateVerifiedReceipt(trx, receipt, actorId) {
+  if (!receipt.landlord_id || receipt.verification_state !== 'verified' || !receipt.bill_ref_normalized) return false;
+  const account = await trx('landlord_mpesa_accounts')
+    .where({ landlord_id: receipt.landlord_id })
+    .forUpdate()
+    .first();
+  if (!account || !account.auto_allocate_enabled || account.verification_state !== 'verified') return false;
+
+  const candidates = await trx('rent_payments')
+    .where({ landlord_id: receipt.landlord_id, payment_reference: normalizeRentReference(receipt.bill_ref_normalized) })
+    .whereNot({ status: 'paid' })
+    .forUpdate();
+  if (candidates.length !== 1) {
+    await trx('landlord_mpesa_receipts').where({ id: receipt.id }).update({
+      status: 'review',
+      review_reason: candidates.length ? 'ambiguous_reference' : 'no_exact_invoice_reference',
+      updated_at: new Date(),
+    });
+    return false;
+  }
+
+  await allocateAmount(trx, receipt, candidates[0], Number(receipt.amount), actorId, 'auto');
+  return true;
+}
+
+async function allocateAmount(trx, receipt, rent, requestedAmount, actorId, allocationType) {
+  const receiptLocked = await trx('landlord_mpesa_receipts').where({ id: receipt.id }).forUpdate().first();
+  const rentLocked = await trx('rent_payments').where({ id: rent.id }).forUpdate().first();
+  if (!receiptLocked || !rentLocked) throw Object.assign(new Error('Receipt or rent invoice not found'), { status: 404 });
+  if (receiptLocked.verification_state !== 'verified') throw Object.assign(new Error('Receipt must be verified before allocation'), { status: 409 });
+  if (!receiptLocked.landlord_id || receiptLocked.landlord_id !== rentLocked.landlord_id) {
+    throw Object.assign(new Error('Receipt and rent invoice must belong to the same landlord'), { status: 403 });
+  }
+
+  const receiptAllocatedRow = await trx('landlord_receipt_allocations')
+    .where({ receipt_id: receiptLocked.id })
+    .sum('amount as total')
+    .first();
+  const rentAllocatedRow = await trx('landlord_receipt_allocations')
+    .where({ rent_payment_id: rentLocked.id })
+    .sum('amount as total')
+    .first();
+  const receiptAllocated = Number(receiptAllocatedRow.total || 0);
+  const rentAllocated = Number(rentAllocatedRow.total || 0);
+  const receiptRemaining = Math.round((Number(receiptLocked.amount) - receiptAllocated) * 100) / 100;
+  const rentRemaining = rentLocked.status === 'paid' && rentAllocated === 0
+    ? 0
+    : Math.round((Number(rentLocked.amount) - rentAllocated) * 100) / 100;
+  const amount = Math.round(Number(requestedAmount) * 100) / 100;
+  if (!Number.isFinite(amount) || amount <= 0) throw Object.assign(new Error('Allocation amount must be positive'), { status: 400 });
+  if (amount > receiptRemaining) throw Object.assign(new Error('Allocation exceeds the receipt’s unallocated balance'), { status: 409 });
+  if (amount > rentRemaining) throw Object.assign(new Error('Allocation exceeds the invoice’s remaining balance'), { status: 409 });
+
+  await trx('landlord_receipt_allocations').insert({
+    receipt_id: receiptLocked.id,
+    rent_payment_id: rentLocked.id,
+    landlord_id: receiptLocked.landlord_id,
+    amount,
+    allocated_by: actorId,
+    allocation_type: allocationType,
+  });
+
+  const nextReceiptAllocated = receiptAllocated + amount;
+  const unallocated = Math.max(0, Number(receiptLocked.amount) - nextReceiptAllocated);
+  await trx('landlord_mpesa_receipts').where({ id: receiptLocked.id }).update({
+    status: unallocated > 0 ? 'partially_allocated' : 'allocated',
+    review_reason: unallocated > 0 ? 'excess_unallocated_balance' : null,
+    updated_at: new Date(),
+  });
+
+  const nextRentAllocated = rentAllocated + amount;
+  if (nextRentAllocated >= Number(rentLocked.amount)) {
+    await trx('rent_payments').where({ id: rentLocked.id }).update({
+      status: 'paid',
+      paid_date: new Date().toISOString().slice(0, 10),
+      mpesa_ref: receiptLocked.receipt_number,
+      updated_at: new Date(),
+    });
+  }
+
+  await logLandlordActivity(trx, receiptLocked.landlord_id, 'rent_receipt_allocated', {
+    receipt_id: receiptLocked.id,
+    rent_payment_id: rentLocked.id,
+    amount,
+    allocation_type: allocationType,
+    actor_id: actorId,
+  });
+}
+
+router.get('/account', landlordOnly, async (req, res) => {
+  try {
+    const account = await db('landlord_mpesa_accounts').where({ landlord_id: req.user.id }).first();
+    res.json({ account: accountView(account) });
+  } catch (err) {
+    console.error('[GET /api/landlord/mpesa/account]', redactForLog(err));
+    res.status(500).json({ error: 'Could not load Paybill account' });
+  }
+});
+
+router.post('/account', landlordOnly, async (req, res) => {
+  try {
+    const shortcode = String(req.body?.shortcode || '').trim();
+    const consumerKey = req.body?.consumer_key;
+    const consumerSecret = req.body?.consumer_secret;
+    if (!/^\d{5,12}$/.test(shortcode) || typeof consumerKey !== 'string' || !consumerKey.trim() ||
+      typeof consumerSecret !== 'string' || !consumerSecret.trim()) {
+      return res.status(400).json({ error: 'A valid Paybill shortcode, consumer key, and consumer secret are required' });
+    }
+    if (req.body?.account_type && req.body.account_type !== 'paybill') {
+      return res.status(422).json({ error: 'Till setup is not enabled until its Daraja callback support is verified' });
+    }
+    const existing = await db('landlord_mpesa_accounts').where({ landlord_id: req.user.id }).first();
+    if (existing && existing.shortcode !== shortcode) {
+      return res.status(409).json({ error: 'Changing a registered Paybill requires support; this avoids orphaning its Safaricom callback registration' });
+    }
+    if (existing?.registration_status === 'registered') {
+      return res.status(409).json({ error: 'Credential rotation for a registered Paybill requires support to protect its callback configuration.' });
+    }
+    if (!existing) {
+      const pendingStk = await db('mpesa_transactions as mt')
+        .join('rent_payments as rp', 'mt.source_id', 'rp.id')
+        .where('rp.landlord_id', req.user.id)
+        .where({ 'mt.status': 'pending', 'mt.source_table': 'rent_payments' })
+        .first('mt.id');
+      if (pendingStk) return res.status(409).json({ error: 'Resolve pending OMARI STK rent payments before connecting a Paybill.' });
+    }
+    const owner = await db('landlord_mpesa_accounts').where({ shortcode }).whereNot({ landlord_id: req.user.id }).first();
+    if (owner) return res.status(409).json({ error: 'This Paybill is already linked to another landlord' });
+
+    const encryptedConsumerKey = JSON.stringify(await encryptSecret(consumerKey.trim()));
+    const encryptedConsumerSecret = JSON.stringify(await encryptSecret(consumerSecret.trim()));
+    let accountId;
+    if (existing) {
+      await db('landlord_mpesa_accounts').where({ id: existing.id }).update({
+        encrypted_consumer_key: encryptedConsumerKey,
+        encrypted_consumer_secret: encryptedConsumerSecret,
+        registration_status: 'pending',
+        registered_at: null,
+        updated_at: new Date(),
+      });
+      accountId = existing.id;
+    } else {
+      const [row] = await db('landlord_mpesa_accounts').insert({
+        landlord_id: req.user.id,
+        shortcode,
+        account_type: 'paybill',
+        encrypted_consumer_key: encryptedConsumerKey,
+        encrypted_consumer_secret: encryptedConsumerSecret,
+      }).returning('id');
+      accountId = row.id;
+    }
+    const registration = await registerAccount(accountId);
+    if (registration.error) return res.status(registration.status).json({ error: registration.error });
+    res.status(existing ? 200 : 201).json({ account: registration.account });
+  } catch (err) {
+    console.error('[POST /api/landlord/mpesa/account]', redactForLog(err));
+    res.status(500).json({ error: 'Could not save Paybill credentials; check server key configuration and try again' });
+  }
+});
+
+router.post('/account/register', landlordOnly, async (req, res) => {
+  try {
+    const account = await db('landlord_mpesa_accounts').where({ landlord_id: req.user.id }).first();
+    if (!account) return res.status(404).json({ error: 'Paybill account is not configured' });
+    const result = await registerAccount(account.id);
+    res.status(result.status).json(result.error ? { error: result.error } : { account: result.account });
+  } catch (err) {
+    console.error('[POST /api/landlord/mpesa/account/register]', redactForLog(err));
+    res.status(500).json({ error: 'Could not register the Paybill callback' });
+  }
+});
+
+router.post('/account/auto-allocate', landlordOnly, async (req, res) => {
+  const enabled = req.body?.enabled;
+  if (typeof enabled !== 'boolean') return res.status(400).json({ error: 'enabled must be a boolean' });
+  try {
+    const account = await db('landlord_mpesa_accounts').where({ landlord_id: req.user.id }).first();
+    if (!account) return res.status(404).json({ error: 'Paybill account is not configured' });
+    if (enabled && account.verification_state !== 'verified') {
+      return res.status(409).json({ error: 'Auto-allocation requires admin verification of this Paybill first' });
+    }
+    await db('landlord_mpesa_accounts').where({ id: account.id }).update({ auto_allocate_enabled: enabled, updated_at: new Date() });
+    res.json({ auto_allocate_enabled: enabled });
+  } catch (err) {
+    console.error('[POST /api/landlord/mpesa/account/auto-allocate]', redactForLog(err));
+    res.status(500).json({ error: 'Could not update auto-allocation setting' });
+  }
+});
+
+router.get('/receipts', landlordOnly, async (req, res) => {
+  try {
+    const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1);
+    const rows = await db('landlord_mpesa_receipts')
+      .where({ landlord_id: req.user.id })
+      .orderBy('created_at', 'desc')
+      .limit(PAGE_SIZE)
+      .offset((page - 1) * PAGE_SIZE);
+    res.json({ page, page_size: PAGE_SIZE, receipts: await receiptViews(rows) });
+  } catch (err) {
+    console.error('[GET /api/landlord/mpesa/receipts]', redactForLog(err));
+    res.status(500).json({ error: 'Could not load Paybill receipts' });
+  }
+});
+
+router.get('/review', landlordOnly, async (req, res) => {
+  try {
+    const rows = await db('landlord_mpesa_receipts')
+      .where({ landlord_id: req.user.id })
+      .whereIn('status', ['review', 'partially_allocated', 'unallocated'])
+      .orderBy('created_at', 'asc');
+    res.json({ receipts: await receiptViews(rows) });
+  } catch (err) {
+    console.error('[GET /api/landlord/mpesa/review]', redactForLog(err));
+    res.status(500).json({ error: 'Could not load the reconciliation queue' });
+  }
+});
+
+router.post('/receipts/:id/allocate', landlordOnly, async (req, res) => {
+  const rentPaymentId = Number(req.body?.rent_payment_id);
+  const amount = Number(req.body?.amount);
+  if (!Number.isInteger(rentPaymentId) || !Number.isFinite(amount)) {
+    return res.status(400).json({ error: 'rent_payment_id and amount are required' });
+  }
+  try {
+    await db.transaction(async trx => {
+      const receipt = await trx('landlord_mpesa_receipts')
+        .where({ id: req.params.id, landlord_id: req.user.id })
+        .forUpdate()
+        .first();
+      if (!receipt) throw Object.assign(new Error('Receipt not found'), { status: 404 });
+      const rent = await trx('rent_payments')
+        .where({ id: rentPaymentId, landlord_id: req.user.id })
+        .forUpdate()
+        .first();
+      if (!rent) throw Object.assign(new Error('Rent invoice not found'), { status: 404 });
+      await allocateAmount(trx, receipt, rent, amount, req.user.id, 'manual');
+    });
+    res.json({ message: 'Receipt allocation recorded' });
+  } catch (err) {
+    const status = err.status || 500;
+    if (status === 500) console.error('[POST /api/landlord/mpesa/receipts/:id/allocate]', redactForLog(err));
+    res.status(status).json({ error: status === 500 ? 'Could not allocate receipt' : err.message });
+  }
+});
+
+router.post('/admin/accounts/:landlordId/verify', requireRole('admin'), async (req, res) => {
+  const evidence = requireEvidence(req.body?.evidence);
+  if (!evidence) return res.status(400).json({ error: 'Provide a statement/evidence note of at least 8 characters' });
+  try {
+    const account = await db('landlord_mpesa_accounts').where({ landlord_id: req.params.landlordId }).first();
+    if (!account) return res.status(404).json({ error: 'Paybill account not found' });
+    await db.transaction(async trx => {
+      await trx('landlord_mpesa_accounts').where({ id: account.id }).update({
+        verification_state: 'verified',
+        verification_admin_id: req.user.id,
+        verification_note: evidence,
+        last_verified_at: new Date(),
+        updated_at: new Date(),
+      });
+      await logLandlordActivity(trx, account.landlord_id, 'paybill_account_verified', {
+        admin_id: req.user.id,
+        shortcode_masked: `${account.shortcode.slice(0, 2)}••••${account.shortcode.slice(-2)}`,
+      });
+    });
+    res.json({ verification_state: 'verified' });
+  } catch (err) {
+    console.error('[POST /api/landlord/mpesa/admin/accounts/:landlordId/verify]', redactForLog(err));
+    res.status(500).json({ error: 'Could not verify Paybill account' });
+  }
+});
+
+router.post('/admin/receipts/:id/verify', requireRole('admin'), async (req, res) => {
+  const evidence = requireEvidence(req.body?.evidence);
+  if (!evidence) return res.status(400).json({ error: 'Provide landlord statement evidence of at least 8 characters' });
+  try {
+    await db.transaction(async trx => {
+      const receipt = await trx('landlord_mpesa_receipts').where({ id: req.params.id }).forUpdate().first();
+      if (!receipt) throw Object.assign(new Error('Receipt not found'), { status: 404 });
+      if (!receipt.landlord_id || receipt.status === 'quarantined_shortcode') {
+        throw Object.assign(new Error('Assign the quarantined shortcode to a verified landlord account first'), { status: 409 });
+      }
+      await trx('landlord_mpesa_receipts').where({ id: receipt.id }).update({
+        verification_state: 'verified',
+        verification_admin_id: req.user.id,
+        verification_note: evidence,
+        verified_at: new Date(),
+        status: 'review',
+        review_reason: 'admin_verified_pending_reconciliation',
+        updated_at: new Date(),
+      });
+      await logLandlordActivity(trx, receipt.landlord_id, 'paybill_receipt_verified', {
+        receipt_id: receipt.id,
+        receipt_number: receipt.receipt_number,
+        admin_id: req.user.id,
+      });
+      await autoAllocateVerifiedReceipt(trx, { ...receipt, verification_state: 'verified' }, req.user.id);
+    });
+    res.json({ message: 'Receipt verified and reconciliation updated' });
+  } catch (err) {
+    const status = err.status || 500;
+    if (status === 500) console.error('[POST /api/landlord/mpesa/admin/receipts/:id/verify]', redactForLog(err));
+    res.status(status).json({ error: status === 500 ? 'Could not verify receipt' : err.message });
+  }
+});
+
+router.get('/admin/quarantine', requireRole('admin'), async (_req, res) => {
+  try {
+    const rows = await db('landlord_mpesa_receipts')
+      .where({ status: 'quarantined_shortcode' })
+      .orderBy('created_at', 'desc')
+      .limit(PAGE_SIZE);
+    res.json({ receipts: await receiptViews(rows) });
+  } catch (err) {
+    console.error('[GET /api/landlord/mpesa/admin/quarantine]', redactForLog(err));
+    res.status(500).json({ error: 'Could not load quarantined receipts' });
+  }
+});
+
+router.get('/admin/accounts', requireRole('admin'), async (_req, res) => {
+  try {
+    const accounts = await db('landlord_mpesa_accounts as a')
+      .join('users as u', 'u.id', 'a.landlord_id')
+      .select(
+        'a.id', 'a.landlord_id', 'a.shortcode', 'a.account_type',
+        'a.registration_status', 'a.verification_state', 'a.auto_allocate_enabled',
+        'u.name as landlord_name', 'u.email as landlord_email'
+      )
+      .orderBy('a.created_at', 'desc');
+    res.json({ accounts });
+  } catch (err) {
+    console.error('[GET /api/landlord/mpesa/admin/accounts]', redactForLog(err));
+    res.status(500).json({ error: 'Could not load landlord Paybill accounts' });
+  }
+});
+
+router.get('/admin/receipts', requireRole('admin'), async (_req, res) => {
+  try {
+    const rows = await db('landlord_mpesa_receipts as r')
+      .leftJoin('users as u', 'u.id', 'r.landlord_id')
+      .where({ 'r.verification_state': 'unverified' })
+      .whereNot({ 'r.status': 'quarantined_shortcode' })
+      .select('r.*', 'u.name as landlord_name', 'u.email as landlord_email')
+      .orderBy('r.created_at', 'asc')
+      .limit(PAGE_SIZE);
+    res.json({ receipts: await receiptViews(rows) });
+  } catch (err) {
+    console.error('[GET /api/landlord/mpesa/admin/receipts]', redactForLog(err));
+    res.status(500).json({ error: 'Could not load receipts awaiting verification' });
+  }
+});
+
+router.post('/admin/quarantine/:id/assign', requireRole('admin'), async (req, res) => {
+  const landlordId = Number(req.body?.landlord_id);
+  if (!Number.isInteger(landlordId)) return res.status(400).json({ error: 'landlord_id is required' });
+  try {
+    const assigned = await db.transaction(async trx => {
+      const receipt = await trx('landlord_mpesa_receipts').where({ id: req.params.id }).forUpdate().first();
+      if (!receipt || receipt.status !== 'quarantined_shortcode') throw Object.assign(new Error('Quarantined receipt not found'), { status: 404 });
+      const account = await trx('landlord_mpesa_accounts').where({
+        landlord_id: landlordId,
+        shortcode: receipt.shortcode,
+        verification_state: 'verified',
+      }).first();
+      if (!account) throw Object.assign(new Error('No verified landlord account matches this shortcode'), { status: 409 });
+      await trx('landlord_mpesa_receipts').where({ id: receipt.id }).update({
+        landlord_id: landlordId,
+        status: 'review',
+        review_reason: 'awaiting_admin_verification',
+        processing_state: 'complete',
+        updated_at: new Date(),
+      });
+      await logLandlordActivity(trx, landlordId, 'paybill_quarantine_assigned', {
+        receipt_id: receipt.id,
+        receipt_number: receipt.receipt_number,
+        admin_id: req.user.id,
+      });
+      return true;
+    });
+    res.json({ assigned });
+  } catch (err) {
+    const status = err.status || 500;
+    if (status === 500) console.error('[POST /api/landlord/mpesa/admin/quarantine/:id/assign]', redactForLog(err));
+    res.status(status).json({ error: status === 500 ? 'Could not assign quarantined receipt' : err.message });
+  }
+});
+
+export default router;

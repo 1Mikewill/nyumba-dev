@@ -128,6 +128,7 @@ import {
   ldpToggleNotifications, ldpNav, ldpTab, ldpToast, ldpSearch,
   ldpSubmitTenant, ldpSubmitMaintenance, ldpSaveNotificationPreferences, ldpSaveProfile,
   ldpGenerateRent, ldpMarkRentPaid, ldpCollectRentMpesa,
+  ldpSavePaybillAccount, ldpRegisterPaybill, ldpTogglePaybillAutoAllocate, ldpPaybillAllocate,
   ldpWithdraw, ldpSubscribeToPremium, ldpCancelSubscription,
   ldpMarkMaintDone, ldpLoadIncomeStatement, ldpExportIncomeStatementCsv,
   ldpDownloadDocument, ldpUploadDocumentFile, ldpStartVerificationUpload,
@@ -154,6 +155,10 @@ window.ldpSaveProfile = ldpSaveProfile;
 window.ldpGenerateRent = ldpGenerateRent;
 window.ldpMarkRentPaid = ldpMarkRentPaid;
 window.ldpCollectRentMpesa = ldpCollectRentMpesa;
+window.ldpSavePaybillAccount = ldpSavePaybillAccount;
+window.ldpRegisterPaybill = ldpRegisterPaybill;
+window.ldpTogglePaybillAutoAllocate = ldpTogglePaybillAutoAllocate;
+window.ldpPaybillAllocate = ldpPaybillAllocate;
 window.ldpWithdraw = ldpWithdraw;
 window.ldpSubscribeToPremium = ldpSubscribeToPremium;
 window.ldpCancelSubscription = ldpCancelSubscription;
