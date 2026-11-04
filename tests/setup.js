@@ -13,7 +13,10 @@ const testDatabaseName = decodeURIComponent(testDatabaseUrl.pathname.replace(/^\
 if (!/test/i.test(testDatabaseName)) {
   throw new Error(`TEST_DATABASE_URL must name a test database; refusing to run against '${testDatabaseName}'.`);
 }
-if (configuredDatabaseUrl &&
+// Local development commonly has DATABASE_URL pointed at the real database,
+// so keep refusing identical targets there. CI provisions an isolated
+// omari_test database and intentionally uses it for both URLs.
+if (process.env.CI !== 'true' && configuredDatabaseUrl &&
   configuredDatabaseUrl.host === testDatabaseUrl.host &&
   configuredDatabaseUrl.pathname === testDatabaseUrl.pathname) {
   throw new Error('DATABASE_URL and TEST_DATABASE_URL point to the same database; refusing to run destructive tests.');

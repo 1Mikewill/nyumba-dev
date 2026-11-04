@@ -8,7 +8,11 @@ import { requireAuth } from '../middleware/auth.js';
 import { sendMail } from '../mailer.js';
 import { renderEmailHtml, escapeHtml } from '../emailTemplates.js';
 import { isValidKenyanPhone } from '../phone.js';
-import { isDisposableEmailDomain, hasValidMailDomain } from '../emailValidation.js';
+import {
+  EmailDomainVerificationUnavailableError,
+  isDisposableEmailDomain,
+  hasValidMailDomain,
+} from '../emailValidation.js';
 import { passwordStrengthMessage } from '../passwordStrength.js';
 import { reportError } from '../errors.js';
 
@@ -105,6 +109,10 @@ router.post('/register', async (req, res) => {
     delete user.token_version;
     res.status(201).json({ token, user });
   } catch (err) {
+    if (err instanceof EmailDomainVerificationUnavailableError) {
+      reportError(err, { route: 'POST /api/auth/register' });
+      return res.status(503).json({ error: 'We could not verify the email domain right now. Please try again shortly.' });
+    }
     reportError(err, { route: 'POST /api/auth/register', userId: req.user?.id });
     res.status(500).json({ error: err.message });
   }
@@ -181,7 +189,14 @@ router.post('/forgot-password', async (req, res) => {
     });
 
     res.json(genericResponse);
-  } catch (err) { reportError(err, { route: 'POST /api/auth/forgot-password', userId: req.user?.id }); res.status(500).json({ error: err.message }); }
+  } catch (err) {
+    if (err instanceof EmailDomainVerificationUnavailableError) {
+      reportError(err, { route: 'POST /api/auth/forgot-password' });
+      return res.status(503).json({ error: 'We could not verify the email domain right now. Please try again shortly.' });
+    }
+    reportError(err, { route: 'POST /api/auth/forgot-password', userId: req.user?.id });
+    res.status(500).json({ error: err.message });
+  }
 });
 
 router.post('/reset-password', async (req, res) => {
