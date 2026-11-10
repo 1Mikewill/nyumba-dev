@@ -965,7 +965,7 @@ body.host-mode #ft { display: none !important; }
    at z-index 400, well under #landlord-portal's own 9000, so it would render
    invisibly behind the portal if opened while the portal is on screen.
    Living inside the portal's own stacking context sidesteps that entirely. */
-.ldp-notif-panel {
+.ldp-notif-panel, .agp-notif-panel {
   display: none; position: absolute; top: calc(100% + 10px); right: -6px;
   width: 320px; max-height: 420px; background: var(--sur);
   border-radius: var(--rl); border: 1px solid var(--bdr); box-shadow: var(--shm);

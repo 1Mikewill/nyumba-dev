@@ -73,6 +73,18 @@ describe('agent CRM access gating', () => {
     expect(root.innerHTML).toContain('Lead pipeline, commissions, viewings');
   });
 
+  it('renders the real notification panel and Requests navigation target', () => {
+    globalThis.window.currentUser = { role: 'agent' };
+
+    renderAgentDashboardPage();
+
+    expect(root.innerHTML).toContain('onclick="agpToggleNotifications(event)"');
+    expect(root.innerHTML).toContain('id="agp-notif-list"');
+    expect(root.innerHTML).toContain('id="agp-notif-dot"');
+    expect(root.innerHTML).toContain('id="agp-nav-requests"');
+    expect(root.innerHTML).not.toContain("T('3 notifications - all read')");
+  });
+
   it('initializes the CRM portal on render for verified agent users', () => {
     globalThis.window.currentUser = { role: 'agent' };
     const calls = [];

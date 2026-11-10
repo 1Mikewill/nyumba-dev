@@ -7,8 +7,8 @@ let pendingConversation = null;
 let messageSocket = null;
 let messageLoadSequence = 0;
 
-function messageThreadKey(listingId, contactId, providerId = null) {
-  return 'l' + (listingId || 0) + '-p' + (providerId || 0) + '-u' + contactId;
+function messageThreadKey(listingId, contactId, providerId = null, requestId = null) {
+  return 'l' + (listingId || 0) + '-p' + (providerId || 0) + '-r' + (requestId || 0) + '-u' + contactId;
 }
 
 function getThreads() {
@@ -18,7 +18,8 @@ function getThreads() {
     const contactId = Number(message.sender_id) === myId ? Number(message.recipient_id) : Number(message.sender_id);
     const listingId = message.listing_id == null ? null : Number(message.listing_id);
     const providerId = message.provider_id == null ? null : Number(message.provider_id);
-    const key = messageThreadKey(listingId, contactId, providerId);
+    const requestId = message.request_id == null ? null : Number(message.request_id);
+    const key = messageThreadKey(listingId, contactId, providerId, requestId);
     let thread = threadsByKey.get(key);
     if (!thread) {
       thread = {
@@ -26,6 +27,7 @@ function getThreads() {
         contactId,
         listingId,
         providerId,
+        requestId,
         contactName: Number(message.sender_id) === contactId ? message.sender_name : message.recipient_name,
         listingTitle: message.listing_title || '',
         listingType: message.listing_type || '',
@@ -42,6 +44,7 @@ function getThreads() {
       pendingConversation.listingId,
       pendingConversation.contactId,
       pendingConversation.providerId,
+      pendingConversation.requestId,
     );
     if (!threadsByKey.has(key)) {
       threadsByKey.set(key, {
@@ -49,6 +52,7 @@ function getThreads() {
         contactId: pendingConversation.contactId,
         listingId: pendingConversation.listingId,
         providerId: pendingConversation.providerId,
+        requestId: pendingConversation.requestId,
         contactName: pendingConversation.contactName,
         listingTitle: pendingConversation.listingTitle,
         listingType: pendingConversation.listingType,
@@ -112,7 +116,8 @@ function renderActiveThread(thread, userInitiated = true) {
   const listingContext = thread.listingType === 'stay' ? 'Stay: ' : 'Property: ';
   const subheading = thread.providerId
     ? 'Service provider: ' + (thread.providerName || thread.contactName)
-    : (thread.listingTitle ? listingContext + thread.listingTitle : 'OMARI message');
+    : (thread.requestId ? 'Property request'
+      : (thread.listingTitle ? listingContext + thread.listingTitle : 'OMARI message'));
   header.innerHTML = '<button class="btn bg msg-back-btn" style="display:none;font-size:12px;padding:6px 10px;flex-shrink:0;" onclick="closeMobileThread()">← Back</button>'
     + '<div style="width:38px;height:38px;border-radius:50%;background:var(--dark);display:flex;align-items:center;justify-content:center;color:var(--gold);font-size:14px;font-weight:700;">'
     + escapeHtml((thread.contactName || 'U').slice(0, 1).toUpperCase()) + '</div>'
@@ -251,6 +256,7 @@ export async function sendMsg() {
         recipient_id: thread.contactId,
         listing_id: thread.listingId,
         provider_id: thread.providerId,
+        request_id: thread.requestId,
         body: text,
       }),
     });
@@ -287,6 +293,7 @@ export function startListingConversation(listingId) {
     contactId,
     contactName: listing.agent_name || 'Listing contact',
     listingId: id,
+    requestId: null,
     listingTitle: listing.title || 'Property listing',
     listingType: listing.type || '',
   };
@@ -317,11 +324,39 @@ export function startProviderConversation(providerId, recipientId, encodedProvid
     contactName: providerName,
     listingId: null,
     providerId: provider,
+    requestId: null,
     listingTitle: '',
     listingType: '',
     providerName,
   };
   activeThreadKey = messageThreadKey(null, contactId, provider);
+  window.SP('messages');
+  window.setTimeout(() => document.getElementById('msg-input')?.focus(), 0);
+}
+
+export function startRequestConversation(requestId, requesterId, requesterName) {
+  const request = safeInteger(requestId);
+  const contactId = safeInteger(requesterId);
+  if (!window.currentUser) {
+    T('Sign in to message the requester');
+    window.SP('signin');
+    return;
+  }
+  if (request === null || contactId === null || contactId === window.currentUser.id) {
+    T('The requester is unavailable');
+    return;
+  }
+  pendingConversation = {
+    contactId,
+    contactName: requesterName || 'Requester',
+    listingId: null,
+    providerId: null,
+    requestId: request,
+    listingTitle: '',
+    listingType: '',
+    providerName: '',
+  };
+  activeThreadKey = messageThreadKey(null, contactId, null, request);
   window.SP('messages');
   window.setTimeout(() => document.getElementById('msg-input')?.focus(), 0);
 }

@@ -34,8 +34,14 @@ router.get('/', requireAuth, async (req, res) => {
       .leftJoin('users as recipient', 'm.recipient_id', 'recipient.id')
       .leftJoin('listings as l', 'm.listing_id', 'l.id')
       .leftJoin('service_providers as sp', 'm.provider_id', 'sp.id')
-      .where('m.recipient_id', req.user.id)
-      .orWhere('m.sender_id', req.user.id)
+      .leftJoin('requests as property_request', 'm.request_id', 'property_request.id')
+      .where(query => query
+        .where('m.recipient_id', req.user.id)
+        .orWhere('m.sender_id', req.user.id))
+      .andWhere(query => query
+        .whereNull('m.request_id')
+        .orWhere('property_request.user_id', req.user.id)
+        .orWhere('property_request.claimed_by_agent_id', req.user.id))
       .orderBy('m.created_at', 'asc')
       .select(
         'm.*',
@@ -56,11 +62,13 @@ router.post('/', requireAuth, sendMessageLimit, async (req, res) => {
       recipient_id,
       listing_id: rawListingId,
       provider_id: rawProviderId,
+      request_id: rawRequestId,
       body: rawBody,
     } = req.body;
     const recipientId = positiveId(recipient_id);
     const listingId = rawListingId == null || rawListingId === '' ? null : positiveId(rawListingId);
     const providerId = rawProviderId == null || rawProviderId === '' ? null : positiveId(rawProviderId);
+    const requestId = rawRequestId == null || rawRequestId === '' ? null : positiveId(rawRequestId);
     const body = typeof rawBody === 'string' ? rawBody.trim() : '';
     if (recipientId === null || !body) {
       return res.status(400).json({ error: 'recipient_id and a non-empty body are required' });
@@ -72,29 +80,47 @@ router.post('/', requireAuth, sendMessageLimit, async (req, res) => {
     if (rawProviderId != null && rawProviderId !== '' && providerId === null) {
       return res.status(400).json({ error: 'Invalid provider_id' });
     }
-    if (listingId !== null && providerId !== null) {
-      return res.status(400).json({ error: 'Choose a listing or a service provider, not both' });
+    if (rawRequestId != null && rawRequestId !== '' && requestId === null) {
+      return res.status(400).json({ error: 'Invalid request_id' });
+    }
+    if ([listingId, providerId, requestId].filter(value => value !== null).length > 1) {
+      return res.status(400).json({ error: 'Choose a listing, service provider, or property request' });
     }
     if (recipientId === req.user.id) return res.status(400).json({ error: 'You cannot message yourself' });
 
     const existingThread = await db('messages')
-      .where({ listing_id: listingId, provider_id: providerId })
+      .where({ listing_id: listingId, provider_id: providerId, request_id: requestId })
       .andWhere(query => query
         .where({ sender_id: req.user.id, recipient_id: recipientId })
         .orWhere({ sender_id: recipientId, recipient_id: req.user.id }))
       .first();
-    if (!existingThread) {
-      if (listingId === null && providerId === null) {
-        return res.status(403).json({ error: 'Start a conversation from a listing or provider profile' });
+    let propertyRequest = null;
+    if (requestId !== null) {
+      propertyRequest = await db('requests').where({ id: requestId }).first();
+      if (!propertyRequest) return res.status(404).json({ error: 'Property request not found' });
+      if (propertyRequest.status !== 'open') {
+        return res.status(409).json({ error: 'This property request is no longer open' });
       }
-      if (listingId !== null) {
+      const requesterToAgent = Number(propertyRequest.user_id) === req.user.id &&
+        Number(propertyRequest.claimed_by_agent_id) === recipientId;
+      const agentToRequester = req.user.role === 'agent' &&
+        Number(propertyRequest.claimed_by_agent_id) === req.user.id &&
+        Number(propertyRequest.user_id) === recipientId;
+      if (!requesterToAgent && !agentToRequester) {
+        return res.status(403).json({ error: 'Only the requester and the agent who currently claims this request can message each other' });
+      }
+    }
+    if (!existingThread) {
+      if (requestId === null && listingId === null && providerId === null) {
+        return res.status(403).json({ error: 'Start a conversation from a listing, provider profile, or claimed property request' });
+      } else if (requestId === null && listingId !== null) {
         const listing = await db('listings')
           .where({ id: listingId, status: 'live', agent_id: recipientId })
           .first();
         if (!listing) {
           return res.status(403).json({ error: 'You can only start a conversation with the contact for a live listing' });
         }
-      } else {
+      } else if (requestId === null) {
         const provider = await db('service_providers')
           .where({ id: providerId, user_id: recipientId, verified: true, available: true })
           .first();
@@ -105,7 +131,8 @@ router.post('/', requireAuth, sendMessageLimit, async (req, res) => {
     }
 
     const [{ id }] = await db('messages').insert({
-      sender_id: req.user.id, recipient_id: recipientId, listing_id: listingId, provider_id: providerId, body,
+      sender_id: req.user.id, recipient_id: recipientId, listing_id: listingId,
+      provider_id: providerId, request_id: requestId, body,
     }).returning('id');
     const sender = await db('users').where({ id: req.user.id }).first();
     io?.to(`user:${recipientId}`).emit('message:new', {
@@ -114,6 +141,7 @@ router.post('/', requireAuth, sendMessageLimit, async (req, res) => {
       recipient_id: recipientId,
       listing_id: listingId,
       provider_id: providerId,
+      request_id: requestId,
     });
 
     try {
