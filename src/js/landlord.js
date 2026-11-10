@@ -423,7 +423,7 @@ function ldpUpdateSummaries() {
 // Shared by every render that needs to tell "one plain listing" apart from
 // "several unit-type listings under one building" -- the select-dropdown
 // grouping, the full properties table, and the dashboard summary card.
-function ldpGroupedProperties(list) {
+function ldpGroupedProperties(list, includeDrafts) {
   var groups = [];
   var indexByBuildingId = {};
   list.forEach(function(p) {
@@ -436,6 +436,17 @@ function ldpGroupedProperties(list) {
       groups[indexByBuildingId[p.property_id]].units.push(p);
     }
   });
+  if (includeDrafts) {
+    LDP_BUILDINGS.filter(function(building) {
+      return building.status === 'draft'
+        && !LDP_VACANT_ONLY_FILTER
+        && (!LDP_SEARCH_FILTER || ldpPropertyMatchesFilter(building));
+    }).forEach(function(building) {
+      if (indexByBuildingId[building.id] === undefined) {
+        groups.push({ kind: 'building', building: building, units: [] });
+      }
+    });
+  }
   return groups;
 }
 
@@ -1265,11 +1276,12 @@ function ldpRenderProperties() {
   var list = LDP_PROPERTIES;
   if (LDP_SEARCH_FILTER) list = list.filter(ldpPropertyMatchesFilter);
   if (LDP_VACANT_ONLY_FILTER) list = list.filter(ldpListingHasVacancy);
-  if (!LDP_PROPERTIES.length) {
-    el.innerHTML = '<div style="text-align:center;padding:40px;color:#8B8880;font-size:13px;">No properties listed yet. Use "Add Property" to list your first one.</div>';
+  var groups = ldpGroupedProperties(list, true);
+  if (!LDP_PROPERTIES.length && !LDP_BUILDINGS.some(function(building) { return building.status === 'draft'; })) {
+    el.innerHTML = '<div style="text-align:center;padding:40px;color:#8B8880;font-size:13px;">No properties saved yet. Use the top “+ Add Property” action to get started.</div>';
     return;
   }
-  if (!list.length) {
+  if (!groups.length) {
     var emptyMsg = LDP_SEARCH_FILTER
       ? 'No properties match "'+LDP_SEARCH_FILTER+'"' + (LDP_VACANT_ONLY_FILTER ? ' with a vacancy.' : '.')
       : 'No vacant properties right now — everything is occupied.';
@@ -1279,10 +1291,23 @@ function ldpRenderProperties() {
   el.innerHTML = '<div style="overflow-x:auto;"><table class="ldp-table"><thead><tr>'
     +'<th>Property</th><th>Occupancy</th><th>Price</th><th>Status</th><th>Actions</th>'
   +'</tr></thead><tbody>'
-  + ldpGroupedProperties(list).map(function(g) {
+  + groups.map(function(g) {
       return g.kind === 'standalone' ? ldpRenderStandaloneRow(g.listing) : ldpRenderBuildingRows(g.building, g.units);
     }).join('')
   +'</tbody></table></div>';
+}
+
+export function ldpListSavedProperty(propertyId) {
+  var property = LDP_BUILDINGS.find(function(building) { return Number(building.id) === Number(propertyId); });
+  if (!property || property.status !== 'draft') {
+    ldpToast('This property is not available to list.');
+    return;
+  }
+  if (typeof window.openLandlordListPropertyModal !== 'function') {
+    ldpToast('Unable to open the listing form — refresh and try again.');
+    return;
+  }
+  window.openLandlordListPropertyModal(property.id, property.title, property.county, property.town);
 }
 
 export async function refreshLandlordListings() {
@@ -1337,14 +1362,16 @@ function ldpRenderBuildingRows(building, units) {
   var title = building ? building.title : 'Building';
   // Only real, loaded buildings (not the building:null fallback case) get the
   // add-unit-type action -- there's no property id to add against otherwise.
-  var addUnitBtn = building
+  var addUnitBtn = building?.status === 'draft'
+    ? '<button class="ldp-btn-outline" type="button" onclick="ldpListSavedProperty('+Number(building.id)+')">List on Platform</button>'
+    : building
     ? '<span class="ldp-card-act" onclick="openAddUnitTypeModal('+building.id+',\''+escapeHtml(title).replace(/'/g,"\\'")+'\',\''+escapeHtml(building.county||'')+'\',\''+escapeHtml(building.town||'')+'\')">+ Add Unit Type</span>'
     : '';
   var buildingStatus = building
-    ? '<span class="ldp-pill '+(building.status==='live'?'high':'mid')+'">'+(building.status==='live'?'Active':building.status==='pending'?'Pending Review':escapeHtml(building.status))+'</span>'
+    ? '<span class="ldp-pill '+(building.status==='live'?'high':'mid')+'">'+(building.status==='draft'?'Saved privately':building.status==='live'?'Active':building.status==='pending'?'Pending Review':escapeHtml(building.status))+'</span>'
     : '';
   var heading = '<tr style="background:var(--sur2);"><td colspan="5"><div style="display:flex;justify-content:space-between;align-items:center;"><div><div class="ldp-prop-name">🏢 '+escapeHtml(title)+'</div><div class="ldp-prop-loc">📍 '+escapeHtml(loc)+'</div></div><div style="display:flex;align-items:center;gap:10px;">'+buildingStatus+addUnitBtn+'</div></div></td></tr>';
-  var rows = units.map(function(p) {
+  var rows = units.length ? units.map(function(p) {
     var occupiedCount = LDP_TENANTS.filter(function(t) { return t.listing_id === p.id && t.status === 'active'; }).length;
     var capacity = p.unit_count || 1;
     var st = p.status === 'live' ? 'Active' : p.status === 'pending' ? 'Pending Review' : p.status;
@@ -1356,7 +1383,7 @@ function ldpRenderBuildingRows(building, units) {
       +'<td><span class="ldp-pill '+(p.status==='live'?'high':'mid')+'">'+st+'</span></td>'
       +'<td><span class="ldp-card-act" onclick="openShareModal('+p.id+')">📢 Share</span></td>'
     +'</tr>';
-  }).join('');
+  }).join('') : '<tr><td style="padding-left:28px;color:var(--stone);">No listing details yet</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>';
   return heading + rows;
 }
 

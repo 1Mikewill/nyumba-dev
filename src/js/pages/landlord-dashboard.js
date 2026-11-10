@@ -151,7 +151,7 @@ export function renderLandlordDashboardPage() {
               </div>
             </div>
             <div class="ldp-icon-btn" onclick="ldpNav(document.querySelector('.ldp-nav-item:last-child'),'ldp-settings')">⚙</div>
-            <button class="ldp-btn-gold" onclick="ldpToast('Property listing wizard opened');closeLandlordPortal();SP('list-property')">
+            <button class="ldp-btn-gold" onclick="openLandlordSavePropertyModal()">
               ＋ Add Property
             </button>
             <button class="ldp-btn-outline" onclick="closeLandlordPortal()">← Exit Portal</button>
@@ -425,10 +425,7 @@ export function renderLandlordDashboardPage() {
           <div class="ldp-view" id="ldp-properties">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;">
               <div><div style="font-family:'Playfair Display',serif;font-size:22px;font-weight:700;color:var(--dark);">My Properties</div><div style="font-size:12px;color:var(--stone);margin-top:2px;" id="ldp-props-sub">Loading…</div></div>
-              <div style="display:flex;gap:8px;">
-                <button class="ldp-toggle-btn" id="ldp-vacant-only-btn" onclick="ldpToggleVacantOnly()">Vacant only</button>
-                <button class="ldp-btn-gold" onclick="openAddBuildingModal()">🏢 Add a Property</button>
-              </div>
+              <button class="ldp-toggle-btn" id="ldp-vacant-only-btn" onclick="ldpToggleVacantOnly()">Vacant only</button>
               <input type="file" id="ldp-verify-file-input" style="display:none;" accept=".pdf,.jpg,.jpeg,.png,.doc,.docx" onchange="ldpUploadVerificationFile(this.files[0]);this.value=''">
             </div>
             <div class="ldp-card" id="ldp-props-full"></div>

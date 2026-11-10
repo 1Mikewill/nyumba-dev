@@ -10,6 +10,17 @@ if (!process.env.TEST_DATABASE_URL) {
 process.env.DATABASE_URL = process.env.TEST_DATABASE_URL;
 process.env.JWT_SECRET = process.env.JWT_SECRET || 'test-only-jwt-secret-not-used-in-production';
 
+const expectedDatabase = decodeURIComponent(new URL(process.env.TEST_DATABASE_URL).pathname.replace(/^\/+/, ''));
+if (!/(^|[_-])test($|[_-])/i.test(expectedDatabase)) {
+  throw new Error(`TEST_DATABASE_URL must point to a database with "test" in its name; refusing to run against "${expectedDatabase}".`);
+}
+const { db } = await import('../server/db.js');
+const { rows: [{ database_name: actualDatabase }] } = await db.raw('SELECT current_database() AS database_name');
+if (actualDatabase !== expectedDatabase) {
+  throw new Error(`Connected database "${actualDatabase}" does not match TEST_DATABASE_URL database "${expectedDatabase}".`);
+}
+console.info(`[test-db] Verified PostgreSQL database: ${actualDatabase}`);
+
 // server/index.js reads these at import time to size its rate limiters
 // (default 300/15min general, 20/15min auth, 30/min M-Pesa). The whole
 // suite runs hundreds of requests against the same in-process app within

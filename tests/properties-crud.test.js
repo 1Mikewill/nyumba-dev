@@ -40,6 +40,17 @@ describe('POST /api/properties', () => {
     expect(row.status).toBe('pending'); // not auto-live, same review gate as a listing
   });
 
+  it('lets a landlord save a property privately as a draft', async () => {
+    const { user, token } = await makeAuthedUser({ role: 'landlord' });
+    const res = await request(app).post('/api/properties').set('Authorization', `Bearer ${token}`)
+      .send({ title: 'Private Home', county: 'Nairobi', town: 'Kilimani', save_as_draft: true });
+    expect(res.status).toBe(201);
+    expect(res.body.status).toBe('draft');
+    const row = await db('properties').where({ id: res.body.id }).first();
+    expect(row.agent_id).toBe(user.id);
+    expect(row.status).toBe('draft');
+  });
+
   it('also lets an agent create a property', async () => {
     const { token } = await makeAuthedUser({ role: 'agent' });
     const res = await request(app).post('/api/properties').set('Authorization', `Bearer ${token}`)
@@ -90,6 +101,58 @@ describe('GET /api/properties/:id', () => {
   it('404s for a property that doesn\'t exist', async () => {
     const res = await request(app).get('/api/properties/999999');
     expect(res.status).toBe(404);
+  });
+
+  it('keeps listings hidden until their parent property is live', async () => {
+    const { user } = await makeAuthedUser({ role: 'landlord' });
+    const propertyId = await makeProperty(user.id, { status: 'draft' });
+    const listingId = await makeListing(user.id, { property_id: propertyId, status: 'pending' });
+
+    expect((await request(app).get(`/api/properties/${propertyId}`)).status).toBe(404);
+    expect((await request(app).get(`/api/listings/${listingId}`)).status).toBe(404);
+    const hidden = await request(app).get('/api/listings');
+    expect(hidden.body.data.some(listing => listing.id === listingId)).toBe(false);
+
+    await db('properties').where({ id: propertyId }).update({ status: 'pending' });
+    expect((await request(app).get(`/api/listings/${listingId}`)).status).toBe(404);
+    const pending = await request(app).get('/api/listings');
+    expect(pending.body.data.some(listing => listing.id === listingId)).toBe(false);
+
+    await db('properties').where({ id: propertyId }).update({ status: 'live' });
+    expect((await request(app).get(`/api/properties/${propertyId}`)).status).toBe(404);
+    expect((await request(app).get(`/api/listings/${listingId}`)).status).toBe(404);
+    const unapproved = await request(app).get('/api/listings');
+    expect(unapproved.body.data.some(listing => listing.id === listingId)).toBe(false);
+
+    await db('listings').where({ id: listingId }).update({ status: 'live' });
+    expect((await request(app).get(`/api/properties/${propertyId}`)).status).toBe(200);
+    expect((await request(app).get(`/api/listings/${listingId}`)).status).toBe(200);
+    const visible = await request(app).get('/api/listings');
+    expect(visible.body.data.some(listing => listing.id === listingId)).toBe(true);
+  });
+});
+
+describe('POST /api/properties/:id/submit', () => {
+  it('requires an owned draft and at least one unit type before submitting', async () => {
+    const owner = await makeAuthedUser({ role: 'landlord' });
+    const other = await makeAuthedUser({ role: 'landlord' });
+    const propertyId = await makeProperty(owner.user.id, { status: 'draft' });
+
+    const notOwner = await request(app).post(`/api/properties/${propertyId}/submit`)
+      .set('Authorization', `Bearer ${other.token}`).send({});
+    expect(notOwner.status).toBe(403);
+
+    const noUnits = await request(app).post(`/api/properties/${propertyId}/submit`)
+      .set('Authorization', `Bearer ${owner.token}`).send({});
+    expect(noUnits.status).toBe(409);
+    expect((await db('properties').where({ id: propertyId }).first()).status).toBe('draft');
+
+    await makeListing(owner.user.id, { property_id: propertyId, status: 'pending' });
+    const submitted = await request(app).post(`/api/properties/${propertyId}/submit`)
+      .set('Authorization', `Bearer ${owner.token}`).send({});
+    expect(submitted.status).toBe(200);
+    expect(submitted.body.status).toBe('pending');
+    expect((await db('properties').where({ id: propertyId }).first()).status).toBe('pending');
   });
 });
 
