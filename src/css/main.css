@@ -349,7 +349,7 @@ footer{background:var(--dark);color:var(--cream);padding:48px 36px 26px;margin-t
 /* padding bumped from 6px: measured at 33x28px on a real phone viewport,
    short of the ~48px touch-target height every competitor benchmarked for
    this (Airbnb, Rightmove, Redfin) actually ships. */
-.hbg2{display:none;flex-direction:column;gap:5px;cursor:pointer;padding:15px;}
+.hbg2{display:none;flex-direction:column;gap:5px;cursor:pointer;padding:15px;border:0;background:transparent;}
 .hbg2 span{width:21px;height:2px;background:var(--text);border-radius:2px;}
 /* Deliberately its own class, not .btn.bg -- the mobile breakpoint below
    hides every .nr .bg button in favor of the hamburger menu, but the theme
@@ -359,7 +359,8 @@ footer{background:var(--dark);color:var(--cream);padding:48px 36px 26px;margin-t
 .theme-toggle-btn:hover{background:rgba(200,168,75,.14);border-color:var(--gold);}
 .mmn{display:none;position:fixed;top:64px;left:0;right:0;background:var(--nav-bg);backdrop-filter:blur(16px);padding:13px 20px 20px;z-index:355;border-bottom:1px solid var(--bdr);flex-direction:column;gap:3px;max-height:calc(100vh - 64px);overflow-y:auto;}
 .mmn.op{display:flex;}
-.mnl{font-size:14px;font-weight:500;color:var(--text);padding:10px 12px;border-radius:8px;cursor:pointer;transition:background .15s;}
+.mnl{display:block;width:100%;border:0;background:transparent;text-align:left;font-family:inherit;font-size:14px;font-weight:500;color:var(--text);padding:10px 12px;border-radius:8px;cursor:pointer;transition:background .15s;}
+.mmn .ldp-nav-label{width:100%;border:0;background:transparent;font-family:inherit;text-align:left;}
 .mnl:hover{background:rgba(15,15,13,.06);}
 .swrap{min-height:calc(100vh - 64px);display:flex;align-items:center;justify-content:center;padding:32px 20px;}
 .scard{background:var(--sur);border-radius:var(--rl);border:1px solid var(--bdr);padding:34px;width:100%;max-width:400px;box-shadow:var(--shm);}

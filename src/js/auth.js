@@ -239,7 +239,13 @@ export function updateNavAuthButton(){
   // item visible (e.g. a buyer has no listing or CRM tools) -- otherwise a
   // mobile visitor would tap open an empty-looking section.
   var acctGroup = document.getElementById('mm-grp-account');
-  if (acctGroup) acctGroup.style.display = loggedIn ? '' : 'none';
+  if (acctGroup) {
+    acctGroup.style.display = loggedIn ? '' : 'none';
+    if (!loggedIn) {
+      acctGroup.classList.add('collapsed');
+      acctGroup.querySelector('.ldp-nav-label')?.setAttribute('aria-expanded', 'false');
+    }
+  }
 
   var manageGroup = document.getElementById('mm-grp-manage');
   if (manageGroup) {
