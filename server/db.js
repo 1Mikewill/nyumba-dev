@@ -238,6 +238,19 @@ export async function initDB() {
     await db.schema.alterTable('messages', t => { t.integer('provider_id'); });
   }
 
+  if (!await has('property_enquiries')) await db.schema.createTable('property_enquiries', t => {
+    t.increments('id');
+    t.integer('listing_id').notNullable().references('id').inTable('listings').onDelete('CASCADE');
+    t.integer('sender_id').notNullable().references('id').inTable('users').onDelete('CASCADE');
+    t.integer('recipient_id').notNullable().references('id').inTable('users').onDelete('CASCADE');
+    t.integer('message_id').notNullable().references('id').inTable('messages').onDelete('CASCADE');
+    t.text('message');
+    t.string('phone', 40);
+    t.date('move_in_date');
+    t.integer('lease_duration_months');
+    t.timestamps(true, true);
+  });
+
   if (!await has('maintenance')) await db.schema.createTable('maintenance', t => {
     t.increments('id'); t.integer('listing_id'); t.integer('tenant_id');
     t.integer('landlord_id'); t.string('title').notNullable(); t.text('description');

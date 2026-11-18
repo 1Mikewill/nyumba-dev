@@ -19,6 +19,28 @@ export function setMessagesSocketIO(socketIO) {
   io = socketIO;
 }
 
+export async function publishMessageCreated({ id, sender_id, recipient_id, listing_id, provider_id }) {
+  try {
+    io?.to(`user:${recipient_id}`).emit('message:new', {
+      id, sender_id, recipient_id, listing_id, provider_id,
+    });
+  } catch (err) {
+    reportError(err, { route: 'message:new socket', userId: sender_id });
+  }
+
+  try {
+    const sender = await db('users').where({ id: sender_id }).first();
+    if (await shouldNotify(db, recipient_id, 'new_tenant_message')) {
+      await notifyUser(db, {
+        userId: recipient_id, type: 'message', link: 'messages',
+        text: `${sender?.name || 'Someone'} sent you a message`,
+      });
+    }
+  } catch (err) {
+    reportError(err, { route: 'message:new notification', userId: sender_id });
+  }
+}
+
 const sendMessageLimit = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: 60,
@@ -107,25 +129,10 @@ router.post('/', requireAuth, sendMessageLimit, async (req, res) => {
     const [{ id }] = await db('messages').insert({
       sender_id: req.user.id, recipient_id: recipientId, listing_id: listingId, provider_id: providerId, body,
     }).returning('id');
-    const sender = await db('users').where({ id: req.user.id }).first();
-    io?.to(`user:${recipientId}`).emit('message:new', {
-      id,
-      sender_id: req.user.id,
-      recipient_id: recipientId,
-      listing_id: listingId,
-      provider_id: providerId,
+    await publishMessageCreated({
+      id, sender_id: req.user.id, recipient_id: recipientId,
+      listing_id: listingId, provider_id: providerId,
     });
-
-    try {
-      if (await shouldNotify(db, recipientId, 'new_tenant_message')) {
-        await notifyUser(db, {
-          userId: recipientId, type: 'message', link: 'messages',
-          text: `${sender?.name || 'Someone'} sent you a message`,
-        });
-      }
-    } catch (notifyErr) {
-      reportError(notifyErr, { route: 'POST /api/messages (notify recipient)', userId: req.user.id });
-    }
     res.status(201).json({ id });
   } catch (err) { reportError(err, { route: 'POST /api/messages', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });

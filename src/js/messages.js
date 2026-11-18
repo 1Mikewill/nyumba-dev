@@ -295,6 +295,29 @@ export function startListingConversation(listingId) {
   window.setTimeout(() => document.getElementById('msg-input')?.focus(), 0);
 }
 
+export function openListingConversation(listingId, otherUserId, otherName, listingTitle, listingType) {
+  const id = safeInteger(listingId);
+  const contactId = safeInteger(otherUserId);
+  if (!window.currentUser) {
+    T('Sign in to view this conversation');
+    window.SP('signin');
+    return;
+  }
+  if (id === null || contactId === null || contactId === window.currentUser.id) {
+    T('This conversation is unavailable');
+    return;
+  }
+  pendingConversation = {
+    contactId,
+    contactName: otherName || 'Listing contact',
+    listingId: id,
+    listingTitle: listingTitle || 'Property listing',
+    listingType: listingType || '',
+  };
+  activeThreadKey = messageThreadKey(id, contactId);
+  window.SP('messages');
+}
+
 export function startProviderConversation(providerId, recipientId, encodedProviderName) {
   const provider = safeInteger(providerId);
   const contactId = safeInteger(recipientId);

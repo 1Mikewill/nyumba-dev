@@ -22,6 +22,11 @@ import knex from 'knex';
 export default async function globalSetup() {
   const db = knex({ client: 'pg', connection: process.env.DATABASE_URL });
   try {
+    const [{ database_name: databaseName }] = (await db.raw('SELECT current_database() AS database_name')).rows;
+    console.log(`Playwright global setup is using database: ${databaseName}`);
+    if (!/test/i.test(databaseName)) {
+      throw new Error(`Refusing to seed non-test database "${databaseName}"`);
+    }
     const existing = await db('listings').where({ status: 'live' }).first();
     if (existing) return; // already seeded (e.g. a human's local dev DB) -- don't add a second one
 

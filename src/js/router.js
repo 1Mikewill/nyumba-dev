@@ -50,6 +50,7 @@ import { renderStaysPage } from './pages/stays.js';
 import { openLandlordPortal } from './landlord.js';
 import { setCRMTab } from './agent-crm.js';
 import { ensureGoogleMapsLoaded } from './maps-loader.js';
+import { renderPropertyEnquiriesPage } from './pages/property-enquiries.js';
 
 // Called from booking-payment.js and every other leaf module via
 // window.SP(...)/navigate(...), not an ES import -- see ui-primitives.js's
@@ -67,6 +68,10 @@ function SP(id,btn){
   }
   if(id==='messages' && !window.currentUser){
     T('Sign in to view your messages');
+    return SP('signin');
+  }
+  if(id==='property-enquiries' && !window.currentUser){
+    T('Sign in to view your enquiries');
     return SP('signin');
   }
   var requiredRole = ROLE_DASHBOARD_PAGES[id];
@@ -114,6 +119,7 @@ function SP(id,btn){
   if(id==='home')            window.renderRecentlyViewed();
   if(id==='land')            loadListingsGrid('g-land', 'land', null, null, 'land parcels');
   if(id==='messages')        { if(typeof window.renderMsgThreads==='function') window.renderMsgThreads(); }
+  if(id==='property-enquiries') renderPropertyEnquiriesPage();
   if(id==='requests')        { if(typeof window.renderRequests==='function') window.renderRequests(); }
   if(id==='user-dashboard')  { if(typeof renderUserDashboardPage==='function') renderUserDashboardPage(); }
   if(id==='agent-dashboard') {
