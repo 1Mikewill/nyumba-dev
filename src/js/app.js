@@ -3497,6 +3497,20 @@ window.unlockBodyScroll = unlockBodyScroll;
     else if (!isOpen && wasOpen) unlockBodyScroll();
     wasOpen = isOpen;
   }).observe(mm, { attributes: true, attributeFilter: ['class'] });
+
+  // A tap outside the menu closes it; a tap inside it but outside the My
+  // Activity group collapses that group.
+  document.addEventListener('click', function(e) {
+    if (!mm.classList.contains('op')) return;
+    var t = e.target;
+    if (t.closest && t.closest('.hbg2')) return;
+    if (!mm.contains(t)) {
+      mm.classList.remove('op');
+      return;
+    }
+    var account = document.getElementById('mm-grp-account');
+    if (account && !account.contains(t)) account.classList.add('collapsed');
+  });
 })();
 
 // Shared by both portals -- toggles whichever one is currently open, since

@@ -61,6 +61,15 @@ test.describe('Mobile hamburger menu — grouped and role-aware', () => {
     await expect(page.locator('#nav-bookings-btn-mobile')).toBeVisible();
     await expect(page.locator('#nav-wishlist-mobile')).toBeVisible();
 
+    // Tapping elsewhere in the menu collapses My Activity; the menu stays open.
+    await page.locator('#mm-grp-browse .ldp-nav-label').click();
+    await expect(page.locator('#mm-grp-account')).toHaveClass(/collapsed/);
+    await expect(page.locator('#mm')).toHaveClass(/op/);
+
+    // A tap outside the menu closes it.
+    await page.evaluate(() => document.body.click());
+    await expect(page.locator('#mm')).not.toHaveClass(/op/);
+
     // A buyer lists nothing and runs no CRM pipeline -- group hidden outright,
     // not shown empty.
     await expect(page.locator('#mm-grp-manage')).toBeHidden();
