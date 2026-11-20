@@ -214,7 +214,8 @@ async function allocateAmount(trx, receipt, rent, requestedAmount, actorId, allo
   const rentRemaining = rentLocked.status === 'paid' && rentAllocated === 0
     ? 0
     : Math.round((Number(rentLocked.amount) - rentAllocated) * 100) / 100;
-  const amount = Math.round(Number(requestedAmount) * 100) / 100;
+  const requested = Math.round(Number(requestedAmount) * 100) / 100;
+  const amount = allocationType === 'auto' ? Math.min(requested, receiptRemaining, rentRemaining) : requested;
   if (!Number.isFinite(amount) || amount <= 0) throw Object.assign(new Error('Allocation amount must be positive'), { status: 400 });
   if (amount > receiptRemaining) throw Object.assign(new Error('Allocation exceeds the receipt’s unallocated balance'), { status: 409 });
   if (amount > rentRemaining) throw Object.assign(new Error('Allocation exceeds the invoice’s remaining balance'), { status: 409 });

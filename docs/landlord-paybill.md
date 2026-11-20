@@ -46,7 +46,9 @@ has re-encrypted the stored envelopes.
    allocated automatically only when both the landlord's account and the
    auto-allocation option are enabled. All other cases remain in the landlord
    reconciliation queue for manual assignment. Allocations cannot exceed the
-   receipt amount or invoice balance.
+   receipt amount or invoice balance. If a matching receipt exceeds the
+   invoice balance, only the balance is allocated and the excess remains
+   unallocated for reconciliation.
 6. Partial allocations update the invoice's remaining balance and recognized
    income. Manual marking as paid is blocked after Paybill allocations exist.
 

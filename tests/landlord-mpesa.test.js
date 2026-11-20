@@ -160,6 +160,43 @@ describe('Paybill receipt verification and allocation', () => {
     expect((await db('rent_payments').where({ landlord_id: landlord.id }).first()).status).toBe('paid');
   });
 
+  it.each([0, 4000])('keeps overpayment unallocated after a prior allocation of %i', async (previousAmount) => {
+    const { landlord, token, rentId, paymentReference } = await landlordAndRent(15000);
+    const { token: adminToken } = await makeAuthedUser({ role: 'admin' });
+    await insertAccount(landlord.id, { auto_allocate_enabled: true, verification_state: 'verified' });
+    if (previousAmount) {
+      const [{ id }] = await db('landlord_mpesa_receipts').insert({
+        landlord_id: landlord.id, shortcode: '123456', receipt_number: 'PREVIOUS123',
+        amount: previousAmount, status: 'review', verification_state: 'verified',
+      }).returning('id');
+      const allocated = await request(app).post(`/api/landlord/mpesa/receipts/${id}/allocate`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ rent_payment_id: rentId, amount: previousAmount });
+      expect(allocated.status).toBe(200);
+    }
+    const [{ id: receiptId }] = await db('landlord_mpesa_receipts').insert({
+      landlord_id: landlord.id, shortcode: '123456', receipt_number: 'OVERPAY123',
+      amount: 20000, bill_ref_raw: paymentReference, bill_ref_normalized: paymentReference,
+      status: 'review', verification_state: 'unverified', review_reason: 'awaiting_admin_verification',
+    }).returning('id');
+
+    const verified = await request(app).post(`/api/landlord/mpesa/admin/receipts/${receiptId}/verify`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ evidence: 'Matched against landlord statement dated 2026-07-01' });
+    expect(verified.status).toBe(200);
+    const receipt = await db('landlord_mpesa_receipts').where({ id: receiptId }).first();
+    expect(receipt).toMatchObject({
+      verification_state: 'verified', status: 'partially_allocated', review_reason: 'excess_unallocated_balance',
+    });
+    const allocation = await db('landlord_receipt_allocations').where({ receipt_id: receiptId }).first();
+    expect(Number(allocation.amount)).toBe(15000 - previousAmount);
+    expect((await db('rent_payments').where({ id: rentId }).first()).status).toBe('paid');
+    const listed = await request(app).get('/api/landlord/mpesa/receipts').set('Authorization', `Bearer ${token}`);
+    expect(listed.body.receipts.find(row => row.id === receiptId)).toMatchObject({
+      allocated_amount: 15000 - previousAmount, unallocated_amount: 5000 + previousAmount,
+    });
+  });
+
   it('enforces landlord isolation, verification before allocation, and partial balance limits', async () => {
     const { landlord, token, rentId } = await landlordAndRent(20000);
     const { token: otherToken } = await makeAuthedUser({ role: 'landlord' });
