@@ -351,6 +351,12 @@ npm.cmd run build
 npm.cmd test
 ```
 
+For a process manager that loads the startup file as a module rather than
+running `server/index.js` directly, use `server/start.js` as the entrypoint.
+It explicitly starts the app; importing `server/index.js` for tests continues
+to export `app` without starting a listener. Confirm the host supports ES
+modules, then verify the app and `/api/health` before a production cutover.
+
 ### 5. Test
 
 Run API, middleware, routing, SEO, and integration tests:
