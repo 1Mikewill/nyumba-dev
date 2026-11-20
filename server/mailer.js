@@ -33,14 +33,9 @@ const transporter = configured
 // app booted on a server named "...-hibernate-...", i.e. Render's free tier
 // waking from sleep -- the web process itself was up and serving (it had
 // already logged "Database ready"), but outbound networking wasn't fully
-// stable yet in that first moment. ETIMEDOUT/ESOCKET/ECONNECTION (nodemailer's
-// own "transientCodes", see its SMTPConnection._onError) all fire before a
-// connection is ever established, so retrying is safe -- the message was
-// never transmitted on a failed attempt, there is no risk of sending it
-// twice. A non-transient failure (bad credentials, unknown host, etc.) is
-// left exactly as before: no retry, fails immediately, since retrying
-// something that was never going to succeed just adds latency.
-const TRANSIENT_SMTP_CODES = new Set(['ETIMEDOUT', 'ESOCKET', 'ECONNECTION']);
+// stable yet in that first moment. Nodemailer can report the same error
+// codes and command after transmitting DATA, so retry only its explicit
+// pre-connection timeout and propagate ambiguous delivery failures.
 const RETRY_DELAY_MS = 2000;
 
 function sleep(ms) { return new Promise(resolve => setTimeout(resolve, ms)); }
@@ -58,7 +53,7 @@ export async function sendMail({ to, subject, text, html }) {
   try {
     return await transporter.sendMail(message);
   } catch (err) {
-    if (!TRANSIENT_SMTP_CODES.has(err.code)) throw err;
+    if (err.code !== 'ETIMEDOUT' || err.command !== 'CONN' || err.message !== 'Connection timeout') throw err;
     await sleep(RETRY_DELAY_MS);
     return transporter.sendMail(message);
   }
