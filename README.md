@@ -17,13 +17,14 @@ OMARI is a Kenyan real-estate platform that combines property discovery and list
 
 ## System overview
 
-The product supports five principal user roles:
+The product supports six principal user roles:
 
 | Role | Primary capabilities |
 | --- | --- |
 | Buyer | Search listings, save and revisit properties, create alerts and property requests, book/view properties, and make payments. |
 | Agent | Create and manage listings, maintain a CRM pipeline, schedule viewings, track commissions, and submit an EARB licence for review. |
 | Landlord | Manage owned listings, tenants, rent records, maintenance work, documents, and landlord reporting. |
+| Host | Manage stay listings and host bookings. |
 | Service provider | Maintain a marketplace profile and review assigned service jobs. |
 | Admin | View a platform-wide metrics overview; moderate listing publication, agent-licence verification, and service-provider verification; oversee bookings and M-Pesa transactions across every user; approve/reject M-Pesa B2C payouts and verify agent commissions against the real ledger; review a read-only ledger reconciliation view; search/manage user accounts, change roles, and suspend/reactivate access; review an audit log of every admin action taken. Every list-style tab (bookings, payments, listings, licences, verifications, providers, commissions, payouts, ledger, users, audit log) shares one numbered-table + summary-card + volume/status/revenue-analytics pattern rather than eleven bespoke views. |
 
@@ -83,7 +84,7 @@ The backend has a good **module-per-domain** boundary and centralized platform c
 
 | Area | Technology |
 | --- | --- |
-| Runtime | Node.js 18+ with native ES modules |
+| Runtime | Node.js 20+ with native ES modules; CI uses Node 24 |
 | Frontend | Vanilla JavaScript, HTML, CSS, Vite 5 |
 | Photo gallery | Swiper 11 (CDN, pinned version) — touch drag, pinch/double-tap zoom, and a synced thumbnail strip for the real-listing photo tour |
 | Live tracking | Socket.IO 4 (server package + CDN client, versions pinned to match) — real-time GPS position streaming for the provider tracking map |
@@ -134,13 +135,14 @@ omari/
 │       ├── landlord.js            # Landlord tenants, rent, documents, subscription self-serve, and overview operations
 │       ├── services_market.js     # Provider profiles, marketplace jobs, reviews, categories, and metrics
 │       ├── stays_ext.js           # Extended-stay listings, corporate accounts, destinations, and host reporting
-│       ├── admin.js               # Listing/licence/verification/provider moderation, payouts, commissions, ledger, users, audit
+│       ├── admin/                 # Listing/licence/verification/provider moderation, payouts, commissions, ledger, users, audit
 │       └── ...                    # Alerts, enquiries, messages, maintenance, saved/recent views, and requests
 ├── src/
 │   ├── css/
 │   │   └── main.css               # Global responsive styling and page/component styles
 │   └── js/
-│       ├── main.js                # Vite entry point and optional Google Maps script loader
+│       ├── main.js                # Vite entry point; boots app.js and splash
+│       ├── maps-loader.js         # Lazy Google Maps script loader
 │       ├── app.js                 # Main SPA controller, DOM renderers, client state, and API integration
 │       ├── routing.js             # Pure URL/path conversion helpers used by the SPA and tests
 │       ├── rendering.js           # HTML-escaping/URL-allowlist helpers; partially migrated into app.js and 3 of 5 dashboards
@@ -148,16 +150,17 @@ omari/
 │           ├── user-dashboard.js      # Buyer dashboard rendering and recommended listings
 │           ├── agent-dashboard.js     # Agent dashboard rendering
 │           ├── landlord-dashboard.js  # Landlord dashboard rendering
+│           ├── host-dashboard.js      # Host dashboard rendering
 │           ├── provider-dashboard.js  # Service-provider dashboard rendering
 │           └── admin-dashboard.js     # Admin listing/licence moderation dashboard
 ├── tests/
 │   ├── helpers/                   # Test database, auth token, and Express-app helpers
 │   ├── e2e/                       # Playwright browser smoke scenarios
 │   └── *.test.js                  # API, middleware, authorization, SEO, routing, and payment tests
-└── data/uploads/                  # Runtime landlord-document upload storage; ignored by Git
+└── data/uploads/                  # Runtime document and verification uploads; ignored by Git
 ```
 
-`node_modules/` and `dist/` are generated dependencies/build output and are intentionally ignored. `.env` is ignored and must never be committed.
+`node_modules/` and `dist/` are generated dependencies/build output and are intentionally ignored. `.env` is ignored and must never be committed. Runtime uploads include private documents: keep the app checkout and `data/uploads/` outside any public web-server document root, and back them up separately from the database.
 
 ## Modules and interfaces
 
@@ -165,7 +168,8 @@ omari/
 
 | Module | Inputs | Outputs / responsibility |
 | --- | --- | --- |
-| `src/js/main.js` | Vite `VITE_GOOGLE_MAPS_KEY` | Loads `app.js`; dynamically attaches Google Maps when configured and presents an in-app fallback when it is not. |
+| `src/js/main.js` | Browser environment | Boots `app.js` and the splash module. |
+| `src/js/maps-loader.js` | Vite `VITE_GOOGLE_MAPS_KEY` | Loads Google Maps lazily when a map feature needs it. |
 | `src/js/app.js` | DOM, browser history/storage, route parameters, REST responses | Owns SPA navigation, authentication restoration, listing/booking interactions, client-side page metadata, and most UI rendering. |
 | `server/index.js` | Environment, incoming HTTP requests, compiled `dist/` in production | Builds the Express app, applies middleware, mounts APIs, provides health/SEO endpoints, and starts the server only when executed directly. |
 | `server/db.js` | `DATABASE_URL` | Exports shared `db` (Knex) and `initDB()` / `initExtendedDB()` schema-bootstrap functions. |
@@ -187,7 +191,7 @@ Every protected endpoint expects `Authorization: Bearer <jwt>`. Successful endpo
 | Router / base path | Main operations | Inputs and outputs |
 | --- | --- | --- |
 | `/api/auth` | Register, login, Google sign-in, password reset, current profile | Credentials/profile payloads in; JWT plus safe user profile or status message out. |
-| `/api/listings` | Browse, read, create, update, delete, upload photos, list own records, submit/read an ownership-verification document | Query filters (`type`, `county`, price, beds, text, pagination) or listing JSON/multipart photos/verification document in; listing records and metadata out. Creation is restricted to agent, landlord, or admin roles; verification submission requires listing ownership or admin. |
+| `/api/listings` | Browse, read, create, update, delete, upload photos, list own records, submit/read an ownership-verification document | Query filters (`type`, `county`, price, beds, text, pagination) or listing JSON/multipart photos/verification document in; listing records and metadata out. Creation is restricted to agent, landlord, host, or admin roles; verification submission requires listing ownership or admin. |
 | `/api/agents` | Browse verified agents, view details/listings, create agent profile | Public filters/detail requests or authenticated profile payloads in; agent objects out. |
 | `/api/bookings` | List own bookings, create booking, cancel booking | Authenticated booking details in; booking reference/status records out. |
 | `/api/mpesa` | Start STK (bookings, service jobs, rent, landlord subscription), receive callback, read/query transaction status | Phone/payment/source-record information or Daraja callback in; checkout IDs, payment state, and a posted ledger transaction on success out. |
@@ -202,7 +206,7 @@ Every protected endpoint expects `Authorization: Bearer <jwt>`. Successful endpo
 
 ### Supporting HTTP endpoints
 
-- `GET /api/health` returns service identity, environment, version, and timestamp for load balancers and monitoring.
+- `GET /api/health` checks PostgreSQL and returns service identity, environment, version, timestamp and `database: "ok"` on success; it returns HTTP 503 with `database: "unreachable"` if the check fails.
 - `GET /sitemap.xml` returns SEO URLs for static/listing discovery pages and county variations.
 - `GET /robots.txt` returns crawler guidance and sitemap discovery.
 
@@ -239,6 +243,8 @@ Implemented controls include:
 
 ## Architecture review
 
+The assessment below is a historical review, not a current security audit or an inventory of uncommitted changes. Verify each finding against the current branch before acting on it.
+
 ### What is working well
 
 - **Clear backend feature boundaries.** Router files align with business domains and make the API discoverable without a framework-heavy abstraction.
@@ -269,7 +275,7 @@ Backend reuse is strongest in the auth middleware, Knex connection, mail helper,
 
 ### Prerequisites
 
-- Node.js **18 or later**
+- Node.js **20 or later** (CI uses Node 24 and npm 11)
 - npm
 - A reachable PostgreSQL instance and the ability to create a separate test database
 - Optional: Cloudinary, Safaricom Daraja, Google Identity/Maps, and SMTP credentials for their respective features
@@ -282,17 +288,7 @@ npm install
 
 ### 2. Configure environment variables
 
-Create a local environment file from the template:
-
-```bash
-cp .env.example .env
-```
-
-On Windows PowerShell:
-
-```powershell
-Copy-Item .env.example .env
-```
+If no local `.env` exists, create one from `.env.example` and fill in your own values. Do not overwrite, move, or delete an existing `.env` or other settings file. Ask the owner for missing settings rather than copying secrets from another worktree.
 
 At minimum, configure the following values in `.env`:
 
@@ -303,7 +299,7 @@ JWT_SECRET=use-a-long-random-production-secret
 ALLOWED_ORIGIN=http://localhost:5173
 ```
 
-The server refuses to start without `DATABASE_URL`. The test suite refuses to run without `TEST_DATABASE_URL`, deliberately preventing accidental use of the primary database. Tables are created/evolved when the backend is started.
+The server refuses to start without `DATABASE_URL`. Local Vitest and Playwright runs require `TEST_DATABASE_URL`; configure it to point to a separate disposable database, never development or production. The presence check does not prove that the configured URL is safe. Tests can mutate data and Vitest can truncate tables. Tables are created/evolved when the backend is started.
 
 Add optional feature credentials as needed:
 
@@ -343,6 +339,8 @@ npm start
 
 `npm run build` emits the browser bundle to `dist/`. With `NODE_ENV=production`, Express serves those assets and injects request-specific SEO tags into the SPA shell.
 
+`npm start` uses POSIX-style environment assignments and is intended for a POSIX shell. For Windows PowerShell production-mode checks, set `$env:NODE_ENV = 'production'` and `$env:NODE_OPTIONS = '--import=./server/instrument.js'` in the same shell before running `node server/index.js`; those settings apply to that shell until changed.
+
 On Windows machines whose PowerShell execution policy blocks `npm.ps1`, use the command wrapper instead:
 
 ```powershell
@@ -365,21 +363,42 @@ Run browser end-to-end tests (the Playwright configuration starts/reuses the dev
 npm run test:e2e
 ```
 
+Before a full suite, build, or live browser check, inspect available memory; if it is below about 1.5 GB, close user-owned applications before proceeding. Run Vitest and Playwright serially. Local Playwright uses `TEST_DATABASE_URL` for its workers and spawned backend, but can reuse existing servers on ports 3001 and 5173: confirm any existing backend is using the disposable test database before testing, or stop it only with its owner's permission. Never use database-wiping helpers in one-off scripts.
+
+The live tracking map regression test requires `VITE_GOOGLE_MAPS_KEY` in the
+test environment before the frontend starts; without it, that test explicitly
+skips. A run with a skip does not verify the real Maps integration.
+
+Some browser tests initiate real Safaricom sandbox STK requests. Do not run
+those without explicit authorization and suitable sandbox credentials. For
+the current suite, a run that excludes them can use:
+
+```bash
+npx playwright test --grep-invert "real service booking lifecycle|an unpaid rent booking appears"
+```
+
+Report the exclusions and Maps skip separately from passing results. A failed
+run followed by passing batches is not an uninterrupted full-suite pass.
+
 ## Testing and deployment
 
 The repository includes Vitest/Supertest coverage for authentication (including registration phone/password-length validation), authorization, listing ownership (including ownership-verification document submission and admin-only file access), alerts/saved/recent/request CRUD, M-Pesa flow safeguards, SEO helpers, routing, admin licence transactions, agent onboarding/CRM access, marketplace booking authorization (including provider-registration phone validation), output-escaping helpers, admin user management (search/role-change/suspend, including live token-revocation behavior), platform overview aggregates, service-provider verification, read-only booking/M-Pesa oversight, the admin audit log, alert-match email notifications, listing fraud/plausibility flags (price outliers and cross-agent duplicate detection), the listing ownership-verification approval transaction, the Kenyan phone normalize/validate helper, dashboard behavior, the ledger posting engine (balanced-entry enforcement, idempotent posting, hold/release transitions, reversal-nets-to-zero), landlord subscription billing, and payout requests (including the `PAYOUTS_ENABLED` kill switch). Playwright covers a persisted saved-property browser smoke test, dashboard route-gating (unauthenticated/wrong-role redirects, and confirming a legitimate admin hard-refreshing the URL directly still gets in), county filtering (directory clicks and the advanced-filter dropdown actually filter, not just navigate), a session-data-leak regression (cached landlord/CRM data is cleared on sign-out so it can't be read by the next person on a shared tab), session-restore resilience (a transient failure retries; a suspended account logs out immediately), real ledger balance/withdraw UI across every earning dashboard, a full real-service-booking lifecycle against a real Safaricom sandbox STK push, the real Privacy Policy/Terms of Service modals, and three further live-found QA fixes (a role-gate race, a duplicate photo-upload listener, and Map Search's dead action button).
 
-The current verification run completed successfully:
+Test counts and results are specific to a run and branch; run the suites and report their actual results rather than treating an old snapshot as current.
 
-```text
-Vitest: 39 test files passed, 364 tests passed
-Playwright: 19 of 19 e2e tests passed
-Vite production build: passed
-```
+`render.yaml` defines the Render build, start command, health check, and environment variables; it does not prove which host currently serves the domain. For a different host, confirm the active deployment and domain routing with the provider. Build with the necessary `VITE_` browser values available at build time, provide server secrets through the host's runtime environment, and verify both `/api/health` and the real user journeys before cutover. Keep the existing deployment and backups until the replacement is verified. See [Domain, DNS & Email](docs/domain-dns-email.md).
 
-`render.yaml` defines a Render web service. It installs development dependencies for the Vite build, runs `npm run build`, starts with `npm start`, probes `/api/health`, and declares the required production secrets. Set `ALLOWED_ORIGIN` to the assigned public Render URL and provide the PostgreSQL, M-Pesa, Cloudinary, and optional email/Google values in Render's secret environment configuration.
+Changes are developed on a feature/fix branch from `staging`, tested locally, and handed off for independent review. Merge into `staging` only with the user's approval; promote `staging` to `main` deliberately, not as a routine push. See [CLAUDE.md](CLAUDE.md) for the complete workflow and database/process safety rules.
 
-## Suggested next milestones
+### Documentation and historical reports
+
+- [Onboarding](docs/ONBOARDING.md) and this README explain the repository's working conventions and local setup.
+- [Product roadmap](docs/ROADMAP.md), [remediation plan](docs/IMPLEMENTATION_PLAN.md), [ops-board roadmap](docs/omari-ops-dashboard-roadmap.md), [multi-unit design](docs/plans/multi-unit-type-buildings.md), and the [old test checklist](docs/nyumba-test-checklist.md) retain historical decisions and results; they are not live status reports.
+- The Word documents under `docs/` are dated reports and architecture snapshots. The P0 and P1 reports include later resolution sections, and the functionality report and project overview explicitly say they stopped being updated. Do not treat their original findings or test counts as current without verification.
+
+## Historical milestones and next-step ideas
+
+The entries below are a historical iteration log. References to "not yet committed", exact test counts, and open work describe the time each entry was written, not the current branch or deployment. Consult the live ops board and current code before treating any item as pending.
 
 1. ~~Patch the marketplace job-status authorization/idempotency issue and add regression tests.~~ Done (`0da555c`).
 2. Finish the XSS remediation started in `src/js/rendering.js`: migrate `agent-dashboard.js`, `landlord-dashboard.js`, and the remaining `innerHTML` sites in `app.js`, then establish a CSP-compatible event/rendering pattern (`escapeInlineHandlerValue` is ready but unused).
