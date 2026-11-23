@@ -384,6 +384,36 @@ export function startRequestConversation(requestId, requesterId, requesterName) 
   window.setTimeout(() => document.getElementById('msg-input')?.focus(), 0);
 }
 
+// Messaging a verified agent directly, with no listing/provider/request
+// anchor -- the home dashboard's agent card and an agent's public profile
+// are the two places this applies. Backend's own legitimacy check (POST
+// /api/messages) requires the recipient to actually be a verified agent.
+export function startAgentConversation(agentUserId, agentName) {
+  const contactId = safeInteger(agentUserId);
+  if (!window.currentUser) {
+    T('Sign in to message this agent');
+    window.SP('signin');
+    return;
+  }
+  if (contactId === null || contactId === window.currentUser.id) {
+    T('This agent is unavailable');
+    return;
+  }
+  pendingConversation = {
+    contactId,
+    contactName: agentName || 'Agent',
+    listingId: null,
+    providerId: null,
+    requestId: null,
+    listingTitle: '',
+    listingType: '',
+    providerName: '',
+  };
+  activeThreadKey = messageThreadKey(null, contactId);
+  window.SP('messages');
+  window.setTimeout(() => document.getElementById('msg-input')?.focus(), 0);
+}
+
 export function resetMessagesSession() {
   messageLoadSequence++;
   if (messageSocket) {

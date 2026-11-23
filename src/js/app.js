@@ -256,7 +256,7 @@ import {
 import {
   renderMsgThreads, openThread, closeMobileThread, sendMsg,
   startListingConversation, openListingConversation, startProviderConversation,
-  startRequestConversation, resetMessagesSession,
+  startRequestConversation, startAgentConversation, resetMessagesSession,
 } from './messages.js';
 
 // UI utility modals and widgets (WI-26 extraction out of this file -- see
@@ -735,10 +735,15 @@ function renderAgentCard(agent, compact){
   const photoReport = agent.avatar_url && agent.user_id
     ? `<div style="margin-top:4px;"><span role="button" style="font-size:11px;color:var(--stone);text-decoration:underline;cursor:pointer;" onclick="event.stopPropagation();reportProfilePhoto(${Number(agent.user_id)})">Report photo</span></div>`
     : '';
-  const compactButtons = compact
-    ? `<div style="display:flex;gap:6px;padding:6px 14px 12px;margin-top:-4px;"><button class="btn bg" style="flex:1;justify-content:center;font-size:11px;padding:5px 0;" onclick="event.stopPropagation();openVirtualTour2('${name}')">🏠 Tour</button><button class="btn bg" style="flex:1;justify-content:center;font-size:11px;padding:5px 0;" onclick="event.stopPropagation();openShareModal('${name}')">📤 Share</button></div>`
-    : '';
-  return `<div class="agc"><div class="agcv" style="background:linear-gradient(135deg,#C8A84B,#0F0F0D);"></div><div class="agb"><div style="width:58px;height:58px;border-radius:50%;background:var(--dark);display:flex;align-items:center;justify-content:center;font-size:19px;font-weight:700;color:#fff;border:3px solid var(--sur);position:absolute;top:-29px;left:16px;">${avatarHtml(rawName, agent.avatar_url)}</div><div class="agi"><div class="agn2">${name}</div><div class="agt">${title} · ${location}</div>${photoReport}<div class="agm"><div class="agmi"><strong>${sales}</strong> Sales</div>${rating ? `<div class="agmi"><strong>⭐ ${rating}</strong></div>` : `<div class="agmi" style="color:var(--stone);">Not yet rated</div>`}<div class="agmi"><strong>${experience}</strong></div></div>${specialties.length ? `<div class="agtgs">${specialties.slice(0,4).map(t=>`<span class="atg">${t}</span>`).join('')}</div>` : ''}${phone ? `<div style="font-size:12px;color:var(--stone);margin-top:8px;">${phone}</div>` : ''}<button class="btn bp" style="width:100%;justify-content:center;font-size:12px;padding:8px;margin-top:10px;" onclick="OAgent(${JSON.stringify(agent).replace(/\"/g,'&quot;')})">Contact Agent</button>${compactButtons}</div></div></div>`;
+  // "Tour" never made sense on an agent card (there's no single property to
+  // tour); removed in favor of Contact Agent + Share as a paired row on the
+  // compact (home dashboard) card. The full card elsewhere keeps its own
+  // existing full-width Contact Agent button below.
+  const contactBtn = `onclick="OAgent(${JSON.stringify(agent).replace(/\"/g,'&quot;')})"`;
+  const actionButtons = compact
+    ? `<div style="display:flex;gap:6px;padding:6px 14px 12px;margin-top:-4px;"><button class="btn bp" style="flex:1;justify-content:center;font-size:11px;padding:5px 0;" ${contactBtn}>Contact Agent</button><button class="btn bg" style="flex:1;justify-content:center;font-size:11px;padding:5px 0;" onclick="event.stopPropagation();openShareModal('${name}')">📤 Share</button></div>`
+    : `<button class="btn bp" style="width:100%;justify-content:center;font-size:12px;padding:8px;margin-top:10px;" ${contactBtn}>Contact Agent</button>`;
+  return `<div class="agc"><div class="agcv" style="background:linear-gradient(135deg,#C8A84B,#0F0F0D);"></div><div class="agb"><div style="width:58px;height:58px;border-radius:50%;background:var(--dark);display:flex;align-items:center;justify-content:center;font-size:19px;font-weight:700;color:#fff;border:3px solid var(--sur);position:absolute;top:-29px;left:16px;">${avatarHtml(rawName, agent.avatar_url)}</div><div class="agi"><div class="agn2">${name}</div><div class="agt">${title} · ${location}</div>${photoReport}<div class="agm"><div class="agmi"><strong>${sales}</strong> Sales</div>${rating ? `<div class="agmi"><strong>⭐ ${rating}</strong></div>` : `<div class="agmi" style="color:var(--stone);">Not yet rated</div>`}<div class="agmi"><strong>${experience}</strong></div></div>${specialties.length ? `<div class="agtgs">${specialties.slice(0,4).map(t=>`<span class="atg">${t}</span>`).join('')}</div>` : ''}${phone ? `<div style="font-size:12px;color:var(--stone);margin-top:8px;">${phone}</div>` : ''}${actionButtons}</div></div></div>`;
 }
 // Reused by the global search results page (search.js) for its Agents
 // section -- same window-crossing pattern as window.realPropCard above.
@@ -1280,6 +1285,26 @@ function OAgent(agent){
   const initials = (rawName.split(' ').map(s => s[0]).join('').slice(0, 2) || 'AG').toUpperCase();
   document.getElementById('ag-t').textContent='Contact '+rawName;
   document.getElementById('ag-inf').innerHTML=`<div style="width:48px;height:48px;border-radius:50%;background:var(--dark);display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:700;color:#fff;">${initials}</div><div><div style="font-weight:600;font-size:15px;">${name}</div><div style="font-size:12px;color:var(--stone);">${title}${location ? ' · '+location : ''}</div><div style="font-size:11px;color:var(--stone);margin-top:1px;">⭐ ${rating} · ${sales} sales · ${experience}${phone ? ' · '+phone : ''}</div></div>`;
+
+  // Real contact actions only -- a demo/placeholder agent with no real
+  // user_id or phone correctly loses both buttons rather than showing a
+  // fake one (same "hide if invalid" rule contactProvider() already uses).
+  const waDigits = normalizeKenyanPhone(ag.phone);
+  const waBtn = document.getElementById('ag-wa-btn');
+  if (waDigits) {
+    waBtn.href = `https://wa.me/${waDigits}?text=${encodeURIComponent(`Hi ${rawName}, I found your profile on OMARI and I'd like to enquire about a property.`)}`;
+    waBtn.style.display = '';
+  } else {
+    waBtn.style.display = 'none';
+  }
+  const msgBtn = document.getElementById('ag-msg-btn');
+  const agentUserId = ag.user_id || ag.agent_user_id || null;
+  if (agentUserId) {
+    msgBtn.style.display = '';
+    msgBtn.onclick = () => { CM('m-agent'); startAgentConversation(agentUserId, rawName); };
+  } else {
+    msgBtn.style.display = 'none';
+  }
   OM2('m-agent');
 }
 
@@ -4179,6 +4204,7 @@ window.sendMsg=sendMsg;
 window.startListingConversation=startListingConversation;
 window.openListingConversation=openListingConversation;
 window.startRequestConversation=startRequestConversation;
+window.startAgentConversation=startAgentConversation;
 window.tFav=tFav;
 window.waChat=waChat;
 window.requestCallback=requestCallback;

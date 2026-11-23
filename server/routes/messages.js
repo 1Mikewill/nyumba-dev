@@ -134,7 +134,14 @@ router.post('/', requireAuth, sendMessageLimit, async (req, res) => {
     }
     if (!existingThread) {
       if (requestId === null && listingId === null && providerId === null) {
-        return res.status(403).json({ error: 'Start a conversation from a listing, provider profile, or claimed property request' });
+        // No listing/provider/request anchor -- the one remaining legitimate
+        // case is messaging a verified agent directly from their public
+        // profile or the home dashboard's agent card, same trust level
+        // already given to a live listing's agent or a verified provider.
+        const agent = await db('agents').where({ user_id: recipientId, verified: true }).first();
+        if (!agent) {
+          return res.status(403).json({ error: 'Start a conversation from a listing, provider profile, claimed property request, or a verified agent profile' });
+        }
       } else if (requestId === null && listingId !== null) {
         const listing = await db('listings')
           .where({ id: listingId, status: 'live', agent_id: recipientId })

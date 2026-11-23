@@ -297,13 +297,9 @@
   <div class="mh"><div class="mt" id="ag-t">Contact Agent</div><button class="mx" onclick="CM('m-agent')">✕</button></div>
   <div class="mb">
     <div style="display:flex;align-items:center;gap:12px;margin-bottom:20px;" id="ag-inf"></div>
-    <div class="fg"><label class="fl">Your Name</label><input class="fi" placeholder="Full name"></div>
-    <div class="fg"><label class="fl">Phone</label><input class="fi" placeholder="07xx xxx xxx"></div>
-    <div class="fg"><label class="fl">Email</label><input class="fi" type="email" placeholder="you@example.com"></div>
-    <div class="fg"><label class="fl">Message</label><textarea class="ft" placeholder="I'm interested in…"></textarea></div>
     <div style="display:flex;gap:8px;">
-      <button class="btn bp" style="flex:1;justify-content:center;" onclick="CM('m-agent');T('Message sent! Agent will reply within 2 hrs ✓')">Send Message</button>
-      <button class="btn bsu" style="flex:1;justify-content:center;" onclick="CM('m-agent');T('Opening WhatsApp…')">WhatsApp</button>
+      <button class="btn bp" id="ag-msg-btn" style="flex:1;justify-content:center;">💬 Message</button>
+      <a class="btn bsu" id="ag-wa-btn" style="flex:1;justify-content:center;text-decoration:none;" target="_blank" rel="noopener">WhatsApp</a>
     </div>
   </div>
 </div></div>

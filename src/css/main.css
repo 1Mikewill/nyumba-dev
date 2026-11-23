@@ -974,6 +974,19 @@ body.host-mode #ft { display: none !important; }
   font-size: 13px; font-weight: 400; text-align: left;
 }
 .ldp-notif-panel.open { display: flex; animation: fi .2s ease; }
+/* Mobile: the absolute positioning above anchors to the small bell icon, so
+   a fixed 320px panel can extend past the screen edge depending on where
+   that icon sits. Switching to fixed + explicit viewport margins guarantees
+   it stays fully on screen regardless of trigger position -- safe to do
+   without reintroducing the z-index issue the comment above describes,
+   since #landlord-portal already spans the full viewport (position:fixed;
+   inset:0) and the panel's z-index is still only compared against its
+   siblings inside that same stacking context, not the page behind it. */
+@media(max-width:700px) {
+  .ldp-notif-panel, .agp-notif-panel {
+    position: fixed; top: 72px; left: 12px; right: 12px; width: auto;
+  }
+}
 .ldp-btn-gold {
   background: var(--gold); color: var(--text);
   border: none; border-radius: 8px;
