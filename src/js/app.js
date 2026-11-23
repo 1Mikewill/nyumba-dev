@@ -181,6 +181,8 @@ import {
   setCRMTab, closeAgentPortal, agpSearchLeads, renderKanban, moveLeadForward,
   waLeadChat, renderLeadsList, filterLeads, filterLeadsByStage, filterLeadsBySource,
   openLeadDetail, openAddLeadModal, submitNewLead, renderViewings, scheduleViewing,
+  claimPropertyRequest, releasePropertyRequest, openRequestConversation,
+  agpToggleNotifications, agpCloseNotifications,
   markViewingStatus, calcCommissionPreview, renderCommissions, recordCommission,
   commWithdraw, commExportCsv, renderPerformance, submitEARBLicence, runCMAReport,
   resetAgentCrmCaches, getAgentAIContext,
@@ -197,6 +199,10 @@ window.agpSearchLeads = agpSearchLeads;
 window.renderKanban = renderKanban;
 window.moveLeadForward = moveLeadForward;
 window.waLeadChat = waLeadChat;
+window.claimPropertyRequest = claimPropertyRequest;
+window.releasePropertyRequest = releasePropertyRequest;
+window.openRequestConversation = openRequestConversation;
+window.agpToggleNotifications = agpToggleNotifications;
 window.renderLeadsList = renderLeadsList;
 window.filterLeads = filterLeads;
 window.filterLeadsByStage = filterLeadsByStage;
@@ -243,7 +249,7 @@ import {
 } from './services-marketplace.js';
 import {
   renderMsgThreads, openThread, closeMobileThread, sendMsg,
-  startListingConversation, startProviderConversation, resetMessagesSession,
+  startListingConversation, startProviderConversation, startRequestConversation, resetMessagesSession,
 } from './messages.js';
 
 // UI utility modals and widgets (WI-26 extraction out of this file -- see
@@ -2692,6 +2698,7 @@ var NOTIF_ICONS = {
   rent_payment_received:        {ic:'ni-match', icon:'💰'},
   maintenance_request:          {ic:'ni-alert', icon:'🔧'},
   new_booking_received:         {ic:'ni-book',  icon:'📅'},
+  property_request:             {ic:'ni-match', icon:'🏘️'},
 };
 
 function notifAuthHeaders(){
@@ -2713,19 +2720,15 @@ async function loadNotifications(){
 window.loadNotifications = loadNotifications;
 
 // Every surface that shows the same real notification list -- the main site
-// topbar panel and the Landlord Portal's own bell dropdown (WI-34), which
-// deliberately reuses this exact data/render layer instead of standing up a
-// second notification concept. Listed so a single renderNotifList()/
-// updateNotifBadge() call (their existing call sites, unchanged) repaints
-// whichever of these are actually mounted in the DOM right now.
-var NOTIF_LIST_TARGETS = ['notif-list', 'ldp-notif-list', 'hd-notif-list'];
+// topbar and each role portal bell reuse this data/render layer. Listed so a
+// single renderNotifList()/updateNotifBadge() call repaints mounted panels.
+var NOTIF_LIST_TARGETS = ['notif-list', 'ldp-notif-list', 'hd-notif-list', 'agp-notif-list'];
 // Additional (dot, count) badge pairs beyond the main site topbar's own
-// notif-badge/notif-count, which updateNotifBadge() below already handles
-// directly. The Landlord Portal bell (WI-34) was the first of these; the
-// Host Dashboard bell (WI-42) is the second.
+// notif-badge/notif-count.
 var NOTIF_EXTRA_BADGE_TARGETS = [
   { dot: 'ldp-notif-dot', count: 'ldp-notif-count' },
   { dot: 'hd-notif-dot', count: 'hd-notif-count' },
+  { dot: 'agp-notif-dot', count: 'agp-notif-count' },
 ];
 
 function renderNotifList(){
@@ -2752,6 +2755,15 @@ window.renderNotifList = renderNotifList;
 // one role and only the client knows which of its own dashboards to open.
 function navigateNotifLink(link){
   if(!link) return;
+  if((link==='agent-requests'||link==='requests') && window.currentUser&&window.currentUser.role==='agent'){
+    window.SP('agent-dashboard');
+    window.setTimeout(function(){
+      if(typeof window.setCRMTab==='function'){
+        window.setCRMTab('requests',document.getElementById('agp-nav-requests'));
+      }
+    },0);
+    return;
+  }
   if(link==='my-dashboard'){
     var role=window.currentUser&&window.currentUser.role;
     window.SP(dashboardPageForRole(role));
@@ -2769,6 +2781,7 @@ function handleNotif(id){
   closeNotifications();
   ldpCloseNotifications();
   hdCloseNotifications();
+  agpCloseNotifications();
   fetch('/api/notifications/'+id+'/read',{method:'PATCH',headers:notifAuthHeaders()}).catch(function(){});
   navigateNotifLink(n.link);
 }
@@ -4139,6 +4152,7 @@ window.openThread=openThread;
 window.closeMobileThread=closeMobileThread;
 window.sendMsg=sendMsg;
 window.startListingConversation=startListingConversation;
+window.startRequestConversation=startRequestConversation;
 window.tFav=tFav;
 window.waChat=waChat;
 window.requestCallback=requestCallback;

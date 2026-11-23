@@ -215,6 +215,8 @@ export async function initDB() {
   if (!await has('requests')) await db.schema.createTable('requests', t => {
     t.increments('id');
     t.integer('user_id').notNullable();
+    t.integer('claimed_by_agent_id');
+    t.timestamp('claimed_at');
     t.string('req_type').notNullable();
     t.string('property_type');
     t.integer('min_bedrooms');
@@ -228,14 +230,23 @@ export async function initDB() {
     t.string('status').defaultTo('open');
     t.timestamps(true, true);
   });
+  if (await has('requests') && !await db.schema.hasColumn('requests', 'claimed_by_agent_id')) {
+    await db.schema.alterTable('requests', t => { t.integer('claimed_by_agent_id'); });
+  }
+  if (await has('requests') && !await db.schema.hasColumn('requests', 'claimed_at')) {
+    await db.schema.alterTable('requests', t => { t.timestamp('claimed_at'); });
+  }
 
   if (!await has('messages')) await db.schema.createTable('messages', t => {
     t.increments('id'); t.integer('sender_id'); t.integer('recipient_id');
-    t.integer('listing_id'); t.integer('provider_id'); t.text('body').notNullable();
+    t.integer('listing_id'); t.integer('provider_id'); t.integer('request_id'); t.text('body').notNullable();
     t.boolean('read').defaultTo(false); t.timestamps(true, true);
   });
   if (await has('messages') && !await db.schema.hasColumn('messages', 'provider_id')) {
     await db.schema.alterTable('messages', t => { t.integer('provider_id'); });
+  }
+  if (await has('messages') && !await db.schema.hasColumn('messages', 'request_id')) {
+    await db.schema.alterTable('messages', t => { t.integer('request_id'); });
   }
 
   if (!await has('maintenance')) await db.schema.createTable('maintenance', t => {

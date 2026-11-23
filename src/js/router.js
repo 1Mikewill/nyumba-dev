@@ -119,6 +119,7 @@ function SP(id,btn){
   if(id==='agent-dashboard') {
     if(typeof window.watchOwnerDecisionUpdates==='function') window.watchOwnerDecisionUpdates();
     if(typeof renderAgentDashboardPage==='function') renderAgentDashboardPage();
+    if(typeof window.loadNotifications==='function') window.loadNotifications();
     if(typeof window.renderAgentDashboard==='function') window.renderAgentDashboard();
     // #agent-portal is a fixed full-screen overlay (see main.css) hidden
     // unless .open is present -- the .page/.act toggle alone doesn't show it.
@@ -134,7 +135,7 @@ function SP(id,btn){
     // panel is passed, so re-running it for the currently-visible panel (or
     // 'pipeline' as the default, first-load panel) covers every CRM tab.
     if (typeof setCRMTab === 'function') {
-      var crmPanels = ['pipeline','leads','viewings','commission','earb','performance','market','listings'];
+      var crmPanels = ['pipeline','leads','viewings','requests','commission','earb','performance','market','listings'];
       var activePanel = crmPanels.find(function(p) {
         var el = document.getElementById('crm-panel-' + p);
         return el && el.style.display !== 'none';
