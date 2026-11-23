@@ -165,6 +165,7 @@ router.post('/property', requireAuth, propertyEnquiryLimit, async (req, res) => 
         budgetMax: Number(listing.price),
         matchedListingId: listing.id,
         notes: `Enquired about "${listing.title}" via the website.`,
+        phone,
       }).catch(err => reportError(err, { route: 'POST /api/enquiries/property (create agent lead)', userId: req.user.id }));
     }
 
