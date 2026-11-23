@@ -12,8 +12,10 @@ const router = Router();
 // directory, so this now requires auth and branches on who's asking: an
 // agent gets the full open pool (their actual lead source), everyone else
 // gets only their own submitted requests (their own data, no privacy issue
-// showing it back to them). Row-filtered rather than field-stripped -- one
-// query shape per caller type, nothing to remember to redact.
+// showing it back to them). Row-filtered by caller type, plus one field-level
+// redaction within the agent pool itself: contact_phone is stripped unless
+// the agent has actually claimed that request, so browsing the open pool
+// doesn't leak a requester's number before an agent commits to it.
 router.get('/', requireAuth, async (req, res) => {
   try {
     const q = db('requests').where({ status: 'open' }).orderBy('created_at', 'desc').limit(50);
