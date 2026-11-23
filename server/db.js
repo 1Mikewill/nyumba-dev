@@ -778,8 +778,91 @@ export async function initExtendedDB() {
     t.string('status').defaultTo('pending'); // pending, paid, overdue
     t.string('mpesa_ref');
     t.string('period'); // '2026-05'
+    t.string('payment_reference').unique();
     t.timestamps(true, true);
   });
+  if (await has('rent_payments') && !await db.schema.hasColumn('rent_payments', 'payment_reference')) {
+    await db.schema.alterTable('rent_payments', t => {
+      t.string('payment_reference').unique();
+    });
+  }
+  const rentRowsMissingReference = await db('rent_payments').whereNull('payment_reference').select('id');
+  for (const rent of rentRowsMissingReference) {
+    await db('rent_payments').where({ id: rent.id }).update({
+      payment_reference: `RP${Number(rent.id).toString(36).toUpperCase()}`,
+    });
+  }
+
+  // Direct-to-landlord Paybill receipts are reconciliation records, not
+  // OMARI-held funds. Their encrypted credentials and allocations are kept
+  // separate from the existing STK transaction and payout ledger.
+  if (!await has('landlord_mpesa_accounts')) await db.schema.createTable('landlord_mpesa_accounts', t => {
+    t.increments('id');
+    t.integer('landlord_id').notNullable().unique().references('id').inTable('users').onDelete('CASCADE');
+    t.string('shortcode').notNullable().unique();
+    t.string('account_type').notNullable().defaultTo('paybill');
+    t.text('encrypted_consumer_key').notNullable();
+    t.text('encrypted_consumer_secret').notNullable();
+    t.string('registration_status').notNullable().defaultTo('pending');
+    t.timestamp('registered_at');
+    t.timestamp('last_verified_at');
+    t.boolean('auto_allocate_enabled').notNullable().defaultTo(false);
+    t.string('verification_state').notNullable().defaultTo('unverified');
+    t.integer('verification_admin_id').references('id').inTable('users').onDelete('SET NULL');
+    t.text('verification_note');
+    t.timestamps(true, true);
+  });
+
+  if (!await has('landlord_mpesa_receipts')) await db.schema.createTable('landlord_mpesa_receipts', t => {
+    t.increments('id');
+    t.integer('landlord_id').nullable().references('id').inTable('users').onDelete('SET NULL');
+    t.string('shortcode').notNullable();
+    t.string('receipt_number').notNullable().unique();
+    t.decimal('amount', 12, 2).notNullable();
+    t.string('phone_masked');
+    t.string('bill_ref_raw');
+    t.string('bill_ref_normalized');
+    t.timestamp('trans_time');
+    t.string('status').notNullable().defaultTo('received');
+    t.string('verification_state').notNullable().defaultTo('unverified');
+    t.string('processing_state').notNullable().defaultTo('queued');
+    t.string('review_reason');
+    t.jsonb('raw_payload_sanitized').notNullable().defaultTo('{}');
+    t.integer('verification_admin_id').references('id').inTable('users').onDelete('SET NULL');
+    t.text('verification_note');
+    t.timestamp('verified_at');
+    t.timestamps(true, true);
+    t.index(['landlord_id', 'status']);
+    t.index(['shortcode']);
+    t.index(['processing_state', 'created_at']);
+  });
+
+  if (!await has('landlord_receipt_allocations')) await db.schema.createTable('landlord_receipt_allocations', t => {
+    t.increments('id');
+    t.integer('receipt_id').notNullable().references('id').inTable('landlord_mpesa_receipts').onDelete('RESTRICT');
+    t.integer('rent_payment_id').notNullable().references('id').inTable('rent_payments').onDelete('RESTRICT');
+    t.integer('landlord_id').notNullable().references('id').inTable('users').onDelete('RESTRICT');
+    t.decimal('amount', 12, 2).notNullable();
+    t.integer('allocated_by').nullable().references('id').inTable('users').onDelete('SET NULL');
+    t.string('allocation_type').notNullable();
+    t.timestamps(true, true);
+    t.index(['receipt_id']);
+    t.index(['rent_payment_id']);
+  });
+
+  await db.raw(`
+    DO $$
+    BEGIN
+      IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'landlord_mpesa_receipts_amount_positive') THEN
+        ALTER TABLE landlord_mpesa_receipts
+          ADD CONSTRAINT landlord_mpesa_receipts_amount_positive CHECK (amount > 0);
+      END IF;
+      IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'landlord_receipt_allocations_amount_positive') THEN
+        ALTER TABLE landlord_receipt_allocations
+          ADD CONSTRAINT landlord_receipt_allocations_amount_positive CHECK (amount > 0);
+      END IF;
+    END $$;
+  `);
 
   // Landlord portal: documents (lease agreements, ID copies, receipts)
   if (!await has('documents')) await db.schema.createTable('documents', t => {

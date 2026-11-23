@@ -28,8 +28,10 @@ import opsRoutes, { setOpsSocketIO } from './routes/ops.js';
 import staysRoutes      from './routes/stays_ext.js';
 import geocodeRoutes    from './routes/geocode.js';
 import mpesaRoutes       from './routes/mpesa.js';
+import paybillRoutes, { processQueuedPaybillReceipts } from './routes/mpesa-c2b.js';
 import payoutsRoutes     from './routes/payouts.js';
 import landlordRoutes    from './routes/landlord.js';
+import landlordMpesaRoutes from './routes/landlord-mpesa.js';
 import adminRoutes, { setAdminDecisionSocketIO } from './routes/admin/index.js';
 import savedPropertiesRoutes from './routes/saved-properties.js';
 import recentlyViewedRoutes  from './routes/recently-viewed.js';
@@ -151,7 +153,9 @@ app.use('/api/enquiries',   enquiriesRoutes);
 app.use('/api/messages',    messagesRoutes);
 app.use('/api/maintenance', maintenanceRoutes);
 app.use('/api/mpesa',       mpesaRoutes);
+app.use('/api/paybill',     paybillRoutes);
 app.use('/api/payouts',     payoutsRoutes);
+app.use('/api/landlord/mpesa', landlordMpesaRoutes);
 app.use('/api/crm',         crmRoutes);
 app.use('/api/services/market', svcMktRoutes);
 app.use('/api/stays/ext',   staysRoutes);
@@ -252,6 +256,9 @@ async function start() {
     releaseMaturedHolds().catch(err => console.error('releaseMaturedHolds sweep failed:', err.message));
     chargeLandlordSubscriptions().catch(err => console.error('chargeLandlordSubscriptions sweep failed:', err.message));
   }, 60 * 60 * 1000);
+  setInterval(() => {
+    processQueuedPaybillReceipts().catch(err => console.error('processQueuedPaybillReceipts sweep failed:', err.message));
+  }, 15 * 1000);
 }
 
 // Only auto-start (bind a port, run migrations) when this file is the actual

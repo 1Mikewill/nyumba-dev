@@ -22,51 +22,49 @@ export function isDisposableEmailDomain(email) {
 }
 
 function withTimeout(promise, ms) {
+  let timer;
   return Promise.race([
     promise,
     new Promise((_, reject) => {
-      const t = setTimeout(() => reject(Object.assign(new Error('DNS lookup timed out'), { code: 'ETIMEOUT' })), ms);
-      t.unref?.();
+      timer = setTimeout(() => reject(Object.assign(new Error('DNS lookup timed out'), { code: 'ETIMEOUT' })), ms);
+      timer.unref?.();
     }),
-  ]);
+  ]).finally(() => clearTimeout(timer));
 }
 
 const DNS_TIMEOUT_MS = 3000;
 
+export class EmailDomainVerificationUnavailableError extends Error {
+  constructor(cause) {
+    super('Email domain verification is temporarily unavailable', { cause });
+    this.name = 'EmailDomainVerificationUnavailableError';
+    this.code = 'EMAIL_DOMAIN_VERIFICATION_UNAVAILABLE';
+  }
+}
+
 // Confirms the email's domain can actually receive mail -- catches typos
 // (gmial.com) and made-up domains without ever sending anything.
 //
-// Prefers the precise signal (a real MX record) where the network allows a
-// direct resolver query, but that query needs raw outbound access to a
-// nameserver, which not every network path allows (a restrictive proxy/
-// firewall can refuse it outright, `err.code === 'ECONNREFUSED'`, even
-// though ordinary HTTPS traffic -- and therefore dns.lookup()'s OS-level
-// getaddrinfo resolution, which is what fetch/axios/https already rely on
-// -- works fine). In that case, fall back to confirming the domain merely
-// exists at all via dns.lookup() -- weaker (a domain with a website but no
-// mail server would pass), but still catches the overwhelming majority of
-// non-credible signups: typos and outright made-up domains.
-//
-// Only a *definite* "no such domain" (ENOTFOUND/ENODATA, from whichever
-// check actually ran) rejects. Anything else -- a timeout, a resolver
-// refusing the query itself -- fails OPEN, so a hiccup in our own network
-// path never blocks a legitimate signup.
+// A confirmed MX record or an address record (the RFC-permitted implicit MX
+// fallback when no MX exists) is accepted. A definite missing-domain result
+// is rejected. Temporary resolver failures are surfaced separately so auth
+// routes can ask the caller to retry rather than accepting an unchecked
+// address or mislabeling a real domain as invalid.
 export async function hasValidMailDomain(email) {
   const domain = String(email).split('@')[1];
   if (!domain) return false;
+  if (process.env.NODE_ENV === 'test' && process.env.EMAIL_DOMAIN_DNS_MODE === 'playwright') {
+    return domain === 'example.com' || domain.endsWith('.example.com');
+  }
 
   try {
     const mx = await withTimeout(dns.promises.resolveMx(domain), DNS_TIMEOUT_MS);
     if (mx && mx.length > 0) return true;
-    // Resolved cleanly but genuinely has zero MX records -- RFC 5321 still
-    // allows mail direct to the domain's own address, so don't reject yet.
   } catch (err) {
-    if (err.code !== 'ENOTFOUND' && err.code !== 'ENODATA') {
-      // Couldn't even ask the question (query refused/blocked, timed out) --
-      // fall through to the OS-level existence check rather than guessing.
-      return hasAnyAddressRecord(domain);
-    }
-    // Definite "no MX for this domain" -- still check for a bare address record.
+    if (err.code === 'ENOTFOUND') return false;
+    if (err.code !== 'ENODATA') throw new EmailDomainVerificationUnavailableError(err);
+    // ENODATA means the domain exists but has no MX record. Check for an
+    // address record, which can serve as its implicit MX.
   }
   return hasAnyAddressRecord(domain);
 }
@@ -76,7 +74,7 @@ async function hasAnyAddressRecord(domain) {
     await withTimeout(dns.promises.lookup(domain), DNS_TIMEOUT_MS);
     return true;
   } catch (err) {
-    if (err.code === 'ENOTFOUND') return false; // definite: this domain does not exist
-    return true; // anything else (timeout, resolver error) -- fail open
+    if (err.code === 'ENOTFOUND' || err.code === 'ENODATA') return false;
+    throw new EmailDomainVerificationUnavailableError(err);
   }
 }

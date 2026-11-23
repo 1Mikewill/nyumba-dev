@@ -291,6 +291,52 @@ export function renderLandlordDashboardPage() {
               <div><div style="font-family:'Playfair Display',serif;font-size:22px;font-weight:700;color:var(--dark);">Rent Collection</div><div style="font-size:12px;color:var(--stone);margin-top:2px;" id="ldp-rent-sub">Loading…</div></div>
               <button class="ldp-btn-gold" onclick="ldpGenerateRent()">💳 Generate This Month's Rent</button>
             </div>
+            <div class="ldp-card" style="margin-bottom:16px;" id="ldp-paybill-card">
+              <div class="ldp-card-hdr">
+                <div>
+                  <div class="ldp-card-title">Landlord Paybill</div>
+                  <div class="ldp-card-sub">Rent goes directly to your Paybill. OMARI records receipts for reconciliation; funds are not held in your OMARI balance.</div>
+                </div>
+              </div>
+              <div class="ldp-card-body">
+                <div id="ldp-paybill-state" style="margin-bottom:14px;color:var(--stone);font-size:13px;">Loading Paybill status…</div>
+                <div style="display:flex;gap:14px;flex-wrap:wrap;align-items:center;margin-bottom:14px;">
+                  <label><input type="radio" name="ldp-paybill-path" value="quick" checked> Quick Connect</label>
+                  <label><input type="radio" name="ldp-paybill-path" value="done_for_you"> Done For You</label>
+                  <label><input type="radio" name="ldp-paybill-path" value="manual"> Manual fallback</label>
+                  <span style="font-size:11px;color:var(--stone);">All options securely register the same OMARI callback.</span>
+                </div>
+                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;">
+                  <input id="ldp-paybill-shortcode" inputmode="numeric" autocomplete="off" placeholder="Paybill shortcode">
+                  <input id="ldp-paybill-consumer-key" autocomplete="off" placeholder="Daraja consumer key">
+                  <input id="ldp-paybill-consumer-secret" type="password" autocomplete="new-password" placeholder="Daraja consumer secret">
+                  <button class="ldp-btn-gold" onclick="ldpSavePaybillAccount()">Connect / Update Paybill</button>
+                </div>
+                <label style="display:flex;align-items:center;gap:8px;margin-top:14px;font-size:12px;">
+                  <input id="ldp-paybill-auto-allocate" type="checkbox" disabled onchange="ldpTogglePaybillAutoAllocate(this.checked)">
+                  Automatically allocate verified receipts only when one exact invoice reference matches.
+                </label>
+                <div id="ldp-paybill-registration-help" style="margin-top:10px;color:var(--stone);font-size:12px;"></div>
+              </div>
+            </div>
+            <div class="ldp-card" style="margin-bottom:16px;">
+              <div class="ldp-card-hdr">
+                <div><div class="ldp-card-title">Incoming Paybill Receipts</div><div class="ldp-card-sub">Unverified callbacks remain in review until an admin checks landlord statement evidence.</div></div>
+                <select id="ldp-paybill-filter" onchange="ldpRenderPaybillReceipts()" aria-label="Filter Paybill receipts">
+                  <option value="all">All receipts</option><option value="review">Needs review</option><option value="allocated">Allocated</option><option value="unallocated">Unallocated</option>
+                </select>
+              </div>
+              <div style="overflow-x:auto;">
+                <table class="ldp-table">
+                  <thead><tr><th>Date</th><th>Amount</th><th>Receipt</th><th>Phone</th><th>Reference</th><th>Status</th><th>Allocated</th><th>Unallocated</th></tr></thead>
+                  <tbody id="ldp-paybill-receipts"><tr><td colspan="8">Loading…</td></tr></tbody>
+                </table>
+              </div>
+            </div>
+            <div class="ldp-card" style="margin-bottom:16px;">
+              <div class="ldp-card-hdr"><div><div class="ldp-card-title">Reconciliation Review</div><div class="ldp-card-sub">Only statement-verified receipts can be assigned to an invoice.</div></div></div>
+              <div class="ldp-card-body" id="ldp-paybill-review">Loading…</div>
+            </div>
             <div class="ldp-card" style="margin-bottom:16px;">
               <div class="ldp-card-hdr"><div class="ldp-card-title">Balance Overview</div></div>
               <div class="ldp-card-body" style="display:flex;align-items:center;gap:28px;flex-wrap:wrap;">
