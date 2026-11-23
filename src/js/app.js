@@ -34,7 +34,7 @@ import { ensureGoogleMapsLoaded } from './maps-loader.js';
 // below instead of moving there, and why startStkPayment keeps a
 // pass-through copy here too).
 import {
-  OBuy, startBuyBooking, ORent, calcBookRent, startRentBooking,
+  OBuy, startBuyBooking, ORent, startRentBooking, submitPropertyEnquiry,
   OS_stay, calcBookStay, startStayBooking,
   startStkPayment as bpStartStkPayment, retryStkQuery, resumeStkPayment,
   openCancelModal, renderBookings, confirmCancelBooking,
@@ -49,7 +49,6 @@ import {
 window.OBuy = OBuy;
 window.startBuyBooking = startBuyBooking;
 window.ORent = ORent;
-window.calcBookRent = calcBookRent;
 window.startRentBooking = startRentBooking;
 window.OS_stay = OS_stay;
 window.calcBookStay = calcBookStay;
@@ -251,7 +250,8 @@ import {
 } from './services-marketplace.js';
 import {
   renderMsgThreads, openThread, closeMobileThread, sendMsg,
-  startListingConversation, startProviderConversation, startRequestConversation, resetMessagesSession,
+  startListingConversation, openListingConversation, startProviderConversation,
+  startRequestConversation, resetMessagesSession,
 } from './messages.js';
 
 // UI utility modals and widgets (WI-26 extraction out of this file -- see
@@ -1196,9 +1196,8 @@ function qCalc(id){
 // rendered, and the legacy OLand(id) below (kept as-is, still used by the
 // older PROPS-mock call sites -- property-detail modal, similar-properties,
 // map markers) reads from the mock PROPS object, not REAL_PROPERTIES_CACHE,
-// so it can't be reused here. Mirrors OBuy/ORent exactly: real listing,
-// real _activeBooking, real POST /api/bookings, real CRM lead (see
-// server/routes/bookings.js, extended to fire on type:'land' too).
+// so it can't be reused here. Mirrors OBuy/ORent with a free enquiry to the
+// live listing contact.
 function ORealLand(id){
   const row=REAL_PROPERTIES_CACHE[id];if(!row)return;
   if(!window.currentUser){ T('Please sign in to enquire'); window.SP('signin'); return; }
@@ -1206,70 +1205,28 @@ function ORealLand(id){
   document.getElementById('la-t').textContent='Land Enquiry';
   document.getElementById('la-nm').textContent=row.title;
   document.getElementById('la-lc').textContent='📍 '+(row.town||row.area||'')+', '+row.county+(row.size?' · '+escapeHtml(row.size):'');
-  document.getElementById('la-name').value=(window.currentUser&&window.currentUser.name)||'';
-  document.getElementById('la-ph').value=(window.currentUser&&window.currentUser.phone)||'';
-  document.getElementById('la-purpose').selectedIndex=0;
-  document.getElementById('la-budget').selectedIndex=0;
+  document.getElementById('la-ph').value='';
   document.getElementById('la-msg').value='';
-  const price=Number(row.price)||0;
-  if(price){
-    const sd=row.zoning==='Commercial'?price*.04:price*.02;
-    const lf=price*.01, ac=price*.03;
-    document.getElementById('la-pv').textContent='KES '+price.toLocaleString();
-    document.getElementById('la-sd').textContent=fmt(sd)+(row.zoning==='Commercial'?' (4% commercial)':' (2% residential)');
-    document.getElementById('la-lf').textContent=fmt(lf);
-    document.getElementById('la-ac').textContent=fmt(ac);
-    document.getElementById('la-tot').textContent=fmt(price+sd+lf+ac);
-  }
   OM2('m-land');
 }
 window.ORealLand=ORealLand;
 
 async function submitLandEnquiry(){
-  if(!window.currentUser){ T('Please sign in to enquire'); window.SP('signin'); return; }
   var b=getActiveBooking(); if(!b||b.type!=='land') return;
-  var name=(document.getElementById('la-name')||{}).value.trim();
   var phone=(document.getElementById('la-ph')||{}).value.trim();
-  var purpose=(document.getElementById('la-purpose')||{}).value;
-  var budget=(document.getElementById('la-budget')||{}).value;
   var message=(document.getElementById('la-msg')||{}).value.trim();
-  if(!name||!phone){ T('Please enter your name and phone number'); return; }
-  var btn=document.getElementById('la-submit-btn');
-  if(btn){ btn.disabled=true; btn.textContent='Sending…'; }
-  try{
-    var res=await fetch('/api/bookings',{
-      method:'POST', headers:{'Content-Type':'application/json', Authorization:'Bearer '+localStorage.getItem('omari_token')},
-      body: JSON.stringify({ listing_id:b.listingId, type:'land',
-        notes:'Purpose: '+purpose+' · Budget: '+budget+(message?'\n'+message:'') }),
-    });
-    var data=await res.json();
-    if(!res.ok){ T(data.error||'Unable to send enquiry'); return; }
-    CM('m-land');
-    T('Enquiry sent! Agent will contact you within 24 hrs ✓');
-    if(typeof renderBookings==='function') renderBookings();
-  } catch(err){ console.error('Failed to send land enquiry:',err); T('Unable to submit — check your connection'); }
-  finally{ if(btn){ btn.disabled=false; btn.textContent='Send Enquiry'; } }
+  return submitPropertyEnquiry({
+    listingId: b.listingId, type: 'land', phone, message,
+    buttonId: 'la-submit-btn', modalId: 'm-land',
+  });
 }
 window.submitLandEnquiry=submitLandEnquiry;
 
-// ORent()/calcBookRent()/startRentBooking() now live in booking-payment.js
+// ORent()/startRentBooking() now live in booking-payment.js
 // (imported above).
 
 function OLand(id){
-  const p=PROPS[id];if(!p)return;
-  document.getElementById('la-t').textContent='Land Enquiry';
-  document.getElementById('la-nm').textContent=p.n;
-  document.getElementById('la-lc').textContent='📍 '+p.l+' · '+p.p+' · '+p.sz;
-  document.getElementById('la-pv').textContent=p.p;
-  if(p.raw){
-    const sd=p.zoning==='Commercial'?p.raw*.04:p.raw*.02;
-    const lf=p.raw*.01,ac=p.raw*.03;
-    document.getElementById('la-sd').textContent=fmt(sd)+(p.zoning==='Commercial'?' (4% commercial)':' (2% residential)');
-    document.getElementById('la-lf').textContent=fmt(lf);
-    document.getElementById('la-ac').textContent=fmt(ac);
-    document.getElementById('la-tot').textContent=fmt(p.raw+sd+lf+ac);
-  }
-  OM2('m-land');
+  if(PROPS[id]) T('This sample listing cannot receive enquiries. Choose a live listing instead.');
 }
 
 // OS_stay()/calcBookStay()/startStayBooking() now live in booking-payment.js
@@ -4215,6 +4172,7 @@ window.openThread=openThread;
 window.closeMobileThread=closeMobileThread;
 window.sendMsg=sendMsg;
 window.startListingConversation=startListingConversation;
+window.openListingConversation=openListingConversation;
 window.startRequestConversation=startRequestConversation;
 window.tFav=tFav;
 window.waChat=waChat;

@@ -148,6 +148,7 @@
     </div>
     <button class="btn bg" id="nav-bookings-btn" onclick="SP('bookings')">My Bookings</button>
     <button class="btn bg" id="nav-messages-btn" style="font-size:12.5px;" onclick="SP('messages')">💬 Messages</button>
+    <button class="btn bg" id="nav-enquiries-btn" style="font-size:12.5px;" onclick="SP('property-enquiries')">📨 Enquiries</button>
     <button class="btn bg" id="nav-agentcrm-btn" style="font-size:12.5px;" onclick="SP('agent-dashboard')">📋 Agent CRM</button>
     <button class="btn bg" id="nav-list-btn" style="font-size:12.5px;" onclick="SP('list-property')">+ List</button>
     <button class="theme-toggle-btn" onclick="toggleTheme()" title="Toggle dark mode"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg></button>
@@ -191,6 +192,7 @@
       <button type="button" class="mnl" id="nav-alerts-mobile" onclick="SP('alerts');this.closest('#mm').classList.remove('op')">🔔 Property Alerts</button>
       <button type="button" class="mnl" id="nav-requests-mobile" onclick="SP('requests');this.closest('#mm').classList.remove('op')">🏘️ Property Requests</button>
       <button type="button" class="mnl" id="nav-messages-mobile" onclick="SP('messages');this.closest('#mm').classList.remove('op')">💬 Messages</button>
+      <button type="button" class="mnl" id="nav-enquiries-mobile" onclick="SP('property-enquiries');this.closest('#mm').classList.remove('op')">📨 My Enquiries</button>
     </div>
   </div>
 
@@ -216,20 +218,8 @@
   <div class="mh"><div class="mt" id="la-t">Land Enquiry</div><button class="mx" onclick="CM('m-land')">✕</button></div>
   <div class="mb">
     <div style="background:var(--sur2);border-radius:var(--r);padding:12px 14px;margin-bottom:16px;border:1px solid var(--bdr);"><div style="font-weight:600;font-size:14px;" id="la-nm"></div><div style="font-size:12px;color:var(--stone);margin-top:2px;" id="la-lc"></div></div>
-    <div class="fg"><label class="fl">Your Name</label><input class="fi" id="la-name" placeholder="Full name"></div>
-    <div class="fg"><label class="fl">Phone</label><input class="fi" id="la-ph" placeholder="07xx xxx xxx"></div>
-    <div class="fg"><label class="fl">Purpose</label><select class="fs" id="la-purpose"><option>Residential development</option><option>Commercial development</option><option>Agricultural use</option><option>Investment / resale</option></select></div>
-    <div class="fg"><label class="fl">Budget Range</label><select class="fs" id="la-budget"><option>Under 5M</option><option>5M–10M</option><option>10M–25M</option><option>25M+</option></select></div>
-    <div class="fg"><label class="fl">Message</label><textarea class="ft" id="la-msg" style="min-height:70px;" placeholder="Any questions about title, utilities, access…"></textarea></div>
-    <div class="cb" id="land-cost">
-      <div class="ms" style="margin-bottom:9px;">Transaction Cost Estimate</div>
-      <div class="cr"><span>Land price</span><span id="la-pv">—</span></div>
-      <div class="cr"><span>Stamp duty (2% residential / 4% commercial)</span><span id="la-sd">—</span></div>
-      <div class="cr"><span>Legal / conveyancing fees (~1%)</span><span id="la-lf">—</span></div>
-      <div class="cr"><span>Agent commission (3%)</span><span id="la-ac">—</span></div>
-      <div class="ctt"><div class="ctl">Estimated Total Cost</div><div class="cta" id="la-tot">—</div></div>
-      <div class="ctn">Figures are estimates · Consult a conveyancer for exact costs</div>
-    </div>
+    <div class="fg"><label class="fl" for="la-ph">Phone (optional; shared with the listing contact)</label><input class="fi" id="la-ph" placeholder="07xx xxx xxx"></div>
+    <div class="fg"><label class="fl" for="la-msg">Message (optional)</label><textarea class="ft" id="la-msg" style="min-height:70px;" placeholder="Ask a question about this land…"></textarea></div>
     <button class="btn bp" id="la-submit-btn" style="width:100%;justify-content:center;padding:12px;" onclick="submitLandEnquiry()">Send Enquiry</button>
   </div>
 </div></div>
@@ -239,8 +229,8 @@
   <div class="mh"><div class="mt" id="bkb-t">Enquire</div><button class="mx" onclick="CM('m-book-buy')">✕</button></div>
   <div class="mb">
     <div style="background:var(--sur2);border-radius:var(--r);padding:12px 14px;margin-bottom:16px;border:1px solid var(--bdr);"><div style="font-weight:600;font-size:14px;" id="bkb-nm"></div><div style="font-size:12px;color:var(--stone);margin-top:2px;" id="bkb-lc"></div></div>
-    <div class="fg"><label class="fl">Phone / WhatsApp</label><input class="fi" id="bkb-ph" placeholder="07xx xxx xxx"></div>
-    <div class="fg"><label class="fl">Notes (optional)</label><textarea class="ft" style="min-height:70px;" id="bkb-notes" placeholder="Anything the agent should know before the viewing…"></textarea></div>
+    <div class="fg"><label class="fl" for="bkb-ph">Phone (optional; shared with the listing contact)</label><input class="fi" id="bkb-ph" placeholder="07xx xxx xxx"></div>
+    <div class="fg"><label class="fl" for="bkb-notes">Message (optional)</label><textarea class="ft" style="min-height:70px;" id="bkb-notes" placeholder="Ask a question or share what you would like to know…"></textarea></div>
     <button class="btn bp" style="width:100%;justify-content:center;padding:12px;" id="bkb-submit-btn" onclick="startBuyBooking()">Send Enquiry</button>
   </div>
 </div></div>
@@ -290,22 +280,15 @@
   </div>
 </div></div>
 
-<!-- Rent: Enquiry + deposit (real payment via M-Pesa) -->
+<!-- Rent: free enquiry; booking and payment are separate -->
 <div class="mo" id="m-book-rent"><div class="md">
   <div class="mh"><div class="mt" id="bkr-t">Rental Enquiry</div><button class="mx" onclick="CM('m-book-rent')">✕</button></div>
   <div class="mb">
     <div style="background:var(--sur2);border-radius:var(--r);padding:12px 14px;margin-bottom:16px;border:1px solid var(--bdr);"><div style="font-weight:600;font-size:14px;" id="bkr-nm"></div><div style="font-size:12px;color:var(--stone);margin-top:2px;" id="bkr-lc"></div></div>
-    <div class="fr"><div class="fg"><label class="fl">Move-in Date</label><input class="fi" type="date" id="bkr-movein"></div><div class="fg"><label class="fl">Lease Duration</label><select class="fs" id="bkr-dur" onchange="calcBookRent()"><option value="6">6 months</option><option value="12" selected>12 months</option><option value="24">24 months</option></select></div></div>
-    <div class="fg"><label class="fl">Phone / M-Pesa Number</label><input class="fi" id="bkr-ph" placeholder="07xx xxx xxx"></div>
-    <div class="cb" id="rent-cost">
-      <div class="ms" style="margin-bottom:9px;">Cost Breakdown</div>
-      <div class="cr"><span id="bkr-l1">Monthly rent</span><span id="bkr-l1v">—</span></div>
-      <div class="cr"><span id="bkr-dep-label">Deposit</span><span id="bkr-dep">—</span></div>
-      <div class="cr" id="bkr-af-row" style="display:none;"><span>Agency fee (1 month)</span><span id="bkr-af">—</span></div>
-      <div class="ctt"><div class="ctl">Due Now</div><div class="cta" id="bkr-tot">—</div></div>
-      <div class="ctn" id="bkr-note">Full lease total is billed monthly after move-in — only the deposit is due now.</div>
-    </div>
-    <button class="btn bp" style="width:100%;justify-content:center;padding:12px;" id="bkr-submit-btn" onclick="startRentBooking()">Pay with M-Pesa</button>
+    <div class="fr"><div class="fg"><label class="fl" for="bkr-movein">Preferred move-in date (optional)</label><input class="fi" type="date" id="bkr-movein"></div><div class="fg"><label class="fl" for="bkr-dur">Lease duration (optional)</label><select class="fs" id="bkr-dur"><option value="">Flexible</option><option value="6">6 months</option><option value="12">12 months</option><option value="24">24 months</option></select></div></div>
+    <div class="fg"><label class="fl" for="bkr-ph">Phone (optional; shared with the listing contact)</label><input class="fi" id="bkr-ph" placeholder="07xx xxx xxx"></div>
+    <div class="fg"><label class="fl" for="bkr-notes">Message (optional)</label><textarea class="ft" style="min-height:70px;" id="bkr-notes" placeholder="Ask a question or share what you would like to know…"></textarea></div>
+    <button class="btn bp" style="width:100%;justify-content:center;padding:12px;" id="bkr-submit-btn" onclick="startRentBooking()">Send Enquiry</button>
   </div>
 </div></div>
 
@@ -1126,6 +1109,17 @@
       </div>
     </div>
   </div>
+</div></div>
+
+<!-- ═══ PROPERTY ENQUIRIES ═══ -->
+<div id="property-enquiries" class="page"><div class="sec">
+  <div class="st" style="margin-bottom:4px;">My <span>Enquiries</span></div>
+  <div class="ssub" style="margin-bottom:20px;">Track property enquiries and continue the conversation with the listing contact.</div>
+  <div role="group" aria-label="Filter enquiries" style="display:flex;gap:8px;margin-bottom:16px;">
+    <button class="btn bp" type="button" aria-pressed="true" data-enquiry-tab="received">Received</button>
+    <button class="btn bg" type="button" aria-pressed="false" data-enquiry-tab="sent">Sent</button>
+  </div>
+  <div id="property-enquiry-list" aria-live="polite"></div>
 </div></div>
 
 <!-- ═══ PROPERTY REQUESTS ═══ -->
