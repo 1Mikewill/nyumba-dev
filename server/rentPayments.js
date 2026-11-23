@@ -20,9 +20,13 @@ export async function addRentBalances(rows, dbOrTrx = db) {
     const remaining = hasAllocations
       ? Math.max(0, amount - allocated)
       : row.status === 'paid' ? 0 : amount;
-    const displayStatus = remaining <= 0
-      ? 'paid'
-      : hasAllocations ? 'partial' : row.status;
+    // Derived from `row.status` directly when there are no allocations to
+    // sum, not from `remaining <= 0` -- for a zero-amount invoice, remaining
+    // is trivially 0 either way, which previously mislabeled a genuinely
+    // still-pending zero-amount row as "paid".
+    const displayStatus = hasAllocations
+      ? (remaining <= 0 ? 'paid' : 'partial')
+      : row.status;
     const recognizedIncome = hasAllocations ? allocated : row.status === 'paid' ? amount : 0;
     return {
       ...row,

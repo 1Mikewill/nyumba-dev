@@ -1055,7 +1055,7 @@ function ldpRenderRentFull() {
       +'<div class="ldp-pay-date"><div class="ldp-pay-day">'+day+'</div><div class="ldp-pay-month">'+mon+'</div></div>'
       +'<div class="ldp-pay-info"><div class="ldp-pay-tenant">'+p.tenant_name+'</div><div class="ldp-pay-prop">'+(p.unit_label||'')+' · '+p.period+'</div></div>'
       +'<span class="ldp-pay-status '+(displayStatus==='pending'?'due':displayStatus)+'">'+(displayStatus==='paid'?'Paid':displayStatus==='partial'?'Partial':displayStatus==='overdue'?'Overdue':'Due')+'</span>'
-      +(!settled&&!Number(p.allocated_amount)&&LDP_PAYBILL_ACCOUNT?.registration_status!=='registered'?'<button class="ldp-remind-btn" style="margin-right:6px;" onclick="ldpCollectRentMpesa('+p.id+')">📲 Collect via M-Pesa</button>':'')
+      +(!settled&&!Number(p.allocated_amount)&&!['registered','registering'].includes(LDP_PAYBILL_ACCOUNT?.registration_status)?'<button class="ldp-remind-btn" style="margin-right:6px;" onclick="ldpCollectRentMpesa('+p.id+')">📲 Collect via M-Pesa</button>':'')
       +(!settled&&!Number(p.allocated_amount)?'<button class="ldp-remind-btn" onclick="ldpMarkRentPaid('+p.id+')">✓ Mark Paid</button>':'')
       +'<div class="ldp-pay-amt">KES '+due.toLocaleString()+' due'
       +(p.payment_reference?'<div style="font-size:10px;color:var(--stone);">Paybill reference: '+escapeHtml(p.payment_reference)+'</div>':'')
@@ -1103,7 +1103,7 @@ export async function ldpMarkRentPaid(id) {
 export function ldpCollectRentMpesa(id) {
   var row = LDP_RENT.find(function(r) { return r.id === id; });
   if (!row) return;
-  if (LDP_PAYBILL_ACCOUNT?.registration_status === 'registered') {
+  if (['registered', 'registering'].includes(LDP_PAYBILL_ACCOUNT?.registration_status)) {
     ldpToast('Use the landlord Paybill and this invoice’s payment reference instead.');
     return;
   }

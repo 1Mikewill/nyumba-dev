@@ -239,10 +239,21 @@ async function allocateAmount(trx, receipt, rent, requestedAmount, actorId, allo
 
   const nextRentAllocated = rentAllocated + amount;
   if (nextRentAllocated >= Number(rentLocked.amount)) {
+    // When two or more receipts jointly settle one invoice, record every
+    // contributing receipt number, not just this one -- unconditionally
+    // overwriting mpesa_ref with only the receipt that happened to push the
+    // total over the line silently dropped any earlier receipt's reference
+    // for anything reading this column directly instead of joining
+    // landlord_receipt_allocations.
+    const contributingReceipts = await trx('landlord_receipt_allocations as a')
+      .join('landlord_mpesa_receipts as r', 'a.receipt_id', 'r.id')
+      .where('a.rent_payment_id', rentLocked.id)
+      .distinct('r.receipt_number')
+      .pluck('r.receipt_number');
     await trx('rent_payments').where({ id: rentLocked.id }).update({
       status: 'paid',
       paid_date: new Date().toISOString().slice(0, 10),
-      mpesa_ref: receiptLocked.receipt_number,
+      mpesa_ref: contributingReceipts.join(', '),
       updated_at: new Date(),
     });
   }
@@ -309,14 +320,27 @@ router.post('/account', landlordOnly, async (req, res) => {
       });
       accountId = existing.id;
     } else {
-      const [row] = await db('landlord_mpesa_accounts').insert({
-        landlord_id: req.user.id,
-        shortcode,
-        account_type: 'paybill',
-        encrypted_consumer_key: encryptedConsumerKey,
-        encrypted_consumer_secret: encryptedConsumerSecret,
-      }).returning('id');
-      accountId = row.id;
+      try {
+        const [row] = await db('landlord_mpesa_accounts').insert({
+          landlord_id: req.user.id,
+          shortcode,
+          account_type: 'paybill',
+          encrypted_consumer_key: encryptedConsumerKey,
+          encrypted_consumer_secret: encryptedConsumerSecret,
+        }).returning('id');
+        accountId = row.id;
+      } catch (insertErr) {
+        // The pre-check above (`owner`) and this insert aren't atomic: two
+        // landlords racing to claim the same never-used shortcode can both
+        // pass the pre-check before either commits. The DB's own unique
+        // constraint on shortcode is what actually prevents the duplicate;
+        // surface its rejection as the same clear 409 the pre-check gives,
+        // not a generic 500.
+        if (insertErr.code === '23505') {
+          return res.status(409).json({ error: 'This Paybill is already linked to another landlord' });
+        }
+        throw insertErr;
+      }
     }
     const registration = await registerAccount(accountId);
     if (registration.error) return res.status(registration.status).json({ error: registration.error });
@@ -447,6 +471,15 @@ router.post('/admin/receipts/:id/verify', requireRole('admin'), async (req, res)
       if (!receipt) throw Object.assign(new Error('Receipt not found'), { status: 404 });
       if (!receipt.landlord_id || receipt.status === 'quarantined_shortcode') {
         throw Object.assign(new Error('Assign the quarantined shortcode to a verified landlord account first'), { status: 409 });
+      }
+      // Idempotent: a retry or double-click on an already-verified receipt
+      // must not re-run auto-allocation. Re-running it regresses a fully
+      // reconciled receipt, since autoAllocateVerifiedReceipt's candidate
+      // query excludes rent rows it already marked 'paid' -- finding zero
+      // candidates the second time and overwriting the receipt back to
+      // 'review' even though its allocation is untouched and correct.
+      if (receipt.verification_state === 'verified') {
+        return;
       }
       await trx('landlord_mpesa_receipts').where({ id: receipt.id }).update({
         verification_state: 'verified',
