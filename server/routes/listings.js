@@ -74,6 +74,9 @@ router.get('/', async (req, res) => {
       .join('users as u', 'l.agent_id', 'u.id')
       .leftJoin('properties as pr', 'l.property_id', 'pr.id')
       .where('l.status', 'live');
+    query = query.where(function() {
+      this.whereNull('l.property_id').orWhere('pr.status', 'live');
+    });
     if (type)        query = query.where('l.type', type);
     if (county)       query = query.where('l.county', county);
     if (min_price)    query = query.where('l.price', '>=', Number(min_price));
@@ -114,6 +117,12 @@ router.get('/:id', async (req, res) => {
   try {
     const row = await db('listings').where({ id: req.params.id }).first();
     if (!row) return res.status(404).json({ error: 'Not found' });
+    if (row.property_id) {
+      const property = await db('properties').where({ id: row.property_id }).first();
+      if (row.status !== 'live' || !property || property.status !== 'live') {
+        return res.status(404).json({ error: 'Not found' });
+      }
+    }
     await db('listings').where({ id: row.id }).increment('views', 1);
     res.json(row);
   } catch (err) { reportError(err, { route: 'GET /api/listings/:id', userId: req.user?.id }); res.status(500).json({ error: err.message }); }

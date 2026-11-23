@@ -20,6 +20,7 @@ import { avatarHtml } from '../rendering.js';
 import { statCard, fmtKES, renderTrendChart, renderListingsByCountyChart, adminChartTooltipShow, adminChartTooltipTouch, adminChartTooltipHide, adminTrendCrosshair, adAuthHeaders } from '../admin-ui.js';
 
 import { loadAdminListings, adminListingsPage, adminSetListingFeatured, adminSetListingStatus, adminSetTab } from '../admin-listings.js';
+import { loadAdminProperties, adminPropertiesPage, adminSetPropertyStatus, adminSetPropertyTab } from '../admin-properties.js';
 import { loadAdminLicences, adminLicencesPage, adminSetLicenceStatus, adminRejectLicence, adminSetLicenceTab, adminMarkEarbChecked } from '../admin-licences.js';
 import { loadAdminVerifications, adminVerificationsPage, adminSetVerificationStatus, adminRejectVerification, adminSetVerificationTab, adminDownloadVerificationFile } from '../admin-verifications.js';
 import { loadAdminCommissions, adminCommissionsPage, adminSetCommissionStatus, adminRejectCommission, adminSetCommissionTab } from '../admin-commissions.js';
@@ -112,6 +113,7 @@ function adminSetSection(section, el) {
     // this one gets its own instead of a duplicate.
     overview: ['Overview', "Real-time metrics across every part of the platform."],
     listings: ['Listings', 'Review and moderate every property listing on the platform.'],
+    properties: ['Buildings', 'Review building details separately from their individual unit listings.'],
     licences: ['Agent Licences', 'Verify EARB credentials before an agent earns a Verified badge.'],
     avatars: ['Profile Photos', 'Photos reported by users. Remove a photo that breaks the rules, or dismiss unfounded reports.'],
     verifications: ['Listing Verifications', 'Review ownership documents and fraud/plausibility signals.'],
@@ -143,6 +145,7 @@ function adminSetSection(section, el) {
   const auditEl = document.getElementById('ad-section-audit');
   const usersEl = document.getElementById('ad-section-users');
   if (section === 'overview') loadAdminOverview(); // cheap aggregate query -- always refresh on entry
+  if (section === 'properties') loadAdminProperties();
   if (section === 'providers' && !providersEl.dataset.loaded) { providersEl.dataset.loaded = '1'; loadAdminProviders(); }
   if (section === 'bookings' && !bookingsEl.dataset.loaded) { bookingsEl.dataset.loaded = '1'; loadAdminBookings(); }
   if (section === 'mpesa' && !mpesaEl.dataset.loaded) { mpesaEl.dataset.loaded = '1'; loadAdminMpesa(); }
@@ -161,6 +164,9 @@ window.adminChartTooltipHide = adminChartTooltipHide;
 window.adminTrendCrosshair = adminTrendCrosshair;
 window.adminSetTab = adminSetTab;
 window.adminListingsPage = adminListingsPage;
+window.adminPropertiesPage = adminPropertiesPage;
+window.adminSetPropertyStatus = adminSetPropertyStatus;
+window.adminSetPropertyTab = adminSetPropertyTab;
 window.adminSetListingStatus = adminSetListingStatus;
 window.adminSetListingFeatured = adminSetListingFeatured;
 window.adminSetLicenceTab = adminSetLicenceTab;
@@ -248,6 +254,10 @@ export function renderAdminDashboardPage() {
             <div class="ldp-nav-group-items">
               <div class="ldp-nav-item" onclick="adminSetSection('listings', this)">
                 <span class="ldp-nav-icon">🏘</span> Listings
+              </div>
+              <div class="ldp-nav-item" onclick="adminSetSection('properties', this)">
+                <span class="ldp-nav-icon">🏢</span> Buildings
+                <span class="ldp-badge" id="ad-property-pending-count">0</span>
               </div>
               <div class="ldp-nav-item" onclick="adminSetSection('avatars', this)">
                 <span class="ldp-nav-icon">📷</span> Profile Photos
@@ -360,6 +370,26 @@ export function renderAdminDashboardPage() {
           <button class="btn bg" id="ad-listings-prev" style="font-size:12px;" onclick="adminListingsPage(-1)">← Prev</button>
           <span id="ad-listings-page-info" style="font-size:12px;color:var(--stone);">0–0 of 0</span>
           <button class="btn bg" id="ad-listings-next" style="font-size:12px;" onclick="adminListingsPage(1)">Next →</button>
+        </div>
+      </div>
+
+      <div id="ad-section-properties" class="ldp-view">
+        <div style="margin-bottom:24px;">
+          <div class="st" style="margin-bottom:4px;">Building <span>Moderation</span></div>
+          <div class="ssub">Review building details and their unit types. Building approval is separate from unit-listing approval.</div>
+        </div>
+        <div style="display:flex;gap:8px;margin-bottom:20px;flex-wrap:wrap;">
+          <div class="ad-property-tab ad-tab-active" style="cursor:pointer;padding:8px 16px;border-radius:8px;background:var(--sur2);font-size:13px;font-weight:600;" onclick="adminSetPropertyTab('pending', this)">
+            Pending <span id="ad-property-pending-tab-count" style="background:#E63946;color:#fff;border-radius:10px;padding:1px 8px;font-size:11px;margin-left:4px;">0</span>
+          </div>
+          <div class="ad-property-tab" style="cursor:pointer;padding:8px 16px;border-radius:8px;font-size:13px;font-weight:600;color:var(--stone);" onclick="adminSetPropertyTab('live', this)">Live</div>
+          <div class="ad-property-tab" style="cursor:pointer;padding:8px 16px;border-radius:8px;font-size:13px;font-weight:600;color:var(--stone);" onclick="adminSetPropertyTab('rejected', this)">Rejected</div>
+        </div>
+        <div id="ad-properties"></div>
+        <div style="display:flex;justify-content:center;align-items:center;gap:16px;margin-top:16px;">
+          <button class="btn bg" id="ad-properties-prev" style="font-size:12px;" onclick="adminPropertiesPage(-1)">← Prev</button>
+          <span id="ad-properties-page-info" style="font-size:12px;color:var(--stone);">0–0 of 0</span>
+          <button class="btn bg" id="ad-properties-next" style="font-size:12px;" onclick="adminPropertiesPage(1)">Next →</button>
         </div>
       </div>
 
@@ -666,6 +696,7 @@ export function renderAdminDashboardPage() {
 
   loadAdminOverview();
   loadAdminListings('pending');
+  loadAdminProperties('pending');
   loadAdminLicences('pending');
   loadAdminVerifications('pending');
   loadAdminProviderVerifications('pending');

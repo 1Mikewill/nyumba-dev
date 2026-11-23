@@ -191,7 +191,11 @@ test.describe('Host role and Host Dashboard', () => {
     // Configuring for real retypes the listing to 'stay' server-side, which
     // is what makes it a bookable stay instead of a rental -- not just a
     // cosmetic string change in the dashboard.
-    const after = await request.get(`/api/listings/${listing.id}`).then(r => r.json());
+    const ownerListings = await request.get('/api/listings/mine', {
+      headers: { Authorization: `Bearer ${reg.token}` },
+    }).then(r => r.json());
+    const after = ownerListings.find(item => Number(item.id) === Number(listing.id));
+    expect(after).toBeDefined();
     expect(after.type).toBe('stay');
   });
 

@@ -22,6 +22,18 @@ router.get('/properties', async (req, res) => {
     const rows = await query.clone()
       .orderBy('p.created_at', 'asc').limit(Math.min(Number(limit) || 50, 100)).offset(Number(offset) || 0)
       .select('p.*', 'u.name as agent_name', 'u.email as agent_email', 'u.phone as agent_phone');
+    const propertyIds = rows.map(property => property.id);
+    const unitTypes = propertyIds.length
+      ? await db('listings').whereIn('property_id', propertyIds)
+        .orderBy('id', 'asc')
+        .select('id', 'property_id', 'title', 'unit_type', 'type', 'price', 'price_unit', 'bedrooms', 'bathrooms', 'unit_count', 'status')
+      : [];
+    const unitsByProperty = new Map();
+    for (const unit of unitTypes) {
+      if (!unitsByProperty.has(unit.property_id)) unitsByProperty.set(unit.property_id, []);
+      unitsByProperty.get(unit.property_id).push(unit);
+    }
+    rows.forEach(property => { property.unit_types = unitsByProperty.get(property.id) || []; });
 
     // Same unfiltered-breakdown rationale as admin/listings.js: "12 pending,
     // 80 live, 3 rejected" is a useful queue-size signal; a breakdown of only
