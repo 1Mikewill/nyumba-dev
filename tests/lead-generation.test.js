@@ -93,4 +93,36 @@ describe('POST /api/bookings -- "Enquire" creates a real Pipeline lead for the l
       .send({ listing_id: 999999999, type: 'land' });
     expect(res.status).toBe(404);
   });
+
+  // Schedule Viewing ('buy' bookings) was simply missed when this gate was
+  // widened from rent-only to also cover land -- the catch-all branch
+  // handling 'buy' fetched the listing into a variable nothing else read,
+  // so a scheduled viewing never reached the agent's Pipeline at all.
+  it('creates a new_inquiry lead for the agent when a buyer schedules a viewing', async () => {
+    const { user: agent } = await makeAuthedUser({ role: 'agent' });
+    const { token: buyerToken, user: buyer } = await makeAuthedUser({ role: 'buyer', name: 'Viewing Buyer', phone: '0744556677' });
+    const [{ id: listingId }] = await db('listings').insert({
+      slug: 'lead-buy-listing', title: 'Lead Test Sale', type: 'buy', county: 'Nairobi', town: 'Lavington',
+      price: 12000000, agent_id: agent.id, status: 'live',
+    }).returning('id');
+
+    const res = await request(app).post('/api/bookings').set('Authorization', `Bearer ${buyerToken}`)
+      .send({ listing_id: listingId, type: 'buy', check_in: '2026-10-01', notes: 'Preferred time: Morning · Phone: 0744556677' });
+    expect(res.status).toBe(201);
+
+    const lead = await db('leads').where({ agent_id: agent.id }).first();
+    expect(lead).toBeTruthy();
+    expect(lead.stage).toBe('new_inquiry');
+    expect(lead.source).toBe('listing');
+    expect(lead.phone).toBe(buyer.phone);
+    expect(lead.name).toBe(buyer.name);
+    expect(lead.matched_listing_id).toBe(listingId);
+  });
+
+  it('returns 404 for a scheduled viewing against a listing that does not exist', async () => {
+    const { token: buyerToken } = await makeAuthedUser({ role: 'buyer', phone: '0744556688' });
+    const res = await request(app).post('/api/bookings').set('Authorization', `Bearer ${buyerToken}`)
+      .send({ listing_id: 999999999, type: 'buy', check_in: '2026-10-01' });
+    expect(res.status).toBe(404);
+  });
 });

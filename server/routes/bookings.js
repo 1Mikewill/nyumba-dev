@@ -138,6 +138,8 @@ router.post('/', requireAuth, async (req, res) => {
         matchedListingId: leadListing.id,
         notes: type === 'land'
           ? `Land enquiry about "${leadListing.title}" via the website.${notes ? ' Notes: ' + notes : ''}`
+          : type === 'buy'
+          ? `Scheduled a viewing for "${leadListing.title}" via the website.${notes ? ' Notes: ' + notes : ''}`
           : `Enquired about "${leadListing.title}" via the website.`,
       }).catch(err => console.error(`Failed to create lead from ${type} enquiry:`, err.message || err));
     }
