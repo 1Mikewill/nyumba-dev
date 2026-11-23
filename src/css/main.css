@@ -205,6 +205,13 @@ nav{position:fixed;top:0;left:0;right:0;z-index:300;background:var(--nav-bg);bac
 .cc{background:var(--sur);border-radius:var(--rl);padding:24px 16px;text-align:center;border:1px solid var(--bdr);cursor:pointer;transition:all .2s;}
 .cc:hover{border-color:var(--gold);transform:translateY(-2px);}
 .ci{font-size:28px;margin-bottom:9px;}
+/* The four listing-category tiles (Buy/Rent/Stay/Land) get a real photo;
+   the rest of the "Browse by category" grid (Map Search, List a Property,
+   etc.) stays the plain emoji-tile look, which still fits them -- they
+   aren't a property type, so a stock photo wouldn't represent anything real. */
+.cc-photo{padding:0;overflow:hidden;}
+.cc-photo-img{width:100%;height:120px;object-fit:cover;display:block;}
+.cc-photo-body{padding:16px;}
 .cn{font-weight:600;font-size:13px;color:var(--text);margin-bottom:3px;}
 .cct{font-size:11px;color:var(--stone);}
 .pcg{display:grid;grid-template-columns:repeat(5,1fr);gap:13px;margin-bottom:48px;}

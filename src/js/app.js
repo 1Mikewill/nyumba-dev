@@ -731,7 +731,9 @@ function renderAgentCard(agent, compact){
     : (typeof agent.specialties === 'string' ? (() => { try { return JSON.parse(agent.specialties); } catch { return []; } })() : []);
   specialties = specialties.map(escapeHtml);
   const initials = (rawName.split(' ').map(s => s[0]).join('').slice(0, 2) || 'AG').toUpperCase();
-  const phone = agent.phone ? `📞 ${escapeHtml(agent.phone)}` : '';
+  // Never shown as text on the public card -- only used inside the real
+  // tel:/wa.me links behind Contact Agent, which need a deliberate tap. The
+  // number itself is never readable or copyable without going through them.
   const photoReport = agent.avatar_url && agent.user_id
     ? `<div style="margin-top:4px;"><span role="button" style="font-size:11px;color:var(--stone);text-decoration:underline;cursor:pointer;" onclick="event.stopPropagation();reportProfilePhoto(${Number(agent.user_id)})">Report photo</span></div>`
     : '';
@@ -743,7 +745,7 @@ function renderAgentCard(agent, compact){
   const actionButtons = compact
     ? `<div style="display:flex;gap:6px;padding:6px 14px 12px;margin-top:-4px;"><button class="btn bp" style="flex:1;justify-content:center;font-size:11px;padding:5px 0;" ${contactBtn}>Contact Agent</button><button class="btn bg" style="flex:1;justify-content:center;font-size:11px;padding:5px 0;" onclick="event.stopPropagation();openShareModal('${name}')">📤 Share</button></div>`
     : `<button class="btn bp" style="width:100%;justify-content:center;font-size:12px;padding:8px;margin-top:10px;" ${contactBtn}>Contact Agent</button>`;
-  return `<div class="agc"><div class="agcv" style="background:linear-gradient(135deg,#C8A84B,#0F0F0D);"></div><div class="agb"><div style="width:58px;height:58px;border-radius:50%;background:var(--dark);display:flex;align-items:center;justify-content:center;font-size:19px;font-weight:700;color:#fff;border:3px solid var(--sur);position:absolute;top:-29px;left:16px;">${avatarHtml(rawName, agent.avatar_url)}</div><div class="agi"><div class="agn2">${name}</div><div class="agt">${title} · ${location}</div>${photoReport}<div class="agm"><div class="agmi"><strong>${sales}</strong> Sales</div>${rating ? `<div class="agmi"><strong>⭐ ${rating}</strong></div>` : `<div class="agmi" style="color:var(--stone);">Not yet rated</div>`}<div class="agmi"><strong>${experience}</strong></div></div>${specialties.length ? `<div class="agtgs">${specialties.slice(0,4).map(t=>`<span class="atg">${t}</span>`).join('')}</div>` : ''}${phone ? `<div style="font-size:12px;color:var(--stone);margin-top:8px;">${phone}</div>` : ''}${actionButtons}</div></div></div>`;
+  return `<div class="agc"><div class="agcv" style="background:linear-gradient(135deg,#C8A84B,#0F0F0D);"></div><div class="agb"><div style="width:58px;height:58px;border-radius:50%;background:var(--dark);display:flex;align-items:center;justify-content:center;font-size:19px;font-weight:700;color:#fff;border:3px solid var(--sur);position:absolute;top:-29px;left:16px;">${avatarHtml(rawName, agent.avatar_url)}</div><div class="agi"><div class="agn2">${name}</div><div class="agt">${title} · ${location}</div>${photoReport}<div class="agm"><div class="agmi"><strong>${sales}</strong> Sales</div>${rating ? `<div class="agmi"><strong>⭐ ${rating}</strong></div>` : `<div class="agmi" style="color:var(--stone);">Not yet rated</div>`}<div class="agmi"><strong>${experience}</strong></div></div>${specialties.length ? `<div class="agtgs">${specialties.slice(0,4).map(t=>`<span class="atg">${t}</span>`).join('')}</div>` : ''}${actionButtons}</div></div></div>`;
 }
 // Reused by the global search results page (search.js) for its Agents
 // section -- same window-crossing pattern as window.realPropCard above.
@@ -1122,7 +1124,7 @@ function OProp(id){
   if(p.t==='rent'&&p.raw){calcHTML=`<div class="ms">Rental Cost Summary</div><div style="display:flex;gap:8px;flex-wrap:wrap;"><div style="background:var(--dark);color:var(--cream);border-radius:8px;padding:8px 14px;font-size:12px;"><div style="color:var(--sl);font-size:10px;margin-bottom:2px;">MONTHLY RENT</div><div style="font-weight:700;font-family:'Playfair Display',serif;font-size:15px;">${p.p}</div></div><div style="background:var(--dark);color:var(--cream);border-radius:8px;padding:8px 14px;font-size:12px;"><div style="color:var(--sl);font-size:10px;margin-bottom:2px;">DEPOSIT (2 MO)</div><div style="font-weight:700;font-family:'Playfair Display',serif;font-size:15px;">${fmt(p.raw*2)}</div></div><div style="background:var(--dark);color:var(--cream);border-radius:8px;padding:8px 14px;font-size:12px;"><div style="color:var(--sl);font-size:10px;margin-bottom:2px;">ANNUAL COST</div><div style="font-weight:700;font-family:'Playfair Display',serif;font-size:15px;">${fmt(p.raw*12)}<div style=\"display:flex;gap:6px;padding:6px 14px 12px;margin-top:-4px;\"><button class=\"btn bg\" style=\"flex:1;justify-content:center;font-size:11px;padding:5px 0;\" onclick=\"event.stopPropagation();openVirtualTour2(\'${id}\')\">🏠 Tour</button><button class=\"btn bg\" style=\"flex:1;justify-content:center;font-size:11px;padding:5px 0;\" onclick=\"event.stopPropagation();openShareModal(\'${id}\')\">📤 Share</button></div></div></div></div>`;}
   if(p.t==='land'&&p.raw){const sd=p.zoning==='Commercial'?p.raw*.04:p.raw*.02;const lf=p.raw*.01;const ac=p.raw*.03;const tot=p.raw+sd+lf+ac;calcHTML=`<div class="ms">Transaction Cost Estimate</div><div style="display:flex;gap:8px;flex-wrap:wrap;"><div style="background:var(--dark);color:var(--cream);border-radius:8px;padding:8px 14px;font-size:12px;"><div style="color:var(--sl);font-size:10px;margin-bottom:2px;">STAMP DUTY</div><div style="font-weight:700;font-family:'Playfair Display',serif;font-size:15px;">${fmt(sd)}</div></div><div style="background:var(--dark);color:var(--cream);border-radius:8px;padding:8px 14px;font-size:12px;"><div style="color:var(--sl);font-size:10px;margin-bottom:2px;">LEGAL FEES</div><div style="font-weight:700;font-family:'Playfair Display',serif;font-size:15px;">${fmt(lf)}</div></div><div style="background:var(--dark);color:var(--cream);border-radius:8px;padding:8px 14px;font-size:12px;"><div style="color:var(--sl);font-size:10px;margin-bottom:2px;">TOTAL COST</div><div style="font-weight:700;font-family:'Playfair Display',serif;font-size:15px;">${fmt(tot)}<div style=\"display:flex;gap:6px;padding:6px 14px 12px;margin-top:-4px;\"><button class=\"btn bg\" style=\"flex:1;justify-content:center;font-size:11px;padding:5px 0;\" onclick=\"event.stopPropagation();openVirtualTour2(\'${id}\')\">🏠 Tour</button><button class=\"btn bg\" style=\"flex:1;justify-content:center;font-size:11px;padding:5px 0;\" onclick=\"event.stopPropagation();openShareModal(\'${id}\')\">📤 Share</button></div></div></div></div>`;}
   document.getElementById('mp-calc').innerHTML=calcHTML;
-  document.getElementById('mp-agent').innerHTML=`<div style="display:flex;align-items:center;gap:11px;">${avH(ag,42)}<div><div style="font-weight:600;font-size:14px;">${ag.n}</div><div style="font-size:11px;color:var(--stone);">${ag.tx} · ${ag.loc}</div><div style="font-size:11px;color:var(--stone);">⭐ ${ag.r} · ${ag.sales} sales · ${ag.phone}<div style=\"display:flex;gap:6px;padding:6px 14px 12px;margin-top:-4px;\"><button class=\"btn bg\" style=\"flex:1;justify-content:center;font-size:11px;padding:5px 0;\" onclick=\"event.stopPropagation();openVirtualTour2(\'${id}\')\">🏠 Tour</button><button class=\"btn bg\" style=\"flex:1;justify-content:center;font-size:11px;padding:5px 0;\" onclick=\"event.stopPropagation();openShareModal(\'${id}\')\">📤 Share</button></div></div></div></div>`;
+  document.getElementById('mp-agent').innerHTML=`<div style="display:flex;align-items:center;gap:11px;">${avH(ag,42)}<div><div style="font-weight:600;font-size:14px;">${ag.n}</div><div style="font-size:11px;color:var(--stone);">${ag.tx} · ${ag.loc}</div><div style="font-size:11px;color:var(--stone);">⭐ ${ag.r} · ${ag.sales} sales<div style=\"display:flex;gap:6px;padding:6px 14px 12px;margin-top:-4px;\"><button class=\"btn bg\" style=\"flex:1;justify-content:center;font-size:11px;padding:5px 0;\" onclick=\"event.stopPropagation();openVirtualTour2(\'${id}\')\">🏠 Tour</button><button class=\"btn bg\" style=\"flex:1;justify-content:center;font-size:11px;padding:5px 0;\" onclick=\"event.stopPropagation();openShareModal(\'${id}\')\">📤 Share</button></div></div></div></div>`;
   const lbl=p.t==='stay'?'Book Stay':p.t==='rent'?'Send Enquiry':p.t==='land'?'Send Enquiry':'Schedule Viewing';
   const act=p.t==='stay'?`CM('m-prop');OS_stay('${id}')`:p.t==='rent'?`CM('m-prop');ORent('${id}')`:p.t==='land'?`CM('m-prop');OLand('${id}')`:p.t==='buy'?`CM('m-prop');OBuy('${id}')`:'';;
   document.getElementById('mp-foot').innerHTML=`<button class="btn bp" style="flex:1;justify-content:center;" onclick="${act}">${lbl}</button><button class="btn bg" onclick="CM('m-prop');OAgent('${p.ag}')">Contact Agent</button><button class="btn bg" onclick="tFav('${id}');this.textContent=wishlist.has('${id}')?'♥ Saved':'♡ Save';">${wishlist.has(id)?'♥ Saved':'♡ Save'}</button>`;
@@ -1281,10 +1283,11 @@ function OAgent(agent){
   const rating = ag.rating || ag.r || '—';
   const sales = ag.sales || ag.listings_count || '—';
   const experience = ag.years_experience || ag.exp || 'Verified';
-  const phone = escapeHtml(ag.phone || '');
+  // Never shown as text in this modal either -- only used below to build the
+  // real wa.me link, same strict rule as renderAgentCard().
   const initials = (rawName.split(' ').map(s => s[0]).join('').slice(0, 2) || 'AG').toUpperCase();
   document.getElementById('ag-t').textContent='Contact '+rawName;
-  document.getElementById('ag-inf').innerHTML=`<div style="width:48px;height:48px;border-radius:50%;background:var(--dark);display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:700;color:#fff;">${initials}</div><div><div style="font-weight:600;font-size:15px;">${name}</div><div style="font-size:12px;color:var(--stone);">${title}${location ? ' · '+location : ''}</div><div style="font-size:11px;color:var(--stone);margin-top:1px;">⭐ ${rating} · ${sales} sales · ${experience}${phone ? ' · '+phone : ''}</div></div>`;
+  document.getElementById('ag-inf').innerHTML=`<div style="width:48px;height:48px;border-radius:50%;background:var(--dark);display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:700;color:#fff;">${initials}</div><div><div style="font-weight:600;font-size:15px;">${name}</div><div style="font-size:12px;color:var(--stone);">${title}${location ? ' · '+location : ''}</div><div style="font-size:11px;color:var(--stone);margin-top:1px;">⭐ ${rating} · ${sales} sales · ${experience}</div></div>`;
 
   // Real contact actions only -- a demo/placeholder agent with no real
   // user_id or phone correctly loses both buttons rather than showing a
@@ -1337,8 +1340,8 @@ function calcMortg(){
 
 // SP() (the page router) moved to router.js (WI-28) -- see that file's own
 // header comment for the full rationale, including why renderWish,
-// renderAlerts, renderRecentlyViewed, renderMsgThreads, openThread,
-// renderRequests, the legacy renderAgentDashboard, lockBodyScroll,
+// renderRecentlyViewed, renderMsgThreads, openThread,
+// renderRequests, lockBodyScroll,
 // loadHostDashboard, the Map Search renderers, and sessionRestorePromise all
 // stay here instead, reached from there through window.X the same way every
 // other leaf module reaches an app.js-owned function.
@@ -1783,58 +1786,6 @@ function vtTouchMove(e){
 // ══════════════════════════════════════════════════
 // (pCard merged)
 
-// ══════════════════════════════════════════════════
-// AGENT DASHBOARD — listings, leads, share panel
-// ══════════════════════════════════════════════════
-function renderAgentDashboard(){
-  var myListings=['buy1','buy2','buy5','rent2','stay1'];
-  var ll=document.getElementById('agent-listings');
-  if(ll){
-    ll.innerHTML=myListings.map(function(id){
-      var p=PROPS[id];if(!p)return'';
-      return '<div style="background:var(--sur);border-radius:var(--r);border:1px solid var(--bdr);padding:12px 14px;margin-bottom:9px;display:flex;gap:12px;align-items:center;">'
-        +'<div class="pi '+p.ic+'" style="width:64px;height:48px;border-radius:7px;flex-shrink:0;min-height:unset;"></div>'
-        +'<div style="flex:1;min-width:0;">'
-          +'<div style="font-size:13px;font-weight:600;color:var(--dark);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">'+p.n+'</div>'
-          +'<div style="font-size:11px;color:var(--stone);">'+p.l+' · '+p.p+(p.s||'')+'</div>'
-          +'<div style="display:flex;gap:7px;margin-top:5px;align-items:center;">'
-            +'<span class="vbdg" style="margin-bottom:0;">✓ Live</span>'
-            +'<span style="font-size:10px;color:var(--stone);">👁 '+Math.floor(Math.random()*200+50)+' views</span>'
-          +'</div>'
-        +'</div>'
-        +'<div style="display:flex;flex-direction:column;gap:5px;flex-shrink:0;">'
-          +'<button class="btn bg" style="font-size:11px;padding:5px 10px;" onclick="OProp(\''+id+'\')">View</button>'
-          +'<button class="btn bg" style="font-size:11px;padding:5px 10px;" onclick="openVirtualTour2(\''+id+'\')">🏠 Tour</button>'
-          +'<button class="btn bg" style="font-size:11px;padding:5px 10px;" onclick="openShareModal(\''+id+'\')">📤 Share</button>'
-        +'</div>'
-      +'</div>';
-    }).join('');
-  }
-  var leads=[
-    {name:'Grace Wanjiru', prop:'5-Bed Garden Villa',  type:'Viewing Request',  time:'2 hrs ago',  phone:'+254 712 345 111'},
-    {name:'David Otieno',  prop:'3-Bed Exec Apt',      type:'WhatsApp Enquiry', time:'4 hrs ago',  phone:'+254 722 456 222'},
-    {name:'Aisha Mohamed', prop:'Luxury Beach Villa',  type:'Virtual Tour',     time:'Yesterday',  phone:'+254 733 567 333'},
-    {name:'James Kariuki', prop:'5-Bed Garden Villa',  type:'Price Enquiry',    time:'Yesterday',  phone:'+254 744 678 444'},
-    {name:'Wanjiku Njeri', prop:'3-Bed Exec Apt',      type:'Callback Request', time:'2 days ago', phone:'+254 755 789 555'}
-  ];
-  var lc=document.getElementById('agent-leads');
-  if(lc){
-    lc.innerHTML=leads.map(function(l){
-      return '<div style="background:var(--sur);border-radius:var(--r);border:1px solid var(--bdr);padding:11px 13px;margin-bottom:8px;display:flex;align-items:center;gap:10px;">'
-        +'<div style="width:36px;height:36px;border-radius:50%;background:var(--dark);display:flex;align-items:center;justify-content:center;color:var(--gold);font-size:12px;font-weight:700;flex-shrink:0;">'+l.name.split(' ').map(function(w){return w[0];}).join('')+'</div>'
-        +'<div style="flex:1;min-width:0;">'
-          +'<div style="font-size:13px;font-weight:600;color:var(--dark);">'+l.name+'</div>'
-          +'<div style="font-size:11px;color:var(--stone);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">'+l.type+' · '+l.prop+'</div>'
-          +'<div style="font-size:10px;color:var(--stone);margin-top:1px;">'+l.time+'</div>'
-        +'</div>'
-        +'<div style="display:flex;flex-direction:column;gap:4px;flex-shrink:0;">'
-          +'<button class="wa-btn" style="font-size:11px;padding:4px 9px;" onclick="T(\'Opening WhatsApp with '+l.name+'…\')">WhatsApp</button>'
-          +'<button class="btn bg" style="font-size:11px;padding:4px 9px;" onclick="T(\'Calling '+l.phone+'…\')">Call</button>'
-        +'</div>'
-      +'</div>';
-    }).join('');
-  }
-}
 
 
 
@@ -1873,7 +1824,7 @@ window.openDecorBooking=openDecorBooking;
 // ══════════════════════════════════════════════════
 // PROPERTY REQUESTS
 // ══════════════════════════════════════════════════
-var REQUEST_TYPE_MAP = {'Buy':'buy','Rent':'rent','Land':'land','Commercial':'commercial'};
+var REQUEST_TYPE_MAP = {'Buy':'buy','Rent':'rent','Land':'land','Commercial':'commercial','Stay':'stay'};
 
 // timeAgo() moved to ui-primitives.js during a WI-22 code-review fix -- see
 // its header comment there for why (landlord.js needed it too and the bare
@@ -3503,7 +3454,6 @@ document.querySelectorAll('.fln').forEach(function(l){
   // 'Market Trends' handled here until WI-22 removed that page (fabricated
   // price index). No footer link carries that label any more either.
   if(t==='🗺️ Map Search')                    l.onclick=function(){window.SP('map-search');};
-  if(t==='🔔 Property Alerts')                l.onclick=function(){window.SP('alerts');};
 });
 
 // Robust scroll lock for anything that opens as a full-viewport overlay on
@@ -3554,21 +3504,17 @@ window.unlockBodyScroll = unlockBodyScroll;
   var mm = document.getElementById('mm');
   if (!mm) return;
   var hamburger = document.querySelector('.hbg2');
-  var account = document.getElementById('mm-grp-account');
-  var accountLabel = account && account.querySelector('.ldp-nav-label');
-  function collapseActivity() {
-    if (!account) return;
-    account.classList.add('collapsed');
-    if (accountLabel) accountLabel.setAttribute('aria-expanded', 'false');
-  }
+  // The "My Activity" group (mm-grp-account) this used to collapse on
+  // outside-tap/Escape before fully closing the menu is gone -- its items
+  // (Saved Properties, Bookings, Requests, Messages) moved onto the
+  // Dashboard instead of staying a menu section. What's left is this
+  // handler's actual core job: lock/unlock body scroll while the menu is
+  // open, close on an outside tap, and close on Escape.
   var wasOpen = false;
   new MutationObserver(function() {
     var isOpen = mm.classList.contains('op');
     if (isOpen && !wasOpen) lockBodyScroll();
-    else if (!isOpen && wasOpen) {
-      unlockBodyScroll();
-      collapseActivity();
-    }
+    else if (!isOpen && wasOpen) unlockBodyScroll();
     if (hamburger) hamburger.setAttribute('aria-expanded', String(isOpen));
     wasOpen = isOpen;
   }).observe(mm, { attributes: true, attributeFilter: ['class'] });
@@ -3577,22 +3523,13 @@ window.unlockBodyScroll = unlockBodyScroll;
     if (!mm.classList.contains('op')) return;
     var t = e.target;
     if (hamburger && hamburger.contains(t)) return;
-    if (!mm.contains(t)) {
-      mm.classList.remove('op');
-      return;
-    }
-    if (account && !account.contains(t)) collapseActivity();
+    if (!mm.contains(t)) mm.classList.remove('op');
   });
 
   document.addEventListener('keydown', function(e) {
     if (e.key !== 'Escape' || e.defaultPrevented || !mm.classList.contains('op')) return;
-    if (account && !account.classList.contains('collapsed')) {
-      collapseActivity();
-      if (accountLabel) accountLabel.focus();
-    } else {
-      mm.classList.remove('op');
-      if (hamburger) hamburger.focus();
-    }
+    mm.classList.remove('op');
+    if (hamburger) hamburger.focus();
     e.preventDefault();
   });
 })();
@@ -3880,135 +3817,6 @@ function clearAdv(){
   loadRealProperties(mode, null);
 }
 
-var ALERT_TX_MAP = {'Buy':'buy','Rent':'rent','BnB & Stay':'stay','Land':'land'};
-var ALERT_TX_LABELS = {'buy':'Buy','rent':'Rent','stay':'BnB & Stay','land':'Land'};
-var ALERT_NOTIFY_LABELS = {email:'Email', sms:'SMS', whatsapp:'WhatsApp', push:'Push'};
-
-function alertDescription(row){
-  var tx = ALERT_TX_LABELS[row.transaction_type] || row.transaction_type || 'Any';
-  var priceRange;
-  if(row.min_price && row.max_price) priceRange = 'KES '+Number(row.min_price).toLocaleString()+'–'+Number(row.max_price).toLocaleString();
-  else if(row.min_price) priceRange = 'KES '+Number(row.min_price).toLocaleString()+'+';
-  else if(row.max_price) priceRange = 'Under KES '+Number(row.max_price).toLocaleString();
-  else priceRange = 'Any price';
-  var beds = row.min_bedrooms ? row.min_bedrooms+'+ beds' : 'Any beds';
-  var notify;
-  try{ notify = (Array.isArray(row.notify_via) ? row.notify_via : JSON.parse(row.notify_via||'["email"]')).map(function(n){return ALERT_NOTIFY_LABELS[n]||n;}).join(' + '); }
-  catch(e){ notify = 'Email'; }
-  return tx+' · '+priceRange+' · '+beds+' · '+notify;
-}
-
-function alertIcon(row){
-  if((row.property_type||'').indexOf('Land')!==-1 || row.transaction_type==='land') return '📐';
-  if(row.transaction_type==='rent') return '🔑';
-  return '🏠';
-}
-
-async function renderAlerts(){
-  var list = document.getElementById('al-list');
-  var countEl = document.getElementById('al-count');
-  if(!list) return;
-  var token = localStorage.getItem('omari_token');
-  if(!token){
-    list.innerHTML = '<div style="background:var(--sur2);border-radius:var(--r);padding:16px;border:1px solid var(--bdr);font-size:13px;color:var(--stone);">Sign in to view your alerts.</div>';
-    if(countEl) countEl.textContent = '0';
-    return;
-  }
-  var rows = [];
-  try{
-    var res = await fetch('/api/alerts', {headers:{Authorization:'Bearer '+token}});
-    if(res.ok) rows = await res.json();
-  } catch(err){ console.error('Failed to load alerts:', err); }
-  if(countEl) countEl.textContent = String(rows.length);
-  if(rows.length===0){
-    list.innerHTML = '<div style="background:var(--sur2);border-radius:var(--r);padding:16px;border:1px solid var(--bdr);font-size:13px;color:var(--stone);">You don\'t have any alerts yet — create one on the left to get notified the moment a matching property is listed.</div>';
-    return;
-  }
-  list.innerHTML = rows.map(function(row){
-    return '<div class="alert-card">'
-      +'<div class="alert-ic">'+alertIcon(row)+'</div>'
-      +'<div class="alert-body">'
-        +'<div class="alert-nm">'+row.name+(row.paused?' (Paused)':'')+'</div>'
-        +'<div class="alert-desc">'+alertDescription(row)+'</div>'
-      +'</div>'
-      +'<div class="alert-act">'
-        +'<button class="btn bg" style="font-size:11px;padding:5px 9px;" onclick="pauseAlert('+row.id+')">'+(row.paused?'Resume':'Pause')+'</button>'
-        +'<button class="btn bda" style="font-size:11px;padding:5px 9px;" onclick="deleteAlert('+row.id+')">✕</button>'
-      +'</div>'
-    +'</div>';
-  }).join('');
-}
-window.renderAlerts = renderAlerts;
-
-async function pauseAlert(id){
-  try{
-    var res = await fetch('/api/alerts/'+id+'/pause', {method:'PATCH', headers:{Authorization:'Bearer '+localStorage.getItem('omari_token')}});
-    var data = await res.json();
-    if(!res.ok){ T(data.error||'Unable to update alert'); return; }
-    T(data.paused ? 'Alert paused' : 'Alert resumed ✓');
-    renderAlerts();
-  } catch(err){ T('Unable to update alert — check your connection'); }
-}
-window.pauseAlert = pauseAlert;
-
-async function deleteAlert(id){
-  try{
-    var res = await fetch('/api/alerts/'+id, {method:'DELETE', headers:{Authorization:'Bearer '+localStorage.getItem('omari_token')}});
-    // A 404 here means it's already gone (e.g. a fast double-click firing
-    // this twice) -- the end state the user wanted is already true, so just
-    // refresh the list quietly rather than showing the "check your
-    // connection" message below, which would be actively wrong here.
-    if(res.status===404){ renderAlerts(); return; }
-    if(!res.ok) throw new Error('delete failed');
-    T('Alert deleted');
-    renderAlerts();
-  } catch(err){ T('Unable to delete alert — check your connection'); }
-}
-window.deleteAlert = deleteAlert;
-
-async function saveAlert(){
-  if(!window.currentUser){ T('Please sign in to create an alert'); window.SP('signin'); return; }
-  var nm=(document.getElementById('al-name')||{}).value||'';
-  nm=nm.trim()||'My Alert';
-  var typeVal=(document.getElementById('al-type')||{}).value;
-  var propertyType = typeVal==='Any Type' ? null : typeVal;
-  var txVal=(document.getElementById('al-tx')||{}).value;
-  var transactionType = ALERT_TX_MAP[txVal] || 'buy';
-  var minPrice = parseFloat((document.getElementById('al-minp')||{}).value) || null;
-  var maxPrice = parseFloat((document.getElementById('al-maxp')||{}).value) || null;
-  var bedsVal=(document.getElementById('al-beds')||{}).value;
-  var minBedrooms = (!bedsVal||bedsVal==='Any') ? null : parseInt(bedsVal,10) || null;
-  var locVal=(document.getElementById('al-loc')||{}).value;
-  var location = locVal==='All Kenya' ? null : locVal;
-  // SMS/WhatsApp were never actually wired to real delivery, so the alert is
-  // always saved as email-only rather than showing channel choices that
-  // don't do anything (see notifyMatchingAlerts in server/routes/admin/listings.js).
-  // Push is real now too (see togglePushNotifications() below), but it's an
-  // account-level browser subscription, not a per-alert choice, so it isn't
-  // one of the values stored here.
-  var notifyVia = ['email'];
-
-  var btn = document.getElementById('al-save-btn');
-  if(btn){ btn.disabled = true; btn.textContent = 'Saving…'; }
-  try{
-    var res = await fetch('/api/alerts', {
-      method:'POST', headers:{'Content-Type':'application/json', Authorization:'Bearer '+localStorage.getItem('omari_token')},
-      body: JSON.stringify({ name:nm, transaction_type:transactionType, property_type:propertyType, min_price:minPrice, max_price:maxPrice, min_bedrooms:minBedrooms, location:location, notify_via:notifyVia }),
-    });
-    var data = await res.json();
-    if(!res.ok){ T(data.error || 'Unable to create alert'); return; }
-    T('Alert "'+nm+'" saved ✓');
-    var nameEl = document.getElementById('al-name'); if(nameEl) nameEl.value='';
-    var typeEl = document.getElementById('al-type'); if(typeEl) typeEl.selectedIndex=0;
-    var txEl = document.getElementById('al-tx'); if(txEl) txEl.selectedIndex=0;
-    var minpEl = document.getElementById('al-minp'); if(minpEl) minpEl.value='';
-    var maxpEl = document.getElementById('al-maxp'); if(maxpEl) maxpEl.value='';
-    var bedsEl = document.getElementById('al-beds'); if(bedsEl) bedsEl.selectedIndex=0;
-    var locEl = document.getElementById('al-loc'); if(locEl) locEl.selectedIndex=0;
-    renderAlerts();
-  } catch(err){ console.error('Failed to create alert:', err); T('Unable to create alert — check your connection'); }
-  finally{ if(btn){ btn.disabled = false; btn.textContent = '🔔 Save Alert'; } }
-}
 
 // ── Real browser push notifications ─────────────────────────────────────
 // One account-level subscription (not per-alert, not per-notification-type)
@@ -4175,7 +3983,6 @@ function openLandlordPortalFromHome(){
 window.openDashboardForUser=openDashboardForUser;
 window.applyAdv=applyAdv;
 window.clearAdv=clearAdv;
-window.saveAlert=saveAlert;
 // window.SP/window.setTgl now assigned by router.js (WI-28) -- see this
 // block's own header comment above and ui-primitives.js's navigate().
 window.OProp=OProp;
@@ -4223,7 +4030,6 @@ window.renderAll=renderAll;
 window.renderHomeAgents=renderHomeAgents;
 window.renderMsgThreads=renderMsgThreads;
 window.renderRequests=renderRequests;
-window.renderAgentDashboard=renderAgentDashboard;
 window.renderWish=renderWish;
 window.getPid=getPid;
 window.pCard=pCard;

@@ -18,8 +18,8 @@
 // this one for no real benefit).
 //
 // What did NOT move, and why: every per-page render function SP() dispatches
-// into (renderWish, renderAlerts, renderRecentlyViewed, renderMsgThreads,
-// openThread, renderRequests, the legacy renderAgentDashboard,
+// into (renderWish, renderRecentlyViewed, renderMsgThreads,
+// openThread, renderRequests,
 // lockBodyScroll, loadHostDashboard, the Map Search renderers, and the
 // sessionRestorePromise it awaits on the List a Property branch) stays in
 // app.js -- these are real app.js state/features in their own right, several
@@ -114,7 +114,6 @@ function SP(id,btn){
   }
   if(id==='about'){ var abtV=document.getElementById('abt-video'); if(abtV){ abtV.play().catch(function(){}); } }
   if(id==='wishlist')        window.renderWish();
-  if(id==='alerts')          { window.renderAlerts(); window.refreshPushUI(); }
   if(id==='bookings')        renderBookings();
   if(id==='home')            window.renderRecentlyViewed();
   if(id==='land')            loadListingsGrid('g-land', 'land', null, null, 'land parcels');
@@ -126,7 +125,6 @@ function SP(id,btn){
     if(typeof window.watchOwnerDecisionUpdates==='function') window.watchOwnerDecisionUpdates();
     if(typeof renderAgentDashboardPage==='function') renderAgentDashboardPage();
     if(typeof window.loadNotifications==='function') window.loadNotifications();
-    if(typeof window.renderAgentDashboard==='function') window.renderAgentDashboard();
     // #agent-portal is a fixed full-screen overlay (see main.css) hidden
     // unless .open is present -- the .page/.act toggle alone doesn't show it.
     var agentPortal = document.getElementById('agent-portal');

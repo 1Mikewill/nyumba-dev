@@ -112,7 +112,7 @@ export function renderHomePage() {
   <div class="hero">
     <div class="hbg">KE</div>
     <div class="hi">
-      <div class="htag">🇰🇪 Kenya's Premier Real Estate Platform</div>
+      <div class="htag">Kenya's First Real Estate Marketplace</div>
       <h1>Find your <em>perfect</em><br>home in Kenya</h1>
       <p class="hsub">From Nairobi's vibrant estates to Mombasa's coastal villas - buy, rent, stay or invest across Kenya with confidence.</p>
       <div class="hbtns">
@@ -178,10 +178,10 @@ export function renderHomePage() {
   <div class="sec">
     <div class="shdr"><div><div class="st">Browse by <span>category</span></div><div class="ssub">Everything you need in one platform</div></div></div>
     <div class="cg">
-      <div class="cc" onclick="SP('properties');setTgl('buy')"><div class="ci">🏠</div><div class="cn">Buy Property</div><div class="cct"><span data-platform-stat="buy">—</span> listings</div></div>
-      <div class="cc" onclick="SP('properties');setTgl('rent')"><div class="ci">🔑</div><div class="cn">Rent Property</div><div class="cct"><span data-platform-stat="rent">—</span> listings</div></div>
-      <div class="cc" onclick="SP('stays')"><div class="ci">🌴</div><div class="cn">BnB &amp; Stays</div><div class="cct"><span data-platform-stat="stay">—</span> listings</div></div>
-      <div class="cc" onclick="SP('land')"><div class="ci">📐</div><div class="cn">Land &amp; Plots</div><div class="cct"><span data-platform-stat="land">—</span> listings</div></div>
+      <div class="cc cc-photo" onclick="SP('properties');setTgl('buy')"><img class="cc-photo-img" src="/category-buy.jpg" alt="" loading="lazy"><div class="cc-photo-body"><div class="cn">Buy Property</div><div class="cct"><span data-platform-stat="buy">—</span> listings</div></div></div>
+      <div class="cc cc-photo" onclick="SP('properties');setTgl('rent')"><img class="cc-photo-img" src="/category-rent.jpg" alt="" loading="lazy"><div class="cc-photo-body"><div class="cn">Rent Property</div><div class="cct"><span data-platform-stat="rent">—</span> listings</div></div></div>
+      <div class="cc cc-photo" onclick="SP('stays')"><img class="cc-photo-img" src="/category-stay.jpg" alt="" loading="lazy"><div class="cc-photo-body"><div class="cn">BnB &amp; Stays</div><div class="cct"><span data-platform-stat="stay">—</span> listings</div></div></div>
+      <div class="cc cc-photo" onclick="SP('land')"><img class="cc-photo-img" src="/category-land.jpg" alt="" loading="lazy"><div class="cc-photo-body"><div class="cn">Land &amp; Plots</div><div class="cct"><span data-platform-stat="land">—</span> listings</div></div></div>
       <div class="cc" onclick="SP('map-search')"><div class="ci">🗺️</div><div class="cn">Map Search</div><div class="cct">Search by location</div></div>
       <div class="cc" onclick="SP('alerts')"><div class="ci">🔔</div><div class="cn">Property Alerts</div><div class="cct">Get notified first</div></div>
       <div class="cc" onclick="SP('list-property')"><div class="ci">➕</div><div class="cn">List a Property</div><div class="cct">From KES 3,500/mo</div></div>
