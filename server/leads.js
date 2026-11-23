@@ -1,8 +1,9 @@
 // A real CRM lead for one agent, created on the buyer's behalf from a real
-// interest signal (an "Enquire" on one of their listings, or a saved price
-// alert matching one) -- shared by server/routes/bookings.js and
-// server/routes/alerts.js so both stay consistent rather than duplicating
-// this insert-and-dedupe logic twice.
+// interest signal (an "Enquire" on one of their listings, a property
+// enquiry, or a new listing matching a saved alert or an open property
+// request) -- shared by bookings.js, enquiries.js, and admin/listings.js so
+// they all stay consistent rather than duplicating this insert-and-dedupe
+// logic.
 //
 // Two safety rules, both silent (never fail the buyer's real action over a
 // side-effect that can't run):

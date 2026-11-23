@@ -388,6 +388,25 @@ export function startRequestConversation(requestId, requesterId, requesterName) 
 // anchor -- the home dashboard's agent card and an agent's public profile
 // are the two places this applies. Backend's own legitimacy check (POST
 // /api/messages) requires the recipient to actually be a verified agent.
+
+// A standalone unread count for the home dashboard's Messages card. Doesn't
+// reuse loadMessages()/getThreads() -- those are coupled to messageRows and
+// bail out entirely unless the Messages page itself is the active page
+// (activeMessagesPage()), so they can't answer "how many unread" from
+// anywhere else. This does its own lightweight fetch instead.
+export async function getUnreadMessageCount() {
+  if (!window.currentUser) return 0;
+  try {
+    const response = await fetch('/api/messages', { headers: crmAuthHeaders() });
+    if (!response.ok) return 0;
+    const rows = await response.json();
+    const myId = window.currentUser.id;
+    return rows.filter(message => !message.read && Number(message.recipient_id) === myId).length;
+  } catch {
+    return 0;
+  }
+}
+
 export function startAgentConversation(agentUserId, agentName) {
   const contactId = safeInteger(agentUserId);
   if (!window.currentUser) {

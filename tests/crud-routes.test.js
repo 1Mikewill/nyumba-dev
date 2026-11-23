@@ -95,28 +95,3 @@ describe('requests', () => {
     expect(alicesList.body.some(r => r.contact_name === 'Alice')).toBe(true);
   });
 });
-
-describe('alerts', () => {
-  it('creating an alert with a property_type does not crash (regression test for the schema bug found this session)', async () => {
-    const { token } = await makeAuthedUser();
-    const res = await request(app).post('/api/alerts').set('Authorization', `Bearer ${token}`)
-      .send({ name: 'Test Alert', transaction_type: 'buy', property_type: 'Apartment', min_price: 1000000 });
-    expect(res.status).toBe(201);
-  });
-
-  it('pause toggles, and only affects the requesting user\'s own alert', async () => {
-    const owner = await makeAuthedUser();
-    const attacker = await makeAuthedUser();
-    const created = await request(app).post('/api/alerts').set('Authorization', `Bearer ${owner.token}`)
-      .send({ name: 'Owner Alert', transaction_type: 'buy' });
-    const alertId = created.body.id;
-
-    const attackerPause = await request(app).patch(`/api/alerts/${alertId}/pause`).set('Authorization', `Bearer ${attacker.token}`);
-    // Scoped by user_id in the route -- an attacker's request simply finds no matching row.
-    expect(attackerPause.status).toBe(404);
-
-    const ownerPause = await request(app).patch(`/api/alerts/${alertId}/pause`).set('Authorization', `Bearer ${owner.token}`);
-    expect(ownerPause.status).toBe(200);
-    expect(ownerPause.body.paused).toBe(true);
-  });
-});

@@ -92,32 +92,6 @@ describe('DELETE /api/saved-properties/:listingId', () => {
   });
 });
 
-describe('DELETE /api/alerts/:id', () => {
-  it('deletes a real, owned, active alert', async () => {
-    const { user, token } = await makeAuthedUser();
-    const [{ id }] = await db('alerts').insert({ user_id: user.id, name: 'Test Alert' }).returning('id');
-    const res = await request(app).delete(`/api/alerts/${id}`).set('Authorization', `Bearer ${token}`);
-    expect(res.status).toBe(200);
-    expect((await db('alerts').where({ id }).first()).active).toBe(false);
-  });
-
-  it('404s deleting an already-deleted (inactive) alert, same as the existing /pause route already does', async () => {
-    const { user, token } = await makeAuthedUser();
-    const [{ id }] = await db('alerts').insert({ user_id: user.id, name: 'Test Alert', active: false }).returning('id');
-    const res = await request(app).delete(`/api/alerts/${id}`).set('Authorization', `Bearer ${token}`);
-    expect(res.status).toBe(404);
-  });
-
-  it("404s on someone else's alert", async () => {
-    const { user: owner } = await makeAuthedUser();
-    const { token: otherToken } = await makeAuthedUser();
-    const [{ id }] = await db('alerts').insert({ user_id: owner.id, name: 'Test Alert' }).returning('id');
-    const res = await request(app).delete(`/api/alerts/${id}`).set('Authorization', `Bearer ${otherToken}`);
-    expect(res.status).toBe(404);
-    expect((await db('alerts').where({ id }).first()).active).toBe(true);
-  });
-});
-
 describe('POST /api/push/unsubscribe', () => {
   it('removes a real, owned subscription', async () => {
     const { user, token } = await makeAuthedUser();

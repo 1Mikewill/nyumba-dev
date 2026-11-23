@@ -183,19 +183,6 @@
     </div>
   </div>
 
-  <!-- Signed-in only -- entire group hidden for guests by updateNavAuthButton(). -->
-  <div class="ldp-nav-group collapsed" id="mm-grp-account" style="display:none">
-    <button type="button" class="ldp-nav-label" aria-expanded="false" aria-controls="mm-account-items" onclick="toggleNavGroup(this)">My Activity <span class="ldp-nav-chevron">▾</span></button>
-    <div class="ldp-nav-group-items" id="mm-account-items">
-      <button type="button" class="mnl" id="nav-wishlist-mobile" onclick="SP('wishlist');this.closest('#mm').classList.remove('op')">♡ Saved Properties</button>
-      <button type="button" class="mnl" id="nav-bookings-btn-mobile" onclick="SP('bookings');this.closest('#mm').classList.remove('op')">📅 My Bookings</button>
-      <button type="button" class="mnl" id="nav-alerts-mobile" onclick="SP('alerts');this.closest('#mm').classList.remove('op')">🔔 Property Alerts</button>
-      <button type="button" class="mnl" id="nav-requests-mobile" onclick="SP('requests');this.closest('#mm').classList.remove('op')">🏘️ Property Requests</button>
-      <button type="button" class="mnl" id="nav-messages-mobile" onclick="SP('messages');this.closest('#mm').classList.remove('op')">💬 Messages</button>
-      <button type="button" class="mnl" id="nav-enquiries-mobile" onclick="SP('property-enquiries');this.closest('#mm').classList.remove('op')">📨 My Enquiries</button>
-    </div>
-  </div>
-
   <!-- Signed-in + role-gated -- hidden entirely for guests, and for a role
        (e.g. buyer) with neither item visible. -->
   <div class="ldp-nav-group collapsed" id="mm-grp-manage" style="display:none">
@@ -503,7 +490,7 @@
     <div class="tw" style="margin-bottom:0;"><button class="tg on" id="tg-buy" onclick="setTgl('buy')">Buy</button><button class="tg" id="tg-rent" onclick="setTgl('rent')">Rent</button></div>
     <button class="btn bg" style="font-size:12px;" onclick="SP('map-search')">🗺️ Map Search</button>
     <button class="btn bg" style="font-size:12px;" onclick="OM2('m-mortg');calcMortg()">🏦 Mortgage Calc</button>
-    <button class="btn bg" style="font-size:12px;" onclick="SP('alerts')">🔔 Set Alert</button>
+    <button class="btn bg" style="font-size:12px;" onclick="SP('requests')">🔔 Request This Search</button>
     <button class="btn bg" style="font-size:12px;" onclick="toggleAdv()">⚙️ Advanced Filters</button>
   </div>
   <div id="adv-wrap" style="display:none;">
@@ -522,7 +509,7 @@
       <div style="display:flex;gap:8px;">
         <button class="btn bp" style="font-size:12.5px;" onclick="applyAdv()">Apply Filters</button>
         <button class="btn bg" style="font-size:12.5px;" onclick="clearAdv()">Clear All</button>
-        <button class="btn bg" style="font-size:12.5px;" onclick="SP('alerts')">🔔 Save as Alert</button>
+        <button class="btn bg" style="font-size:12.5px;" onclick="SP('requests')">🔔 Request This Search</button>
       </div>
     </div>
   </div>
@@ -684,48 +671,6 @@
   </div>
 </div>
 <!-- PROPERTY ALERTS -->
-<div id="alerts" class="page"><div class="sec">
-  <div class="st" style="margin-bottom:4px;">Property <span>Alerts</span></div>
-  <div class="ssub" style="margin-bottom:28px;">Get notified when matching properties go live - like Property24 &amp; BuyRentKenya</div>
-  <div style="display:flex;gap:14px;flex-wrap:wrap;">
-    <div style="flex:1;min-width:300px;">
-      <div style="font-size:13px;font-weight:700;color:var(--stone);text-transform:uppercase;letter-spacing:.05em;margin-bottom:14px;">Create New Alert</div>
-      <div class="adv-panel">
-        <div class="fg"><label class="fl">Alert Name</label><input class="fi" placeholder="e.g. 3-bed apartments in Westlands" id="al-name"></div>
-        <div class="fr">
-          <div><label class="fl">Property Type</label><select class="fs" id="al-type"><option>Any Type</option><option>Apartment</option><option>Villa</option><option>Land</option><option>Townhouse</option></select></div>
-          <div><label class="fl">Transaction</label><select class="fs" id="al-tx"><option>Buy</option><option>Rent</option><option>BnB &amp; Stay</option><option>Land</option></select></div>
-        </div>
-        <div class="fr">
-          <div><label class="fl">Min Price (KES)</label><input class="fi" type="number" placeholder="0" id="al-minp"></div>
-          <div><label class="fl">Max Price (KES)</label><input class="fi" type="number" placeholder="Any" id="al-maxp"></div>
-        </div>
-        <div class="fr">
-          <div><label class="fl">Bedrooms (min)</label><select class="fs" id="al-beds"><option>Any</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5+</option></select></div>
-          <div><label class="fl">Location</label><select class="fs" id="al-loc"><option>All Kenya</option><option>Baringo</option><option>Bomet</option><option>Bungoma</option><option>Busia</option><option>Elgeyo-Marakwet</option><option>Embu</option><option>Garissa</option><option>Homa Bay</option><option>Isiolo</option><option>Kajiado</option><option>Kakamega</option><option>Kericho</option><option>Kiambu</option><option>Kilifi</option><option>Kirinyaga</option><option>Kisii</option><option>Kisumu</option><option>Kitui</option><option>Kwale</option><option>Laikipia</option><option>Lamu</option><option>Machakos</option><option>Makueni</option><option>Mandera</option><option>Marsabit</option><option>Meru</option><option>Migori</option><option>Mombasa</option><option>Murang'a</option><option>Nairobi</option><option>Nakuru</option><option>Nandi</option><option>Narok</option><option>Nyamira</option><option>Nyandarua</option><option>Nyeri</option><option>Samburu</option><option>Siaya</option><option>Taita-Taveta</option><option>Tana River</option><option>Tharaka-Nithi</option><option>Trans-Nzoia</option><option>Turkana</option><option>Uasin Gishu</option><option>Vihiga</option><option>Wajir</option><option>West Pokot</option></select></div>
-        </div>
-        <div class="fg"><label class="fl">Notify Me Via</label>
-          <div style="display:flex;gap:14px;margin-top:4px;font-size:13px;">
-            <label style="display:flex;align-items:center;gap:7px;cursor:pointer;"><input type="checkbox" checked id="al-notify-email"> Email</label>
-          </div>
-        </div>
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--sur2);border-radius:var(--r);padding:10px 14px;margin-bottom:16px;border:1px solid var(--bdr);">
-          <span class="push-status-text" style="font-size:12.5px;color:var(--stone);">🔕 Push notifications are off</span>
-          <button type="button" class="btn bg push-toggle-btn" style="font-size:11.5px;padding:6px 12px;" onclick="togglePushNotifications()">Enable</button>
-        </div>
-        <button class="btn bp" style="width:100%;justify-content:center;" id="al-save-btn" onclick="saveAlert()">🔔 Save Alert</button>
-      </div>
-    </div>
-    <div style="flex:1;min-width:280px;">
-      <div style="font-size:13px;font-weight:700;color:var(--stone);text-transform:uppercase;letter-spacing:.05em;margin-bottom:14px;">Your Active Alerts (<span id="al-count">0</span>)</div>
-      <div id="al-list"></div>
-      <div style="background:var(--sur2);border-radius:var(--r);padding:13px 15px;border:1px solid var(--bdr);font-size:12.5px;color:var(--stone);margin-top:14px;">
-        📩 You'll get an email the moment a new listing goes live matching your alert - no spam, no waiting.
-      </div>
-    </div>
-  </div>
-</div></div>
-
 <!--
   WI-22: the Market Trends page (id="market") stood here and has been removed.
 
@@ -975,7 +920,7 @@
       <div class="fln" onclick="SP('stays')">BnB &amp; Stays</div>
       <div class="fln" onclick="SP('land')">Land &amp; Plots</div>
       <div class="fln" onclick="SP('map-search')">🗺️ Map Search</div>
-      <div class="fln" onclick="SP('alerts')">🔔 Property Alerts</div>
+      <div class="fln" onclick="SP('requests')">🏘️ Property Requests</div>
       <div class="fln" onclick="SP('list-property')">+ List a Property</div>
     </div>
     <div class="flg">
@@ -1132,11 +1077,12 @@
             <label style="display:flex;align-items:center;gap:7px;cursor:pointer;font-size:13px;"><input type="radio" name="req-type"> Rent</label>
             <label style="display:flex;align-items:center;gap:7px;cursor:pointer;font-size:13px;"><input type="radio" name="req-type"> Land</label>
             <label style="display:flex;align-items:center;gap:7px;cursor:pointer;font-size:13px;"><input type="radio" name="req-type"> Commercial</label>
+            <label style="display:flex;align-items:center;gap:7px;cursor:pointer;font-size:13px;"><input type="radio" name="req-type"> Stay</label>
           </div>
         </div>
         <div class="fr"><div class="fg"><label class="fl">Property Type</label><select class="fs" id="rq-ptype"><option>Any</option><option>Apartment</option><option>Villa</option><option>Townhouse</option><option>Bungalow</option></select></div><div class="fg"><label class="fl">Bedrooms</label><select class="fs" id="rq-beds"><option>Any</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5+</option></select></div></div>
         <div class="fr"><div class="fg"><label class="fl">Budget Min (KES)</label><input class="fi" type="number" placeholder="e.g. 5,000,000" id="rq-budget-min"></div><div class="fg"><label class="fl">Budget Max (KES)</label><input class="fi" type="number" placeholder="e.g. 20,000,000" id="rq-budget-max"></div></div>
-        <div class="fg"><label class="fl">Preferred Location(s)</label><input class="fi" placeholder="e.g. Karen, Westlands, Kilimani" id="rq-location"></div>
+        <div class="fg"><label class="fl">Preferred County</label><select class="fs" id="rq-location"><option value="">Any County</option><option>Baringo</option><option>Bomet</option><option>Bungoma</option><option>Busia</option><option>Elgeyo-Marakwet</option><option>Embu</option><option>Garissa</option><option>Homa Bay</option><option>Isiolo</option><option>Kajiado</option><option>Kakamega</option><option>Kericho</option><option>Kiambu</option><option>Kilifi</option><option>Kirinyaga</option><option>Kisii</option><option>Kisumu</option><option>Kitui</option><option>Kwale</option><option>Laikipia</option><option>Lamu</option><option>Machakos</option><option>Makueni</option><option>Mandera</option><option>Marsabit</option><option>Meru</option><option>Migori</option><option>Mombasa</option><option>Murang'a</option><option>Nairobi</option><option>Nakuru</option><option>Nandi</option><option>Narok</option><option>Nyamira</option><option>Nyandarua</option><option>Nyeri</option><option>Samburu</option><option>Siaya</option><option>Taita-Taveta</option><option>Tana River</option><option>Tharaka-Nithi</option><option>Trans-Nzoia</option><option>Turkana</option><option>Uasin Gishu</option><option>Vihiga</option><option>Wajir</option><option>West Pokot</option></select></div>
         <div class="fg"><label class="fl">Must-have Features</label><input class="fi" placeholder="e.g. Swimming pool, DSQ, generator, gated" id="rq-features"></div>
         <div class="fg"><label class="fl">Your Name</label><input class="fi" placeholder="Full name" id="rq-name"></div>
         <div class="fg"><label class="fl">Phone / WhatsApp</label><input class="fi" placeholder="07xx xxx xxx" id="rq-phone"></div>
@@ -1491,7 +1437,7 @@
   </div>
   <div class="notif-list" id="notif-list"></div>
   <div style="padding:11px 16px;border-top:1px solid var(--bdr);text-align:center;">
-    <button class="btn bg" style="width:100%;justify-content:center;font-size:12.5px;" onclick="SP('alerts');closeNotifications()">View All Alerts →</button>
+    <button class="btn bg" style="width:100%;justify-content:center;font-size:12.5px;" onclick="SP('requests');closeNotifications()">View All Requests →</button>
   </div>
 </div>
 
