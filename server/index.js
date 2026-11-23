@@ -262,4 +262,4 @@ if (process.argv[1] && _f2p(import.meta.url) === process.argv[1]) {
   start();
 }
 
-export { app };
+export { app, start };
