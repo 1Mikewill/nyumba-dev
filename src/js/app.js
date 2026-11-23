@@ -3490,13 +3490,48 @@ window.unlockBodyScroll = unlockBodyScroll;
 (function() {
   var mm = document.getElementById('mm');
   if (!mm) return;
+  var hamburger = document.querySelector('.hbg2');
+  var account = document.getElementById('mm-grp-account');
+  var accountLabel = account && account.querySelector('.ldp-nav-label');
+  function collapseActivity() {
+    if (!account) return;
+    account.classList.add('collapsed');
+    if (accountLabel) accountLabel.setAttribute('aria-expanded', 'false');
+  }
   var wasOpen = false;
   new MutationObserver(function() {
     var isOpen = mm.classList.contains('op');
     if (isOpen && !wasOpen) lockBodyScroll();
-    else if (!isOpen && wasOpen) unlockBodyScroll();
+    else if (!isOpen && wasOpen) {
+      unlockBodyScroll();
+      collapseActivity();
+    }
+    if (hamburger) hamburger.setAttribute('aria-expanded', String(isOpen));
     wasOpen = isOpen;
   }).observe(mm, { attributes: true, attributeFilter: ['class'] });
+
+  document.addEventListener('click', function(e) {
+    if (!mm.classList.contains('op')) return;
+    var t = e.target;
+    if (hamburger && hamburger.contains(t)) return;
+    if (!mm.contains(t)) {
+      mm.classList.remove('op');
+      return;
+    }
+    if (account && !account.contains(t)) collapseActivity();
+  });
+
+  document.addEventListener('keydown', function(e) {
+    if (e.key !== 'Escape' || e.defaultPrevented || !mm.classList.contains('op')) return;
+    if (account && !account.classList.contains('collapsed')) {
+      collapseActivity();
+      if (accountLabel) accountLabel.focus();
+    } else {
+      mm.classList.remove('op');
+      if (hamburger) hamburger.focus();
+    }
+    e.preventDefault();
+  });
 })();
 
 // Shared by both portals -- toggles whichever one is currently open, since
@@ -3523,7 +3558,10 @@ window.closePortalSidebar = closePortalSidebar;
 // hidden inside a collapsed group.
 function toggleNavGroup(labelEl) {
   const group = labelEl.closest('.ldp-nav-group');
-  if (group) group.classList.toggle('collapsed');
+  if (group) {
+    group.classList.toggle('collapsed');
+    if (group.closest('#mm')) labelEl.setAttribute('aria-expanded', String(!group.classList.contains('collapsed')));
+  }
 }
 window.toggleNavGroup = toggleNavGroup;
 

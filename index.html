@@ -155,52 +155,52 @@
       🔔<span id="notif-badge" style="position:absolute;top:4px;right:4px;width:16px;height:16px;border-radius:50%;background:#E63946;color:#fff;font-size:9px;font-weight:700;display:none;align-items:center;justify-content:center;line-height:1;">0</span>
     </button>
     <button class="btn bp" id="nav-account-btn" onclick="SP('account')">👤 Account</button>
-    <div class="hbg2" onclick="document.getElementById('mm').classList.toggle('op')"><span></span><span></span><span></span></div>
+    <button type="button" class="hbg2" aria-label="Menu" aria-controls="mm" aria-expanded="false" onclick="document.getElementById('mm').classList.toggle('op')"><span></span><span></span><span></span></button>
   </div>
 </nav>
 <div class="mmn" id="mm">
   <div class="ldp-nav-group" id="mm-grp-browse">
-    <div class="ldp-nav-label" onclick="toggleNavGroup(this)">Browse <span class="ldp-nav-chevron">▾</span></div>
-    <div class="ldp-nav-group-items">
-      <div class="mnl" onclick="SP('home');this.closest('#mm').classList.remove('op')">🏠 Home</div>
+    <button type="button" class="ldp-nav-label" aria-expanded="true" aria-controls="mm-browse-items" onclick="toggleNavGroup(this)">Browse <span class="ldp-nav-chevron">▾</span></button>
+    <div class="ldp-nav-group-items" id="mm-browse-items">
+      <button type="button" class="mnl" onclick="SP('home');this.closest('#mm').classList.remove('op')">🏠 Home</button>
       <!-- Dynamic label/target set by updateNavAuthButton() (auth.js) -- "⊞
            Dashboard" + dashboard link when signed in, "Login / Sign Up" when
            not. Placed right under Home per the user's own request, so it's
            visible the moment the menu opens, not after seven other links. -->
-      <div class="mnl" id="nav-account-btn-mobile" onclick="SP('account');this.closest('#mm').classList.remove('op')">⊞ Dashboard</div>
+      <button type="button" class="mnl" id="nav-account-btn-mobile" onclick="SP('account');this.closest('#mm').classList.remove('op')">⊞ Dashboard</button>
       <!-- Signed-in only (hidden for guests by updateNavAuthButton(), same as
            desktop's own Account button) -- opens the real profile panel
            (name/phone/photo, push notifications, sign out), not a page. -->
-      <div class="mnl" id="nav-profile-btn-mobile" onclick="openAccountPanel();this.closest('#mm').classList.remove('op')">👤 Profile</div>
-      <div class="mnl" onclick="SP('properties');setTgl('buy');this.closest('#mm').classList.remove('op')">🏢 Properties</div>
-      <div class="mnl" onclick="SP('map-search');this.closest('#mm').classList.remove('op')">🗺️ Map Search</div>
-      <div class="mnl" onclick="SP('stays');this.closest('#mm').classList.remove('op')">🌴 Stays</div>
-      <div class="mnl" onclick="SP('land');this.closest('#mm').classList.remove('op')">📐 Land &amp; Plots</div>
-      <div class="mnl" onclick="SP('services');this.closest('#mm').classList.remove('op')">🔧 Services</div>
-      <div class="mnl" onclick="SP('agents');this.closest('#mm').classList.remove('op')">👤 Agents</div>
-      <div class="mnl" onclick="SP('blog');this.closest('#mm').classList.remove('op')">📰 Blog &amp; Insights</div>
+      <button type="button" class="mnl" id="nav-profile-btn-mobile" style="display:none" onclick="openAccountPanel();this.closest('#mm').classList.remove('op')">👤 Profile</button>
+      <button type="button" class="mnl" onclick="SP('properties');setTgl('buy');this.closest('#mm').classList.remove('op')">🏢 Properties</button>
+      <button type="button" class="mnl" onclick="SP('map-search');this.closest('#mm').classList.remove('op')">🗺️ Map Search</button>
+      <button type="button" class="mnl" onclick="SP('stays');this.closest('#mm').classList.remove('op')">🌴 Stays</button>
+      <button type="button" class="mnl" onclick="SP('land');this.closest('#mm').classList.remove('op')">📐 Land &amp; Plots</button>
+      <button type="button" class="mnl" onclick="SP('services');this.closest('#mm').classList.remove('op')">🔧 Services</button>
+      <button type="button" class="mnl" onclick="SP('agents');this.closest('#mm').classList.remove('op')">👤 Agents</button>
+      <button type="button" class="mnl" onclick="SP('blog');this.closest('#mm').classList.remove('op')">📰 Blog &amp; Insights</button>
     </div>
   </div>
 
   <!-- Signed-in only -- entire group hidden for guests by updateNavAuthButton(). -->
-  <div class="ldp-nav-group collapsed" id="mm-grp-account">
-    <div class="ldp-nav-label" onclick="toggleNavGroup(this)">My Activity <span class="ldp-nav-chevron">▾</span></div>
-    <div class="ldp-nav-group-items">
-      <div class="mnl" id="nav-wishlist-mobile" onclick="SP('wishlist');this.closest('#mm').classList.remove('op')">♡ Saved Properties</div>
-      <div class="mnl" id="nav-bookings-btn-mobile" onclick="SP('bookings');this.closest('#mm').classList.remove('op')">📅 My Bookings</div>
-      <div class="mnl" id="nav-alerts-mobile" onclick="SP('alerts');this.closest('#mm').classList.remove('op')">🔔 Property Alerts</div>
-      <div class="mnl" id="nav-requests-mobile" onclick="SP('requests');this.closest('#mm').classList.remove('op')">🏘️ Property Requests</div>
-      <div class="mnl" id="nav-messages-mobile" onclick="SP('messages');this.closest('#mm').classList.remove('op')">💬 Messages</div>
+  <div class="ldp-nav-group collapsed" id="mm-grp-account" style="display:none">
+    <button type="button" class="ldp-nav-label" aria-expanded="false" aria-controls="mm-account-items" onclick="toggleNavGroup(this)">My Activity <span class="ldp-nav-chevron">▾</span></button>
+    <div class="ldp-nav-group-items" id="mm-account-items">
+      <button type="button" class="mnl" id="nav-wishlist-mobile" onclick="SP('wishlist');this.closest('#mm').classList.remove('op')">♡ Saved Properties</button>
+      <button type="button" class="mnl" id="nav-bookings-btn-mobile" onclick="SP('bookings');this.closest('#mm').classList.remove('op')">📅 My Bookings</button>
+      <button type="button" class="mnl" id="nav-alerts-mobile" onclick="SP('alerts');this.closest('#mm').classList.remove('op')">🔔 Property Alerts</button>
+      <button type="button" class="mnl" id="nav-requests-mobile" onclick="SP('requests');this.closest('#mm').classList.remove('op')">🏘️ Property Requests</button>
+      <button type="button" class="mnl" id="nav-messages-mobile" onclick="SP('messages');this.closest('#mm').classList.remove('op')">💬 Messages</button>
     </div>
   </div>
 
   <!-- Signed-in + role-gated -- hidden entirely for guests, and for a role
        (e.g. buyer) with neither item visible. -->
-  <div class="ldp-nav-group collapsed" id="mm-grp-manage">
-    <div class="ldp-nav-label" onclick="toggleNavGroup(this)">List &amp; Manage <span class="ldp-nav-chevron">▾</span></div>
-    <div class="ldp-nav-group-items">
-      <div class="mnl" id="nav-list-btn-mobile" onclick="SP('list-property');this.closest('#mm').classList.remove('op')">➕ List a Property</div>
-      <div class="mnl" id="nav-agentcrm-btn-mobile" onclick="SP('agent-dashboard');this.closest('#mm').classList.remove('op')">📋 Agent CRM</div>
+  <div class="ldp-nav-group collapsed" id="mm-grp-manage" style="display:none">
+    <button type="button" class="ldp-nav-label" aria-expanded="false" aria-controls="mm-manage-items" onclick="toggleNavGroup(this)">List &amp; Manage <span class="ldp-nav-chevron">▾</span></button>
+    <div class="ldp-nav-group-items" id="mm-manage-items">
+      <button type="button" class="mnl" id="nav-list-btn-mobile" onclick="SP('list-property');this.closest('#mm').classList.remove('op')">➕ List a Property</button>
+      <button type="button" class="mnl" id="nav-agentcrm-btn-mobile" onclick="SP('agent-dashboard');this.closest('#mm').classList.remove('op')">📋 Agent CRM</button>
     </div>
   </div>
 </div>
