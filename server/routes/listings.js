@@ -117,9 +117,17 @@ router.get('/:id', async (req, res) => {
   try {
     const row = await db('listings').where({ id: req.params.id }).first();
     if (!row) return res.status(404).json({ error: 'Not found' });
+    // Non-live is hidden from this public detail endpoint whether the
+    // listing stands alone or belongs to a property -- a standalone listing
+    // used to skip this check entirely since it only ran inside the
+    // property_id branch, leaving pending/rejected standalone listings
+    // (and their view counts) fully exposed to anyone who had the id.
+    if (row.status !== 'live') {
+      return res.status(404).json({ error: 'Not found' });
+    }
     if (row.property_id) {
       const property = await db('properties').where({ id: row.property_id }).first();
-      if (row.status !== 'live' || !property || property.status !== 'live') {
+      if (!property || property.status !== 'live') {
         return res.status(404).json({ error: 'Not found' });
       }
     }

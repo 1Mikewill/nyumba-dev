@@ -54,6 +54,14 @@ router.patch('/properties/:id/status', async (req, res) => {
     }
     const property = await db('properties').where({ id: req.params.id }).first();
     if (!property) return res.status(404).json({ error: 'Property not found' });
+    // A 'draft' is a landlord's privately-saved property that hasn't been
+    // submitted yet -- only POST /api/properties/:id/submit can move it out
+    // of draft, since that's the only place the ownership and "at least one
+    // unit type" checks are enforced. Without this gate, admin could push an
+    // unsubmitted draft straight to pending/live, bypassing both checks.
+    if (property.status === 'draft') {
+      return res.status(409).json({ error: 'This property is still a private draft and has not been submitted for review' });
+    }
     await db('properties').where({ id: req.params.id }).update({ status, updated_at: new Date() });
     await logAdminAction(db, req.user.id, 'property.status', 'property', property.id, { from: property.status, to: status });
     if (property.status !== status) emitAdminDecision(property.agent_id, 'property', property.id, status);
