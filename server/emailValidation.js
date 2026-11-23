@@ -50,6 +50,17 @@ export class EmailDomainVerificationUnavailableError extends Error {
 // is rejected. Temporary resolver failures are surfaced separately so auth
 // routes can ask the caller to retry rather than accepting an unchecked
 // address or mislabeling a real domain as invalid.
+//
+// This is a deliberate fail-closed choice, not an oversight: an earlier
+// version of this function failed open on any resolver hiccup specifically
+// so a DNS blip could never block a legitimate signup or password reset.
+// That trade-off was reconsidered and reversed on 2026-11-23 -- kept
+// fail-closed even knowing the real cost (a user on a flaky network or
+// restrictive proxy, which is common in OMARI's own market, can be blocked
+// from registering or resetting a password by a transient resolver issue
+// that has nothing to do with their email being real). Revisit deliberately
+// if that cost turns out to matter in practice, not by flipping this back
+// without re-reading this comment.
 export async function hasValidMailDomain(email) {
   const domain = String(email).split('@')[1];
   if (!domain) return false;
