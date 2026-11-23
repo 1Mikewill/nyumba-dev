@@ -28,14 +28,33 @@ const transporter = configured
 // default until the recipient explicitly allows them for that sender; a
 // caller that doesn't pass `html` (none today, but kept optional) just
 // gets the same plain-text-only email as before, no attachment either.
+// A real production failure (Sentry issue 7778513573, 2026-10-17): the
+// connection to the SMTP server timed out (ETIMEDOUT) 4 minutes after the
+// app booted on a server named "...-hibernate-...", i.e. Render's free tier
+// waking from sleep -- the web process itself was up and serving (it had
+// already logged "Database ready"), but outbound networking wasn't fully
+// stable yet in that first moment. Nodemailer can report the same error
+// codes and command after transmitting DATA, so retry only its explicit
+// pre-connection timeout and propagate ambiguous delivery failures.
+const RETRY_DELAY_MS = 2000;
+
+function sleep(ms) { return new Promise(resolve => setTimeout(resolve, ms)); }
+
 export async function sendMail({ to, subject, text, html }) {
   if (!transporter) {
     console.log(`\n📧 [DEV EMAIL — SMTP not configured] To: ${to}\nSubject: ${subject}\n${text}\n`);
     return { devMode: true };
   }
-  return transporter.sendMail({
+  const message = {
     from: process.env.SMTP_USER,
     to, subject, text, html,
     attachments: html ? [{ filename: 'omari-logo.png', path: LOGO_PATH, cid: LOGO_CID }] : [],
-  });
+  };
+  try {
+    return await transporter.sendMail(message);
+  } catch (err) {
+    if (err.code !== 'ETIMEDOUT' || err.command !== 'CONN' || err.message !== 'Connection timeout') throw err;
+    await sleep(RETRY_DELAY_MS);
+    return transporter.sendMail(message);
+  }
 }

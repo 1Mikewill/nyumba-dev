@@ -309,6 +309,10 @@ Add optional feature credentials as needed:
 - `MPESA_*` for STK Push and callback/query operations.
 - `SMTP_*` for sending reset emails; when absent, reset mail is logged instead.
 
+SMTP retries once only for a confirmed initial connection timeout. Other
+connection failures are surfaced without an automatic resend because the
+server may already have accepted the message.
+
 Never commit `.env`, credentials, or runtime uploads.
 
 ### 3. Run locally
