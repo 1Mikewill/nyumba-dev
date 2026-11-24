@@ -8,13 +8,24 @@ const LOGO_PATH = path.join(__dirname, '..', 'public', 'omari-logo-full.png');
 
 const configured = !!(process.env.SMTP_USER && process.env.SMTP_PASS);
 
-const transporter = configured
-  ? nodemailer.createTransport({
-      host: process.env.SMTP_HOST,
-      port: Number(process.env.SMTP_PORT) || 587,
-      secure: Number(process.env.SMTP_PORT) === 465,
-      auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS },
-    })
+const smtpConfig = {
+  host: process.env.SMTP_HOST,
+  port: Number(process.env.SMTP_PORT) || 587,
+  secure: Number(process.env.SMTP_PORT) === 465,
+  auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS },
+};
+
+const transporter = configured ? nodemailer.createTransport(smtpConfig) : null;
+
+// A retry reuses the same transporter's default 2-minute connectionTimeout
+// by default, so a connection that's genuinely still down makes the retry
+// wait the full timeout a second time -- doubling the worst case for every
+// caller, including ones that await sendMail() directly on a user-facing
+// request (forgot-password) rather than firing it in the background. A
+// retry's whole point is a quick "is it back yet" check, not a second full
+// wait, so it gets its own transporter with a much shorter timeout instead.
+const retryTransporter = configured
+  ? nodemailer.createTransport({ ...smtpConfig, connectionTimeout: 15000 })
   : null;
 
 // No SMTP credentials configured (the default for local dev) -- log the
@@ -53,8 +64,15 @@ export async function sendMail({ to, subject, text, html }) {
   try {
     return await transporter.sendMail(message);
   } catch (err) {
+    // The exact message text ('Connection timeout') is an undocumented
+    // nodemailer implementation detail, not part of its public error
+    // contract -- confirmed against its source as accurate today, but a
+    // future nodemailer version could reword it for the same ETIMEDOUT/CONN
+    // case. If that happens, this stops retrying with no loud failure --
+    // worth re-checking against nodemailer's actual source if this retry
+    // ever appears to stop firing for a real connection-timeout incident.
     if (err.code !== 'ETIMEDOUT' || err.command !== 'CONN' || err.message !== 'Connection timeout') throw err;
     await sleep(RETRY_DELAY_MS);
-    return transporter.sendMail(message);
+    return retryTransporter.sendMail(message);
   }
 }
