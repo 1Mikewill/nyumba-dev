@@ -10,7 +10,6 @@ import { logLandlordActivity } from '../landlordActivity.js';
 import { csvRow, sendCsv } from '../csv.js';
 import { getNotificationPreferences, setNotificationPreferences, LANDLORD_PREFERENCE_KEYS } from '../notificationPreferences.js';
 import { reportError } from '../errors.js';
-import { addRentBalances, rentPaymentReference } from '../rentPayments.js';
 
 const router = Router();
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -52,39 +51,26 @@ router.get('/overview', async (req, res) => {
     const landlordId = req.user.id;
     const currentPeriod = new Date().toISOString().slice(0, 7);
 
-    const [totalProperties, totalUnits, occupiedUnits, rentRows] = await Promise.all([
+    const [totalProperties, totalUnits, occupiedUnits, monthIncome, outstanding, trend] = await Promise.all([
       db('listings').where({ agent_id: landlordId }).count('id as n').first(),
       // Capacity across a landlord's listings -- a standalone listing (no
       // unit_count) is one unit; a multi-unit-type listing counts its own
       // unit_count. Distinct from total_properties, which is a row count.
       db('listings').where({ agent_id: landlordId }).select(db.raw('sum(coalesce(unit_count, 1)) as n')).first(),
       db('tenants').where({ landlord_id: landlordId, status: 'active' }).count('id as n').first(),
-      db('rent_payments').where({ landlord_id: landlordId }).select('id', 'amount', 'status', 'period', 'due_date'),
+      db('rent_payments').where({ landlord_id: landlordId, status: 'paid', period: currentPeriod }).sum('amount as total').first(),
+      db('rent_payments').where({ landlord_id: landlordId }).whereIn('status', ['pending', 'overdue']).sum('amount as total').first(),
+      db('rent_payments').where({ landlord_id: landlordId, status: 'paid' })
+        .groupBy('period').orderBy('period', 'desc').limit(8).select('period', db.raw('sum(amount) as total')),
     ]);
-    const rentBalances = await addRentBalances(rentRows);
-    const monthIncome = rentBalances
-      .filter(row => row.period === currentPeriod)
-      .reduce((sum, row) => sum + row.recognized_income, 0);
-    const outstanding = rentBalances.reduce((sum, row) => sum + row.remaining_balance, 0);
-    const trendByPeriod = new Map();
-    rentBalances.forEach(row => {
-      if (row.recognized_income > 0 && row.period) {
-        trendByPeriod.set(row.period, (trendByPeriod.get(row.period) || 0) + row.recognized_income);
-      }
-    });
-    const trend = [...trendByPeriod.entries()]
-      .sort(([a], [b]) => b.localeCompare(a))
-      .slice(0, 8)
-      .reverse()
-      .map(([period, total]) => ({ period, total }));
 
     res.json({
       total_properties: Number(totalProperties.n) || 0,
       total_units: Number(totalUnits.n) || 0,
       occupied_units: Number(occupiedUnits.n) || 0,
-      monthly_income: monthIncome,
-      outstanding,
-      income_trend: trend,
+      monthly_income: Number(monthIncome.total) || 0,
+      outstanding: Number(outstanding.total) || 0,
+      income_trend: trend.reverse().map(r => ({ period: r.period, total: Number(r.total) })),
     });
   } catch (err) { reportError(err, { route: 'GET /api/landlord/overview', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
@@ -149,12 +135,7 @@ router.get('/rent', async (req, res) => {
       .select('rp.*', 't.name as tenant_name', 't.unit_label', 't.phone as tenant_phone')
       .where('rp.landlord_id', req.user.id)
       .orderBy('rp.due_date', 'desc');
-    const balances = await addRentBalances(rows);
-    const today = new Date().toISOString().slice(0, 10);
-    res.json(balances.map(row => ({
-      ...row,
-      display_status: row.display_status === 'pending' && row.due_date < today ? 'overdue' : row.display_status,
-    })));
+    res.json(rows);
   } catch (err) { reportError(err, { route: 'GET /api/landlord/rent', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
@@ -167,12 +148,9 @@ router.post('/rent/generate', async (req, res) => {
     for (const t of tenants) {
       const existing = await db('rent_payments').where({ tenant_id: t.id, period }).first();
       if (existing) continue;
-      const [rent] = await db('rent_payments').insert({
+      await db('rent_payments').insert({
         tenant_id: t.id, landlord_id: req.user.id, amount: t.monthly_rent,
         due_date: `${period}-01`, period, status: 'pending',
-      }).returning('id');
-      await db('rent_payments').where({ id: rent.id }).update({
-        payment_reference: rentPaymentReference(rent.id),
       });
       created++;
     }
@@ -188,13 +166,6 @@ router.patch('/rent/:id/paid', async (req, res) => {
   try {
     const row = await db('rent_payments').where({ id: req.params.id, landlord_id: req.user.id }).first();
     if (!row) return res.status(404).json({ error: 'Rent payment not found' });
-    const allocations = await db('landlord_receipt_allocations')
-      .where({ rent_payment_id: row.id })
-      .count('id as count')
-      .first();
-    if (Number(allocations.count) > 0) {
-      return res.status(409).json({ error: 'This invoice has Paybill receipt allocations; settle it through the receipt allocation workflow.' });
-    }
     const { mpesa_ref } = req.body;
     await db('rent_payments').where({ id: req.params.id }).update({
       status: 'paid', paid_date: new Date().toISOString().split('T')[0],
@@ -299,10 +270,11 @@ async function buildIncomeStatement(landlordId, year, propertyId) {
   let rentQuery = db('rent_payments as rp')
     .join('tenants as t', 'rp.tenant_id', 't.id')
     .where('rp.landlord_id', landlordId)
+    .where('rp.status', 'paid')
     .where('rp.period', 'like', `${yearStr}-%`)
-    .select('rp.id', 'rp.amount', 'rp.status', 'rp.period', 't.listing_id');
+    .select('rp.amount', 'rp.period', 't.listing_id');
   if (propertyId) rentQuery = rentQuery.where('t.listing_id', propertyId);
-  const rentRows = (await addRentBalances(await rentQuery)).filter(row => row.recognized_income > 0);
+  const rentRows = await rentQuery;
 
   // Expenses, side 1: maintenance actually costed. `cost` can be set by PATCH
   // /api/maintenance/:id alongside any status, not only a terminal one, and
@@ -340,7 +312,7 @@ async function buildIncomeStatement(landlordId, year, propertyId) {
     const key = `${yearStr}-${String(m).padStart(2, '0')}`;
     monthly[key] = { income: 0, maintenance_expense: 0, subscription_expense: 0, expenses: 0, net: 0 };
   }
-  rentRows.forEach(r => { if (monthly[r.period]) monthly[r.period].income += Number(r.recognized_income || 0); });
+  rentRows.forEach(r => { if (monthly[r.period]) monthly[r.period].income += Number(r.amount || 0); });
   maintRows.forEach(m => {
     const key = yearMonth(m.created_at);
     if (monthly[key]) monthly[key].maintenance_expense += Number(m.cost || 0);
@@ -351,7 +323,7 @@ async function buildIncomeStatement(landlordId, year, propertyId) {
     row.net = row.income - row.expenses;
   });
 
-  const total_income = rentRows.reduce((s, r) => s + Number(r.recognized_income || 0), 0);
+  const total_income = rentRows.reduce((s, r) => s + Number(r.amount || 0), 0);
   const total_maintenance_expense = maintRows.reduce((s, m) => s + Number(m.cost || 0), 0);
   const total_subscription_expense = subChargeRows.reduce((s, c) => s + Number(c.amount || 0), 0);
   const total_expenses = total_maintenance_expense + total_subscription_expense;
@@ -367,7 +339,7 @@ async function buildIncomeStatement(landlordId, year, propertyId) {
     const listings = await db('listings').whereIn('id', propertyIds).select('id', 'title');
     const titleById = new Map(listings.map(l => [l.id, l.title]));
     per_property = propertyIds.map(id => {
-      const income = rentRows.filter(r => r.listing_id === id).reduce((s, r) => s + Number(r.recognized_income || 0), 0);
+      const income = rentRows.filter(r => r.listing_id === id).reduce((s, r) => s + Number(r.amount || 0), 0);
       const maintenance_expense = maintRows.filter(m => m.listing_id === id).reduce((s, m) => s + Number(m.cost || 0), 0);
       return {
         property_id: id,

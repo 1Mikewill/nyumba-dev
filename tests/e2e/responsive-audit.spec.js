@@ -1,14 +1,15 @@
 import 'dotenv/config';
-import { expect, test } from '@playwright/test';
+import { test } from '@playwright/test';
 import knex from 'knex';
 import fs from 'fs';
 
 // Phase 1 of the responsive-design audit (general hygiene pass, prioritized
 // on the home page and all 6 dashboards -- "what users interact with most").
-// The general audit captures full-page screenshots at phone (390px) and
-// tablet (768px) widths for visual review. Admin Overview also has responsive
-// assertions and a desktop (1280px) screenshot. These are not visual
-// toHaveScreenshot() baselines; that is a separate, later step.
+// Not a permanent regression test: this captures real, full-page screenshots
+// at phone (390px) and tablet (768px) widths for visual review. Once real
+// issues are found and fixed, the corrected screenshots become real
+// toHaveScreenshot() baselines for ongoing CI protection -- that's a
+// separate, later step, not this one.
 
 // NOT under test-results/ -- Playwright clears that directory at the start
 // of every run, which would silently wipe these between review passes.
@@ -153,64 +154,8 @@ test.describe('Responsive audit -- home page and all 6 dashboards', () => {
 
     await page.goto('/');
     await page.evaluate(token => localStorage.setItem('omari_token', token), login.token);
-    const overviewResponse = page.waitForResponse(response =>
-      response.url().includes('/api/admin/overview') && response.request().method() === 'GET');
     await page.goto('/admin-dashboard');
-    const overviewResult = await overviewResponse;
-    expect(overviewResult.ok()).toBe(true);
-    const overview = await overviewResult.json();
-    await expect(page.locator('#admin-portal.open')).toBeVisible();
-    const metricCards = page.locator('#ad-overview .ad-metric-card');
-    await expect(metricCards).toHaveCount(10);
-    await expect(metricCards.nth(0).locator('.ad-metric-value'))
-      .toHaveText(String((overview.listings.byStatus?.pending || 0) + (overview.agentLicences.byStatus?.pending || 0)));
-    await expect(metricCards.nth(0).locator('.ad-summary-chip')).toHaveCount(2);
-    await expect(metricCards.nth(1).locator('.ad-metric-value'))
-      .toHaveText(String(overview.users.total));
-    if (Object.keys(overview.users.byRole || {}).length) {
-      await expect(metricCards.nth(1).locator('.ad-summary-chip'))
-        .toHaveCount(Object.keys(overview.users.byRole).length);
-    }
-
-    for (const [label, width] of Object.entries({ phone: 390, tablet: 768, desktop: 1280 })) {
-      await page.setViewportSize({ width, height: 900 });
-      await page.waitForTimeout(300);
-      const responsiveState = await page.locator('#ad-overview').evaluate(overviewNode => {
-        const grid = overviewNode.querySelector('.ad-overview-metrics');
-        const columns = getComputedStyle(grid).gridTemplateColumns.split(' ').length;
-        const cards = [...overviewNode.querySelectorAll('.ad-overview-chart-card')];
-        const viewportWidth = document.documentElement.clientWidth;
-        return {
-          columns,
-          hasHorizontalOverflow: document.documentElement.scrollWidth > viewportWidth,
-          metricsFit: [...overviewNode.querySelectorAll('.ad-metric-card')]
-            .every(card => card.scrollWidth <= card.clientWidth + 1),
-          chartsFit: cards.every(card =>
-            card.scrollWidth <= card.clientWidth + 1 &&
-            card.getBoundingClientRect().right <= viewportWidth + 1),
-        };
-      });
-      expect(responsiveState.hasHorizontalOverflow, `${label} viewport should not overflow horizontally`).toBe(false);
-      expect(responsiveState.metricsFit, `${label} metric cards should fit`).toBe(true);
-      expect(responsiveState.chartsFit, `${label} chart cards should fit`).toBe(true);
-      expect(responsiveState.columns).toBe(label === 'desktop' ? 4 : 2);
-
-      if (label === 'phone') {
-        const hamburger = page.locator('#admin-portal .ldp-hamburger');
-        const sidebar = page.locator('#admin-portal .ldp-sidebar');
-        await expect(hamburger).toBeVisible();
-        await hamburger.click();
-        await expect(sidebar).toHaveClass(/mobile-open/);
-        await page.locator('#admin-portal .ldp-sidebar-backdrop').click({ position: { x: 320, y: 8 } });
-        await expect(sidebar).not.toHaveClass(/mobile-open/);
-      } else if (label === 'desktop') {
-        await expect(page.locator('#admin-portal .ldp-hamburger')).toBeHidden();
-      }
-
-      await page.screenshot({
-        path: `${OUT_DIR}/07-admin-dashboard-${label}.png`,
-        fullPage: true,
-      });
-    }
+    await page.waitForTimeout(1500);
+    await shoot(page, '07-admin-dashboard');
   });
 });

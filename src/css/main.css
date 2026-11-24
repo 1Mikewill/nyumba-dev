@@ -93,7 +93,6 @@ nav{position:fixed;top:0;left:0;right:0;z-index:300;background:var(--nav-bg);bac
 .hbg{position:absolute;top:-20px;right:-50px;font-family:'Playfair Display',serif;font-size:220px;font-weight:700;color:rgba(200,168,75,.05);line-height:1;pointer-events:none;user-select:none;}
 .hi{max-width:1160px;margin:0 auto;position:relative;z-index:1;}
 .htag{display:inline-flex;align-items:center;gap:6px;background:rgba(200,168,75,.14);color:var(--gl);font-size:11px;font-weight:600;letter-spacing:.08em;padding:5px 13px;border-radius:20px;border:1px solid rgba(200,168,75,.22);margin-bottom:24px;text-transform:uppercase;}
-.hseason{display:inline-block;background:rgba(200,168,75,.15);color:var(--gl);font-size:12.5px;font-weight:600;padding:7px 14px;border-radius:20px;border:1px solid rgba(200,168,75,.3);margin:0 0 20px;}
 .hero h1{font-family:'Playfair Display',serif;font-size:58px;font-weight:700;color:var(--cream);line-height:1.1;margin-bottom:16px;max-width:580px;}
 .hero h1 em{font-style:italic;color:var(--gold);}
 .hsub{color:var(--sl);font-size:15px;font-weight:300;line-height:1.7;max-width:400px;margin-bottom:36px;}
@@ -206,13 +205,6 @@ nav{position:fixed;top:0;left:0;right:0;z-index:300;background:var(--nav-bg);bac
 .cc{background:var(--sur);border-radius:var(--rl);padding:24px 16px;text-align:center;border:1px solid var(--bdr);cursor:pointer;transition:all .2s;}
 .cc:hover{border-color:var(--gold);transform:translateY(-2px);}
 .ci{font-size:28px;margin-bottom:9px;}
-/* The four listing-category tiles (Buy/Rent/Stay/Land) get a real photo;
-   the rest of the "Browse by category" grid (Map Search, List a Property,
-   etc.) stays the plain emoji-tile look, which still fits them -- they
-   aren't a property type, so a stock photo wouldn't represent anything real. */
-.cc-photo{padding:0;overflow:hidden;}
-.cc-photo-img{width:100%;height:120px;object-fit:cover;display:block;}
-.cc-photo-body{padding:16px;}
 .cn{font-weight:600;font-size:13px;color:var(--text);margin-bottom:3px;}
 .cct{font-size:11px;color:var(--stone);}
 .pcg{display:grid;grid-template-columns:repeat(5,1fr);gap:13px;margin-bottom:48px;}
@@ -357,7 +349,7 @@ footer{background:var(--dark);color:var(--cream);padding:48px 36px 26px;margin-t
 /* padding bumped from 6px: measured at 33x28px on a real phone viewport,
    short of the ~48px touch-target height every competitor benchmarked for
    this (Airbnb, Rightmove, Redfin) actually ships. */
-.hbg2{display:none;flex-direction:column;gap:5px;cursor:pointer;padding:15px;border:0;background:transparent;}
+.hbg2{display:none;flex-direction:column;gap:5px;cursor:pointer;padding:15px;}
 .hbg2 span{width:21px;height:2px;background:var(--text);border-radius:2px;}
 /* Deliberately its own class, not .btn.bg -- the mobile breakpoint below
    hides every .nr .bg button in favor of the hamburger menu, but the theme
@@ -367,8 +359,7 @@ footer{background:var(--dark);color:var(--cream);padding:48px 36px 26px;margin-t
 .theme-toggle-btn:hover{background:rgba(200,168,75,.14);border-color:var(--gold);}
 .mmn{display:none;position:fixed;top:64px;left:0;right:0;background:var(--nav-bg);backdrop-filter:blur(16px);padding:13px 20px 20px;z-index:355;border-bottom:1px solid var(--bdr);flex-direction:column;gap:3px;max-height:calc(100vh - 64px);overflow-y:auto;}
 .mmn.op{display:flex;}
-.mnl{display:block;width:100%;border:0;background:transparent;text-align:left;font-family:inherit;font-size:14px;font-weight:500;color:var(--text);padding:10px 12px;border-radius:8px;cursor:pointer;transition:background .15s;}
-.mmn .ldp-nav-label{width:100%;border:0;background:transparent;font-family:inherit;text-align:left;}
+.mnl{font-size:14px;font-weight:500;color:var(--text);padding:10px 12px;border-radius:8px;cursor:pointer;transition:background .15s;}
 .mnl:hover{background:rgba(15,15,13,.06);}
 .swrap{min-height:calc(100vh - 64px);display:flex;align-items:center;justify-content:center;padding:32px 20px;}
 .scard{background:var(--sur);border-radius:var(--rl);border:1px solid var(--bdr);padding:34px;width:100%;max-width:400px;box-shadow:var(--shm);}
@@ -974,7 +965,7 @@ body.host-mode #ft { display: none !important; }
    at z-index 400, well under #landlord-portal's own 9000, so it would render
    invisibly behind the portal if opened while the portal is on screen.
    Living inside the portal's own stacking context sidesteps that entirely. */
-.ldp-notif-panel, .agp-notif-panel {
+.ldp-notif-panel {
   display: none; position: absolute; top: calc(100% + 10px); right: -6px;
   width: 320px; max-height: 420px; background: var(--sur);
   border-radius: var(--rl); border: 1px solid var(--bdr); box-shadow: var(--shm);
@@ -982,19 +973,6 @@ body.host-mode #ft { display: none !important; }
   font-size: 13px; font-weight: 400; text-align: left;
 }
 .ldp-notif-panel.open { display: flex; animation: fi .2s ease; }
-/* Mobile: the absolute positioning above anchors to the small bell icon, so
-   a fixed 320px panel can extend past the screen edge depending on where
-   that icon sits. Switching to fixed + explicit viewport margins guarantees
-   it stays fully on screen regardless of trigger position -- safe to do
-   without reintroducing the z-index issue the comment above describes,
-   since #landlord-portal already spans the full viewport (position:fixed;
-   inset:0) and the panel's z-index is still only compared against its
-   siblings inside that same stacking context, not the page behind it. */
-@media(max-width:700px) {
-  .ldp-notif-panel, .agp-notif-panel {
-    position: fixed; top: 72px; left: 12px; right: 12px; width: auto;
-  }
-}
 .ldp-btn-gold {
   background: var(--gold); color: var(--text);
   border: none; border-radius: 8px;
@@ -2217,137 +2195,4 @@ body.host-mode #ft { display: none !important; }
 
 @media (max-width:700px){
   .ops-bot{width:26px;height:26px;font-size:13px;}
-}
-
-/* Admin Overview responsive refinements stay isolated from the other portals,
-   which share the ldp shell and stat-card helpers. */
-#admin-portal .ldp-main,
-#admin-portal .ldp-content,
-#admin-dashboard #ad-overview {
-  min-width: 0;
-}
-
-#admin-dashboard .ad-overview-metrics {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-  gap: 14px;
-  margin-bottom: 14px;
-}
-
-#admin-dashboard .ad-metric-card {
-  min-width: 0;
-  padding: 18px;
-  background: var(--sur);
-  border: 1px solid var(--bdr);
-  border-radius: 14px;
-}
-
-#admin-dashboard .ad-metric-label {
-  color: var(--stone);
-  font-size: 11.5px;
-  letter-spacing: .04em;
-  text-transform: uppercase;
-}
-
-#admin-dashboard .ad-metric-value {
-  margin-top: 6px;
-  font-size: 24px;
-  font-weight: 700;
-  overflow-wrap: anywhere;
-}
-
-#admin-dashboard .ad-metric-card--pending {
-  border-color: rgba(192, 57, 43, .4);
-  background: linear-gradient(135deg, rgba(230, 57, 70, .07), var(--sur) 75%);
-}
-
-#admin-dashboard .ad-metric-card--pending .ad-metric-label {
-  color: var(--text);
-  font-weight: 700;
-}
-
-#admin-dashboard .ad-metric-sub {
-  margin-top: 8px;
-  color: var(--stone);
-  font-size: 11.5px;
-}
-
-#admin-dashboard .ad-summary-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
-}
-
-#admin-dashboard .ad-summary-chip {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 4px;
-  max-width: 100%;
-  padding: 3px 7px;
-  border: 1px solid var(--bdr);
-  border-radius: 999px;
-  background: var(--sur2);
-  color: var(--text);
-  font-size: 10.5px;
-  line-height: 1.35;
-  overflow-wrap: anywhere;
-}
-
-#admin-dashboard .ad-summary-chip strong {
-  font-weight: 700;
-}
-
-#admin-dashboard .ad-overview-charts {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px;
-  align-items: start;
-}
-
-#admin-dashboard .ad-overview-chart-card {
-  min-width: 0;
-  margin-bottom: 0 !important;
-}
-
-#admin-dashboard .ad-overview-county-row {
-  min-width: 0;
-}
-
-#admin-dashboard .ad-overview-county-label {
-  width: min(100px, 27%) !important;
-  min-width: 56px;
-}
-
-#admin-dashboard .ad-overview-county-track {
-  min-width: 0;
-}
-
-@media (max-width: 900px) {
-  #admin-dashboard .ad-overview-charts {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-@media (max-width: 700px) {
-  #admin-dashboard .ad-overview-metrics {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  #admin-dashboard .ad-metric-card {
-    padding: 14px;
-  }
-
-  #admin-dashboard .ad-metric-value {
-    font-size: clamp(17px, 5vw, 21px);
-  }
-
-  #admin-dashboard .ad-overview-chart-card {
-    padding: 14px !important;
-  }
-}
-
-@media (max-width: 359px) {
-  #admin-dashboard .ad-overview-metrics {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }

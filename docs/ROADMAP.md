@@ -1,6 +1,6 @@
 # OMARI — Production Readiness Roadmap
 
-**Historical product roadmap and iteration record.** Status labels, test counts, working-tree claims and hosting details below describe their original updates and are not a current release or backlog inventory. Verify the current code, Git branch, live ops board and hosting configuration before acting on them.
+Status as of 2026-08-23. This is a working document — update the status markers as phases progress, don't let it drift from reality.
 
 **A second, parallel work stream exists**: `IMPLEMENTATION_PLAN.md` tracks a separate security/architecture remediation effort (stored-XSS remediation, mutating-route authorization audit, versioned migrations, service/repository extraction) that isn't part of the phase numbering below. Check both documents — this one for product-feature history, that one for the hardening backlog.
 

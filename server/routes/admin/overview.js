@@ -9,8 +9,8 @@ const router = Router();
 // simply had no bookings -- a missing bar reads as "no data", not "zero".
 async function bookingsPerDayLast30() {
   const rows = await db('bookings')
-    .where('created_at', '>=', db.raw("timezone('utc', now()) - interval '30 days'"))
-    .select(db.raw("to_char(date_trunc('day', timezone('utc', created_at)), 'YYYY-MM-DD') as day"))
+    .where('created_at', '>=', db.raw("now() - interval '30 days'"))
+    .select(db.raw("to_char(date_trunc('day', created_at), 'YYYY-MM-DD') as day"))
     .count('* as count')
     .groupBy('day');
   const byDay = rows.reduce((acc, r) => { acc[r.day] = Number(r.count); return acc; }, {});

@@ -148,7 +148,6 @@
     </div>
     <button class="btn bg" id="nav-bookings-btn" onclick="SP('bookings')">My Bookings</button>
     <button class="btn bg" id="nav-messages-btn" style="font-size:12.5px;" onclick="SP('messages')">💬 Messages</button>
-    <button class="btn bg" id="nav-enquiries-btn" style="font-size:12.5px;" onclick="SP('property-enquiries')">📨 Enquiries</button>
     <button class="btn bg" id="nav-agentcrm-btn" style="font-size:12.5px;" onclick="SP('agent-dashboard')">📋 Agent CRM</button>
     <button class="btn bg" id="nav-list-btn" style="font-size:12.5px;" onclick="SP('list-property')">+ List</button>
     <button class="theme-toggle-btn" onclick="toggleTheme()" title="Toggle dark mode"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg></button>
@@ -156,40 +155,52 @@
       🔔<span id="notif-badge" style="position:absolute;top:4px;right:4px;width:16px;height:16px;border-radius:50%;background:#E63946;color:#fff;font-size:9px;font-weight:700;display:none;align-items:center;justify-content:center;line-height:1;">0</span>
     </button>
     <button class="btn bp" id="nav-account-btn" onclick="SP('account')">👤 Account</button>
-    <button type="button" class="hbg2" aria-label="Menu" aria-controls="mm" aria-expanded="false" onclick="document.getElementById('mm').classList.toggle('op')"><span></span><span></span><span></span></button>
+    <div class="hbg2" onclick="document.getElementById('mm').classList.toggle('op')"><span></span><span></span><span></span></div>
   </div>
 </nav>
 <div class="mmn" id="mm">
   <div class="ldp-nav-group" id="mm-grp-browse">
-    <button type="button" class="ldp-nav-label" aria-expanded="true" aria-controls="mm-browse-items" onclick="toggleNavGroup(this)">Browse <span class="ldp-nav-chevron">▾</span></button>
-    <div class="ldp-nav-group-items" id="mm-browse-items">
-      <button type="button" class="mnl" onclick="SP('home');this.closest('#mm').classList.remove('op')">🏠 Home</button>
+    <div class="ldp-nav-label" onclick="toggleNavGroup(this)">Browse <span class="ldp-nav-chevron">▾</span></div>
+    <div class="ldp-nav-group-items">
+      <div class="mnl" onclick="SP('home');this.closest('#mm').classList.remove('op')">🏠 Home</div>
       <!-- Dynamic label/target set by updateNavAuthButton() (auth.js) -- "⊞
            Dashboard" + dashboard link when signed in, "Login / Sign Up" when
            not. Placed right under Home per the user's own request, so it's
            visible the moment the menu opens, not after seven other links. -->
-      <button type="button" class="mnl" id="nav-account-btn-mobile" onclick="SP('account');this.closest('#mm').classList.remove('op')">⊞ Dashboard</button>
+      <div class="mnl" id="nav-account-btn-mobile" onclick="SP('account');this.closest('#mm').classList.remove('op')">⊞ Dashboard</div>
       <!-- Signed-in only (hidden for guests by updateNavAuthButton(), same as
            desktop's own Account button) -- opens the real profile panel
            (name/phone/photo, push notifications, sign out), not a page. -->
-      <button type="button" class="mnl" id="nav-profile-btn-mobile" style="display:none" onclick="openAccountPanel();this.closest('#mm').classList.remove('op')">👤 Profile</button>
-      <button type="button" class="mnl" onclick="SP('properties');setTgl('buy');this.closest('#mm').classList.remove('op')">🏢 Properties</button>
-      <button type="button" class="mnl" onclick="SP('map-search');this.closest('#mm').classList.remove('op')">🗺️ Map Search</button>
-      <button type="button" class="mnl" onclick="SP('stays');this.closest('#mm').classList.remove('op')">🌴 Stays</button>
-      <button type="button" class="mnl" onclick="SP('land');this.closest('#mm').classList.remove('op')">📐 Land &amp; Plots</button>
-      <button type="button" class="mnl" onclick="SP('services');this.closest('#mm').classList.remove('op')">🔧 Services</button>
-      <button type="button" class="mnl" onclick="SP('agents');this.closest('#mm').classList.remove('op')">👤 Agents</button>
-      <button type="button" class="mnl" onclick="SP('blog');this.closest('#mm').classList.remove('op')">📰 Blog &amp; Insights</button>
+      <div class="mnl" id="nav-profile-btn-mobile" onclick="openAccountPanel();this.closest('#mm').classList.remove('op')">👤 Profile</div>
+      <div class="mnl" onclick="SP('properties');setTgl('buy');this.closest('#mm').classList.remove('op')">🏢 Properties</div>
+      <div class="mnl" onclick="SP('map-search');this.closest('#mm').classList.remove('op')">🗺️ Map Search</div>
+      <div class="mnl" onclick="SP('stays');this.closest('#mm').classList.remove('op')">🌴 Stays</div>
+      <div class="mnl" onclick="SP('land');this.closest('#mm').classList.remove('op')">📐 Land &amp; Plots</div>
+      <div class="mnl" onclick="SP('services');this.closest('#mm').classList.remove('op')">🔧 Services</div>
+      <div class="mnl" onclick="SP('agents');this.closest('#mm').classList.remove('op')">👤 Agents</div>
+      <div class="mnl" onclick="SP('blog');this.closest('#mm').classList.remove('op')">📰 Blog &amp; Insights</div>
+    </div>
+  </div>
+
+  <!-- Signed-in only -- entire group hidden for guests by updateNavAuthButton(). -->
+  <div class="ldp-nav-group collapsed" id="mm-grp-account">
+    <div class="ldp-nav-label" onclick="toggleNavGroup(this)">My Activity <span class="ldp-nav-chevron">▾</span></div>
+    <div class="ldp-nav-group-items">
+      <div class="mnl" id="nav-wishlist-mobile" onclick="SP('wishlist');this.closest('#mm').classList.remove('op')">♡ Saved Properties</div>
+      <div class="mnl" id="nav-bookings-btn-mobile" onclick="SP('bookings');this.closest('#mm').classList.remove('op')">📅 My Bookings</div>
+      <div class="mnl" id="nav-alerts-mobile" onclick="SP('alerts');this.closest('#mm').classList.remove('op')">🔔 Property Alerts</div>
+      <div class="mnl" id="nav-requests-mobile" onclick="SP('requests');this.closest('#mm').classList.remove('op')">🏘️ Property Requests</div>
+      <div class="mnl" id="nav-messages-mobile" onclick="SP('messages');this.closest('#mm').classList.remove('op')">💬 Messages</div>
     </div>
   </div>
 
   <!-- Signed-in + role-gated -- hidden entirely for guests, and for a role
        (e.g. buyer) with neither item visible. -->
-  <div class="ldp-nav-group collapsed" id="mm-grp-manage" style="display:none">
-    <button type="button" class="ldp-nav-label" aria-expanded="false" aria-controls="mm-manage-items" onclick="toggleNavGroup(this)">List &amp; Manage <span class="ldp-nav-chevron">▾</span></button>
-    <div class="ldp-nav-group-items" id="mm-manage-items">
-      <button type="button" class="mnl" id="nav-list-btn-mobile" onclick="SP('list-property');this.closest('#mm').classList.remove('op')">➕ List a Property</button>
-      <button type="button" class="mnl" id="nav-agentcrm-btn-mobile" onclick="SP('agent-dashboard');this.closest('#mm').classList.remove('op')">📋 Agent CRM</button>
+  <div class="ldp-nav-group collapsed" id="mm-grp-manage">
+    <div class="ldp-nav-label" onclick="toggleNavGroup(this)">List &amp; Manage <span class="ldp-nav-chevron">▾</span></div>
+    <div class="ldp-nav-group-items">
+      <div class="mnl" id="nav-list-btn-mobile" onclick="SP('list-property');this.closest('#mm').classList.remove('op')">➕ List a Property</div>
+      <div class="mnl" id="nav-agentcrm-btn-mobile" onclick="SP('agent-dashboard');this.closest('#mm').classList.remove('op')">📋 Agent CRM</div>
     </div>
   </div>
 </div>
@@ -205,8 +216,20 @@
   <div class="mh"><div class="mt" id="la-t">Land Enquiry</div><button class="mx" onclick="CM('m-land')">✕</button></div>
   <div class="mb">
     <div style="background:var(--sur2);border-radius:var(--r);padding:12px 14px;margin-bottom:16px;border:1px solid var(--bdr);"><div style="font-weight:600;font-size:14px;" id="la-nm"></div><div style="font-size:12px;color:var(--stone);margin-top:2px;" id="la-lc"></div></div>
-    <div class="fg"><label class="fl" for="la-ph">Phone (optional; shared with the listing contact)</label><input class="fi" id="la-ph" placeholder="07xx xxx xxx"></div>
-    <div class="fg"><label class="fl" for="la-msg">Message (optional)</label><textarea class="ft" id="la-msg" style="min-height:70px;" placeholder="Ask a question about this land…"></textarea></div>
+    <div class="fg"><label class="fl">Your Name</label><input class="fi" id="la-name" placeholder="Full name"></div>
+    <div class="fg"><label class="fl">Phone</label><input class="fi" id="la-ph" placeholder="07xx xxx xxx"></div>
+    <div class="fg"><label class="fl">Purpose</label><select class="fs" id="la-purpose"><option>Residential development</option><option>Commercial development</option><option>Agricultural use</option><option>Investment / resale</option></select></div>
+    <div class="fg"><label class="fl">Budget Range</label><select class="fs" id="la-budget"><option>Under 5M</option><option>5M–10M</option><option>10M–25M</option><option>25M+</option></select></div>
+    <div class="fg"><label class="fl">Message</label><textarea class="ft" id="la-msg" style="min-height:70px;" placeholder="Any questions about title, utilities, access…"></textarea></div>
+    <div class="cb" id="land-cost">
+      <div class="ms" style="margin-bottom:9px;">Transaction Cost Estimate</div>
+      <div class="cr"><span>Land price</span><span id="la-pv">—</span></div>
+      <div class="cr"><span>Stamp duty (2% residential / 4% commercial)</span><span id="la-sd">—</span></div>
+      <div class="cr"><span>Legal / conveyancing fees (~1%)</span><span id="la-lf">—</span></div>
+      <div class="cr"><span>Agent commission (3%)</span><span id="la-ac">—</span></div>
+      <div class="ctt"><div class="ctl">Estimated Total Cost</div><div class="cta" id="la-tot">—</div></div>
+      <div class="ctn">Figures are estimates · Consult a conveyancer for exact costs</div>
+    </div>
     <button class="btn bp" id="la-submit-btn" style="width:100%;justify-content:center;padding:12px;" onclick="submitLandEnquiry()">Send Enquiry</button>
   </div>
 </div></div>
@@ -216,8 +239,8 @@
   <div class="mh"><div class="mt" id="bkb-t">Enquire</div><button class="mx" onclick="CM('m-book-buy')">✕</button></div>
   <div class="mb">
     <div style="background:var(--sur2);border-radius:var(--r);padding:12px 14px;margin-bottom:16px;border:1px solid var(--bdr);"><div style="font-weight:600;font-size:14px;" id="bkb-nm"></div><div style="font-size:12px;color:var(--stone);margin-top:2px;" id="bkb-lc"></div></div>
-    <div class="fg"><label class="fl" for="bkb-ph">Phone (optional; shared with the listing contact)</label><input class="fi" id="bkb-ph" placeholder="07xx xxx xxx"></div>
-    <div class="fg"><label class="fl" for="bkb-notes">Message (optional)</label><textarea class="ft" style="min-height:70px;" id="bkb-notes" placeholder="Ask a question or share what you would like to know…"></textarea></div>
+    <div class="fg"><label class="fl">Phone / WhatsApp</label><input class="fi" id="bkb-ph" placeholder="07xx xxx xxx"></div>
+    <div class="fg"><label class="fl">Notes (optional)</label><textarea class="ft" style="min-height:70px;" id="bkb-notes" placeholder="Anything the agent should know before the viewing…"></textarea></div>
     <button class="btn bp" style="width:100%;justify-content:center;padding:12px;" id="bkb-submit-btn" onclick="startBuyBooking()">Send Enquiry</button>
   </div>
 </div></div>
@@ -228,17 +251,12 @@
   <div class="mb">
     <div style="background:var(--sur2);border-radius:var(--r);padding:12px 14px;margin-bottom:16px;border:1px solid var(--bdr);"><div style="font-weight:600;font-size:14px;" id="bks-nm"></div><div style="font-size:12px;color:var(--stone);margin-top:2px;" id="bks-lc"></div></div>
     <div class="fr"><div class="fg"><label class="fl">Check-in</label><input class="fi" type="date" id="bks-in" oninput="calcBookStay()"></div><div class="fg"><label class="fl">Check-out</label><input class="fi" type="date" id="bks-out" oninput="calcBookStay()"></div></div>
-    <div class="fg"><label class="fl">Guests</label><input class="fi" type="number" min="1" value="2" id="bks-guests" oninput="calcBookStay()"></div>
-    <div class="fg" id="bks-facilities-wrap" style="display:none;">
-      <label class="fl">Add to your stay</label>
-      <div id="bks-facilities-list"></div>
-    </div>
+    <div class="fg"><label class="fl">Guests</label><input class="fi" type="number" min="1" value="2" id="bks-guests"></div>
     <div class="fg"><label class="fl">Phone / M-Pesa Number</label><input class="fi" id="bks-ph" placeholder="07xx xxx xxx"></div>
     <div class="cb" id="stay-cost">
       <div class="ms" style="margin-bottom:9px;">Cost Breakdown</div>
       <div class="cr"><span id="bks-l1">Nightly rate</span><span id="bks-l1v">—</span></div>
       <div class="cr"><span>Cleaning fee</span><span id="bks-cl">—</span></div>
-      <div class="cr" id="bks-fac-row" style="display:none;"><span>Facilities</span><span id="bks-fac">—</span></div>
       <div class="cr"><span>Service fee (8%)</span><span id="bks-sf">—</span></div>
       <div class="ctt"><div class="ctl">Total Due</div><div class="cta" id="bks-tot">—</div></div>
     </div>
@@ -272,15 +290,22 @@
   </div>
 </div></div>
 
-<!-- Rent: free enquiry; booking and payment are separate -->
+<!-- Rent: Enquiry + deposit (real payment via M-Pesa) -->
 <div class="mo" id="m-book-rent"><div class="md">
   <div class="mh"><div class="mt" id="bkr-t">Rental Enquiry</div><button class="mx" onclick="CM('m-book-rent')">✕</button></div>
   <div class="mb">
     <div style="background:var(--sur2);border-radius:var(--r);padding:12px 14px;margin-bottom:16px;border:1px solid var(--bdr);"><div style="font-weight:600;font-size:14px;" id="bkr-nm"></div><div style="font-size:12px;color:var(--stone);margin-top:2px;" id="bkr-lc"></div></div>
-    <div class="fr"><div class="fg"><label class="fl" for="bkr-movein">Preferred move-in date (optional)</label><input class="fi" type="date" id="bkr-movein"></div><div class="fg"><label class="fl" for="bkr-dur">Lease duration (optional)</label><select class="fs" id="bkr-dur"><option value="">Flexible</option><option value="6">6 months</option><option value="12">12 months</option><option value="24">24 months</option></select></div></div>
-    <div class="fg"><label class="fl" for="bkr-ph">Phone (optional; shared with the listing contact)</label><input class="fi" id="bkr-ph" placeholder="07xx xxx xxx"></div>
-    <div class="fg"><label class="fl" for="bkr-notes">Message (optional)</label><textarea class="ft" style="min-height:70px;" id="bkr-notes" placeholder="Ask a question or share what you would like to know…"></textarea></div>
-    <button class="btn bp" style="width:100%;justify-content:center;padding:12px;" id="bkr-submit-btn" onclick="startRentBooking()">Send Enquiry</button>
+    <div class="fr"><div class="fg"><label class="fl">Move-in Date</label><input class="fi" type="date" id="bkr-movein"></div><div class="fg"><label class="fl">Lease Duration</label><select class="fs" id="bkr-dur" onchange="calcBookRent()"><option value="6">6 months</option><option value="12" selected>12 months</option><option value="24">24 months</option></select></div></div>
+    <div class="fg"><label class="fl">Phone / M-Pesa Number</label><input class="fi" id="bkr-ph" placeholder="07xx xxx xxx"></div>
+    <div class="cb" id="rent-cost">
+      <div class="ms" style="margin-bottom:9px;">Cost Breakdown</div>
+      <div class="cr"><span id="bkr-l1">Monthly rent</span><span id="bkr-l1v">—</span></div>
+      <div class="cr"><span id="bkr-dep-label">Deposit</span><span id="bkr-dep">—</span></div>
+      <div class="cr" id="bkr-af-row" style="display:none;"><span>Agency fee (1 month)</span><span id="bkr-af">—</span></div>
+      <div class="ctt"><div class="ctl">Due Now</div><div class="cta" id="bkr-tot">—</div></div>
+      <div class="ctn" id="bkr-note">Full lease total is billed monthly after move-in — only the deposit is due now.</div>
+    </div>
+    <button class="btn bp" style="width:100%;justify-content:center;padding:12px;" id="bkr-submit-btn" onclick="startRentBooking()">Pay with M-Pesa</button>
   </div>
 </div></div>
 
@@ -289,9 +314,13 @@
   <div class="mh"><div class="mt" id="ag-t">Contact Agent</div><button class="mx" onclick="CM('m-agent')">✕</button></div>
   <div class="mb">
     <div style="display:flex;align-items:center;gap:12px;margin-bottom:20px;" id="ag-inf"></div>
+    <div class="fg"><label class="fl">Your Name</label><input class="fi" placeholder="Full name"></div>
+    <div class="fg"><label class="fl">Phone</label><input class="fi" placeholder="07xx xxx xxx"></div>
+    <div class="fg"><label class="fl">Email</label><input class="fi" type="email" placeholder="you@example.com"></div>
+    <div class="fg"><label class="fl">Message</label><textarea class="ft" placeholder="I'm interested in…"></textarea></div>
     <div style="display:flex;gap:8px;">
-      <button class="btn bp" id="ag-msg-btn" style="flex:1;justify-content:center;">💬 Message</button>
-      <a class="btn bsu" id="ag-wa-btn" style="flex:1;justify-content:center;text-decoration:none;" target="_blank" rel="noopener">WhatsApp</a>
+      <button class="btn bp" style="flex:1;justify-content:center;" onclick="CM('m-agent');T('Message sent! Agent will reply within 2 hrs ✓')">Send Message</button>
+      <button class="btn bsu" style="flex:1;justify-content:center;" onclick="CM('m-agent');T('Opening WhatsApp…')">WhatsApp</button>
     </div>
   </div>
 </div></div>
@@ -495,7 +524,7 @@
     <div class="tw" style="margin-bottom:0;"><button class="tg on" id="tg-buy" onclick="setTgl('buy')">Buy</button><button class="tg" id="tg-rent" onclick="setTgl('rent')">Rent</button></div>
     <button class="btn bg" style="font-size:12px;" onclick="SP('map-search')">🗺️ Map Search</button>
     <button class="btn bg" style="font-size:12px;" onclick="OM2('m-mortg');calcMortg()">🏦 Mortgage Calc</button>
-    <button class="btn bg" style="font-size:12px;" onclick="SP('requests')">🔔 Request This Search</button>
+    <button class="btn bg" style="font-size:12px;" onclick="SP('alerts')">🔔 Set Alert</button>
     <button class="btn bg" style="font-size:12px;" onclick="toggleAdv()">⚙️ Advanced Filters</button>
   </div>
   <div id="adv-wrap" style="display:none;">
@@ -514,7 +543,7 @@
       <div style="display:flex;gap:8px;">
         <button class="btn bp" style="font-size:12.5px;" onclick="applyAdv()">Apply Filters</button>
         <button class="btn bg" style="font-size:12.5px;" onclick="clearAdv()">Clear All</button>
-        <button class="btn bg" style="font-size:12.5px;" onclick="SP('requests')">🔔 Request This Search</button>
+        <button class="btn bg" style="font-size:12.5px;" onclick="SP('alerts')">🔔 Save as Alert</button>
       </div>
     </div>
   </div>
@@ -676,6 +705,48 @@
   </div>
 </div>
 <!-- PROPERTY ALERTS -->
+<div id="alerts" class="page"><div class="sec">
+  <div class="st" style="margin-bottom:4px;">Property <span>Alerts</span></div>
+  <div class="ssub" style="margin-bottom:28px;">Get notified when matching properties go live - like Property24 &amp; BuyRentKenya</div>
+  <div style="display:flex;gap:14px;flex-wrap:wrap;">
+    <div style="flex:1;min-width:300px;">
+      <div style="font-size:13px;font-weight:700;color:var(--stone);text-transform:uppercase;letter-spacing:.05em;margin-bottom:14px;">Create New Alert</div>
+      <div class="adv-panel">
+        <div class="fg"><label class="fl">Alert Name</label><input class="fi" placeholder="e.g. 3-bed apartments in Westlands" id="al-name"></div>
+        <div class="fr">
+          <div><label class="fl">Property Type</label><select class="fs" id="al-type"><option>Any Type</option><option>Apartment</option><option>Villa</option><option>Land</option><option>Townhouse</option></select></div>
+          <div><label class="fl">Transaction</label><select class="fs" id="al-tx"><option>Buy</option><option>Rent</option><option>BnB &amp; Stay</option><option>Land</option></select></div>
+        </div>
+        <div class="fr">
+          <div><label class="fl">Min Price (KES)</label><input class="fi" type="number" placeholder="0" id="al-minp"></div>
+          <div><label class="fl">Max Price (KES)</label><input class="fi" type="number" placeholder="Any" id="al-maxp"></div>
+        </div>
+        <div class="fr">
+          <div><label class="fl">Bedrooms (min)</label><select class="fs" id="al-beds"><option>Any</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5+</option></select></div>
+          <div><label class="fl">Location</label><select class="fs" id="al-loc"><option>All Kenya</option><option>Baringo</option><option>Bomet</option><option>Bungoma</option><option>Busia</option><option>Elgeyo-Marakwet</option><option>Embu</option><option>Garissa</option><option>Homa Bay</option><option>Isiolo</option><option>Kajiado</option><option>Kakamega</option><option>Kericho</option><option>Kiambu</option><option>Kilifi</option><option>Kirinyaga</option><option>Kisii</option><option>Kisumu</option><option>Kitui</option><option>Kwale</option><option>Laikipia</option><option>Lamu</option><option>Machakos</option><option>Makueni</option><option>Mandera</option><option>Marsabit</option><option>Meru</option><option>Migori</option><option>Mombasa</option><option>Murang'a</option><option>Nairobi</option><option>Nakuru</option><option>Nandi</option><option>Narok</option><option>Nyamira</option><option>Nyandarua</option><option>Nyeri</option><option>Samburu</option><option>Siaya</option><option>Taita-Taveta</option><option>Tana River</option><option>Tharaka-Nithi</option><option>Trans-Nzoia</option><option>Turkana</option><option>Uasin Gishu</option><option>Vihiga</option><option>Wajir</option><option>West Pokot</option></select></div>
+        </div>
+        <div class="fg"><label class="fl">Notify Me Via</label>
+          <div style="display:flex;gap:14px;margin-top:4px;font-size:13px;">
+            <label style="display:flex;align-items:center;gap:7px;cursor:pointer;"><input type="checkbox" checked id="al-notify-email"> Email</label>
+          </div>
+        </div>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--sur2);border-radius:var(--r);padding:10px 14px;margin-bottom:16px;border:1px solid var(--bdr);">
+          <span class="push-status-text" style="font-size:12.5px;color:var(--stone);">🔕 Push notifications are off</span>
+          <button type="button" class="btn bg push-toggle-btn" style="font-size:11.5px;padding:6px 12px;" onclick="togglePushNotifications()">Enable</button>
+        </div>
+        <button class="btn bp" style="width:100%;justify-content:center;" id="al-save-btn" onclick="saveAlert()">🔔 Save Alert</button>
+      </div>
+    </div>
+    <div style="flex:1;min-width:280px;">
+      <div style="font-size:13px;font-weight:700;color:var(--stone);text-transform:uppercase;letter-spacing:.05em;margin-bottom:14px;">Your Active Alerts (<span id="al-count">0</span>)</div>
+      <div id="al-list"></div>
+      <div style="background:var(--sur2);border-radius:var(--r);padding:13px 15px;border:1px solid var(--bdr);font-size:12.5px;color:var(--stone);margin-top:14px;">
+        📩 You'll get an email the moment a new listing goes live matching your alert - no spam, no waiting.
+      </div>
+    </div>
+  </div>
+</div></div>
+
 <!--
   WI-22: the Market Trends page (id="market") stood here and has been removed.
 
@@ -925,7 +996,7 @@
       <div class="fln" onclick="SP('stays')">BnB &amp; Stays</div>
       <div class="fln" onclick="SP('land')">Land &amp; Plots</div>
       <div class="fln" onclick="SP('map-search')">🗺️ Map Search</div>
-      <div class="fln" onclick="SP('requests')">🏘️ Property Requests</div>
+      <div class="fln" onclick="SP('alerts')">🔔 Property Alerts</div>
       <div class="fln" onclick="SP('list-property')">+ List a Property</div>
     </div>
     <div class="flg">
@@ -1057,17 +1128,6 @@
   </div>
 </div></div>
 
-<!-- ═══ PROPERTY ENQUIRIES ═══ -->
-<div id="property-enquiries" class="page"><div class="sec">
-  <div class="st" style="margin-bottom:4px;">My <span>Enquiries</span></div>
-  <div class="ssub" style="margin-bottom:20px;">Track property enquiries and continue the conversation with the listing contact.</div>
-  <div role="group" aria-label="Filter enquiries" style="display:flex;gap:8px;margin-bottom:16px;">
-    <button class="btn bp" type="button" aria-pressed="true" data-enquiry-tab="received">Received</button>
-    <button class="btn bg" type="button" aria-pressed="false" data-enquiry-tab="sent">Sent</button>
-  </div>
-  <div id="property-enquiry-list" aria-live="polite"></div>
-</div></div>
-
 <!-- ═══ PROPERTY REQUESTS ═══ -->
 <div id="requests" class="page"><div class="sec">
   <div class="st" style="margin-bottom:4px;">Property <span>Requests</span></div>
@@ -1082,12 +1142,11 @@
             <label style="display:flex;align-items:center;gap:7px;cursor:pointer;font-size:13px;"><input type="radio" name="req-type"> Rent</label>
             <label style="display:flex;align-items:center;gap:7px;cursor:pointer;font-size:13px;"><input type="radio" name="req-type"> Land</label>
             <label style="display:flex;align-items:center;gap:7px;cursor:pointer;font-size:13px;"><input type="radio" name="req-type"> Commercial</label>
-            <label style="display:flex;align-items:center;gap:7px;cursor:pointer;font-size:13px;"><input type="radio" name="req-type"> Stay</label>
           </div>
         </div>
         <div class="fr"><div class="fg"><label class="fl">Property Type</label><select class="fs" id="rq-ptype"><option>Any</option><option>Apartment</option><option>Villa</option><option>Townhouse</option><option>Bungalow</option></select></div><div class="fg"><label class="fl">Bedrooms</label><select class="fs" id="rq-beds"><option>Any</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5+</option></select></div></div>
         <div class="fr"><div class="fg"><label class="fl">Budget Min (KES)</label><input class="fi" type="number" placeholder="e.g. 5,000,000" id="rq-budget-min"></div><div class="fg"><label class="fl">Budget Max (KES)</label><input class="fi" type="number" placeholder="e.g. 20,000,000" id="rq-budget-max"></div></div>
-        <div class="fg"><label class="fl">Preferred County</label><select class="fs" id="rq-location"><option value="">Any County</option><option>Baringo</option><option>Bomet</option><option>Bungoma</option><option>Busia</option><option>Elgeyo-Marakwet</option><option>Embu</option><option>Garissa</option><option>Homa Bay</option><option>Isiolo</option><option>Kajiado</option><option>Kakamega</option><option>Kericho</option><option>Kiambu</option><option>Kilifi</option><option>Kirinyaga</option><option>Kisii</option><option>Kisumu</option><option>Kitui</option><option>Kwale</option><option>Laikipia</option><option>Lamu</option><option>Machakos</option><option>Makueni</option><option>Mandera</option><option>Marsabit</option><option>Meru</option><option>Migori</option><option>Mombasa</option><option>Murang'a</option><option>Nairobi</option><option>Nakuru</option><option>Nandi</option><option>Narok</option><option>Nyamira</option><option>Nyandarua</option><option>Nyeri</option><option>Samburu</option><option>Siaya</option><option>Taita-Taveta</option><option>Tana River</option><option>Tharaka-Nithi</option><option>Trans-Nzoia</option><option>Turkana</option><option>Uasin Gishu</option><option>Vihiga</option><option>Wajir</option><option>West Pokot</option></select></div>
+        <div class="fg"><label class="fl">Preferred Location(s)</label><input class="fi" placeholder="e.g. Karen, Westlands, Kilimani" id="rq-location"></div>
         <div class="fg"><label class="fl">Must-have Features</label><input class="fi" placeholder="e.g. Swimming pool, DSQ, generator, gated" id="rq-features"></div>
         <div class="fg"><label class="fl">Your Name</label><input class="fi" placeholder="Full name" id="rq-name"></div>
         <div class="fg"><label class="fl">Phone / WhatsApp</label><input class="fi" placeholder="07xx xxx xxx" id="rq-phone"></div>
@@ -1263,10 +1322,10 @@
          (openAddUnitTypeModal()) shows this instead of the fields below --
          same modal, same unit-type card machinery, just skipping building
          creation since the building (and its type) already exists. -->
-    <div id="ab-adding-to-label" style="display:none;font-size:13.5px;color:var(--stone);background:var(--sur2);border-radius:var(--r);padding:10px 14px;margin-bottom:16px;"><span id="ab-adding-to-text">Adding unit types to</span> <b id="ab-adding-to-name" style="color:var(--dark);"></b></div>
-    <div class="fg" id="ab-type-wrap"><label class="fl">Listing Type</label><select class="fs" id="ab-type"><option value="rent">For Rent</option><option value="buy">For Sale</option><option value="land">Land / Plot</option><option value="stay">BnB & Stay</option></select></div>
+    <div id="ab-adding-to-label" style="display:none;font-size:13.5px;color:var(--stone);background:var(--sur2);border-radius:var(--r);padding:10px 14px;margin-bottom:16px;">Adding unit types to <b id="ab-adding-to-name" style="color:var(--dark);"></b></div>
     <div id="ab-building-fields">
     <div style="font-size:13px;font-weight:700;color:var(--stone);text-transform:uppercase;letter-spacing:.05em;margin-bottom:14px;">Property Details</div>
+    <div class="fg" id="ab-type-wrap"><label class="fl">Listing Type</label><select class="fs" id="ab-type"><option value="rent">For Rent</option><option value="buy">For Sale</option><option value="land">Land / Plot</option><option value="stay">BnB & Stay</option></select></div>
     <div class="fg"><label class="fl">Property Name</label><input class="fi" id="ab-title" placeholder="e.g. Greenview Apartments"></div>
     <div class="fr">
       <div class="fg"><label class="fl">County</label><select class="fs" id="ab-county"><option value="" disabled selected>Select county</option><option>Baringo</option><option>Bomet</option><option>Bungoma</option><option>Busia</option><option>Elgeyo-Marakwet</option><option>Embu</option><option>Garissa</option><option>Homa Bay</option><option>Isiolo</option><option>Kajiado</option><option>Kakamega</option><option>Kericho</option><option>Kiambu</option><option>Kilifi</option><option>Kirinyaga</option><option>Kisii</option><option>Kisumu</option><option>Kitui</option><option>Kwale</option><option>Laikipia</option><option>Lamu</option><option>Machakos</option><option>Makueni</option><option>Mandera</option><option>Marsabit</option><option>Meru</option><option>Migori</option><option>Mombasa</option><option>Murang'a</option><option>Nairobi</option><option>Nakuru</option><option>Nandi</option><option>Narok</option><option>Nyamira</option><option>Nyandarua</option><option>Nyeri</option><option>Samburu</option><option>Siaya</option><option>Taita-Taveta</option><option>Tana River</option><option>Tharaka-Nithi</option><option>Trans-Nzoia</option><option>Turkana</option><option>Uasin Gishu</option><option>Vihiga</option><option>Wajir</option><option>West Pokot</option></select></div>
@@ -1275,14 +1334,12 @@
     <div class="fg"><label class="fl">Description</label><textarea class="ft" id="ab-desc" placeholder="Describe the property — amenities, security, parking…"></textarea></div>
     </div>
 
-    <div id="ab-unit-types-section">
     <div style="display:flex;justify-content:space-between;align-items:center;margin:20px 0 12px;">
       <div style="font-size:13px;font-weight:700;color:var(--stone);text-transform:uppercase;letter-spacing:.05em;">Unit Types</div>
       <button class="btn bg" style="font-size:12px;" onclick="abAddUnitType()">+ Add Unit Type</button>
     </div>
     <div id="ab-unit-types"></div>
     <div style="font-size:11.5px;color:var(--stone);margin-top:4px;" id="ab-unit-types-empty">Add one unit type for a single, standalone listing, or several — e.g. "Bedsitter" at KES 8,000, "Single Room" at KES 5,000 — to group them under one property.</div>
-    </div>
 
     <button class="btn bp" id="ab-submit-btn" style="width:100%;justify-content:center;padding:13px;font-size:14px;margin-top:18px;" onclick="submitBuilding()">Submit for Review</button>
   </div>
@@ -1316,13 +1373,16 @@
      provider feature, not host-specific, even though the host role's
      corporate-facilities need is what built it. ═══ -->
 <div class="mo" id="m-add-facility"><div class="md" style="max-width:640px;">
-  <div class="mh"><div class="mt">Add Facilities</div><button class="mx" onclick="CM('m-add-facility')">✕</button></div>
+  <div class="mh"><div class="mt" id="fac-modal-title">Register Facilities</div><button class="mx" onclick="CM('m-add-facility')">✕</button></div>
   <div class="mb">
-    <div id="fac-no-target" style="display:none;text-align:center;padding:30px 10px;color:var(--stone);font-size:13.5px;">Add a property or stay listing first — a facility always belongs to one of your own stays.</div>
-    <div id="fac-form-body">
-    <div class="fg"><label class="fl">Belongs to</label>
-      <select class="fs" id="fac-target"></select>
-      <div style="font-size:11.5px;color:var(--stone);margin-top:4px;">Picking a property (not a single room type) puts this facility on every room type booked there — e.g. Sawela Resort's Spa should belong to the resort, not one room.</div>
+    <div id="fac-adding-to-label" style="display:none;font-size:13.5px;color:var(--stone);background:var(--sur2);border-radius:var(--r);padding:10px 14px;margin-bottom:16px;">Adding facilities to <b id="fac-adding-to-name" style="color:var(--dark);"></b></div>
+    <div id="fac-profile-fields">
+    <div style="font-size:13px;font-weight:700;color:var(--stone);text-transform:uppercase;letter-spacing:.05em;margin-bottom:14px;">Facilities Profile</div>
+    <div class="fg"><label class="fl">Business / Facilities Name</label><input class="fi" id="fac-name" placeholder="e.g. Greenview Hotel Conferencing"></div>
+    <div class="fr">
+      <div class="fg"><label class="fl">Phone</label><input class="fi" id="fac-phone" placeholder="07xx xxx xxx"></div>
+      <div class="fg"><label class="fl">Location</label><input class="fi" id="fac-location" placeholder="e.g. Westlands, Nairobi"></div>
+    </div>
     </div>
 
     <div style="display:flex;justify-content:space-between;align-items:center;margin:20px 0 12px;">
@@ -1330,10 +1390,9 @@
       <button class="btn bg" style="font-size:12px;" onclick="facAddItem()">+ Add Facility</button>
     </div>
     <div id="fac-items"></div>
-    <div style="font-size:11.5px;color:var(--stone);margin-top:4px;" id="fac-items-empty">No facilities added yet — e.g. "Spa" at KES 3,500 per guest, "Go-Karting" at KES 2,000 per session.</div>
+    <div style="font-size:11.5px;color:var(--stone);margin-top:4px;" id="fac-items-empty">No facilities added yet — e.g. "Boardroom" at KES 2,000/hr, "Event Garden" at KES 15,000/event.</div>
 
-    <button class="btn bp" id="fac-submit-btn" style="width:100%;justify-content:center;padding:13px;font-size:14px;margin-top:18px;" onclick="submitFacility()">Add Facilities</button>
-    </div>
+    <button class="btn bp" id="fac-submit-btn" style="width:100%;justify-content:center;padding:13px;font-size:14px;margin-top:18px;" onclick="submitFacility()">Submit for Review</button>
   </div>
 </div></div>
 
@@ -1440,7 +1499,7 @@
   </div>
   <div class="notif-list" id="notif-list"></div>
   <div style="padding:11px 16px;border-top:1px solid var(--bdr);text-align:center;">
-    <button class="btn bg" style="width:100%;justify-content:center;font-size:12.5px;" onclick="SP('requests');closeNotifications()">View All Requests →</button>
+    <button class="btn bg" style="width:100%;justify-content:center;font-size:12.5px;" onclick="SP('alerts');closeNotifications()">View All Alerts →</button>
   </div>
 </div>
 

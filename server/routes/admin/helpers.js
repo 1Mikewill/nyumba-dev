@@ -36,8 +36,8 @@ async function computeListSummary(baseQuery, { breakdowns = [], revenue = null, 
   }
   if (dateColumn) {
     const trendRows = await baseQuery.clone()
-      .where(dateColumn, '>=', db.raw("timezone('utc', now()) - interval '30 days'"))
-      .select(db.raw(`to_char(date_trunc('day', timezone('utc', ${dateColumn})), 'YYYY-MM-DD') as day`))
+      .where(dateColumn, '>=', db.raw("now() - interval '30 days'"))
+      .select(db.raw(`to_char(date_trunc('day', ${dateColumn}), 'YYYY-MM-DD') as day`))
       .count('* as count')
       .groupBy('day');
     const byDay = trendRows.reduce((acc, r) => { acc[r.day] = Number(r.count); return acc; }, {});

@@ -7,8 +7,8 @@ let pendingConversation = null;
 let messageSocket = null;
 let messageLoadSequence = 0;
 
-function messageThreadKey(listingId, contactId, providerId = null, requestId = null) {
-  return 'l' + (listingId || 0) + '-p' + (providerId || 0) + '-r' + (requestId || 0) + '-u' + contactId;
+function messageThreadKey(listingId, contactId, providerId = null) {
+  return 'l' + (listingId || 0) + '-p' + (providerId || 0) + '-u' + contactId;
 }
 
 function getThreads() {
@@ -18,8 +18,7 @@ function getThreads() {
     const contactId = Number(message.sender_id) === myId ? Number(message.recipient_id) : Number(message.sender_id);
     const listingId = message.listing_id == null ? null : Number(message.listing_id);
     const providerId = message.provider_id == null ? null : Number(message.provider_id);
-    const requestId = message.request_id == null ? null : Number(message.request_id);
-    const key = messageThreadKey(listingId, contactId, providerId, requestId);
+    const key = messageThreadKey(listingId, contactId, providerId);
     let thread = threadsByKey.get(key);
     if (!thread) {
       thread = {
@@ -27,7 +26,6 @@ function getThreads() {
         contactId,
         listingId,
         providerId,
-        requestId,
         contactName: Number(message.sender_id) === contactId ? message.sender_name : message.recipient_name,
         listingTitle: message.listing_title || '',
         listingType: message.listing_type || '',
@@ -44,7 +42,6 @@ function getThreads() {
       pendingConversation.listingId,
       pendingConversation.contactId,
       pendingConversation.providerId,
-      pendingConversation.requestId,
     );
     if (!threadsByKey.has(key)) {
       threadsByKey.set(key, {
@@ -52,7 +49,6 @@ function getThreads() {
         contactId: pendingConversation.contactId,
         listingId: pendingConversation.listingId,
         providerId: pendingConversation.providerId,
-        requestId: pendingConversation.requestId,
         contactName: pendingConversation.contactName,
         listingTitle: pendingConversation.listingTitle,
         listingType: pendingConversation.listingType,
@@ -116,8 +112,7 @@ function renderActiveThread(thread, userInitiated = true) {
   const listingContext = thread.listingType === 'stay' ? 'Stay: ' : 'Property: ';
   const subheading = thread.providerId
     ? 'Service provider: ' + (thread.providerName || thread.contactName)
-    : (thread.requestId ? 'Property request'
-      : (thread.listingTitle ? listingContext + thread.listingTitle : 'OMARI message'));
+    : (thread.listingTitle ? listingContext + thread.listingTitle : 'OMARI message');
   header.innerHTML = '<button class="btn bg msg-back-btn" style="display:none;font-size:12px;padding:6px 10px;flex-shrink:0;" onclick="closeMobileThread()">← Back</button>'
     + '<div style="width:38px;height:38px;border-radius:50%;background:var(--dark);display:flex;align-items:center;justify-content:center;color:var(--gold);font-size:14px;font-weight:700;">'
     + escapeHtml((thread.contactName || 'U').slice(0, 1).toUpperCase()) + '</div>'
@@ -256,7 +251,6 @@ export async function sendMsg() {
         recipient_id: thread.contactId,
         listing_id: thread.listingId,
         provider_id: thread.providerId,
-        request_id: thread.requestId,
         body: text,
       }),
     });
@@ -293,36 +287,12 @@ export function startListingConversation(listingId) {
     contactId,
     contactName: listing.agent_name || 'Listing contact',
     listingId: id,
-    requestId: null,
     listingTitle: listing.title || 'Property listing',
     listingType: listing.type || '',
   };
   activeThreadKey = messageThreadKey(id, contactId);
   window.SP('messages');
   window.setTimeout(() => document.getElementById('msg-input')?.focus(), 0);
-}
-
-export function openListingConversation(listingId, otherUserId, otherName, listingTitle, listingType) {
-  const id = safeInteger(listingId);
-  const contactId = safeInteger(otherUserId);
-  if (!window.currentUser) {
-    T('Sign in to view this conversation');
-    window.SP('signin');
-    return;
-  }
-  if (id === null || contactId === null || contactId === window.currentUser.id) {
-    T('This conversation is unavailable');
-    return;
-  }
-  pendingConversation = {
-    contactId,
-    contactName: otherName || 'Listing contact',
-    listingId: id,
-    listingTitle: listingTitle || 'Property listing',
-    listingType: listingType || '',
-  };
-  activeThreadKey = messageThreadKey(id, contactId);
-  window.SP('messages');
 }
 
 export function startProviderConversation(providerId, recipientId, encodedProviderName) {
@@ -347,88 +317,11 @@ export function startProviderConversation(providerId, recipientId, encodedProvid
     contactName: providerName,
     listingId: null,
     providerId: provider,
-    requestId: null,
     listingTitle: '',
     listingType: '',
     providerName,
   };
   activeThreadKey = messageThreadKey(null, contactId, provider);
-  window.SP('messages');
-  window.setTimeout(() => document.getElementById('msg-input')?.focus(), 0);
-}
-
-export function startRequestConversation(requestId, requesterId, requesterName) {
-  const request = safeInteger(requestId);
-  const contactId = safeInteger(requesterId);
-  if (!window.currentUser) {
-    T('Sign in to message the requester');
-    window.SP('signin');
-    return;
-  }
-  if (request === null || contactId === null || contactId === window.currentUser.id) {
-    T('The requester is unavailable');
-    return;
-  }
-  pendingConversation = {
-    contactId,
-    contactName: requesterName || 'Requester',
-    listingId: null,
-    providerId: null,
-    requestId: request,
-    listingTitle: '',
-    listingType: '',
-    providerName: '',
-  };
-  activeThreadKey = messageThreadKey(null, contactId, null, request);
-  window.SP('messages');
-  window.setTimeout(() => document.getElementById('msg-input')?.focus(), 0);
-}
-
-// Messaging a verified agent directly, with no listing/provider/request
-// anchor -- the home dashboard's agent card and an agent's public profile
-// are the two places this applies. Backend's own legitimacy check (POST
-// /api/messages) requires the recipient to actually be a verified agent.
-
-// A standalone unread count for the home dashboard's Messages card. Doesn't
-// reuse loadMessages()/getThreads() -- those are coupled to messageRows and
-// bail out entirely unless the Messages page itself is the active page
-// (activeMessagesPage()), so they can't answer "how many unread" from
-// anywhere else. This does its own lightweight fetch instead.
-export async function getUnreadMessageCount() {
-  if (!window.currentUser) return 0;
-  try {
-    const response = await fetch('/api/messages', { headers: crmAuthHeaders() });
-    if (!response.ok) return 0;
-    const rows = await response.json();
-    const myId = window.currentUser.id;
-    return rows.filter(message => !message.read && Number(message.recipient_id) === myId).length;
-  } catch {
-    return 0;
-  }
-}
-
-export function startAgentConversation(agentUserId, agentName) {
-  const contactId = safeInteger(agentUserId);
-  if (!window.currentUser) {
-    T('Sign in to message this agent');
-    window.SP('signin');
-    return;
-  }
-  if (contactId === null || contactId === window.currentUser.id) {
-    T('This agent is unavailable');
-    return;
-  }
-  pendingConversation = {
-    contactId,
-    contactName: agentName || 'Agent',
-    listingId: null,
-    providerId: null,
-    requestId: null,
-    listingTitle: '',
-    listingType: '',
-    providerName: '',
-  };
-  activeThreadKey = messageThreadKey(null, contactId);
   window.SP('messages');
   window.setTimeout(() => document.getElementById('msg-input')?.focus(), 0);
 }

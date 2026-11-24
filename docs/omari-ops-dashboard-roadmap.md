@@ -1,6 +1,6 @@
 # OMARI ops dashboard — implementation roadmap (v8 — map simplified to flat zone cards)
 
-**Historical implementation record as of 2026-09-11.** All five original build steps and three ingestion tiers were reported complete at that time. The descriptions and test results below capture that implementation; check the current branch and live ops board for present behavior and work status.
+**Status: fully implemented and tested in `nyumba` as of 2026-09-11.** All five original build steps are done, all three ingestion tiers (manual, git-hook, agent CLI) are shipped, a real navigation inconsistency in the admin sidebar has been found and fixed, and the map view went through two visual iterations before landing on a plain flat card grid (see §5). Nothing on the original plan is left open. This doc is the reference for how it works and where each piece lives.
 
 Reference: "Bot Crossing"-style isometric ops board (WhatsApp video, 2026-09-09) — hex plots per project/module, walking bot sprites as active work, a status card with "Working, just now" plus Open/Archive, and a session sidebar underneath.
 
@@ -54,4 +54,4 @@ For the flat-card map specifically: a real Vite build confirming no leftover ref
 
 ## Deploying to your machine
 
-The original implementation updated `src/js/app.js`, `src/css/main.css` and `package.json`. For a current checkout, follow the repository's [setup and testing instructions](../README.md#getting-started); do not infer local installation state from this historical record.
+`src/js/app.js`, `src/css/main.css` and `package.json` are already updated and saved to your `nyumba` folder — nothing left to run this time. `package.json` no longer lists `@elchininet/isometric`; if you already ran `npm install` for the earlier 3D version, running it again will clean that package back out of `node_modules`, but it isn't required for the app to work either way since nothing imports it anymore.

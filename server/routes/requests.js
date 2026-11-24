@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { db } from '../db.js';
-import { requireAuth, requireRole } from '../middleware/auth.js';
+import { requireAuth } from '../middleware/auth.js';
 import { reportError } from '../errors.js';
 import { notifyUser } from '../notify.js';
 
@@ -12,54 +12,15 @@ const router = Router();
 // directory, so this now requires auth and branches on who's asking: an
 // agent gets the full open pool (their actual lead source), everyone else
 // gets only their own submitted requests (their own data, no privacy issue
-// showing it back to them). Row-filtered by caller type, plus one field-level
-// redaction within the agent pool itself: contact_phone is stripped unless
-// the agent has actually claimed that request, so browsing the open pool
-// doesn't leak a requester's number before an agent commits to it.
+// showing it back to them). Row-filtered rather than field-stripped -- one
+// query shape per caller type, nothing to remember to redact.
 router.get('/', requireAuth, async (req, res) => {
   try {
     const q = db('requests').where({ status: 'open' }).orderBy('created_at', 'desc').limit(50);
     if (req.user.role !== 'agent') q.andWhere({ user_id: req.user.id });
     const rows = await q;
-    res.json(req.user.role === 'agent'
-      ? rows.map(row => Number(row.claimed_by_agent_id) === Number(req.user.id) ? row : { ...row, contact_phone: null })
-      : rows);
+    res.json(rows);
   } catch (err) { reportError(err, { route: 'GET /api/requests', userId: req.user?.id }); res.status(500).json({ error: err.message }); }
-});
-
-// Claiming is atomic so two agents cannot both take the same open request.
-router.post('/:id/claim', requireAuth, requireRole('agent'), async (req, res) => {
-  try {
-    const updated = await db('requests')
-      .where({ id: req.params.id, status: 'open' })
-      .whereNull('claimed_by_agent_id')
-      .update({ claimed_by_agent_id: req.user.id, claimed_at: new Date(), updated_at: new Date() });
-    if (updated) return res.json({ message: 'Request claimed' });
-
-    const row = await db('requests').where({ id: req.params.id }).first();
-    if (!row) return res.status(404).json({ error: 'Request not found' });
-    if (row.status !== 'open') return res.status(409).json({ error: 'This request is no longer open' });
-    if (Number(row.claimed_by_agent_id) === Number(req.user.id)) {
-      return res.json({ message: 'You already claimed this request' });
-    }
-    return res.status(409).json({ error: 'This request has already been claimed by another agent' });
-  } catch (err) { reportError(err, { route: 'POST /api/requests/:id/claim', userId: req.user.id }); res.status(500).json({ error: err.message }); }
-});
-
-router.delete('/:id/claim', requireAuth, requireRole('agent'), async (req, res) => {
-  try {
-    const updated = await db('requests')
-      .where({ id: req.params.id, status: 'open', claimed_by_agent_id: Number(req.user.id) })
-      .update({ claimed_by_agent_id: null, claimed_at: null, updated_at: new Date() });
-    if (updated) return res.json({ message: 'Request released' });
-
-    const row = await db('requests').where({ id: req.params.id }).first();
-    if (!row) return res.status(404).json({ error: 'Request not found' });
-    if (Number(row.claimed_by_agent_id) !== Number(req.user.id)) {
-      return res.status(403).json({ error: 'You can only release a request you claimed' });
-    }
-    return res.status(409).json({ error: 'This request is no longer open' });
-  } catch (err) { reportError(err, { route: 'DELETE /api/requests/:id/claim', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 // POST /api/requests
@@ -84,7 +45,7 @@ router.post('/', requireAuth, async (req, res) => {
     try {
       const agentIds = await db('users').where({ role: 'agent' }).pluck('id');
       await Promise.all(agentIds.map(agentId => notifyUser(db, {
-        userId: agentId, type: 'property_request', link: 'agent-requests',
+        userId: agentId, type: 'property_request', link: 'requests',
         text: `New ${req_type} request${location ? ' in ' + location : ''} from ${contact_name}`,
       })));
     } catch (notifyErr) { reportError(notifyErr, { route: 'POST /api/requests (notify agents)', userId: req.user.id }); }

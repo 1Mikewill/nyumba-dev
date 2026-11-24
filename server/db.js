@@ -180,80 +180,6 @@ export async function initDB() {
     });
   }
 
-  // A host's bookable extras (Sawela Resort's Spa, Go-Karting, a Conference
-  // Room) -- deliberately a separate table from provider_services below, not
-  // a repurposing of it: provider_services is an independent service
-  // business's own catalog (a cleaning company's "Deep Clean" item), with
-  // visibility driven entirely by the provider's own skills tags. Facilities
-  // instead belong to a listing or its parent property, same ownership model
-  // as the listing/property itself, and must never be reachable through a
-  // service-category search the way a provider's whole catalog is -- that
-  // exact mixing (a Conference Room surfacing under Pest Control because it
-  // shared a provider row with real pest-control items) was the bug this
-  // table exists to make structurally impossible. Exactly one of
-  // property_id/listing_id is ever set: property-level when the listing has
-  // one (shared across every room type under that property, matching how
-  // listings.property_id already groups unit types), listing-level for a
-  // standalone stay with no parent property.
-  if (!await has('listing_facilities')) await db.schema.createTable('listing_facilities', t => {
-    t.increments('id');
-    t.integer('property_id');
-    t.integer('listing_id');
-    t.string('name').notNullable();
-    t.text('description');
-    t.decimal('price', 10, 2).notNullable();
-    t.string('rate_unit').defaultTo('per_booking'); // per_booking, per_night, per_guest, per_session
-    t.json('photos').defaultTo('[]'); t.string('cover_photo');
-    // No admin review queue -- a facility belongs to an already-verified
-    // property/listing the host already owns, so this is host-managed
-    // directly (live/hidden toggle only), unlike provider_services'
-    // pending/live/rejected moderation queue for an independent business.
-    t.string('status').defaultTo('live'); // live, hidden
-    t.timestamps(true, true);
-  });
-
-  // Defense in depth behind server/routes/facilities.js's own allowlist
-  // checks (OMARI REVIEWER finding, High: rate_unit reached the public
-  // booking page's innerHTML unescaped, so an unchecked value here was a
-  // real stored-XSS vector, not just a data-quality one). The route is the
-  // actual fix; this just means a future write path can't reintroduce the
-  // hole by skipping that check. Added as a separate, unconditional step
-  // (not inside the createTable block above) the same way
-  // bookings_no_overlapping_stay_dates is below -- that block only runs for
-  // a brand-new table, so a constraint added there would never reach a
-  // database where listing_facilities already exists, like this session's
-  // own local/test databases already do.
-  if (await has('listing_facilities')) {
-    const existing = await db.raw(`
-      SELECT conname FROM pg_constraint
-      WHERE conname IN ('listing_facilities_rate_unit_check', 'listing_facilities_status_check', 'listing_facilities_price_nonnegative_check')
-    `);
-    const existingNames = new Set(existing.rows.map(r => r.conname));
-    if (!existingNames.has('listing_facilities_rate_unit_check')) {
-      await db.raw(`ALTER TABLE listing_facilities ADD CONSTRAINT listing_facilities_rate_unit_check CHECK (rate_unit IN ('per_booking','per_night','per_guest','per_session'))`);
-    }
-    if (!existingNames.has('listing_facilities_status_check')) {
-      await db.raw(`ALTER TABLE listing_facilities ADD CONSTRAINT listing_facilities_status_check CHECK (status IN ('live','hidden'))`);
-    }
-    if (!existingNames.has('listing_facilities_price_nonnegative_check')) {
-      await db.raw(`ALTER TABLE listing_facilities ADD CONSTRAINT listing_facilities_price_nonnegative_check CHECK (price >= 0)`);
-    }
-  }
-
-  // Snapshots the facilities picked at booking time -- name/price frozen the
-  // same "never trust/re-derive live" way deposit_amount/agency_fee_amount
-  // above already are, so a later price change to the facility (or its
-  // deletion) never retroactively alters what a past booking actually owes.
-  if (!await has('booking_facilities')) await db.schema.createTable('booking_facilities', t => {
-    t.increments('id');
-    t.integer('booking_id').notNullable();
-    t.integer('facility_id').notNullable();
-    t.string('name').notNullable();
-    t.decimal('price', 10, 2).notNullable();
-    t.integer('quantity').defaultTo(1);
-    t.timestamps(true, true);
-  });
-
   if (!await has('saved_properties')) await db.schema.createTable('saved_properties', t => {
     t.increments('id'); t.integer('user_id').notNullable(); t.integer('listing_id').notNullable();
     t.unique(['user_id', 'listing_id']); t.timestamps(true, true);
@@ -289,8 +215,6 @@ export async function initDB() {
   if (!await has('requests')) await db.schema.createTable('requests', t => {
     t.increments('id');
     t.integer('user_id').notNullable();
-    t.integer('claimed_by_agent_id');
-    t.timestamp('claimed_at');
     t.string('req_type').notNullable();
     t.string('property_type');
     t.integer('min_bedrooms');
@@ -304,37 +228,15 @@ export async function initDB() {
     t.string('status').defaultTo('open');
     t.timestamps(true, true);
   });
-  if (await has('requests') && !await db.schema.hasColumn('requests', 'claimed_by_agent_id')) {
-    await db.schema.alterTable('requests', t => { t.integer('claimed_by_agent_id'); });
-  }
-  if (await has('requests') && !await db.schema.hasColumn('requests', 'claimed_at')) {
-    await db.schema.alterTable('requests', t => { t.timestamp('claimed_at'); });
-  }
 
   if (!await has('messages')) await db.schema.createTable('messages', t => {
     t.increments('id'); t.integer('sender_id'); t.integer('recipient_id');
-    t.integer('listing_id'); t.integer('provider_id'); t.integer('request_id'); t.text('body').notNullable();
+    t.integer('listing_id'); t.integer('provider_id'); t.text('body').notNullable();
     t.boolean('read').defaultTo(false); t.timestamps(true, true);
   });
   if (await has('messages') && !await db.schema.hasColumn('messages', 'provider_id')) {
     await db.schema.alterTable('messages', t => { t.integer('provider_id'); });
   }
-  if (await has('messages') && !await db.schema.hasColumn('messages', 'request_id')) {
-    await db.schema.alterTable('messages', t => { t.integer('request_id'); });
-  }
-
-  if (!await has('property_enquiries')) await db.schema.createTable('property_enquiries', t => {
-    t.increments('id');
-    t.integer('listing_id').notNullable().references('id').inTable('listings').onDelete('CASCADE');
-    t.integer('sender_id').notNullable().references('id').inTable('users').onDelete('CASCADE');
-    t.integer('recipient_id').notNullable().references('id').inTable('users').onDelete('CASCADE');
-    t.integer('message_id').notNullable().references('id').inTable('messages').onDelete('CASCADE');
-    t.text('message');
-    t.string('phone', 40);
-    t.date('move_in_date');
-    t.integer('lease_duration_months');
-    t.timestamps(true, true);
-  });
 
   if (!await has('maintenance')) await db.schema.createTable('maintenance', t => {
     t.increments('id'); t.integer('listing_id'); t.integer('tenant_id');
@@ -852,91 +754,8 @@ export async function initExtendedDB() {
     t.string('status').defaultTo('pending'); // pending, paid, overdue
     t.string('mpesa_ref');
     t.string('period'); // '2026-05'
-    t.string('payment_reference').unique();
     t.timestamps(true, true);
   });
-  if (await has('rent_payments') && !await db.schema.hasColumn('rent_payments', 'payment_reference')) {
-    await db.schema.alterTable('rent_payments', t => {
-      t.string('payment_reference').unique();
-    });
-  }
-  const rentRowsMissingReference = await db('rent_payments').whereNull('payment_reference').select('id');
-  for (const rent of rentRowsMissingReference) {
-    await db('rent_payments').where({ id: rent.id }).update({
-      payment_reference: `RP${Number(rent.id).toString(36).toUpperCase()}`,
-    });
-  }
-
-  // Direct-to-landlord Paybill receipts are reconciliation records, not
-  // OMARI-held funds. Their encrypted credentials and allocations are kept
-  // separate from the existing STK transaction and payout ledger.
-  if (!await has('landlord_mpesa_accounts')) await db.schema.createTable('landlord_mpesa_accounts', t => {
-    t.increments('id');
-    t.integer('landlord_id').notNullable().unique().references('id').inTable('users').onDelete('CASCADE');
-    t.string('shortcode').notNullable().unique();
-    t.string('account_type').notNullable().defaultTo('paybill');
-    t.text('encrypted_consumer_key').notNullable();
-    t.text('encrypted_consumer_secret').notNullable();
-    t.string('registration_status').notNullable().defaultTo('pending');
-    t.timestamp('registered_at');
-    t.timestamp('last_verified_at');
-    t.boolean('auto_allocate_enabled').notNullable().defaultTo(false);
-    t.string('verification_state').notNullable().defaultTo('unverified');
-    t.integer('verification_admin_id').references('id').inTable('users').onDelete('SET NULL');
-    t.text('verification_note');
-    t.timestamps(true, true);
-  });
-
-  if (!await has('landlord_mpesa_receipts')) await db.schema.createTable('landlord_mpesa_receipts', t => {
-    t.increments('id');
-    t.integer('landlord_id').nullable().references('id').inTable('users').onDelete('SET NULL');
-    t.string('shortcode').notNullable();
-    t.string('receipt_number').notNullable().unique();
-    t.decimal('amount', 12, 2).notNullable();
-    t.string('phone_masked');
-    t.string('bill_ref_raw');
-    t.string('bill_ref_normalized');
-    t.timestamp('trans_time');
-    t.string('status').notNullable().defaultTo('received');
-    t.string('verification_state').notNullable().defaultTo('unverified');
-    t.string('processing_state').notNullable().defaultTo('queued');
-    t.string('review_reason');
-    t.jsonb('raw_payload_sanitized').notNullable().defaultTo('{}');
-    t.integer('verification_admin_id').references('id').inTable('users').onDelete('SET NULL');
-    t.text('verification_note');
-    t.timestamp('verified_at');
-    t.timestamps(true, true);
-    t.index(['landlord_id', 'status']);
-    t.index(['shortcode']);
-    t.index(['processing_state', 'created_at']);
-  });
-
-  if (!await has('landlord_receipt_allocations')) await db.schema.createTable('landlord_receipt_allocations', t => {
-    t.increments('id');
-    t.integer('receipt_id').notNullable().references('id').inTable('landlord_mpesa_receipts').onDelete('RESTRICT');
-    t.integer('rent_payment_id').notNullable().references('id').inTable('rent_payments').onDelete('RESTRICT');
-    t.integer('landlord_id').notNullable().references('id').inTable('users').onDelete('RESTRICT');
-    t.decimal('amount', 12, 2).notNullable();
-    t.integer('allocated_by').nullable().references('id').inTable('users').onDelete('SET NULL');
-    t.string('allocation_type').notNullable();
-    t.timestamps(true, true);
-    t.index(['receipt_id']);
-    t.index(['rent_payment_id']);
-  });
-
-  await db.raw(`
-    DO $$
-    BEGIN
-      IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'landlord_mpesa_receipts_amount_positive') THEN
-        ALTER TABLE landlord_mpesa_receipts
-          ADD CONSTRAINT landlord_mpesa_receipts_amount_positive CHECK (amount > 0);
-      END IF;
-      IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'landlord_receipt_allocations_amount_positive') THEN
-        ALTER TABLE landlord_receipt_allocations
-          ADD CONSTRAINT landlord_receipt_allocations_amount_positive CHECK (amount > 0);
-      END IF;
-    END $$;
-  `);
 
   // Landlord portal: documents (lease agreements, ID copies, receipts)
   if (!await has('documents')) await db.schema.createTable('documents', t => {

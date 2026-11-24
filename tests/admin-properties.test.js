@@ -35,43 +35,6 @@ describe('GET /api/admin/properties', () => {
     expect(res.body.data[0].agent_name).toBeTruthy(); // joined from users
   });
 
-  it('includes each building’s unit listings and their independent statuses', async () => {
-    const admin = await makeAuthedUser({ role: 'admin' });
-    const { id, owner } = await makeProperty({ status: 'pending', title: 'Units to Review' });
-    await db('listings').insert({
-      slug: 'admin-property-pending-unit',
-      title: 'Bedsitter',
-      type: 'rent',
-      county: 'Nairobi',
-      town: 'Westlands',
-      price: 8000,
-      agent_id: owner.user.id,
-      property_id: id,
-      unit_type: 'Bedsitter',
-      unit_count: 5,
-      status: 'pending',
-    });
-    await db('listings').insert({
-      slug: 'admin-property-live-unit',
-      title: 'One Bedroom',
-      type: 'rent',
-      county: 'Nairobi',
-      town: 'Westlands',
-      price: 18000,
-      agent_id: owner.user.id,
-      property_id: id,
-      unit_type: 'One Bedroom',
-      status: 'live',
-    });
-
-    const res = await request(app).get('/api/admin/properties').set('Authorization', `Bearer ${admin.token}`);
-    expect(res.status).toBe(200);
-    expect(res.body.data[0].unit_types).toEqual(expect.arrayContaining([
-      expect.objectContaining({ unit_type: 'Bedsitter', status: 'pending', unit_count: 5 }),
-      expect.objectContaining({ unit_type: 'One Bedroom', status: 'live' }),
-    ]));
-  });
-
   it('filters by an explicit status', async () => {
     const admin = await makeAuthedUser({ role: 'admin' });
     await makeProperty({ status: 'rejected', title: 'Rejected One' });

@@ -42,12 +42,11 @@ router.get('/mine', requireAuth, async (req, res) => {
 router.get('/:id', async (req, res) => {
   try {
     const row = await db('properties').where({ id: req.params.id }).first();
-    if (!row || row.status !== 'live') return res.status(404).json({ error: 'Not found' });
+    if (!row) return res.status(404).json({ error: 'Not found' });
     const unit_types = await db('listings')
       .where({ property_id: row.id, status: 'live' })
       .select('id', 'title', 'unit_type', 'type', 'price', 'price_unit',
         'bedrooms', 'bathrooms', 'size', 'unit_count', 'photos', 'cover_photo');
-    if (!unit_types.length) return res.status(404).json({ error: 'Not found' });
     res.json({ ...row, unit_types });
   } catch (err) { reportError(err, { route: 'GET /api/properties/:id', userId: req.user?.id }); res.status(500).json({ error: err.message }); }
 });
@@ -64,44 +63,10 @@ router.post('/', requireAuth, requireRole('landlord','agent','host','admin'), as
     }
     const [{ id }] = await db('properties').insert({
       title, county, town, area, description, lat, lng,
-      agent_id: req.user.id,
-      status: req.user.role === 'landlord' && req.body.save_as_draft === true ? 'draft' : 'pending',
+      agent_id: req.user.id, status: 'pending',
     }).returning('id');
-    const savedPrivately = req.user.role === 'landlord' && req.body.save_as_draft === true;
-    res.status(201).json({
-      id,
-      status: savedPrivately ? 'draft' : 'pending',
-      message: savedPrivately ? 'Property saved privately' : 'Property submitted for review',
-    });
+    res.status(201).json({ id, message: 'Property submitted for review' });
   } catch (err) { reportError(err, { route: 'POST /api/properties', userId: req.user.id }); res.status(500).json({ error: err.message }); }
-});
-
-// Submit a privately saved property after at least one unit type has been
-// prepared for listing. The existing admin review gate remains unchanged.
-router.post('/:id/submit', requireAuth, async (req, res) => {
-  try {
-    const result = await db.transaction(async trx => {
-      const property = await trx('properties').where({ id: req.params.id }).forUpdate().first();
-      if (!property) return { status: 404, error: 'Property not found' };
-      if (property.agent_id !== req.user.id) return { status: 403, error: 'Not your property' };
-      if (property.status !== 'draft') {
-        return { status: 409, error: 'Only privately saved properties can be submitted from this flow' };
-      }
-      const unitType = await trx('listings')
-        .where({ property_id: property.id, agent_id: req.user.id })
-        .whereIn('status', ['pending', 'live'])
-        .first('id');
-      if (!unitType) return { status: 409, error: 'Add at least one unit type before listing this property' };
-
-      await trx('properties').where({ id: property.id, status: 'draft' }).update({
-        status: 'pending',
-        updated_at: new Date(),
-      });
-      return { status: 200 };
-    });
-    if (result.status !== 200) return res.status(result.status).json({ error: result.error });
-    res.json({ message: 'Property submitted for platform review', status: 'pending' });
-  } catch (err) { reportError(err, { route: 'POST /api/properties/:id/submit', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 // PUT /api/properties/:id

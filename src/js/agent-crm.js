@@ -13,8 +13,7 @@
 // lead, WhatsApp follow-up), viewings (schedule, mark completed/no-show),
 // commissions (record a deal, the real payout-ledger balance/withdraw flow),
 // performance stats, EARB licence submission/status/renewal countdown, the
-// CMA market-intelligence report, the agent's own "My Listings" tab, and the
-// open property-request pool with claim-based contact and messaging.
+// CMA market-intelligence report, and the agent's own "My Listings" tab.
 //
 // Unlike landlord.js, there is no separate openAgentPortal()/openLandlordPortal-
 // equivalent function to extract: the Agent Portal's open sequence (add the
@@ -72,8 +71,15 @@
 //  - crmAuthHeaders() -- already moved to ui-primitives.js during the
 //    Landlord Portal extraction (WI-22) specifically because this file's code
 //    needed it too; imported from there below, not redefined.
-//  - The shared notification bell system is reused here in a portal-scoped
-//    dropdown, matching the Landlord Portal's existing notification pattern.
+//  - The shared notification bell system (loadNotifications()/
+//    renderNotifList()/handleNotif()/notifAuthHeaders()) -- NOT reused here,
+//    unlike landlord.js's bell dropdown. The Agent Portal's own bell icon
+//    (pages/agent-dashboard.js) still fires a hardcoded
+//    onclick="T('3 notifications - all read')" toast wired to nothing -- a
+//    real, pre-existing issue (the same shape WI-34 already fixed for the
+//    Landlord Portal) but out of scope for this pure extraction, since it
+//    lives in pages/agent-dashboard.js, not in any code this file moves.
+//    Flagged in this extraction's report rather than fixed here.
 //  - fmtM() -- a pure KES-shorthand number formatter ("1.2M"/"340K") this
 //    file calls repeatedly (budgets, commission totals, performance stats),
 //    but it is not a two-leaf-modules-only helper the way crmAuthHeaders()/
@@ -129,7 +135,7 @@ import { avatarHtml } from './rendering.js';
 import {
   T, OM2, CM, navigate, normalizeKenyanPhone, crmAuthHeaders,
   getPropertyCache, getDemoProperties, fmtM, closePortalSidebar, unlockBodyScroll,
-  setAvatarVerifiedRing, loadNotifications, renderNotifList,
+  setAvatarVerifiedRing,
 } from './ui-primitives.js';
 import { escapeHtml } from './rendering.js';
 import { ldpTenantInitials } from './landlord.js';
@@ -165,7 +171,6 @@ let CRM_LEADS = [];
 let CRM_VIEWINGS = [];
 let CRM_COMMISSIONS = [];
 let CRM_LISTINGS = [];
-let CRM_REQUESTS = [];
 let CRM_LOADED = false;
 // WI-47: the server's own stats object, not a client-computed estimate --
 // same reasoning as the ledger balance tiles elsewhere in this app.
@@ -511,120 +516,41 @@ export function renderViewings() {
   const sg = document.getElementById('v-stat-ghost');     if(sg) sg.textContent = ghostRate + '%';
 }
 
-// The open pool is shared between agents; claiming a request assigns its
-// follow-up to one agent before exposing contact actions.
+// GET /api/requests, now agent-authed, returns the real open pool (see the
+// requests-privacy fix) -- this is that same data, just surfaced inside the
+// agent's own workspace instead of the old standalone public page. No new
+// backend work: reuses the endpoint, the WhatsApp-contact pattern, and
+// app.js's own requestSummary()/requestBudgetLabel() formatting rather than
+// duplicating it.
 export async function renderAgentRequests() {
   const el = document.getElementById('agp-requests-list');
   if (!el) return;
+  let rows = [];
   try {
     const res = await fetch('/api/requests', { headers: crmAuthHeaders() });
-    if (!res.ok) throw new Error(`Could not load property requests (${res.status})`);
-    CRM_REQUESTS = await res.json();
-  } catch (err) {
-    console.error('Failed to load requests:', err);
-    el.innerHTML = '<div style="color:var(--stone);font-size:13px;padding:20px 0;">Unable to load requests. Please try again.</div>';
-    return;
-  }
+    if (res.ok) rows = await res.json();
+  } catch (err) { console.error('Failed to load requests:', err); }
 
   const badge = document.getElementById('agp-badge-requests');
-  if (badge) badge.textContent = CRM_REQUESTS.length;
+  if (badge) badge.textContent = rows.length;
 
-  el.innerHTML = CRM_REQUESTS.map(r => {
-    const digits = normalizeKenyanPhone(r.contact_phone);
-    const validPhone = /^254[17]\d{8}$/.test(digits || '');
-    const claimedByMe = Number(r.claimed_by_agent_id) === Number(window.currentUser?.id);
-    const claimedByOther = r.claimed_by_agent_id != null && !claimedByMe;
-    const contactActions = claimedByMe
-      ? `${validPhone ? `<a href="tel:+${digits}" style="font-size:11px;padding:5px 10px;background:var(--dark);color:var(--cream);border-radius:6px;text-decoration:none;">📞 Call</a><a href="https://wa.me/${digits}" target="_blank" rel="noopener noreferrer" style="font-size:11px;padding:5px 10px;background:#25D366;color:#fff;border-radius:6px;text-decoration:none;">📱 WhatsApp</a>` : '<span style="font-size:11px;color:var(--stone);">No valid phone number</span>'}
-         <button class="btn bp" style="font-size:11px;padding:5px 10px;" onclick="openRequestConversation(${Number(r.id)})">💬 Message</button>
-         <button class="btn bg" style="font-size:11px;padding:5px 10px;" onclick="releasePropertyRequest(${Number(r.id)})">Release</button>`
-      : claimedByOther
-        ? '<span style="font-size:11px;color:var(--stone);">Claimed by another agent</span>'
-        : `<button class="btn bp" style="font-size:11px;padding:5px 10px;" onclick="claimPropertyRequest(${Number(r.id)})">Claim request</button>`;
+  el.innerHTML = rows.map(r => {
+    const waDigits = normalizeKenyanPhone(r.contact_phone);
+    const waBtn = waDigits
+      ? `<a href="https://wa.me/${waDigits}" target="_blank" rel="noopener" style="font-size:11px;padding:5px 10px;background:#25D366;color:#fff;border-radius:6px;text-decoration:none;">📱 WhatsApp</a>`
+      : '';
     return `
     <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:12px;padding:14px;margin-bottom:10px;">
       <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:8px;">
         <div>
-          <div style="font-size:13px;font-weight:600;">${escapeHtml(window.requestSummary(r))}</div>
-          <div style="font-size:12px;color:var(--stone);">💰 ${escapeHtml(window.requestBudgetLabel(r))} · By ${escapeHtml(r.contact_name)}</div>
+          <div style="font-size:13px;font-weight:600;">${window.requestSummary(r)}</div>
+          <div style="font-size:12px;color:var(--stone);">💰 ${window.requestBudgetLabel(r)} · By ${r.contact_name}</div>
         </div>
-        <span style="font-size:10px;padding:2px 8px;border-radius:20px;background:var(--sur2);color:var(--stone);border:1px solid var(--bdr);">${escapeHtml(r.req_type.toUpperCase())}</span>
+        <span style="font-size:10px;padding:2px 8px;border-radius:20px;background:var(--sur2);color:var(--stone);border:1px solid var(--bdr);">${r.req_type.toUpperCase()}</span>
       </div>
-      <div style="margin-top:10px;display:flex;gap:6px;flex-wrap:wrap;">${contactActions}</div>
+      <div style="margin-top:10px;display:flex;gap:6px;flex-wrap:wrap;">${waBtn}</div>
     </div>`;
   }).join('') || '<div style="color:var(--stone);font-size:13px;padding:20px 0;">No open requests right now</div>';
-}
-
-export async function claimPropertyRequest(requestId) {
-  try {
-    const res = await fetch(`/api/requests/${Number(requestId)}/claim`, {
-      method: 'POST', headers: crmAuthHeaders(),
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      T(data.error || 'Unable to claim this request');
-      await renderAgentRequests();
-      return;
-    }
-    T(data.message);
-    await renderAgentRequests();
-  } catch (err) {
-    console.error('Failed to claim property request:', err);
-    T('Unable to claim this request — check your connection');
-  }
-}
-
-export async function releasePropertyRequest(requestId) {
-  if (!window.confirm('Release this request back to the agent pool?')) return;
-  try {
-    const res = await fetch(`/api/requests/${Number(requestId)}/claim`, {
-      method: 'DELETE', headers: crmAuthHeaders(),
-    });
-    const data = await res.json();
-    if (!res.ok) { T(data.error || 'Unable to release this request'); return; }
-    T(data.message);
-    await renderAgentRequests();
-  } catch (err) {
-    console.error('Failed to release property request:', err);
-    T('Unable to release this request — check your connection');
-  }
-}
-
-export function openRequestConversation(requestId) {
-  const row = CRM_REQUESTS.find(request => Number(request.id) === Number(requestId));
-  if (!row || Number(row.claimed_by_agent_id) !== Number(window.currentUser?.id)) {
-    T('Claim this request before messaging the requester');
-    return;
-  }
-  if (typeof window.startRequestConversation !== 'function') {
-    T('In-app messaging is unavailable right now');
-    return;
-  }
-  window.startRequestConversation(row.id, row.user_id, row.contact_name);
-}
-
-export function agpToggleNotifications(e) {
-  if (e) e.stopPropagation();
-  const panel = document.getElementById('agp-notif-panel');
-  if (!panel) return;
-  if (panel.classList.contains('open')) { agpCloseNotifications(); return; }
-  loadNotifications().then(renderNotifList);
-  panel.classList.add('open');
-  setTimeout(() => {
-    document.addEventListener('click', agpCloseNotifOutside, { once: true });
-  }, 0);
-}
-
-function agpCloseNotifOutside(e) {
-  const panel = document.getElementById('agp-notif-panel');
-  const button = document.getElementById('agp-notif-btn');
-  if (panel && !panel.contains(e.target) && (!button || !button.contains(e.target))) {
-    panel.classList.remove('open');
-  }
-}
-
-export function agpCloseNotifications() {
-  document.getElementById('agp-notif-panel')?.classList.remove('open');
 }
 
 export async function scheduleViewing() {
@@ -980,7 +906,7 @@ export function runCMAReport() {
 // See this file's header comment for why app.js's resetSessionScopedCaches()
 // stays in app.js but delegates the Agent CRM half of its job here.
 export function resetAgentCrmCaches(){
-  CRM_LEADS = []; CRM_VIEWINGS = []; CRM_COMMISSIONS = []; CRM_LISTINGS = []; CRM_REQUESTS = []; CRM_LOADED = false;
+  CRM_LEADS = []; CRM_VIEWINGS = []; CRM_COMMISSIONS = []; CRM_LISTINGS = []; CRM_LOADED = false;
 }
 
 // ── AI-assistant bridge, called from app.js's getAIReplyFull() ──────────

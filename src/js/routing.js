@@ -25,7 +25,6 @@ export function pathToRoute(pathname){
 // own policy tables lived in another.
 
 export const PAGE_META = {
-  'property-enquiries': {title:'My Enquiries - OMARI', desc:'View and reply to your property enquiries.'},
   stays:    {title:'BnB & Stays - OMARI',    desc:'Short-term BnB and stay rentals across Kenya.'},
   land:     {title:'Land & Plots - OMARI',      desc:'Land and plots for sale across Kenya.'},
   agents:   {title:'Find an Agent - OMARI',     desc:'Verified real estate agents across Kenya.'},

@@ -465,10 +465,7 @@ export function contactProvider(p){
   const actions = [];
   if(digits){
     actions.push(`<a class="wa-btn" style="justify-content:center;text-decoration:none;" href="https://wa.me/${digits}?text=${msg}" target="_blank" rel="noopener">💬 WhatsApp</a>`);
-    // Label says just "Call" -- the number itself is never shown as text,
-    // only used inside this real tel: link, same strict rule as the agent
-    // contact flows.
-    actions.push(`<a class="btn bg" style="justify-content:center;text-decoration:none;" href="tel:+${digits}">📞 Call</a>`);
+    actions.push(`<a class="btn bg" style="justify-content:center;text-decoration:none;" href="tel:+${digits}">📞 Call · ${escapeHtml(p.phone)}</a>`);
     actions.push(`<a class="btn bg" style="justify-content:center;text-decoration:none;" href="sms:+${digits}?body=${msg}">💌 Send SMS</a>`);
   }
   if(p.email){

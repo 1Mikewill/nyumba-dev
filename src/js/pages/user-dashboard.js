@@ -1,6 +1,4 @@
 import { escapeHtml, safeAssetUrl, safeInteger, avatarHtml } from '../rendering.js';
-import { getUnreadMessageCount } from '../messages.js';
-import { crmAuthHeaders } from '../ui-primitives.js';
 
 export function renderUserDashboardPage() {
   const root = document.getElementById('user-dashboard');
@@ -28,27 +26,10 @@ export function renderUserDashboardPage() {
            content. Filled by loadUserDashboardBookings() below. -->
       <div id="user-dashboard-bookings" style="margin-bottom:24px;"></div>
 
-      <!-- auto-fit/minmax instead of a fixed column count: collapses to
-           fewer columns on a narrow phone with no separate breakpoint
-           needed, since every card here is still built with an inline
-           style and a @media rule can't target those. -->
-      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:14px;margin-bottom:24px;">
-        <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:18px;text-align:center;cursor:pointer;" onclick="SP('wishlist')">
+      <div style="display:grid;grid-template-columns:repeat(2,minmax(160px,1fr));gap:14px;margin-bottom:24px;max-width:400px;">
+        <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:18px;text-align:center;">
           <div style="font-size:11px;color:var(--stone);text-transform:uppercase;letter-spacing:.08em;margin-bottom:10px;">Saved Properties</div>
           <div style="font-size:28px;font-weight:700;color:var(--dark);" id="user-dashboard-saved">${typeof window.getSavedListingsCount === 'function' ? window.getSavedListingsCount() : 0}</div>
-        </div>
-        <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:18px;text-align:center;cursor:pointer;" onclick="SP('requests')">
-          <div style="font-size:11px;color:var(--stone);text-transform:uppercase;letter-spacing:.08em;margin-bottom:10px;">Property Requests</div>
-          <div style="font-size:28px;font-weight:700;color:var(--dark);" id="user-dashboard-requests">—</div>
-        </div>
-        <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:18px;text-align:center;cursor:pointer;" onclick="SP('property-enquiries')">
-          <div style="font-size:11px;color:var(--stone);text-transform:uppercase;letter-spacing:.08em;margin-bottom:10px;">My Enquiries</div>
-          <div style="font-size:28px;font-weight:700;color:var(--dark);" id="user-dashboard-enquiries">—</div>
-        </div>
-        <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:18px;text-align:center;cursor:pointer;position:relative;" onclick="SP('messages')">
-          <div style="font-size:11px;color:var(--stone);text-transform:uppercase;letter-spacing:.08em;margin-bottom:10px;">Messages</div>
-          <div style="font-size:28px;font-weight:700;color:var(--dark);" id="user-dashboard-messages">—</div>
-          <div id="user-dashboard-messages-badge" style="display:none;position:absolute;top:10px;right:10px;background:#E63946;color:#fff;font-size:10px;font-weight:700;padding:2px 7px;border-radius:20px;"></div>
         </div>
         <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:18px;text-align:center;">
           <div style="font-size:11px;color:var(--stone);text-transform:uppercase;letter-spacing:.08em;margin-bottom:10px;">Recently Viewed</div>
@@ -56,7 +37,7 @@ export function renderUserDashboardPage() {
         </div>
       </div>
 
-      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:20px;">
+      <div style="display:grid;grid-template-columns:1.4fr 0.9fr;gap:20px;">
         <div>
           <div style="display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:16px;">
             <div>
@@ -100,9 +81,9 @@ export function renderUserDashboardPage() {
           </div>
           <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:20px;">
             <div class="st" style="font-size:18px;margin-bottom:12px;">Quick Start</div>
-            <button class="btn bg" style="width:100%;justify-content:center;margin-bottom:10px;padding:13px 17px;min-height:44px;" onclick="SP('requests')">Post a Property Request</button>
-            <button class="btn bg" style="width:100%;justify-content:center;margin-bottom:10px;padding:13px 17px;min-height:44px;" onclick="SP('map-search')">Search by Map</button>
-            <button class="btn bg" style="width:100%;justify-content:center;padding:13px 17px;min-height:44px;" onclick="OM2('m-mortg');calcMortg()">Open Mortgage Calc</button>
+            <button class="btn bg" style="width:100%;justify-content:center;margin-bottom:10px;" onclick="SP('alerts')">Create Price Alert</button>
+            <button class="btn bg" style="width:100%;justify-content:center;margin-bottom:10px;" onclick="SP('map-search')">Search by Map</button>
+            <button class="btn bg" style="width:100%;justify-content:center;" onclick="OM2('m-mortg');calcMortg()">Open Mortgage Calc</button>
           </div>
         </div>
       </div>
@@ -115,7 +96,6 @@ export function renderUserDashboardPage() {
 
   loadUserDashboardBookings();
   loadFeaturedListings();
-  loadDashboardActivityCounts();
 }
 
 // ── The user's own bookings, surfaced on the page they land on after signing
@@ -233,49 +213,6 @@ async function loadUserDashboardBookings() {
 // moment an M-Pesa payment actually confirms, rather than leaving a just-paid
 // booking still showing "Amount due" until the next navigation.
 window.refreshUserDashboardBookings = loadUserDashboardBookings;
-
-// "My Activity" consolidation (moved out of the mobile nav menu and onto
-// this dashboard, as its own cards): open Property Requests count and
-// unread Messages count. Both fetch fresh rather than reusing some other
-// page's cached state, since neither the Requests page nor the Messages
-// page is necessarily ever opened in the same session before this one is.
-async function loadDashboardActivityCounts() {
-  const token = localStorage.getItem('omari_token');
-  if (!token) return;
-
-  const requestsEl = document.getElementById('user-dashboard-requests');
-  if (requestsEl) {
-    try {
-      const res = await fetch('/api/requests', { headers: crmAuthHeaders() });
-      const rows = res.ok ? await res.json() : [];
-      requestsEl.textContent = String(Array.isArray(rows) ? rows.length : 0);
-    } catch {
-      requestsEl.textContent = '—';
-    }
-  }
-
-  const enquiriesEl = document.getElementById('user-dashboard-enquiries');
-  if (enquiriesEl) {
-    try {
-      const res = await fetch('/api/enquiries/property', { headers: crmAuthHeaders() });
-      const rows = res.ok ? await res.json() : [];
-      enquiriesEl.textContent = String(Array.isArray(rows) ? rows.length : 0);
-    } catch {
-      enquiriesEl.textContent = '—';
-    }
-  }
-
-  const messagesEl = document.getElementById('user-dashboard-messages');
-  const badgeEl = document.getElementById('user-dashboard-messages-badge');
-  if (messagesEl) {
-    const unread = await getUnreadMessageCount();
-    messagesEl.textContent = String(unread);
-    if (badgeEl) {
-      if (unread > 0) { badgeEl.textContent = String(unread); badgeEl.style.display = ''; }
-      else badgeEl.style.display = 'none';
-    }
-  }
-}
 
 function userDashboardListingCard(l) {
   const priceLabel = l.price_unit === 'KES' ? `KES ${Number(l.price).toLocaleString()}` : `${escapeHtml(l.price_unit || '')} ${Number(l.price).toLocaleString()}`;

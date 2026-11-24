@@ -18,8 +18,8 @@
 // this one for no real benefit).
 //
 // What did NOT move, and why: every per-page render function SP() dispatches
-// into (renderWish, renderRecentlyViewed, renderMsgThreads,
-// openThread, renderRequests,
+// into (renderWish, renderAlerts, renderRecentlyViewed, renderMsgThreads,
+// openThread, renderRequests, the legacy renderAgentDashboard,
 // lockBodyScroll, loadHostDashboard, the Map Search renderers, and the
 // sessionRestorePromise it awaits on the List a Property branch) stays in
 // app.js -- these are real app.js state/features in their own right, several
@@ -50,7 +50,6 @@ import { renderStaysPage } from './pages/stays.js';
 import { openLandlordPortal } from './landlord.js';
 import { setCRMTab } from './agent-crm.js';
 import { ensureGoogleMapsLoaded } from './maps-loader.js';
-import { renderPropertyEnquiriesPage } from './pages/property-enquiries.js';
 
 // Called from booking-payment.js and every other leaf module via
 // window.SP(...)/navigate(...), not an ES import -- see ui-primitives.js's
@@ -68,10 +67,6 @@ function SP(id,btn){
   }
   if(id==='messages' && !window.currentUser){
     T('Sign in to view your messages');
-    return SP('signin');
-  }
-  if(id==='property-enquiries' && !window.currentUser){
-    T('Sign in to view your enquiries');
     return SP('signin');
   }
   var requiredRole = ROLE_DASHBOARD_PAGES[id];
@@ -114,17 +109,17 @@ function SP(id,btn){
   }
   if(id==='about'){ var abtV=document.getElementById('abt-video'); if(abtV){ abtV.play().catch(function(){}); } }
   if(id==='wishlist')        window.renderWish();
+  if(id==='alerts')          { window.renderAlerts(); window.refreshPushUI(); }
   if(id==='bookings')        renderBookings();
   if(id==='home')            window.renderRecentlyViewed();
   if(id==='land')            loadListingsGrid('g-land', 'land', null, null, 'land parcels');
   if(id==='messages')        { if(typeof window.renderMsgThreads==='function') window.renderMsgThreads(); }
-  if(id==='property-enquiries') renderPropertyEnquiriesPage();
   if(id==='requests')        { if(typeof window.renderRequests==='function') window.renderRequests(); }
   if(id==='user-dashboard')  { if(typeof renderUserDashboardPage==='function') renderUserDashboardPage(); }
   if(id==='agent-dashboard') {
     if(typeof window.watchOwnerDecisionUpdates==='function') window.watchOwnerDecisionUpdates();
     if(typeof renderAgentDashboardPage==='function') renderAgentDashboardPage();
-    if(typeof window.loadNotifications==='function') window.loadNotifications();
+    if(typeof window.renderAgentDashboard==='function') window.renderAgentDashboard();
     // #agent-portal is a fixed full-screen overlay (see main.css) hidden
     // unless .open is present -- the .page/.act toggle alone doesn't show it.
     var agentPortal = document.getElementById('agent-portal');
@@ -139,7 +134,7 @@ function SP(id,btn){
     // panel is passed, so re-running it for the currently-visible panel (or
     // 'pipeline' as the default, first-load panel) covers every CRM tab.
     if (typeof setCRMTab === 'function') {
-      var crmPanels = ['pipeline','leads','viewings','requests','commission','earb','performance','market','listings'];
+      var crmPanels = ['pipeline','leads','viewings','commission','earb','performance','market','listings'];
       var activePanel = crmPanels.find(function(p) {
         var el = document.getElementById('crm-panel-' + p);
         return el && el.style.display !== 'none';

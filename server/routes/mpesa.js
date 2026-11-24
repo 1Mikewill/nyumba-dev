@@ -372,24 +372,6 @@ router.post('/stk', requireAuth, async (req, res) => {
       return res.status(403).json({ error: 'Not authorized to initiate payment for this record' });
     }
 
-    // A configured landlord Paybill sends rent directly to that landlord,
-    // while this legacy rent STK flow collects through OMARI's global
-    // shortcode. Keeping both active for one landlord can charge a tenant
-    // twice across the two payment rails.
-    if (source_table === 'rent_payments') {
-      const allocatedReceipt = await db('landlord_receipt_allocations')
-        .where({ rent_payment_id: row.id })
-        .first();
-      if (allocatedReceipt) {
-        return res.status(409).json({ error: 'This rent invoice has a Paybill allocation; collect only its remaining balance through the Paybill reference.' });
-      }
-      const paybill = await db('landlord_mpesa_accounts')
-        .where({ landlord_id: row.landlord_id })
-        .whereIn('registration_status', ['registered', 'registering'])
-        .first();
-      if (paybill) return res.status(409).json({ error: 'This landlord collects rent through their Paybill; use the invoice payment reference.' });
-    }
-
     if (src.isPaid(row)) return res.status(409).json({ error: 'Already paid' });
     const rowAmount = typeof src.amountCol === 'function' ? src.amountCol(row) : row[src.amountCol];
     if (!rowAmount) return res.status(400).json({ error: 'Nothing due on this record' });

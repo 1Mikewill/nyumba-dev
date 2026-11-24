@@ -102,7 +102,7 @@ export function renderAgentDashboardPage() {
                 <span class="ldp-nav-icon">📅</span> Viewings
                 <span class="ldp-badge" id="agp-badge-viewings">—</span>
               </div>
-              <div class="ldp-nav-item" id="agp-nav-requests" onclick="setCRMTab('requests',this)">
+              <div class="ldp-nav-item" onclick="setCRMTab('requests',this)">
                 <span class="ldp-nav-icon">🏘️</span> Requests
                 <span class="ldp-badge" id="agp-badge-requests">—</span>
               </div>
@@ -171,15 +171,8 @@ export function renderAgentDashboardPage() {
               <input type="text" id="agp-search" placeholder="Search leads…" oninput="agpSearchLeads(this.value)">
             </div>
             <div class="ldp-icon-btn" onclick="toggleTheme()" title="Toggle dark mode"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg></div>
-            <div class="ldp-icon-btn" id="agp-notif-btn" onclick="agpToggleNotifications(event)">
-              🔔<div class="ldp-dot" id="agp-notif-dot" style="display:none;"></div>
-              <div class="ldp-notif-panel agp-notif-panel" id="agp-notif-panel" onclick="event.stopPropagation()">
-                <div class="notif-header">
-                  <div class="notif-title">Notifications <span id="agp-notif-count" style="background:var(--sur2);color:var(--stone);font-size:11px;padding:1px 7px;border-radius:20px;margin-left:5px;font-weight:600;">0</span></div>
-                  <div class="notif-clear" onclick="clearAllNotifs()">Mark all read</div>
-                </div>
-                <div class="notif-list" id="agp-notif-list"></div>
-              </div>
+            <div class="ldp-icon-btn" onclick="T('3 notifications - all read')">
+              🔔<div class="ldp-dot"></div>
             </div>
             <button class="ldp-btn-outline" onclick="openAddLeadModal()">+ Add Lead</button>
             <button class="ldp-btn-gold" onclick="closeAgentPortal();SP('list-property')">+ New Listing</button>

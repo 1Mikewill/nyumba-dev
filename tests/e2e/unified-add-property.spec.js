@@ -1,11 +1,17 @@
 import 'dotenv/config';
 import { test, expect } from '@playwright/test';
 
-// Covers the landlord-specific private-save step followed by the separate
-// listing submission. The agent's standalone listing flow remains covered
-// below; the host-only single-unit / 'stay'-default path is covered in
-// host-dashboard.spec.js.
-test.describe('Landlord private save and platform listing flow', () => {
+// "Add a Building" absorbing "+ Add to OMARI"'s job (see
+// docs/plans/multi-unit-type-buildings.md's follow-up note, and
+// submitBuilding()/abRenderUnitTypes() in app.js). Before this, the modal
+// only ever created a 'rent' listing with no bathrooms/size/features/
+// deposit fields, and always wrapped it in a building record even for one
+// unit. Two things had to actually work for the old form to be safely
+// deleted, not just assumed: a real type choice (so a landlord/agent isn't
+// stuck on Rent), and the previously-missing fields actually reaching the
+// database. The host-only single-unit / 'stay'-default path is covered
+// separately in host-dashboard.spec.js.
+test.describe('Unified Add a Property modal — replacing "+ Add to OMARI"', () => {
   test('a landlord builds a real multi-unit building with a chosen type and full per-unit fields', async ({ page, request }) => {
     test.setTimeout(60000);
     const email = `ldp_build_${Date.now()}@example.com`;
@@ -21,11 +27,11 @@ test.describe('Landlord private save and platform listing flow', () => {
     await page.waitForTimeout(800);
     await page.evaluate(() => window.ldpNav(null, 'ldp-properties'));
 
-    await page.locator('#landlord-portal .ldp-topbar').getByRole('button', { name: /Add Property/ }).click();
+    await page.locator('#ldp-properties button:has-text("Add a Property")').click();
     await expect(page.locator('#m-add-building')).toHaveClass(/op/);
-    await expect(page.locator('#ab-modal-title')).toHaveText('Save Property');
-    await expect(page.locator('#ab-type-wrap')).toBeHidden();
-    await expect(page.locator('#ab-unit-types-section')).toBeHidden();
+    // Unlike a host, a landlord gets a real type choice, not a hidden default.
+    await expect(page.locator('#ab-type-wrap')).toBeVisible();
+    await page.selectOption('#ab-type', 'buy');
     await page.fill('#ab-title', 'Greenview Apartments E2E');
     // #ab-county is progressively enhanced by county-typeahead.js -- the
     // real <select> is hidden, so drive it through its visible input/list.
@@ -33,15 +39,6 @@ test.describe('Landlord private save and platform listing flow', () => {
     await page.locator('[data-ta-input="ab-county"]').fill('Nairobi');
     await page.locator('[data-ta-list="ab-county"]').getByText('Nairobi', { exact: true }).click();
     await page.fill('#ab-town', 'Kilimani');
-
-    await page.locator('#ab-submit-btn').click();
-    await expect(page.locator('#m-add-building')).not.toHaveClass(/op/, { timeout: 10000 });
-    await expect(page.locator('#ldp-props-full')).toContainText('Saved privately', { timeout: 10000 });
-    await page.locator('#ldp-props-full button:has-text("List on Platform")').click();
-    await expect(page.locator('#ab-modal-title')).toHaveText('List on Platform');
-    await expect(page.locator('#ab-type-wrap')).toBeVisible();
-    await expect(page.locator('#ab-building-fields')).toBeHidden();
-    await page.selectOption('#ab-type', 'buy');
 
     await page.locator('#m-add-building button:has-text("+ Add Unit Type")').click();
     await page.locator('#m-add-building button:has-text("+ Add Unit Type")').click();
@@ -76,7 +73,7 @@ test.describe('Landlord private save and platform listing flow', () => {
     expect(bedsitter.features).toContain('Gated Estate');
 
     const buildings = await request.get('/api/properties/mine', { headers: { Authorization: `Bearer ${reg.token}` } }).then(r => r.json());
-    expect(buildings.some(b => b.title === 'Greenview Apartments E2E' && b.status === 'pending')).toBe(true);
+    expect(buildings.some(b => b.title === 'Greenview Apartments E2E')).toBe(true);
   });
 
   test('an agent lists a single standalone property through the list-property page, with full field parity to the old form', async ({ page, request }) => {

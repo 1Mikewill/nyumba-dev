@@ -1,12 +1,10 @@
 # Multi-unit-type buildings for OMARI
 
-**Historical design and build plan.** The `feature/property-unit-types`
-branch was included in `staging` as of the 2026-11-17 documentation audit. The building
-moderation API exists there; the separate `feature/building-moderation-queue`
-branch is not included in that `staging` snapshot. The proposed UI, role
-lists, test results, and build-order notes below describe the original plan,
-not a guarantee of current behavior. Check the branch and code before using
-them as an implementation or release checklist.
+**Status: all 7 build-order steps complete** (on `feature/property-unit-types`,
+commits `8c99184`, `952a232`, `13b6c71`, `5a34713`, on top of the earlier
+schema/CRUD/listings-wiring commits). Not yet merged to `staging` -- blocked
+on a clean full-suite + e2e run (the two specs named in step 6/7's own
+verification notes below), per this repo's test-before-push rule.
 
 ## Context
 
@@ -255,32 +253,3 @@ already used for every other change this session.
 - `src/js/landlord.js` — landlord dashboard wiring
 - `src/js/app.js`, `src/js/listings.js` — public card/grid/detail rendering
 - `index.html` — new form flow + building detail modal
-
-## Landlord private-save follow-up
-
-The landlord dashboard now uses its single top-level **+ Add Property** action
-to save building details privately (`properties.status = 'draft'`). The saved
-property appears in My Properties as **Saved privately**, with a **List on
-Platform** action. Choosing that action adds one or more unit-type listings
-and submits the property for review; the parent property and each unit listing
-remain subject to the existing admin-approval gate.
-
-Draft properties and their associated listings are excluded from public
-property/listing endpoints. Public building and unit detail endpoints require
-both the property and at least one associated listing to be live. The agent,
-host, and existing standalone-listing flows keep their prior behavior.
-
-Admins review the parent building in the dashboard's **Buildings** queue and
-review each unit type separately in **Listings**. The building queue shows
-the owner's contact details, location, photos, description, and each unit
-listing's current status so moderators can see the separate approval gates
-before acting. A building approval alone never makes a unit listing public.
-
-### Rejection reasons follow-up
-
-The current building moderation action records the status change in the audit
-log but does not collect or show a rejection reason to the owner. If rejection
-reasons are added later, implement the full path together: validate and persist
-the reason with the moderation decision, include it in the audit trail, notify
-the owner, and show it in the landlord dashboard. A prompt or UI-only reason
-would not be durable or visible to the person whose building was rejected.
