@@ -740,7 +740,7 @@ body.landlord-mode #ft { display: none !important; }
   inset: 0;
   z-index: 9000;
   font-family: 'DM Sans', sans-serif;
-  background: var(--cream);
+  background: var(--bg);
   color: var(--text);
   overflow: hidden;
 }
@@ -758,7 +758,7 @@ body.agent-mode #ft { display: none !important; }
   inset: 0;
   z-index: 9000;
   font-family: 'DM Sans', sans-serif;
-  background: var(--cream);
+  background: var(--bg);
   color: var(--text);
   overflow: hidden;
 }
@@ -776,7 +776,7 @@ body.provider-mode #ft { display: none !important; }
   inset: 0;
   z-index: 9000;
   font-family: 'DM Sans', sans-serif;
-  background: var(--cream);
+  background: var(--bg);
   color: var(--text);
   overflow: hidden;
 }
@@ -792,7 +792,7 @@ body.admin-mode #ft { display: none !important; }
   inset: 0;
   z-index: 9000;
   font-family: 'DM Sans', sans-serif;
-  background: var(--cream);
+  background: var(--bg);
   color: var(--text);
   overflow: hidden;
 }
@@ -809,7 +809,7 @@ body.host-mode #ft { display: none !important; }
   inset: 0;
   z-index: 9000;
   font-family: 'DM Sans', sans-serif;
-  background: var(--cream);
+  background: var(--bg);
   color: var(--text);
   overflow: hidden;
 }
