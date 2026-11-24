@@ -68,7 +68,9 @@ export default defineConfig({
     {
       command: 'npm run dev:backend',
       url: 'http://127.0.0.1:3001/api/health',
-      reuseExistingServer: true,
+      // The Playwright backend needs the DNS fixture env below. Reusing an
+      // already-running dev backend would silently bypass those settings.
+      reuseExistingServer: false,
       timeout: 60000,
       // Rate limits: same reasoning and same values as tests/setup.js's
       // identical override for the vitest-run server -- dozens of specs each
@@ -81,6 +83,8 @@ export default defineConfig({
       // assignment outside CI; CI sets it itself at the job level. Just
       // forwarding the already-correct value here, not re-deciding it.
       env: {
+        NODE_ENV: 'test',
+        EMAIL_DOMAIN_DNS_MODE: 'playwright',
         API_RATE_LIMIT_MAX: process.env.API_RATE_LIMIT_MAX || '100000',
         AUTH_RATE_LIMIT_MAX: process.env.AUTH_RATE_LIMIT_MAX || '100000',
         MPESA_RATE_LIMIT_MAX: process.env.MPESA_RATE_LIMIT_MAX || '100000',

@@ -2,6 +2,8 @@
 
 This plan addresses the findings in priority order: first preventing unauthorized data changes and script injection, then protecting persistent data, then reducing delivery risk through clearer module boundaries and operational controls.
 
+**Historical remediation plan and iteration record.** Status labels, test counts, file locations, and "not yet committed" notes below reflect the original work, not necessarily the current branch. Verify findings against the current code and consult the live ops board for present work-item status before acting.
+
 ## Delivery principles
 
 - Make small, independently deployable changes; do not combine security refactors with broad UI redesigns.
@@ -29,7 +31,7 @@ This plan addresses the findings in priority order: first preventing unauthorize
 
 **Exit criteria:** No known cross-tenant mutation paths, customer/provider/admin policies are documented and tested, and the first user-data render surfaces are safe under a report-only CSP.
 
-**Note on working-tree state:** only the agent CRM fix is committed and pushed (`9748831`). The marketplace fix and the rendering-escaping work are present in the working tree — confirm they're intentionally still local before assuming they've shipped.
+**Historical working-tree note:** at the time this section was written, only the agent CRM fix was committed and pushed (`9748831`); the marketplace fix and rendering work were local. Do not use that snapshot to infer today's branch state.
 
 ## Phase 2 — Data integrity and payments
 
