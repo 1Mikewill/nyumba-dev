@@ -228,12 +228,17 @@
   <div class="mb">
     <div style="background:var(--sur2);border-radius:var(--r);padding:12px 14px;margin-bottom:16px;border:1px solid var(--bdr);"><div style="font-weight:600;font-size:14px;" id="bks-nm"></div><div style="font-size:12px;color:var(--stone);margin-top:2px;" id="bks-lc"></div></div>
     <div class="fr"><div class="fg"><label class="fl">Check-in</label><input class="fi" type="date" id="bks-in" oninput="calcBookStay()"></div><div class="fg"><label class="fl">Check-out</label><input class="fi" type="date" id="bks-out" oninput="calcBookStay()"></div></div>
-    <div class="fg"><label class="fl">Guests</label><input class="fi" type="number" min="1" value="2" id="bks-guests"></div>
+    <div class="fg"><label class="fl">Guests</label><input class="fi" type="number" min="1" value="2" id="bks-guests" oninput="calcBookStay()"></div>
+    <div class="fg" id="bks-facilities-wrap" style="display:none;">
+      <label class="fl">Add to your stay</label>
+      <div id="bks-facilities-list"></div>
+    </div>
     <div class="fg"><label class="fl">Phone / M-Pesa Number</label><input class="fi" id="bks-ph" placeholder="07xx xxx xxx"></div>
     <div class="cb" id="stay-cost">
       <div class="ms" style="margin-bottom:9px;">Cost Breakdown</div>
       <div class="cr"><span id="bks-l1">Nightly rate</span><span id="bks-l1v">—</span></div>
       <div class="cr"><span>Cleaning fee</span><span id="bks-cl">—</span></div>
+      <div class="cr" id="bks-fac-row" style="display:none;"><span>Facilities</span><span id="bks-fac">—</span></div>
       <div class="cr"><span>Service fee (8%)</span><span id="bks-sf">—</span></div>
       <div class="ctt"><div class="ctl">Total Due</div><div class="cta" id="bks-tot">—</div></div>
     </div>
@@ -1311,16 +1316,13 @@
      provider feature, not host-specific, even though the host role's
      corporate-facilities need is what built it. ═══ -->
 <div class="mo" id="m-add-facility"><div class="md" style="max-width:640px;">
-  <div class="mh"><div class="mt" id="fac-modal-title">Register Facilities</div><button class="mx" onclick="CM('m-add-facility')">✕</button></div>
+  <div class="mh"><div class="mt">Add Facilities</div><button class="mx" onclick="CM('m-add-facility')">✕</button></div>
   <div class="mb">
-    <div id="fac-adding-to-label" style="display:none;font-size:13.5px;color:var(--stone);background:var(--sur2);border-radius:var(--r);padding:10px 14px;margin-bottom:16px;">Adding facilities to <b id="fac-adding-to-name" style="color:var(--dark);"></b></div>
-    <div id="fac-profile-fields">
-    <div style="font-size:13px;font-weight:700;color:var(--stone);text-transform:uppercase;letter-spacing:.05em;margin-bottom:14px;">Facilities Profile</div>
-    <div class="fg"><label class="fl">Business / Facilities Name</label><input class="fi" id="fac-name" placeholder="e.g. Greenview Hotel Conferencing"></div>
-    <div class="fr">
-      <div class="fg"><label class="fl">Phone</label><input class="fi" id="fac-phone" placeholder="07xx xxx xxx"></div>
-      <div class="fg"><label class="fl">Location</label><input class="fi" id="fac-location" placeholder="e.g. Westlands, Nairobi"></div>
-    </div>
+    <div id="fac-no-target" style="display:none;text-align:center;padding:30px 10px;color:var(--stone);font-size:13.5px;">Add a property or stay listing first — a facility always belongs to one of your own stays.</div>
+    <div id="fac-form-body">
+    <div class="fg"><label class="fl">Belongs to</label>
+      <select class="fs" id="fac-target"></select>
+      <div style="font-size:11.5px;color:var(--stone);margin-top:4px;">Picking a property (not a single room type) puts this facility on every room type booked there — e.g. Sawela Resort's Spa should belong to the resort, not one room.</div>
     </div>
 
     <div style="display:flex;justify-content:space-between;align-items:center;margin:20px 0 12px;">
@@ -1328,9 +1330,10 @@
       <button class="btn bg" style="font-size:12px;" onclick="facAddItem()">+ Add Facility</button>
     </div>
     <div id="fac-items"></div>
-    <div style="font-size:11.5px;color:var(--stone);margin-top:4px;" id="fac-items-empty">No facilities added yet — e.g. "Boardroom" at KES 2,000/hr, "Event Garden" at KES 15,000/event.</div>
+    <div style="font-size:11.5px;color:var(--stone);margin-top:4px;" id="fac-items-empty">No facilities added yet — e.g. "Spa" at KES 3,500 per guest, "Go-Karting" at KES 2,000 per session.</div>
 
-    <button class="btn bp" id="fac-submit-btn" style="width:100%;justify-content:center;padding:13px;font-size:14px;margin-top:18px;" onclick="submitFacility()">Submit for Review</button>
+    <button class="btn bp" id="fac-submit-btn" style="width:100%;justify-content:center;padding:13px;font-size:14px;margin-top:18px;" onclick="submitFacility()">Add Facilities</button>
+    </div>
   </div>
 </div></div>
 
