@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, beforeEach } from 'vitest';
 import request from 'supertest';
 import { app } from './helpers/app.js';
-import { ensureTestSchema, truncateAll, db } from './helpers/db.js';
+import { ensureTestSchema, truncateAll, db, verifyTestDatabase } from './helpers/db.js';
 import { makeAuthedUser } from './helpers/auth.js';
 
 // server/routes/landlord.js -- tenants, rent collection and the landlord
@@ -9,7 +9,7 @@ import { makeAuthedUser } from './helpers/auth.js';
 // tenants, and every route here is scoped by req.user.id, so the thing most
 // worth pinning is that one landlord can never read or move another's rent.
 
-beforeAll(async () => { await ensureTestSchema(); });
+beforeAll(async () => { await verifyTestDatabase(); await ensureTestSchema(); });
 beforeEach(async () => { await truncateAll(); });
 
 let seq = 0;
@@ -121,6 +121,7 @@ describe('rent generation', () => {
     expect(charges.map(c => Number(c.amount))).toEqual([50000, 75000]);
     expect(charges.every(c => c.status === 'pending')).toBe(true);
     expect(charges.every(c => c.period === '2026-07')).toBe(true);
+    expect(charges.every(c => /^RP[A-Z0-9]+$/.test(c.payment_reference))).toBe(true);
   });
 
   it('is idempotent -- running it twice for the same period double-charges nobody', async () => {
@@ -201,6 +202,42 @@ describe('rent collection', () => {
     expect(res.body).toHaveLength(1);
     expect(res.body[0].tenant_name).toBe('Alice Tenant');
     expect(res.body[0].unit_label).toBe('A1');
+  });
+
+  it('returns Paybill allocations as partial invoice balances without exposing another landlord’s receipts', async () => {
+    const { landlord, token } = await makeLandlord();
+    const { landlord: other, token: otherToken } = await makeLandlord();
+    const { body: tenant } = await addTenant(token, await makeListing(landlord.id), { monthly_rent: 20000 });
+    const { body: otherTenant } = await addTenant(otherToken, await makeListing(other.id), { monthly_rent: 20000 });
+    await request(app).post('/api/landlord/rent/generate').set('Authorization', `Bearer ${token}`).send({ period: '2026-07' });
+    await request(app).post('/api/landlord/rent/generate').set('Authorization', `Bearer ${otherToken}`).send({ period: '2026-07' });
+    const ownRent = await db('rent_payments').where({ tenant_id: tenant.id }).first();
+    const foreignRent = await db('rent_payments').where({ tenant_id: otherTenant.id }).first();
+    const [{ id: receiptId }] = await db('landlord_mpesa_receipts').insert({
+      landlord_id: landlord.id, shortcode: '123456', receipt_number: 'PARTIAL123',
+      amount: 8000, status: 'partially_allocated', verification_state: 'verified',
+    }).returning('id');
+    const [{ id: otherReceiptId }] = await db('landlord_mpesa_receipts').insert({
+      landlord_id: other.id, shortcode: '654321', receipt_number: 'FOREIGN123',
+      amount: 8000, status: 'partially_allocated', verification_state: 'verified',
+    }).returning('id');
+    await db('landlord_receipt_allocations').insert({
+      receipt_id: receiptId, rent_payment_id: ownRent.id, landlord_id: landlord.id,
+      amount: 5000, allocation_type: 'manual',
+    });
+    await db('landlord_receipt_allocations').insert({
+      receipt_id: otherReceiptId, rent_payment_id: foreignRent.id, landlord_id: other.id,
+      amount: 5000, allocation_type: 'manual',
+    });
+
+    const ownRentResponse = await request(app).get('/api/landlord/rent').set('Authorization', `Bearer ${token}`);
+    expect(ownRentResponse.body).toHaveLength(1);
+    expect(ownRentResponse.body[0]).toMatchObject({
+      allocated_amount: 5000, remaining_balance: 15000, display_status: 'partial',
+    });
+    const otherReceipts = await request(app).get('/api/landlord/mpesa/receipts').set('Authorization', `Bearer ${otherToken}`);
+    expect(otherReceipts.body.receipts.map(receipt => receipt.receipt_number)).toEqual(['FOREIGN123']);
+    expect(otherReceipts.body.receipts.some(receipt => receipt.receipt_number === 'PARTIAL123')).toBe(false);
   });
 });
 

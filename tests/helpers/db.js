@@ -11,6 +11,16 @@ export async function ensureTestSchema() {
   ready = true;
 }
 
+export async function verifyTestDatabase() {
+  const expectedName = decodeURIComponent(new URL(process.env.TEST_DATABASE_URL).pathname.replace(/^\/+/, ''));
+  const result = await db.raw('SELECT current_database() AS database_name');
+  const actualName = result.rows[0]?.database_name;
+  console.info(`[test-db] Verified PostgreSQL database: ${actualName}`);
+  if (!/test/i.test(expectedName) || actualName !== expectedName) {
+    throw new Error(`Refusing database mutations: connected to '${actualName}', expected test database '${expectedName}'.`);
+  }
+}
+
 // Wipes every app table between tests so one test's data can't leak into the
 // next. Reads the table list from Postgres itself rather than hardcoding it,
 // since this app adds new tables fairly often and a hardcoded list would

@@ -22,6 +22,18 @@ router.get('/properties', async (req, res) => {
     const rows = await query.clone()
       .orderBy('p.created_at', 'asc').limit(Math.min(Number(limit) || 50, 100)).offset(Number(offset) || 0)
       .select('p.*', 'u.name as agent_name', 'u.email as agent_email', 'u.phone as agent_phone');
+    const propertyIds = rows.map(property => property.id);
+    const unitTypes = propertyIds.length
+      ? await db('listings').whereIn('property_id', propertyIds)
+        .orderBy('id', 'asc')
+        .select('id', 'property_id', 'title', 'unit_type', 'type', 'price', 'price_unit', 'bedrooms', 'bathrooms', 'unit_count', 'status')
+      : [];
+    const unitsByProperty = new Map();
+    for (const unit of unitTypes) {
+      if (!unitsByProperty.has(unit.property_id)) unitsByProperty.set(unit.property_id, []);
+      unitsByProperty.get(unit.property_id).push(unit);
+    }
+    rows.forEach(property => { property.unit_types = unitsByProperty.get(property.id) || []; });
 
     // Same unfiltered-breakdown rationale as admin/listings.js: "12 pending,
     // 80 live, 3 rejected" is a useful queue-size signal; a breakdown of only
@@ -42,6 +54,14 @@ router.patch('/properties/:id/status', async (req, res) => {
     }
     const property = await db('properties').where({ id: req.params.id }).first();
     if (!property) return res.status(404).json({ error: 'Property not found' });
+    // A 'draft' is a landlord's privately-saved property that hasn't been
+    // submitted yet -- only POST /api/properties/:id/submit can move it out
+    // of draft, since that's the only place the ownership and "at least one
+    // unit type" checks are enforced. Without this gate, admin could push an
+    // unsubmitted draft straight to pending/live, bypassing both checks.
+    if (property.status === 'draft') {
+      return res.status(409).json({ error: 'This property is still a private draft and has not been submitted for review' });
+    }
     await db('properties').where({ id: req.params.id }).update({ status, updated_at: new Date() });
     await logAdminAction(db, req.user.id, 'property.status', 'property', property.id, { from: property.status, to: status });
     if (property.status !== status) emitAdminDecision(property.agent_id, 'property', property.id, status);

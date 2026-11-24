@@ -20,6 +20,7 @@ import { avatarHtml } from '../rendering.js';
 import { statCard, fmtKES, renderTrendChart, renderListingsByCountyChart, adminChartTooltipShow, adminChartTooltipTouch, adminChartTooltipHide, adminTrendCrosshair, adAuthHeaders } from '../admin-ui.js';
 
 import { loadAdminListings, adminListingsPage, adminSetListingFeatured, adminSetListingStatus, adminSetTab } from '../admin-listings.js';
+import { loadAdminProperties, adminPropertiesPage, adminSetPropertyStatus, adminSetPropertyTab } from '../admin-properties.js';
 import { loadAdminLicences, adminLicencesPage, adminSetLicenceStatus, adminRejectLicence, adminSetLicenceTab, adminMarkEarbChecked } from '../admin-licences.js';
 import { loadAdminVerifications, adminVerificationsPage, adminSetVerificationStatus, adminRejectVerification, adminSetVerificationTab, adminDownloadVerificationFile } from '../admin-verifications.js';
 import { loadAdminCommissions, adminCommissionsPage, adminSetCommissionStatus, adminRejectCommission, adminSetCommissionTab } from '../admin-commissions.js';
@@ -29,6 +30,7 @@ import { loadAdminProviders, adminProvidersSearch, adminProvidersFilterVerified,
 import { loadAdminServiceDisputes, adminServiceDisputesPage, adminSetServiceDisputeStatus, adminRejectServiceDispute, adminSetServiceDisputeTab, adminDownloadServiceDisputeEvidence } from '../admin-service-disputes.js';
 import { loadAdminBookings, adminBookingsSearch, adminBookingsFilterStatus, adminBookingsFilterPayment, adminBookingsPage } from '../admin-bookings.js';
 import { loadAdminMpesa, adminMpesaSearch, adminMpesaFilterStatus, adminMpesaPage } from '../admin-mpesa.js';
+import { loadAdminPaybill, adminVerifyPaybillAccount, adminVerifyPaybillReceipt, adminAssignPaybillReceipt } from '../admin-paybill.js';
 import { loadAdminAudit, adminAuditFilterAction, adminAuditPage } from '../admin-audit.js';
 import { loadAdminUsers, adminUsersSearch, adminUsersFilterRole, adminUsersFilterSuspended, adminUsersPage, adminToggleUserSuspend, adminToggleLandlordSubscription, adminChangeUserRole } from '../admin-users.js';
 
@@ -55,28 +57,32 @@ async function loadAdminOverview() {
 function renderAdminOverview(o) {
   const el = document.getElementById('ad-overview');
   if (!el) return;
-  const byRole = Object.entries(o.users.byRole || {}).map(([r, n]) => `${r}: ${n}`).join(' · ');
-  const listingStatus = Object.entries(o.listings.byStatus || {}).map(([s, n]) => `${s}: ${n}`).join(' · ') || 'none yet';
-  const bookingStatus = Object.entries(o.bookings.byStatus || {}).map(([s, n]) => `${s}: ${n}`).join(' · ') || 'none yet';
-  const mpesaStatus = Object.entries(o.mpesa.byStatus || {}).map(([s, n]) => `${s}: ${n}`).join(' · ') || 'none yet';
-  const svcStatus = Object.entries(o.serviceBookings.byStatus || {}).map(([s, n]) => `${s}: ${n}`).join(' · ') || 'none yet';
+  const chipsFor = statuses => Object.entries(statuses || {}).map(([label, value]) => ({
+    label: label.replace(/_/g, ' '),
+    value,
+  }));
+  const byRole = chipsFor(o.users.byRole);
+  const listingStatus = chipsFor(o.listings.byStatus);
+  const bookingStatus = chipsFor(o.bookings.byStatus);
+  const mpesaStatus = chipsFor(o.mpesa.byStatus);
+  const svcStatus = chipsFor(o.serviceBookings.byStatus);
   const pendingListings = o.listings.byStatus?.pending || 0;
   const pendingLicences = o.agentLicences.byStatus?.pending || 0;
 
   el.innerHTML = `
-  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;margin-bottom:14px;">
-    ${statCard('Total Users', o.users.total, byRole || 'no users yet')}
-    ${statCard('Suspended Users', o.users.suspended)}
-    ${statCard('Listings', Object.values(o.listings.byStatus || {}).reduce((a, b) => a + b, 0), listingStatus)}
-    ${statCard('Pending Moderation', pendingListings + pendingLicences, `${pendingListings} listings · ${pendingLicences} licences`)}
-    ${statCard('Bookings', Object.values(o.bookings.byStatus || {}).reduce((a, b) => a + b, 0), bookingStatus)}
-    ${statCard('Paid Booking Revenue', fmtKES(o.bookings.paidRevenue))}
-    ${statCard('M-Pesa Transactions', Object.values(o.mpesa.byStatus || {}).reduce((a, b) => a + b, 0), mpesaStatus)}
-    ${statCard('M-Pesa Confirmed Revenue', fmtKES(o.mpesa.successAmount))}
-    ${statCard('Service Bookings', Object.values(o.serviceBookings.byStatus || {}).reduce((a, b) => a + b, 0), svcStatus)}
-    ${statCard('Service Providers', o.serviceProviders.total, `${o.serviceProviders.unverified} unverified`)}
+  <div class="ad-overview-metrics">
+    ${statCard('Pending Moderation', pendingListings + pendingLicences, [{ label: 'Listings', value: pendingListings }, { label: 'Licences', value: pendingLicences }], 'ad-metric-card ad-metric-card--pending')}
+    ${statCard('Total Users', o.users.total, byRole.length ? byRole : 'no users yet', 'ad-metric-card')}
+    ${statCard('Suspended Users', o.users.suspended, '', 'ad-metric-card')}
+    ${statCard('Listings', Object.values(o.listings.byStatus || {}).reduce((a, b) => a + b, 0), listingStatus.length ? listingStatus : 'none yet', 'ad-metric-card')}
+    ${statCard('Bookings', Object.values(o.bookings.byStatus || {}).reduce((a, b) => a + b, 0), bookingStatus.length ? bookingStatus : 'none yet', 'ad-metric-card')}
+    ${statCard('Paid Booking Revenue', fmtKES(o.bookings.paidRevenue), '', 'ad-metric-card')}
+    ${statCard('M-Pesa Transactions', Object.values(o.mpesa.byStatus || {}).reduce((a, b) => a + b, 0), mpesaStatus.length ? mpesaStatus : 'none yet', 'ad-metric-card')}
+    ${statCard('M-Pesa Confirmed Revenue', fmtKES(o.mpesa.successAmount), '', 'ad-metric-card')}
+    ${statCard('Service Bookings', Object.values(o.serviceBookings.byStatus || {}).reduce((a, b) => a + b, 0), svcStatus.length ? svcStatus : 'none yet', 'ad-metric-card')}
+    ${statCard('Service Providers', o.serviceProviders.total, [{ label: 'unverified', value: o.serviceProviders.unverified }], 'ad-metric-card')}
   </div>
-  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px;align-items:start;">
+  <div class="ad-overview-charts">
     ${renderTrendChart(o.bookingsTrend || [], { title: 'Bookings, last 30 days', unitLabel: 'booking' })}
     ${renderListingsByCountyChart(o.listingsByCounty || { data: [], total: 0 })}
   </div>`;
@@ -108,12 +114,14 @@ function adminSetSection(section, el) {
     // this one gets its own instead of a duplicate.
     overview: ['Overview', "Real-time metrics across every part of the platform."],
     listings: ['Listings', 'Review and moderate every property listing on the platform.'],
+    properties: ['Buildings', 'Review building details separately from their individual unit listings.'],
     licences: ['Agent Licences', 'Verify EARB credentials before an agent earns a Verified badge.'],
     avatars: ['Profile Photos', 'Photos reported by users. Remove a photo that breaks the rules, or dismiss unfounded reports.'],
     verifications: ['Listing Verifications', 'Review ownership documents and fraud/plausibility signals.'],
     providers: ['Service Providers', 'Verify service providers before they appear in the public marketplace.'],
     bookings: ['Bookings', 'Every property and stay booking made on the platform.'],
     mpesa: ['Payments', 'Every M-Pesa STK transaction, read-only by design.'],
+    paybill: ['Landlord Paybill', 'Verify landlord-owned rent accounts and reconcile direct Paybill receipts.'],
     commissions: ['Commissions', 'Review and verify agent commission claims before they post to the ledger.'],
     payouts: ['Payouts', 'Approve or reject payout requests above the auto-approval threshold.'],
     ledger: ['Ledger', 'Real double-entry account balances, reconciled against posted transactions.'],
@@ -139,6 +147,7 @@ function adminSetSection(section, el) {
   const auditEl = document.getElementById('ad-section-audit');
   const usersEl = document.getElementById('ad-section-users');
   if (section === 'overview') loadAdminOverview(); // cheap aggregate query -- always refresh on entry
+  if (section === 'properties') loadAdminProperties();
   if (section === 'providers' && !providersEl.dataset.loaded) { providersEl.dataset.loaded = '1'; loadAdminProviders(); }
   if (section === 'bookings' && !bookingsEl.dataset.loaded) { bookingsEl.dataset.loaded = '1'; loadAdminBookings(); }
   if (section === 'mpesa' && !mpesaEl.dataset.loaded) { mpesaEl.dataset.loaded = '1'; loadAdminMpesa(); }
@@ -147,6 +156,7 @@ function adminSetSection(section, el) {
   if (section === 'ledger' && !ledgerEl.dataset.loaded) { ledgerEl.dataset.loaded = '1'; loadAdminLedgerAccounts(); }
   if (section === 'audit' && !auditEl.dataset.loaded) { auditEl.dataset.loaded = '1'; loadAdminAudit(); }
   if (section === 'users' && !usersEl.dataset.loaded) { usersEl.dataset.loaded = '1'; loadAdminUsers(); }
+  if (section === 'paybill') loadAdminPaybill();
 }
 
 // Referenced from onclick="" attributes in the template below, which run in
@@ -157,6 +167,9 @@ window.adminChartTooltipHide = adminChartTooltipHide;
 window.adminTrendCrosshair = adminTrendCrosshair;
 window.adminSetTab = adminSetTab;
 window.adminListingsPage = adminListingsPage;
+window.adminPropertiesPage = adminPropertiesPage;
+window.adminSetPropertyStatus = adminSetPropertyStatus;
+window.adminSetPropertyTab = adminSetPropertyTab;
 window.adminSetListingStatus = adminSetListingStatus;
 window.adminSetListingFeatured = adminSetListingFeatured;
 window.adminSetLicenceTab = adminSetLicenceTab;
@@ -209,6 +222,10 @@ window.adminApprovePayout = adminApprovePayout;
 window.adminRejectPayout = adminRejectPayout;
 window.adminSetPayoutTab = adminSetPayoutTab;
 window.adminRunLedgerReconcile = adminRunLedgerReconcile;
+window.loadAdminPaybill = loadAdminPaybill;
+window.adminVerifyPaybillAccount = adminVerifyPaybillAccount;
+window.adminVerifyPaybillReceipt = adminVerifyPaybillReceipt;
+window.adminAssignPaybillReceipt = adminAssignPaybillReceipt;
 
 export function renderAdminDashboardPage() {
   const root = document.getElementById('admin-dashboard');
@@ -244,6 +261,10 @@ export function renderAdminDashboardPage() {
             <div class="ldp-nav-group-items">
               <div class="ldp-nav-item" onclick="adminSetSection('listings', this)">
                 <span class="ldp-nav-icon">🏘</span> Listings
+              </div>
+              <div class="ldp-nav-item" onclick="adminSetSection('properties', this)">
+                <span class="ldp-nav-icon">🏢</span> Buildings
+                <span class="ldp-badge" id="ad-property-pending-count">0</span>
               </div>
               <div class="ldp-nav-item" onclick="adminSetSection('avatars', this)">
                 <span class="ldp-nav-icon">📷</span> Profile Photos
@@ -284,6 +305,9 @@ export function renderAdminDashboardPage() {
               <div class="ldp-nav-item" onclick="adminSetSection('ledger', this)">
                 <span class="ldp-nav-icon">📊</span> Ledger
               </div>
+              <div class="ldp-nav-item" onclick="adminSetSection('paybill', this)">
+                <span class="ldp-nav-icon">💸</span> Landlord Paybill
+              </div>
             </div>
           </div>
 
@@ -323,7 +347,6 @@ export function renderAdminDashboardPage() {
           <div class="ldp-hamburger" onclick="togglePortalSidebar()">☰</div>
           <div id="ad-topbar-info">
             <div class="ldp-topbar-title">Overview</div>
-            <div class="ldp-topbar-sub">A live snapshot of users, listings, bookings, and payments across the platform.</div>
           </div>
           <div class="ldp-topbar-right">
             <div class="ldp-icon-btn" onclick="toggleTheme()" title="Toggle dark mode"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg></div>
@@ -336,7 +359,6 @@ export function renderAdminDashboardPage() {
       <div id="ad-section-overview" class="ldp-view active">
         <div style="margin-bottom:24px;">
           <div class="st" style="margin-bottom:4px;">Platform <span>Overview</span></div>
-          <div class="ssub">A live snapshot of users, listings, bookings, and payments across the platform.</div>
         </div>
         <div id="ad-overview"></div>
       </div>
@@ -358,6 +380,26 @@ export function renderAdminDashboardPage() {
           <button class="btn bg" id="ad-listings-prev" style="font-size:12px;" onclick="adminListingsPage(-1)">← Prev</button>
           <span id="ad-listings-page-info" style="font-size:12px;color:var(--stone);">0–0 of 0</span>
           <button class="btn bg" id="ad-listings-next" style="font-size:12px;" onclick="adminListingsPage(1)">Next →</button>
+        </div>
+      </div>
+
+      <div id="ad-section-properties" class="ldp-view">
+        <div style="margin-bottom:24px;">
+          <div class="st" style="margin-bottom:4px;">Building <span>Moderation</span></div>
+          <div class="ssub">Review building details and their unit types. Building approval is separate from unit-listing approval.</div>
+        </div>
+        <div style="display:flex;gap:8px;margin-bottom:20px;flex-wrap:wrap;">
+          <div class="ad-property-tab ad-tab-active" style="cursor:pointer;padding:8px 16px;border-radius:8px;background:var(--sur2);font-size:13px;font-weight:600;" onclick="adminSetPropertyTab('pending', this)">
+            Pending <span id="ad-property-pending-tab-count" style="background:#E63946;color:#fff;border-radius:10px;padding:1px 8px;font-size:11px;margin-left:4px;">0</span>
+          </div>
+          <div class="ad-property-tab" style="cursor:pointer;padding:8px 16px;border-radius:8px;font-size:13px;font-weight:600;color:var(--stone);" onclick="adminSetPropertyTab('live', this)">Live</div>
+          <div class="ad-property-tab" style="cursor:pointer;padding:8px 16px;border-radius:8px;font-size:13px;font-weight:600;color:var(--stone);" onclick="adminSetPropertyTab('rejected', this)">Rejected</div>
+        </div>
+        <div id="ad-properties"></div>
+        <div style="display:flex;justify-content:center;align-items:center;gap:16px;margin-top:16px;">
+          <button class="btn bg" id="ad-properties-prev" style="font-size:12px;" onclick="adminPropertiesPage(-1)">← Prev</button>
+          <span id="ad-properties-page-info" style="font-size:12px;color:var(--stone);">0–0 of 0</span>
+          <button class="btn bg" id="ad-properties-next" style="font-size:12px;" onclick="adminPropertiesPage(1)">Next →</button>
         </div>
       </div>
 
@@ -581,6 +623,21 @@ export function renderAdminDashboardPage() {
         </div>
       </div>
 
+      <div id="ad-section-paybill" class="ldp-view">
+        <div style="margin-bottom:24px;">
+          <div class="st" style="margin-bottom:4px;">Landlord <span>Paybill</span></div>
+          <div class="ssub">Verify Paybill ownership and each receipt against Safaricom statement evidence before any rent allocation.</div>
+        </div>
+        <div id="ad-paybill-message" role="status" style="margin-bottom:16px;color:var(--stone);"></div>
+        <button class="btn bg" style="margin-bottom:16px;" onclick="loadAdminPaybill()">Refresh queues</button>
+        <h3>Paybill accounts</h3>
+        <div id="ad-paybill-accounts"></div>
+        <h3 style="margin-top:24px;">Receipts awaiting evidence review</h3>
+        <div id="ad-paybill-receipts"></div>
+        <h3 style="margin-top:24px;">Unknown-shortcode quarantine</h3>
+        <div id="ad-paybill-quarantine"></div>
+      </div>
+
       <div id="ad-section-audit" class="ldp-view">
         <div style="margin-bottom:24px;">
           <div class="st" style="margin-bottom:4px;">Audit <span>Log</span></div>
@@ -664,6 +721,7 @@ export function renderAdminDashboardPage() {
 
   loadAdminOverview();
   loadAdminListings('pending');
+  loadAdminProperties('pending');
   loadAdminLicences('pending');
   loadAdminVerifications('pending');
   loadAdminProviderVerifications('pending');

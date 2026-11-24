@@ -5,7 +5,12 @@ import { app } from './helpers/app.js';
 import { ensureTestSchema, truncateAll, db } from './helpers/db.js';
 
 beforeAll(async () => { await ensureTestSchema(); });
-beforeEach(async () => { await truncateAll(); });
+beforeEach(async () => {
+  vi.restoreAllMocks();
+  vi.spyOn(dns.promises, 'resolveMx').mockResolvedValue([{ exchange: 'mail.example.test', priority: 10 }]);
+  vi.spyOn(dns.promises, 'lookup').mockResolvedValue({ address: '192.0.2.1', family: 4 });
+  await truncateAll();
+});
 
 describe('POST /api/auth/register -- email format validation', () => {
   it.each([
@@ -73,8 +78,7 @@ describe('POST /api/auth/register -- credible-email checks', () => {
 
   it('rejects a well-formed email whose domain does not exist at all', async () => {
     // Stand in a definite "no such domain" answer from DNS so the test checks
-    // our logic, not the live internet (a real lookup can be slow under load,
-    // and the validator then fails open by design).
+    // our logic, not the live internet.
     const nxdomain = () => Promise.reject(Object.assign(new Error('ENOTFOUND'), { code: 'ENOTFOUND' }));
     const mx = vi.spyOn(dns.promises, 'resolveMx').mockImplementation(nxdomain);
     const lookup = vi.spyOn(dns.promises, 'lookup').mockImplementation(nxdomain);
@@ -89,11 +93,21 @@ describe('POST /api/auth/register -- credible-email checks', () => {
     }
   }, 10000);
 
-  it('still accepts a real, well-formed email', async () => {
+  it('accepts a well-formed email when DNS confirms its mail service', async () => {
     const res = await request(app).post('/api/auth/register')
       .send({ name: 'Test User', email: 'someone@gmail.com', password: 'Omari9!Falcon2' });
     expect(res.status).toBe(201);
-  }, 10000);
+  });
+
+  it('returns a retryable error when DNS cannot verify a registration domain', async () => {
+    vi.spyOn(dns.promises, 'resolveMx')
+      .mockRejectedValue(Object.assign(new Error('resolver unavailable'), { code: 'ECONNREFUSED' }));
+    const res = await request(app).post('/api/auth/register')
+      .send({ name: 'Test User', email: 'someone@example.com', password: 'Omari9!Falcon2' });
+    expect(res.status).toBe(503);
+    expect(res.body.error).toMatch(/try again shortly/i);
+    expect(await db('users').where({ email: 'someone@example.com' }).first()).toBeUndefined();
+  });
 });
 
 describe('POST /api/auth/register -- password length', () => {
@@ -172,5 +186,13 @@ describe('POST /api/auth/forgot-password -- email format validation', () => {
     const res = await request(app).post('/api/auth/forgot-password').send({ email: 'nobody@example.com' });
     expect(res.status).toBe(200);
     expect(res.body.message).toMatch(/If an account exists/);
+  });
+
+  it('returns a retryable error when DNS cannot verify the email domain', async () => {
+    vi.spyOn(dns.promises, 'resolveMx')
+      .mockRejectedValue(Object.assign(new Error('resolver unavailable'), { code: 'ECONNREFUSED' }));
+    const res = await request(app).post('/api/auth/forgot-password').send({ email: 'nobody@example.com' });
+    expect(res.status).toBe(503);
+    expect(res.body.error).toMatch(/try again shortly/i);
   });
 });

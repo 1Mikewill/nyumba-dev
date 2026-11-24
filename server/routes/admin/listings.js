@@ -46,14 +46,11 @@ async function notifyMatchingAlerts(listing, siteOrigin) {
       text: `New match for your alert "${alert.name}": ${listing.title}`,
     }).catch(err => console.error(`Failed to create alert-match notification for alert ${alert.id}:`, err.message || err));
 
-    // The mirror image of createLeadsForMatchingListings in routes/alerts.js
-    // (which checks a new ALERT against every already-live LISTING) -- this
-    // is the other direction, a new LISTING going live against every already
-    // -saved ALERT, so the agent gets a real Pipeline lead here too instead
-    // of only the buyer ever finding out. createLeadForAgent already handles
-    // the safety rules (no lead without a phone on file, no duplicate open
-    // lead for the same agent+buyer, no self-lead) so this needs no extra
-    // guards of its own.
+    // A new LISTING going live against every already-saved ALERT, so the
+    // agent gets a real Pipeline lead here too instead of only the buyer
+    // ever finding out. createLeadForAgent already handles the safety rules
+    // (no lead without a phone on file, no duplicate open lead for the same
+    // agent+buyer, no self-lead) so this needs no extra guards of its own.
     await createLeadForAgent(db, {
       agentId: listing.agent_id, buyerId: alert.user_id, source: 'alert',
       propertyType: listing.property_type, preferredLocation: alert.location || listing.county,
@@ -86,6 +83,70 @@ async function notifyMatchingAlerts(listing, siteOrigin) {
       });
     } catch (err) {
       console.error(`Failed to send alert-match email for alert ${alert.id}:`, err.message || err);
+    }
+  }
+}
+
+// WI-13 (Property Alerts removal): the Alerts feature's own matching
+// mechanism above (notifyMatchingAlerts) is the proven pattern -- this
+// mirrors it against `requests` instead of `alerts`, so a buyer who posted
+// an open Property Request gets the same notification a saved alert would
+// have produced, without the separate Alerts feature existing at all.
+// Same property_type exclusion as above, same reason (the column is never
+// actually set on real listings). requests has no per-channel preference
+// field the way alerts.notify_via does, so email is sent unconditionally
+// here, matching the doc's own "email at minimum" requirement.
+async function notifyMatchingRequests(listing, siteOrigin) {
+  const requests = await db('requests as r')
+    .join('users as u', 'r.user_id', 'u.id')
+    .where('r.status', 'open')
+    .where('r.req_type', listing.type)
+    .where(function () { this.whereNull('r.budget_min').orWhere('r.budget_min', '<=', listing.price); })
+    .where(function () { this.whereNull('r.budget_max').orWhere('r.budget_max', '>=', listing.price); })
+    .where(function () { this.whereNull('r.min_bedrooms').orWhere('r.min_bedrooms', '<=', listing.bedrooms || 0); })
+    .where(function () { this.whereNull('r.location').orWhereRaw('r.location ILIKE ?', [listing.county]); })
+    .select('r.id', 'r.user_id', 'r.req_type', 'r.budget_min', 'r.budget_max', 'r.location', 'u.email', 'u.name as user_name');
+
+  if (!requests.length) return;
+
+  const modePath = listing.type === 'rent' ? 'for-rent' : 'for-sale';
+  const countyPath = listing.county ? `/${slugifyCounty(listing.county)}` : '';
+  const listingsUrl = `${siteOrigin}/${modePath}${countyPath}`;
+
+  for (const request of requests) {
+    await notifyUser(db, {
+      userId: request.user_id, type: 'request_match', link: 'requests',
+      text: `New match for your property request: ${listing.title}`,
+    }).catch(err => console.error(`Failed to create request-match notification for request ${request.id}:`, err.message || err));
+
+    await createLeadForAgent(db, {
+      agentId: listing.agent_id, buyerId: request.user_id, source: 'request',
+      propertyType: listing.property_type, preferredLocation: request.location || listing.county,
+      budgetMin: request.budget_min, budgetMax: request.budget_max,
+      matchedListingId: listing.id,
+      notes: `Posted a property request matching your new listing "${listing.title}".`,
+    }).catch(err => console.error(`Failed to create lead for agent ${listing.agent_id} from request match:`, err.message || err));
+
+    if (!request.email) continue;
+    try {
+      const priceLabel = `KES ${Number(listing.price).toLocaleString()}`;
+      const locationLabel = `${listing.town || listing.area || ''}, ${listing.county}`;
+      await sendMail({
+        to: request.email,
+        subject: 'New match for your property request',
+        text: `Hi ${request.user_name || ''},\n\nA new listing just went live that matches your property request:\n\n${listing.title}\n${priceLabel} · ${locationLabel}\n\nSee it here: ${listingsUrl}`,
+        html: renderEmailHtml({
+          preheader: `New match: ${listing.title}`,
+          heading: 'A new listing matches your property request',
+          bodyHtml: `Hi ${escapeHtml(request.user_name || '')},<br><br>A new listing just went live that matches your property request:<br><br>`
+            + `<strong>${escapeHtml(listing.title)}</strong><br>${escapeHtml(priceLabel)} &middot; ${escapeHtml(locationLabel)}<br><br>`
+            + `See your full request and this match from your dashboard.`,
+          ctaText: 'View Listing',
+          ctaUrl: listingsUrl,
+        }),
+      });
+    } catch (err) {
+      console.error(`Failed to send request-match email for request ${request.id}:`, err.message || err);
     }
   }
 }
@@ -228,6 +289,7 @@ router.patch('/listings/:id/status', async (req, res) => {
     if (status === 'live' && !wasLive) {
       const siteOrigin = `${req.protocol}://${req.get('host')}`;
       notifyMatchingAlerts({ ...listing, status }, siteOrigin).catch(err => console.error('notifyMatchingAlerts failed:', err.message || err));
+      notifyMatchingRequests({ ...listing, status }, siteOrigin).catch(err => console.error('notifyMatchingRequests failed:', err.message || err));
     }
     res.json({ message: `Listing marked ${status}` });
   } catch (err) { reportError(err, { route: 'PATCH /api/admin/listings/:id/status', userId: req.user.id }); res.status(500).json({ error: err.message }); }

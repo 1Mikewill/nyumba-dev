@@ -112,9 +112,10 @@ export function renderHomePage() {
   <div class="hero">
     <div class="hbg">KE</div>
     <div class="hi">
-      <div class="htag">🇰🇪 Kenya's Premier Real Estate Platform</div>
+      <div class="htag">Kenya's First Real Estate Marketplace</div>
       <h1>Find your <em>perfect</em><br>home in Kenya</h1>
       <p class="hsub">From Nairobi's vibrant estates to Mombasa's coastal villas - buy, rent, stay or invest across Kenya with confidence.</p>
+      <div class="hseason" id="hseason-banner" style="display:none;">🎄 Festive stays now open for December — Book early</div>
       <div class="hbtns">
         <button class="btn bgo" onclick="SP('properties');setTgl('buy')">Browse Properties →</button>
         <button class="btn bgo" onclick="SP('stays')">🌴 BnB & Stays</button>
@@ -168,20 +169,20 @@ export function renderHomePage() {
         </div>
       </div>
       <div class="hsts">
-        <div><div class="hsv" data-platform-stat="listings_total">—</div><div class="hsl">Properties Listed</div></div>
-        <div><div class="hsv">Verified</div><div class="hsl">Agents</div></div>
-        <div><div class="hsv" data-platform-stat="counties_covered">—</div><div class="hsl">Counties Covered</div></div>
-        <div><div class="hsv">M-Pesa</div><div class="hsl">Payments Accepted</div></div>
+        <div data-hero-stat="listings_total" data-hero-fallback-value="New Listings" data-hero-fallback-label="Added Every Week" data-hero-real-label="Properties Listed"><div class="hsv">—</div><div class="hsl">Properties Listed</div></div>
+        <div data-hero-stat="verified_agents" data-hero-fallback-value="Growing" data-hero-fallback-label="Community of Hosts &amp; Guests" data-hero-real-label="Agents"><div class="hsv">—</div><div class="hsl">Agents</div></div>
+        <div><div class="hsv">Verified Stays</div><div class="hsl">Across All 47 Counties</div></div>
+        <div><div class="hsv">Secure M-Pesa</div><div class="hsl">Verified Hosts • 24/7 Support</div></div>
       </div>
     </div>
   </div>
   <div class="sec">
     <div class="shdr"><div><div class="st">Browse by <span>category</span></div><div class="ssub">Everything you need in one platform</div></div></div>
     <div class="cg">
-      <div class="cc" onclick="SP('properties');setTgl('buy')"><div class="ci">🏠</div><div class="cn">Buy Property</div><div class="cct"><span data-platform-stat="buy">—</span> listings</div></div>
-      <div class="cc" onclick="SP('properties');setTgl('rent')"><div class="ci">🔑</div><div class="cn">Rent Property</div><div class="cct"><span data-platform-stat="rent">—</span> listings</div></div>
-      <div class="cc" onclick="SP('stays')"><div class="ci">🌴</div><div class="cn">BnB &amp; Stays</div><div class="cct"><span data-platform-stat="stay">—</span> listings</div></div>
-      <div class="cc" onclick="SP('land')"><div class="ci">📐</div><div class="cn">Land &amp; Plots</div><div class="cct"><span data-platform-stat="land">—</span> listings</div></div>
+      <div class="cc cc-photo" onclick="SP('properties');setTgl('buy')"><img class="cc-photo-img" src="/category-buy.jpg" alt="" loading="lazy"><div class="cc-photo-body"><div class="cn">Buy Property</div><div class="cct"><span data-platform-stat="buy">—</span> listings</div></div></div>
+      <div class="cc cc-photo" onclick="SP('properties');setTgl('rent')"><img class="cc-photo-img" src="/category-rent.jpg" alt="" loading="lazy"><div class="cc-photo-body"><div class="cn">Rent Property</div><div class="cct"><span data-platform-stat="rent">—</span> listings</div></div></div>
+      <div class="cc cc-photo" onclick="SP('stays')"><img class="cc-photo-img" src="/category-stay.jpg" alt="" loading="lazy"><div class="cc-photo-body"><div class="cn">BnB &amp; Stays</div><div class="cct"><span data-platform-stat="stay">—</span> listings</div></div></div>
+      <div class="cc cc-photo" onclick="SP('land')"><img class="cc-photo-img" src="/category-land.jpg" alt="" loading="lazy"><div class="cc-photo-body"><div class="cn">Land &amp; Plots</div><div class="cct"><span data-platform-stat="land">—</span> listings</div></div></div>
       <div class="cc" onclick="SP('map-search')"><div class="ci">🗺️</div><div class="cn">Map Search</div><div class="cct">Search by location</div></div>
       <div class="cc" onclick="SP('alerts')"><div class="ci">🔔</div><div class="cn">Property Alerts</div><div class="cct">Get notified first</div></div>
       <div class="cc" onclick="SP('list-property')"><div class="ci">➕</div><div class="cn">List a Property</div><div class="cct">From KES 3,500/mo</div></div>
@@ -315,4 +316,10 @@ export function renderHomePage() {
     </div>
   </div>
 `;
+
+  // Purely date-gated, no backend involved -- December only, hardcoded
+  // rather than admin-editable, since this is a quick seasonal add-on, not
+  // a general promo-banner system. Needs its own code edit next season.
+  const seasonEl = document.getElementById('hseason-banner');
+  if (seasonEl && new Date().getMonth() === 11) seasonEl.style.display = '';
 }
