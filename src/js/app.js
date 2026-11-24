@@ -667,6 +667,17 @@ function renderAll(){
 // the moment it's built, without refetching.
 let PLATFORM_STATS = null;
 
+// Below this, the homepage hero's own tiles (data-hero-stat, below) show
+// true-but-general marketing copy instead of the exact figure -- a thin
+// real number isn't swapped for a fabricated one, just not led with, the
+// same honesty principle as the dash-not-a-wrong-number rule above. The
+// About page's identical figures (data-platform-stat) always show the
+// exact count regardless -- a dedicated "by the numbers" page is the right
+// place for the real figure even when it's modest; a homepage hero making
+// a first impression is not, which is why these are two separate
+// attributes rather than one shared threshold.
+const HERO_STAT_MIN_SHOWABLE = 100;
+
 function applyPlatformStats(){
   if(!PLATFORM_STATS) return;
   var byType = PLATFORM_STATS.listings_by_type || {};
@@ -682,6 +693,15 @@ function applyPlatformStats(){
   document.querySelectorAll('[data-platform-stat]').forEach(function(el){
     var v = values[el.dataset.platformStat];
     if (v != null) el.textContent = Number(v).toLocaleString();
+  });
+  document.querySelectorAll('[data-hero-stat]').forEach(function(wrap){
+    var v = values[wrap.dataset.heroStat];
+    if (v == null) return;
+    var valueEl = wrap.querySelector('.hsv'), labelEl = wrap.querySelector('.hsl');
+    if (!valueEl || !labelEl) return;
+    var showReal = Number(v) >= HERO_STAT_MIN_SHOWABLE;
+    valueEl.textContent = showReal ? Number(v).toLocaleString() : wrap.dataset.heroFallbackValue;
+    labelEl.textContent = showReal ? wrap.dataset.heroRealLabel : wrap.dataset.heroFallbackLabel;
   });
 }
 

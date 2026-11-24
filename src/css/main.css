@@ -93,6 +93,7 @@ nav{position:fixed;top:0;left:0;right:0;z-index:300;background:var(--nav-bg);bac
 .hbg{position:absolute;top:-20px;right:-50px;font-family:'Playfair Display',serif;font-size:220px;font-weight:700;color:rgba(200,168,75,.05);line-height:1;pointer-events:none;user-select:none;}
 .hi{max-width:1160px;margin:0 auto;position:relative;z-index:1;}
 .htag{display:inline-flex;align-items:center;gap:6px;background:rgba(200,168,75,.14);color:var(--gl);font-size:11px;font-weight:600;letter-spacing:.08em;padding:5px 13px;border-radius:20px;border:1px solid rgba(200,168,75,.22);margin-bottom:24px;text-transform:uppercase;}
+.hseason{display:inline-block;background:rgba(200,168,75,.15);color:var(--gl);font-size:12.5px;font-weight:600;padding:7px 14px;border-radius:20px;border:1px solid rgba(200,168,75,.3);margin:0 0 20px;}
 .hero h1{font-family:'Playfair Display',serif;font-size:58px;font-weight:700;color:var(--cream);line-height:1.1;margin-bottom:16px;max-width:580px;}
 .hero h1 em{font-style:italic;color:var(--gold);}
 .hsub{color:var(--sl);font-size:15px;font-weight:300;line-height:1.7;max-width:400px;margin-bottom:36px;}
