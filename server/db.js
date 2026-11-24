@@ -180,6 +180,80 @@ export async function initDB() {
     });
   }
 
+  // A host's bookable extras (Sawela Resort's Spa, Go-Karting, a Conference
+  // Room) -- deliberately a separate table from provider_services below, not
+  // a repurposing of it: provider_services is an independent service
+  // business's own catalog (a cleaning company's "Deep Clean" item), with
+  // visibility driven entirely by the provider's own skills tags. Facilities
+  // instead belong to a listing or its parent property, same ownership model
+  // as the listing/property itself, and must never be reachable through a
+  // service-category search the way a provider's whole catalog is -- that
+  // exact mixing (a Conference Room surfacing under Pest Control because it
+  // shared a provider row with real pest-control items) was the bug this
+  // table exists to make structurally impossible. Exactly one of
+  // property_id/listing_id is ever set: property-level when the listing has
+  // one (shared across every room type under that property, matching how
+  // listings.property_id already groups unit types), listing-level for a
+  // standalone stay with no parent property.
+  if (!await has('listing_facilities')) await db.schema.createTable('listing_facilities', t => {
+    t.increments('id');
+    t.integer('property_id');
+    t.integer('listing_id');
+    t.string('name').notNullable();
+    t.text('description');
+    t.decimal('price', 10, 2).notNullable();
+    t.string('rate_unit').defaultTo('per_booking'); // per_booking, per_night, per_guest, per_session
+    t.json('photos').defaultTo('[]'); t.string('cover_photo');
+    // No admin review queue -- a facility belongs to an already-verified
+    // property/listing the host already owns, so this is host-managed
+    // directly (live/hidden toggle only), unlike provider_services'
+    // pending/live/rejected moderation queue for an independent business.
+    t.string('status').defaultTo('live'); // live, hidden
+    t.timestamps(true, true);
+  });
+
+  // Defense in depth behind server/routes/facilities.js's own allowlist
+  // checks (OMARI REVIEWER finding, High: rate_unit reached the public
+  // booking page's innerHTML unescaped, so an unchecked value here was a
+  // real stored-XSS vector, not just a data-quality one). The route is the
+  // actual fix; this just means a future write path can't reintroduce the
+  // hole by skipping that check. Added as a separate, unconditional step
+  // (not inside the createTable block above) the same way
+  // bookings_no_overlapping_stay_dates is below -- that block only runs for
+  // a brand-new table, so a constraint added there would never reach a
+  // database where listing_facilities already exists, like this session's
+  // own local/test databases already do.
+  if (await has('listing_facilities')) {
+    const existing = await db.raw(`
+      SELECT conname FROM pg_constraint
+      WHERE conname IN ('listing_facilities_rate_unit_check', 'listing_facilities_status_check', 'listing_facilities_price_nonnegative_check')
+    `);
+    const existingNames = new Set(existing.rows.map(r => r.conname));
+    if (!existingNames.has('listing_facilities_rate_unit_check')) {
+      await db.raw(`ALTER TABLE listing_facilities ADD CONSTRAINT listing_facilities_rate_unit_check CHECK (rate_unit IN ('per_booking','per_night','per_guest','per_session'))`);
+    }
+    if (!existingNames.has('listing_facilities_status_check')) {
+      await db.raw(`ALTER TABLE listing_facilities ADD CONSTRAINT listing_facilities_status_check CHECK (status IN ('live','hidden'))`);
+    }
+    if (!existingNames.has('listing_facilities_price_nonnegative_check')) {
+      await db.raw(`ALTER TABLE listing_facilities ADD CONSTRAINT listing_facilities_price_nonnegative_check CHECK (price >= 0)`);
+    }
+  }
+
+  // Snapshots the facilities picked at booking time -- name/price frozen the
+  // same "never trust/re-derive live" way deposit_amount/agency_fee_amount
+  // above already are, so a later price change to the facility (or its
+  // deletion) never retroactively alters what a past booking actually owes.
+  if (!await has('booking_facilities')) await db.schema.createTable('booking_facilities', t => {
+    t.increments('id');
+    t.integer('booking_id').notNullable();
+    t.integer('facility_id').notNullable();
+    t.string('name').notNullable();
+    t.decimal('price', 10, 2).notNullable();
+    t.integer('quantity').defaultTo(1);
+    t.timestamps(true, true);
+  });
+
   if (!await has('saved_properties')) await db.schema.createTable('saved_properties', t => {
     t.increments('id'); t.integer('user_id').notNullable(); t.integer('listing_id').notNullable();
     t.unique(['user_id', 'listing_id']); t.timestamps(true, true);

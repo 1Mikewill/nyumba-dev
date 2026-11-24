@@ -56,6 +56,7 @@
 // binding are always the same live object.
 
 import { OM2, CM, T, navigate, crmAuthHeaders } from './ui-primitives.js';
+import { escapeHtml } from './rendering.js';
 
 // ── Shared "which listing is this booking modal open for" state ─────────
 // Set by OBuy/ORent/OS_stay below (and by app.js's own ORealLand, via the
@@ -155,6 +156,56 @@ export async function startRentBooking(){
   });
 }
 
+// ── Stay facilities (Spa, Go-Karting, a Conference Room) -- optional, ────
+// priced add-ons fetched fresh per listing, same "never trust the client"
+// shape the rest of this file follows for money: the checkboxes here only
+// drive which facility_ids get sent, never their price -- POST /api/bookings
+// re-fetches and re-prices every selected id itself. See server/db.js's
+// listing_facilities comment for why these aren't provider_services items.
+let _stayFacilities = [];
+
+async function loadStayFacilities(listingId){
+  _stayFacilities = [];
+  const wrap = document.getElementById('bks-facilities-wrap');
+  const list = document.getElementById('bks-facilities-list');
+  if(!wrap || !list) return;
+  wrap.style.display = 'none';
+  list.innerHTML = '';
+  try{
+    const res = await fetch('/api/facilities/for-listing/'+listingId);
+    // Low severity (OMARI REVIEWER, confirmed): nothing stopped a slower,
+    // earlier fetch from overwriting a faster, later one -- open the modal
+    // for stay A, close it, open stay B before A's fetch has resolved, and
+    // A's facilities would render under B. The guest could then tick an
+    // add-on the server will silently drop (it's scoped to A's property/
+    // listing, not B's -- see POST /api/bookings' own facility_ids
+    // validation), so the price preview shown would be higher than what's
+    // actually charged. _activeBooking.listingId is the single source of
+    // truth for which stay the modal is currently open for; if it's moved
+    // on by the time this resolves, the response is simply stale.
+    if(!_activeBooking || _activeBooking.listingId!==listingId) return;
+    if(!res.ok) return;
+    _stayFacilities = await res.json();
+    if(_activeBooking.listingId!==listingId) return;
+    if(!_stayFacilities.length) return;
+    // rate_unit is now allowlisted server-side (server/routes/facilities.js),
+    // but escaping it here too is defense in depth, not redundant -- the
+    // server check is the real fix for the stored-XSS this closed (OMARI
+    // REVIEWER finding, High: this exact field reached innerHTML unescaped),
+    // this is what stops a future regression there from reopening it here.
+    const unitLabel = { per_booking:'per booking', per_night:'per night', per_guest:'per guest', per_session:'per session' };
+    list.innerHTML = _stayFacilities.map(function(f){
+      var safeUnit = escapeHtml(String(f.rate_unit));
+      return '<label style="display:flex;align-items:center;gap:8px;padding:8px 0;font-size:13px;cursor:pointer;">'
+        +'<input type="checkbox" value="'+f.id+'" data-rate-unit="'+safeUnit+'" data-price="'+Number(f.price)+'" onchange="calcBookStay()">'
+        +'<span style="flex:1;">'+escapeHtml(f.name)+'</span>'
+        +'<span style="color:var(--stone);">KES '+Number(f.price).toLocaleString()+' '+(unitLabel[f.rate_unit]||safeUnit)+'</span>'
+      +'</label>';
+    }).join('');
+    wrap.style.display = '';
+  } catch(err){ console.error('Failed to load stay facilities:', err); }
+}
+
 // ── Stay: pay the full total via M-Pesa ───────────────────────────────────
 export function OS_stay(id){
   const row=window.REAL_PROPERTIES_CACHE[id];if(!row)return;
@@ -167,6 +218,7 @@ export function OS_stay(id){
   document.getElementById('bks-out').value=td2.toISOString().split('T')[0];
   document.getElementById('bks-guests').value=2;
   document.getElementById('bks-ph').value='';
+  loadStayFacilities(id).then(calcBookStay);
   calcBookStay();
   OM2('m-book-stay');
 }
@@ -177,8 +229,22 @@ export function calcBookStay(){
   var i=document.getElementById('bks-in'), o=document.getElementById('bks-out');
   if(!i.value||!o.value) return;
   var nights=Math.max(1,Math.round((new Date(o.value)-new Date(i.value))/86400000));
+  var guests=parseInt((document.getElementById('bks-guests')||{}).value,10)||1;
   var nl=Number(row.nightly_rate||row.price), cl=Number(row.cleaning_fee||0);
-  var sf=Math.round((nl*nights+cl)*.08), tot=nl*nights+cl+sf;
+
+  var facTotal=0;
+  var checked=document.querySelectorAll('#bks-facilities-list input[type=checkbox]:checked');
+  checked.forEach(function(cb){
+    var price=Number(cb.dataset.price), unit=cb.dataset.rateUnit;
+    var qty = unit==='per_night' ? nights : unit==='per_guest' ? guests : 1;
+    facTotal += price*qty;
+  });
+  var facRow=document.getElementById('bks-fac-row');
+  if(facRow) facRow.style.display = facTotal>0 ? '' : 'none';
+  var facEl=document.getElementById('bks-fac');
+  if(facEl) facEl.textContent='KES '+facTotal.toLocaleString();
+
+  var sf=Math.round((nl*nights+cl+facTotal)*.08), tot=nl*nights+cl+facTotal+sf;
   document.getElementById('bks-l1').textContent='KES '+nl.toLocaleString()+' × '+nights+' night'+(nights>1?'s':'');
   document.getElementById('bks-l1v').textContent='KES '+(nl*nights).toLocaleString();
   document.getElementById('bks-cl').textContent='KES '+cl.toLocaleString();
@@ -200,10 +266,11 @@ export async function startStayBooking(){
   var row=window.REAL_PROPERTIES_CACHE[b.listingId];
   var btn=document.getElementById('bks-submit-btn');
   if(btn){ btn.disabled=true; btn.textContent='Creating booking…'; }
+  var facilityIds=Array.prototype.slice.call(document.querySelectorAll('#bks-facilities-list input[type=checkbox]:checked')).map(function(cb){ return Number(cb.value); });
   try{
     var bres=await fetch('/api/bookings',{
       method:'POST', headers:{'Content-Type':'application/json', Authorization:'Bearer '+localStorage.getItem('omari_token')},
-      body: JSON.stringify({ listing_id:b.listingId, type:'stay', check_in:checkIn, check_out:checkOut, guests:guests, total_amount:total }),
+      body: JSON.stringify({ listing_id:b.listingId, type:'stay', check_in:checkIn, check_out:checkOut, guests:guests, total_amount:total, facility_ids:facilityIds }),
     });
     var bdata=await bres.json();
     if(!bres.ok){ T(bdata.error||'Unable to create booking'); return; }
