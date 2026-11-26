@@ -2939,8 +2939,17 @@ function openAddBuildingModal(){
   AB_TARGET_PROPERTY_ID = null; AB_TARGET_COUNTY = null; AB_TARGET_TOWN = null;
   AB_SAVE_LANDLORD_PROPERTY = false; AB_SUBMIT_PROPERTY_FOR_REVIEW = false;
   ['ab-title','ab-town','ab-desc'].forEach(function(id){ var el=document.getElementById(id); if(el) el.value=''; });
+  var ptypeSel = document.getElementById('ab-ptype'); if(ptypeSel) ptypeSel.value = '';
   var countySel = document.getElementById('ab-county'); if(countySel){ countySel.value=''; countySel.dispatchEvent(new Event('change')); }
   var titleEl = document.getElementById('ab-modal-title'); if(titleEl) titleEl.textContent = 'Add a Property';
+  // Reset the land-aware relabeling from any previous time this same modal
+  // was left in Land/Plot mode -- abTypeChanged() below re-applies it if the
+  // type this open actually defaults to is land (never is today, but keeps
+  // this correct if that default ever changes).
+  var eyebrow = document.getElementById('ab-details-eyebrow'); if(eyebrow) eyebrow.textContent = 'Property Details';
+  var titleLabel = document.getElementById('ab-title-label'); if(titleLabel) titleLabel.textContent = 'Property Name';
+  var unitsEyebrow = document.getElementById('ab-unittypes-eyebrow'); if(unitsEyebrow) unitsEyebrow.textContent = 'Unit Types';
+  var addBtn = document.getElementById('ab-addunit-btn'); if(addBtn) addBtn.style.display = '';
   var fields = document.getElementById('ab-building-fields'); if(fields) fields.style.display = '';
   var unitTypes = document.getElementById('ab-unit-types-section'); if(unitTypes) unitTypes.style.display = '';
   var addingTo = document.getElementById('ab-adding-to-label'); if(addingTo) addingTo.style.display = 'none';
@@ -3020,10 +3029,40 @@ window.openLandlordListPropertyModal = function(propertyId, title, county, town)
 };
 
 function abAddUnitType(){
-  AB_UNIT_TYPES.push({ id: AB_NEXT_ID++, unit_type:'', price:'', bedrooms:'', bathrooms:'1', size:'', features:'', deposit:'', unit_count:'', photos:[] });
+  AB_UNIT_TYPES.push({ id: AB_NEXT_ID++, unit_type:'', price:'', bedrooms:'', bathrooms:'1', size:'', features:'', deposit:'', unit_count:'', zoning:'', photos:[] });
   abRenderUnitTypes();
 }
 window.abAddUnitType = abAddUnitType;
+
+// Switching Listing Type to Land/Plot reshapes this same modal into a
+// dedicated land form rather than a separate one: the generic multi-unit
+// "Unit Types" card becomes a single land-details card (price/size/zoning/
+// features/photos map onto the exact same unitListingBody() fields a normal
+// unit type already sends, so submitBuilding() needs no separate land
+// branch), the "+ Add Unit Type" control disappears (a plot is never
+// multi-unit), and the modal's own language swaps to match. Switching away
+// reverts all of it.
+function abTypeChanged(){
+  var isLand = (document.getElementById('ab-type')||{}).value === 'land';
+  var titleEl = document.getElementById('ab-modal-title');
+  // Not touched for Save Property / Add Unit Type(s) / List on Platform --
+  // those set their own fixed titles and land doesn't apply when adding to
+  // a building that already exists.
+  if(titleEl && !AB_TARGET_PROPERTY_ID && !AB_SAVE_LANDLORD_PROPERTY) titleEl.textContent = isLand ? 'Add Land Listing' : 'Add a Property';
+  var eyebrow = document.getElementById('ab-details-eyebrow'); if(eyebrow) eyebrow.textContent = isLand ? 'Land Details' : 'Property Details';
+  var titleLabel = document.getElementById('ab-title-label'); if(titleLabel) titleLabel.textContent = isLand ? 'Listing Title' : 'Property Name';
+  var unitsEyebrow = document.getElementById('ab-unittypes-eyebrow'); if(unitsEyebrow) unitsEyebrow.textContent = isLand ? 'Land Listing Details' : 'Unit Types';
+  var addBtn = document.getElementById('ab-addunit-btn'); if(addBtn) addBtn.style.display = isLand ? 'none' : '';
+  if(isLand){
+    // A plot is always exactly one card -- collapse down to the first one
+    // (keeping whatever was already typed into it) rather than letting a
+    // leftover multi-unit selection accidentally submit as a building.
+    if(AB_UNIT_TYPES.length > 1) AB_UNIT_TYPES = AB_UNIT_TYPES.slice(0, 1);
+    if(AB_UNIT_TYPES.length === 0) abAddUnitType();
+  }
+  abRenderUnitTypes();
+}
+window.abTypeChanged = abTypeChanged;
 
 function abRemoveUnitType(id){
   AB_UNIT_TYPES = AB_UNIT_TYPES.filter(function(u){ return u.id!==id; });
@@ -3051,8 +3090,28 @@ window.abHandlePhotos = abHandlePhotos;
 // every keystroke, so a full re-render here never fights an in-progress edit.
 function abRenderUnitTypes(){
   var el = document.getElementById('ab-unit-types'); if(!el) return;
+  var isLand = (document.getElementById('ab-type')||{}).value === 'land';
   var emptyMsg = document.getElementById('ab-unit-types-empty');
-  if(emptyMsg) emptyMsg.style.display = AB_UNIT_TYPES.length ? 'none' : '';
+  if(emptyMsg) emptyMsg.style.display = (isLand || AB_UNIT_TYPES.length) ? 'none' : '';
+  if(isLand){
+    el.innerHTML = AB_UNIT_TYPES.map(function(u){
+      return '<div style="background:var(--sur2);border:1px solid var(--bdr);border-radius:var(--r);padding:14px;">'
+        +'<div class="fg"><label class="fl">Asking Price (KES)</label><input class="fi" type="number" placeholder="e.g. 2500000" value="'+escapeHtml(u.price)+'" oninput="abUpdateUnitType('+u.id+',\'price\',this.value)"></div>'
+        +'<div class="fg"><label class="fl">Plot Size (acres)</label><input class="fi" placeholder="e.g. 0.125" value="'+escapeHtml(u.size)+'" oninput="abUpdateUnitType('+u.id+',\'size\',this.value)"></div>'
+        +'<div class="fg"><label class="fl">Land Use / Zoning</label><select class="fs" onchange="abUpdateUnitType('+u.id+',\'zoning\',this.value)">'
+          +'<option value=""'+(!u.zoning?' selected':'')+'>Select land use</option>'
+          +['Residential','Commercial','Agricultural','Mixed-use','Industrial'].map(function(v){ return '<option'+(u.zoning===v?' selected':'')+'>'+v+'</option>'; }).join('')
+        +'</select></div>'
+        +'<div class="fg"><label class="fl">Key Features (comma-separated)</label><input class="fi" placeholder="e.g. Ready Title Deed, Road Access, Electricity" value="'+escapeHtml(u.features)+'" oninput="abUpdateUnitType('+u.id+',\'features\',this.value)"></div>'
+        +'<div class="fg"><label class="fl">Photos (up to 10)</label>'
+          +'<input type="file" accept="image/*" multiple style="display:none;" id="ab-photo-input-'+u.id+'" onchange="abHandlePhotos('+u.id+',this.files)">'
+          +'<button class="btn bg" style="font-size:12px;" onclick="document.getElementById(\'ab-photo-input-'+u.id+'\').click()">📷 Choose Photos</button>'
+          +'<span style="font-size:11.5px;color:var(--stone);margin-left:8px;" id="ab-photo-count-'+u.id+'">'+u.photos.length+' photo'+(u.photos.length===1?'':'s')+'</span>'
+        +'</div>'
+      +'</div>';
+    }).join('');
+    return;
+  }
   el.innerHTML = AB_UNIT_TYPES.map(function(u){
     return '<div style="background:var(--sur2);border:1px solid var(--bdr);border-radius:var(--r);padding:14px;margin-bottom:10px;">'
       +'<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">'
@@ -3106,6 +3165,7 @@ async function submitBuilding(){
   var saveLandlordProperty = AB_SAVE_LANDLORD_PROPERTY;
   var title, county, town, description;
   var type = (document.getElementById('ab-type')||{}).value || 'rent';
+  var propertyType = (document.getElementById('ab-ptype')||{}).value || '';
   if(addingToExisting){
     county = AB_TARGET_COUNTY; town = AB_TARGET_TOWN;
   } else {
@@ -3135,8 +3195,10 @@ async function submitBuilding(){
       features: unit.features.trim() ? unit.features.split(',').map(function(f){return f.trim();}).filter(Boolean) : [],
       unit_count: unit.unit_count ? parseInt(unit.unit_count,10) : 1,
     };
+    if(propertyType) body.property_type = propertyType;
     if(type==='stay') body.nightly_rate = parseFloat(unit.price);
     if(type==='rent' && unit.deposit) body.deposit_amount = parseFloat(unit.deposit);
+    if(type==='land' && unit.zoning) body.zoning = unit.zoning;
     if(propertyId){ body.property_id = propertyId; body.unit_type = unit.unit_type.trim(); }
     return body;
   }

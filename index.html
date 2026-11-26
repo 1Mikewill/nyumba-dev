@@ -1264,10 +1264,11 @@
          same modal, same unit-type card machinery, just skipping building
          creation since the building (and its type) already exists. -->
     <div id="ab-adding-to-label" style="display:none;font-size:13.5px;color:var(--stone);background:var(--sur2);border-radius:var(--r);padding:10px 14px;margin-bottom:16px;"><span id="ab-adding-to-text">Adding unit types to</span> <b id="ab-adding-to-name" style="color:var(--dark);"></b></div>
-    <div class="fg" id="ab-type-wrap"><label class="fl">Listing Type</label><select class="fs" id="ab-type"><option value="rent">For Rent</option><option value="buy">For Sale</option><option value="land">Land / Plot</option><option value="stay">BnB & Stay</option></select></div>
+    <div class="fg" id="ab-type-wrap"><label class="fl">Listing Type</label><select class="fs" id="ab-type" onchange="abTypeChanged()"><option value="rent">For Rent</option><option value="buy">For Sale</option><option value="land">Land / Plot</option><option value="stay">BnB & Stay</option></select></div>
     <div id="ab-building-fields">
-    <div style="font-size:13px;font-weight:700;color:var(--stone);text-transform:uppercase;letter-spacing:.05em;margin-bottom:14px;">Property Details</div>
-    <div class="fg"><label class="fl">Property Name</label><input class="fi" id="ab-title" placeholder="e.g. Greenview Apartments"></div>
+    <div style="font-size:13px;font-weight:700;color:var(--stone);text-transform:uppercase;letter-spacing:.05em;margin-bottom:14px;" id="ab-details-eyebrow">Property Details</div>
+    <div class="fg"><label class="fl">Property Type <span style="font-weight:400;color:var(--stone);">(optional)</span></label><select class="fs" id="ab-ptype"><option value="">Select type (optional)</option><option>Apartment</option><option>Villa</option><option>Townhouse</option><option>Maisonette</option><option>Bungalow</option><option>Penthouse</option></select></div>
+    <div class="fg"><label class="fl" id="ab-title-label">Property Name</label><input class="fi" id="ab-title" placeholder="e.g. Greenview Apartments"></div>
     <div class="fr">
       <div class="fg"><label class="fl">County</label><select class="fs" id="ab-county"><option value="" disabled selected>Select county</option><option>Baringo</option><option>Bomet</option><option>Bungoma</option><option>Busia</option><option>Elgeyo-Marakwet</option><option>Embu</option><option>Garissa</option><option>Homa Bay</option><option>Isiolo</option><option>Kajiado</option><option>Kakamega</option><option>Kericho</option><option>Kiambu</option><option>Kilifi</option><option>Kirinyaga</option><option>Kisii</option><option>Kisumu</option><option>Kitui</option><option>Kwale</option><option>Laikipia</option><option>Lamu</option><option>Machakos</option><option>Makueni</option><option>Mandera</option><option>Marsabit</option><option>Meru</option><option>Migori</option><option>Mombasa</option><option>Murang'a</option><option>Nairobi</option><option>Nakuru</option><option>Nandi</option><option>Narok</option><option>Nyamira</option><option>Nyandarua</option><option>Nyeri</option><option>Samburu</option><option>Siaya</option><option>Taita-Taveta</option><option>Tana River</option><option>Tharaka-Nithi</option><option>Trans-Nzoia</option><option>Turkana</option><option>Uasin Gishu</option><option>Vihiga</option><option>Wajir</option><option>West Pokot</option></select></div>
       <div class="fg"><label class="fl">Town / Area</label><input class="fi" id="ab-town" placeholder="e.g. Kilimani"></div>
@@ -1277,8 +1278,8 @@
 
     <div id="ab-unit-types-section">
     <div style="display:flex;justify-content:space-between;align-items:center;margin:20px 0 12px;">
-      <div style="font-size:13px;font-weight:700;color:var(--stone);text-transform:uppercase;letter-spacing:.05em;">Unit Types</div>
-      <button class="btn bg" style="font-size:12px;" onclick="abAddUnitType()">+ Add Unit Type</button>
+      <div style="font-size:13px;font-weight:700;color:var(--stone);text-transform:uppercase;letter-spacing:.05em;" id="ab-unittypes-eyebrow">Unit Types</div>
+      <button class="btn bg" style="font-size:12px;" id="ab-addunit-btn" onclick="abAddUnitType()">+ Add Unit Type</button>
     </div>
     <div id="ab-unit-types"></div>
     <div style="font-size:11.5px;color:var(--stone);margin-top:4px;" id="ab-unit-types-empty">Add one unit type for a single, standalone listing, or several — e.g. "Bedsitter" at KES 8,000, "Single Room" at KES 5,000 — to group them under one property.</div>

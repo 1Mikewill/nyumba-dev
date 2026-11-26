@@ -140,7 +140,7 @@ router.get('/:id', async (req, res) => {
 // real listings under their building, same as a landlord's units)
 router.post('/', requireAuth, requireRole('agent','landlord','host','admin'), async (req, res) => {
   try {
-    const { title, type, county, town, area, price, price_unit, bedrooms, bathrooms,
+    const { title, type, property_type, county, town, area, price, price_unit, bedrooms, bathrooms,
             size, description, features, zoning, nightly_rate, cleaning_fee, deposit_amount,
             property_id, unit_type, unit_count } = req.body;
     if (!title || !type || !county || !town || !price) {
@@ -162,7 +162,7 @@ router.post('/', requireAuth, requireRole('agent','landlord','host','admin'), as
     let geo = null;
     try { geo = await geocodePlace([area, town, county].filter(Boolean).join(', ')); } catch (e) { /* leave lat/lng null */ }
     const [{ id }] = await db('listings').insert({
-      slug, title, type, county, town, area, price, price_unit,
+      slug, title, type, property_type: property_type || null, county, town, area, price, price_unit,
       bedrooms, bathrooms, size, description,
       features: JSON.stringify(features || []),
       zoning, nightly_rate, cleaning_fee,

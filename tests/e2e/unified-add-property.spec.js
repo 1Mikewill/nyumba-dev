@@ -118,4 +118,56 @@ test.describe('Landlord private save and platform listing flow', () => {
     expect(created.type).toBe('rent');
     expect(Number(created.deposit_amount)).toBe(90000);
   });
+
+  test('an agent lists land/plot through the land-specific fields, with the modal relabeled to match', async ({ page, request }) => {
+    test.setTimeout(60000);
+    const email = `lp_land_${Date.now()}@example.com`;
+    const reg = await request.post('/api/auth/register', {
+      data: { name: 'Land Listing Agent', email, password: 'Omari9!Falcon2', phone: '0700111222', role: 'agent' },
+    }).then(r => r.json());
+
+    await page.goto('/');
+    await page.evaluate(token => localStorage.setItem('omari_token', token), reg.token);
+    await page.goto('/list-property');
+    await expect(page.locator('#lp-form-wrap')).toBeVisible({ timeout: 15000 });
+
+    await page.locator('#lp-form-wrap button:has-text("Add a Property")').click();
+    await expect(page.locator('#m-add-building')).toHaveClass(/op/);
+    await page.selectOption('#ab-ptype', 'Apartment');
+    await page.selectOption('#ab-type', 'land');
+
+    // The modal relabels itself for land rather than staying generic.
+    await expect(page.locator('#ab-modal-title')).toHaveText('Add Land Listing');
+    await expect(page.locator('#ab-details-eyebrow')).toHaveText('Land Details');
+    await expect(page.locator('#ab-title-label')).toHaveText('Listing Title');
+    await expect(page.locator('#ab-unittypes-eyebrow')).toHaveText('Land Listing Details');
+    await expect(page.locator('#ab-addunit-btn')).toBeHidden();
+
+    await page.fill('#ab-title', 'Galana Plot E2E');
+    await page.locator('[data-ta-input="ab-county"]').click();
+    await page.locator('[data-ta-input="ab-county"]').fill('Baringo');
+    await page.locator('[data-ta-list="ab-county"]').getByText('Baringo', { exact: true }).click();
+    await page.fill('#ab-town', 'Chimilil');
+
+    const card = page.locator('#ab-unit-types > div').first();
+    await card.locator('input[placeholder="e.g. 2500000"]').fill('2500000');
+    await card.locator('input[placeholder="e.g. 0.125"]').fill('0.125');
+    await card.locator('select').selectOption('Agricultural');
+    await card.locator('input[placeholder*="Ready Title Deed"]').fill('Ready Title Deed, Road Access');
+
+    await page.locator('#ab-submit-btn').click();
+    await expect(page.locator('#m-add-building')).not.toHaveClass(/op/, { timeout: 10000 });
+
+    const listings = await request.get('/api/listings/mine', { headers: { Authorization: `Bearer ${reg.token}` } }).then(r => r.json());
+    const plot = listings.find(l => l.title === 'Galana Plot E2E');
+    expect(plot).toBeTruthy();
+    expect(plot.property_id).toBeFalsy();
+    expect(plot.type).toBe('land');
+    expect(plot.property_type).toBe('Apartment');
+    expect(Number(plot.price)).toBe(2500000);
+    expect(plot.size).toBe('0.125');
+    expect(plot.zoning).toBe('Agricultural');
+    expect(plot.features).toContain('Ready Title Deed');
+    expect(plot.features).toContain('Road Access');
+  });
 });
