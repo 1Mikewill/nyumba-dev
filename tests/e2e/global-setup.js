@@ -27,7 +27,13 @@ export default async function globalSetup() {
     if (!/test/i.test(databaseName)) {
       throw new Error(`Refusing to seed non-test database "${databaseName}"`);
     }
-    const existing = await db('listings').where({ status: 'live' }).first();
+    // Matches on type: 'buy' specifically, not just any live listing -- a
+    // live 'stay' or 'rent' row left behind by an unrelated spec (this test
+    // DB is shared across every Playwright run in a session, and nothing
+    // truncates it between invocations the way vitest's beforeEach does)
+    // would otherwise satisfy this check and silently skip seeding the one
+    // thing /for-sale-browsing specs actually need to find.
+    const existing = await db('listings').where({ status: 'live', type: 'buy' }).first();
     if (existing) return; // already seeded (e.g. a human's local dev DB) -- don't add a second one
 
     const [{ id: agentId }] = await db('users').insert({
