@@ -86,7 +86,9 @@ describe('POST /api/stays/ext/listings/:listing_id', () => {
 
     const res = await request(app).post(`/api/stays/ext/listings/${listingId}`)
       .set('Authorization', `Bearer ${token}`)
-      .send({ stay_category: 'medium', monthly_rate: 90000, target_guest: 'digital_nomad', wifi_speed_mbps: 40 });
+      // stay_category is derived from max_nights, not accepted directly --
+      // 20 nights falls in the "medium" (7-30) bucket.
+      .send({ max_nights: 20, monthly_rate: 90000, target_guest: 'digital_nomad', wifi_speed_mbps: 40 });
     expect(res.status).toBe(200);
     expect(res.body.direct_booking_link).toContain(String(listingId));
 
@@ -126,8 +128,8 @@ describe('POST /api/stays/ext/listings/:listing_id', () => {
     const configure = body => request(app).post(`/api/stays/ext/listings/${listingId}`)
       .set('Authorization', `Bearer ${token}`).send(body);
 
-    await configure({ stay_category: 'short', wifi_speed_mbps: 10 });
-    await configure({ stay_category: 'long', wifi_speed_mbps: 100 });
+    await configure({ max_nights: 5, wifi_speed_mbps: 10 });
+    await configure({ max_nights: 60, wifi_speed_mbps: 100 });
 
     const rows = await db('stays_listings').where({ listing_id: listingId });
     expect(rows).toHaveLength(1);

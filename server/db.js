@@ -180,6 +180,13 @@ export async function initDB() {
     });
   }
 
+  // Browse Stays' mood pills (Beachfront/Safari/Mountain/City/Lakeside) used
+  // to be purely decorative -- no column backed them. Derived automatically
+  // from county at creation time (server/stayVibe.js), never host-picked.
+  if (await has('listings') && !await db.schema.hasColumn('listings', 'stay_vibe')) {
+    await db.schema.alterTable('listings', t => { t.string('stay_vibe'); });
+  }
+
   // A host's bookable extras (Sawela Resort's Spa, Go-Karting, a Conference
   // Room) -- deliberately a separate table from provider_services below, not
   // a repurposing of it: provider_services is an independent service

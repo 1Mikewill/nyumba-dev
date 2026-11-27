@@ -28,7 +28,9 @@ test.describe('Monthly Stays tab — real data, not a mock array', () => {
     // medium-term stay, not just a type='stay' listing.
     const configRes = await request.post(`/api/stays/ext/listings/${listingId}`, {
       headers: { Authorization: `Bearer ${reg.token}` },
-      data: { stay_category: 'medium', weekly_rate: 28000, monthly_rate: 95000 },
+      // stay_category is derived from max_nights, not accepted directly --
+      // 20 nights falls in the "medium" (7-30) bucket.
+      data: { max_nights: 20, weekly_rate: 28000, monthly_rate: 95000 },
     });
     expect(configRes.ok()).toBe(true);
 

@@ -4170,11 +4170,16 @@ function setStaysTab(tab) {
   if (tab === 'corporate')    loadListingsGrid('g-corporate-stays', 'stay', null, null, 'corporate stays');
 }
 
+// 'all'/'budget' aren't real stay_vibe values -- 'budget' ("Under 10K/night")
+// is its own real, separate filter (nightly_rate, kept equal to price for
+// every stay listing at creation time), not a vibe at all; bundling it in
+// with the vibe pills is what made it look fake even though the underlying
+// field has always been real.
 function filterStays(el, cat) {
   document.querySelectorAll('.stays-page .fb .fc, #stays .fb .fc').forEach(f => f.classList.remove('on'));
   el.classList.add('on');
-  // Visual only -- no DB field backs these mood categories against real
-  // type='stay' listings, so unlike Buy/Rent this must NOT touch #g-stays.
+  var extra = (cat === 'budget') ? {max_price:10000} : (cat && cat !== 'all') ? {stay_vibe:cat} : null;
+  loadListingsGrid('g-stays', 'stay', null, extra, 'stays');
 }
 
 function renderDestinations() {
