@@ -558,14 +558,13 @@
 <div id="agents" class="page"><div class="sec">
   <div class="st" style="margin-bottom:4px;">Find <span>Agents</span></div>
   <div class="ssub" style="margin-bottom:24px;">Verified real estate professionals across Kenya</div>
-  <div class="fb">
-    <div class="fc on" onclick="setF(this)">All</div>
-    <div class="fc" onclick="setF(this)">Nairobi</div>
-    <div class="fc" onclick="setF(this)">Mombasa</div>
-    <div class="fc" onclick="setF(this)">Kisumu</div>
-    <div class="fc" onclick="setF(this)">Nakuru</div>
-    <div class="fc" onclick="setF(this)">Top Rated</div>
-    <div class="fc" onclick="setF(this)">Luxury</div>
+  <div class="fb" id="agents-filters">
+    <div class="fc on" onclick="filterAgents(this)">All</div>
+    <div class="fc" onclick="filterAgents(this)">Nairobi</div>
+    <div class="fc" onclick="filterAgents(this)">Mombasa</div>
+    <div class="fc" onclick="filterAgents(this)">Kisumu</div>
+    <div class="fc" onclick="filterAgents(this)">Nakuru</div>
+    <div class="fc" onclick="filterAgents(this)">Luxury</div>
   </div>
   <div class="agd" id="g-agents"></div>
 </div></div>
@@ -885,6 +884,7 @@
     <div class="fg"><label class="fl">Role</label><select class="fi" id="su-role" onchange="toggleAgentFields(this.value)"><option value="buyer">User</option><option value="agent">Agent</option><option value="landlord">Landlord</option><option value="provider">Service Provider</option><option value="host">Host (Hotel / Corporate Stays)</option></select></div>
     <div class="fg agent-only" style="display:none;"><label class="fl">Licence Number</label><input class="fi" id="su-license" type="text" placeholder="Licence #"></div>
     <div class="fg agent-only" style="display:none;"><label class="fl">Agency Name</label><input class="fi" id="su-agency" type="text" placeholder="Agency Ltd"></div>
+    <div class="fg agent-only" style="display:none;"><label class="fl">County <span style="font-weight:400;color:var(--stone);">(where you're starting out -- you'll show up under your real listings' counties once you have any)</span></label><select class="fi" id="su-agent-county"><option value="" disabled selected>Select county</option><option>Baringo</option><option>Bomet</option><option>Bungoma</option><option>Busia</option><option>Elgeyo-Marakwet</option><option>Embu</option><option>Garissa</option><option>Homa Bay</option><option>Isiolo</option><option>Kajiado</option><option>Kakamega</option><option>Kericho</option><option>Kiambu</option><option>Kilifi</option><option>Kirinyaga</option><option>Kisii</option><option>Kisumu</option><option>Kitui</option><option>Kwale</option><option>Laikipia</option><option>Lamu</option><option>Machakos</option><option>Makueni</option><option>Mandera</option><option>Marsabit</option><option>Meru</option><option>Migori</option><option>Mombasa</option><option>Murang'a</option><option>Nairobi</option><option>Nakuru</option><option>Nandi</option><option>Narok</option><option>Nyamira</option><option>Nyandarua</option><option>Nyeri</option><option>Samburu</option><option>Siaya</option><option>Taita-Taveta</option><option>Tana River</option><option>Tharaka-Nithi</option><option>Trans-Nzoia</option><option>Turkana</option><option>Uasin Gishu</option><option>Vihiga</option><option>Wajir</option><option>West Pokot</option></select></div>
     <div class="fg provider-only" style="display:none;"><label class="fl">Service Skills</label><input class="fi" id="su-skills" type="text" placeholder="Plumbing, Electrical, Cleaning"></div>
     <div class="fg provider-only" style="display:none;"><label class="fl">Hourly Rate</label><input class="fi" id="su-hourly-rate" type="number" placeholder="KES per hour"></div>
     <div class="fg provider-only" style="display:none;"><label class="fl">Service Location</label><input class="fi" id="su-location" type="text" placeholder="Nairobi, Mombasa, Kisumu"></div>
