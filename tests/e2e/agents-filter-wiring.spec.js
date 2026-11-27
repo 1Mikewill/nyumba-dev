@@ -33,12 +33,15 @@ test.describe('Find Agents — quick bar actually filters', () => {
     try {
       await page.goto('/');
       await page.evaluate(() => window.SP('agents'));
-      await expect(page.getByText(`${marker} Nairobi Agent`)).toBeVisible();
-      await expect(page.getByText(`${marker} Mombasa Agent`)).toBeVisible();
+      // #g-home and #g-home-agents (homepage previews) stay in the DOM
+      // regardless of active page -- scope to #g-agents, the real grid.
+      const grid = page.locator('#g-agents');
+      await expect(grid.getByText(`${marker} Nairobi Agent`)).toBeVisible();
+      await expect(grid.getByText(`${marker} Mombasa Agent`)).toBeVisible();
 
       await page.locator('#agents-filters .fc', { hasText: 'Nairobi' }).click();
-      await expect(page.getByText(`${marker} Nairobi Agent`)).toBeVisible();
-      await expect(page.getByText(`${marker} Mombasa Agent`)).not.toBeVisible();
+      await expect(grid.getByText(`${marker} Nairobi Agent`)).toBeVisible();
+      await expect(grid.getByText(`${marker} Mombasa Agent`)).not.toBeVisible();
     } finally {
       await db.destroy();
     }
@@ -70,9 +73,10 @@ test.describe('Find Agents — quick bar actually filters', () => {
     try {
       await page.goto('/');
       await page.evaluate(() => window.SP('agents'));
+      const grid = page.locator('#g-agents');
       await page.locator('#agents-filters .fc', { hasText: 'Luxury' }).click();
-      await expect(page.getByText(`${marker} Luxury Agent`)).toBeVisible();
-      await expect(page.getByText(`${marker} Budget Agent`)).not.toBeVisible();
+      await expect(grid.getByText(`${marker} Luxury Agent`)).toBeVisible();
+      await expect(grid.getByText(`${marker} Budget Agent`)).not.toBeVisible();
     } finally {
       await db.destroy();
     }
