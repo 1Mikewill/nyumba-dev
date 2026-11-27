@@ -240,7 +240,7 @@ window.runCMAReport = runCMAReport;
 // connection (also used by this file's own Ops Board code further down) was
 // kept a single connection rather than split into two.
 import {
-  renderProviders, filterProviders, filterProvidersBySkill, filterTopPros, filterSvcs,
+  renderProviders, filterProviders, filterProvidersBySkill, filterProvidersByLocation, filterTopPros, filterSvcs,
   selectSvcCategory, openServicesCategory,
   bookProvider as _bookProvider, initServiceRequestAutocomplete, useCurrentLocationForRequest,
   submitServiceRequest as _submitServiceRequest, payForServiceRequest, openJoinAsProvider,
@@ -281,6 +281,7 @@ import {
 // which always resolve against the global scope.
 window.filterProviders = filterProviders;
 window.filterProvidersBySkill = filterProvidersBySkill;
+window.filterProvidersByLocation = filterProvidersByLocation;
 window.filterTopPros = filterTopPros;
 window.filterSvcs = filterSvcs;
 window.selectSvcCategory = selectSvcCategory;
