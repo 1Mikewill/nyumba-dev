@@ -64,7 +64,7 @@ const uploadVerificationDoc = multer({
 // GET /api/listings
 router.get('/', async (req, res) => {
   try {
-    const { type, county, min_price, max_price, beds, q, featured, building_id, limit = 50, offset = 0 } = req.query;
+    const { type, county, min_price, max_price, beds, property_type, verified, off_plan, q, featured, building_id, limit = 50, offset = 0 } = req.query;
     // Left join, not inner: property_id is null for every standalone listing
     // (the overwhelming majority today), and an inner join would silently
     // drop them from every search result. building_id is this filter's own
@@ -82,6 +82,9 @@ router.get('/', async (req, res) => {
     if (min_price)    query = query.where('l.price', '>=', Number(min_price));
     if (max_price)    query = query.where('l.price', '<=', Number(max_price));
     if (beds)         query = query.where('l.bedrooms', '>=', Number(beds));
+    if (property_type) query = query.where('l.property_type', property_type);
+    if (verified === 'true') query = query.where('l.verified', true);
+    if (off_plan === 'true') query = query.where('l.off_plan', true);
     if (featured)     query = query.where('l.featured', true);
     if (building_id)  query = query.where('l.property_id', building_id);
     if (q) {
@@ -142,7 +145,7 @@ router.post('/', requireAuth, requireRole('agent','landlord','host','admin'), as
   try {
     const { title, type, county, town, area, price, price_unit, bedrooms, bathrooms,
             size, description, features, zoning, nightly_rate, cleaning_fee, deposit_amount,
-            property_id, unit_type, unit_count } = req.body;
+            property_id, unit_type, unit_count, property_type, off_plan } = req.body;
     if (!title || !type || !county || !town || !price) {
       return res.status(400).json({ error: 'title, type, county, town, price required' });
     }
@@ -167,6 +170,8 @@ router.post('/', requireAuth, requireRole('agent','landlord','host','admin'), as
       features: JSON.stringify(features || []),
       zoning, nightly_rate, cleaning_fee,
       deposit_amount: type === 'rent' ? deposit_amount : null,
+      property_type: property_type || null,
+      off_plan: type === 'buy' ? !!off_plan : false,
       property_id: property_id || null, unit_type: unit_type || null, unit_count: unit_count || null,
       lat: geo?.lat ?? null, lng: geo?.lng ?? null,
       agent_id: req.user.id, status: 'pending',

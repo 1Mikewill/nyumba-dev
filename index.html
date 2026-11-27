@@ -506,10 +506,7 @@
         <div class="adv-item"><label>Property Type</label><select id="adv-type"><option value="">Any Type</option><option>Apartment</option><option>Villa</option><option>Townhouse</option><option>Maisonette</option><option>Bungalow</option><option>Penthouse</option></select></div>
         <div class="adv-item"><label>Min Bedrooms</label><select id="adv-beds"><option value="">Any</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5+</option></select></div>
         <div class="adv-item"><label>Location</label><select id="adv-loc"><option value="">Any Location</option><option>Baringo</option><option>Bomet</option><option>Bungoma</option><option>Busia</option><option>Elgeyo-Marakwet</option><option>Embu</option><option>Garissa</option><option>Homa Bay</option><option>Isiolo</option><option>Kajiado</option><option>Kakamega</option><option>Kericho</option><option>Kiambu</option><option>Kilifi</option><option>Kirinyaga</option><option>Kisii</option><option>Kisumu</option><option>Kitui</option><option>Kwale</option><option>Laikipia</option><option>Lamu</option><option>Machakos</option><option>Makueni</option><option>Mandera</option><option>Marsabit</option><option>Meru</option><option>Migori</option><option>Mombasa</option><option>Murang'a</option><option>Nairobi</option><option>Nakuru</option><option>Nandi</option><option>Narok</option><option>Nyamira</option><option>Nyandarua</option><option>Nyeri</option><option>Samburu</option><option>Siaya</option><option>Taita-Taveta</option><option>Tana River</option><option>Tharaka-Nithi</option><option>Trans-Nzoia</option><option>Turkana</option><option>Uasin Gishu</option><option>Vihiga</option><option>Wajir</option><option>West Pokot</option></select></div>
-        <div class="adv-item"><label>Listing Source</label><select id="adv-src"><option value="">Agent &amp; Owner</option><option>Agent Listed</option><option>Owner Listed</option><option>Off-plan / New Build</option></select></div>
-        <div class="adv-item"><label>Amenities</label><select id="adv-am"><option value="">Any</option><option>Swimming Pool</option><option>Generator</option><option>Gated Estate</option><option>DSQ / BQ</option><option>Solar Panels</option></select></div>
-        <div class="adv-item"><label>Availability (Rent)</label><input type="date" id="adv-avail"></div>
-        <div class="adv-item"><label>Include Nearby Areas</label><select id="adv-near"><option>No</option><option>+5km radius</option><option>+10km radius</option></select></div>
+        <div class="adv-item" style="display:flex;align-items:flex-end;"><label style="display:flex;align-items:center;gap:8px;cursor:pointer;"><input type="checkbox" id="adv-offplan"> Off-plan / pre-construction only</label></div>
       </div>
       <div style="display:flex;gap:8px;">
         <button class="btn bp" style="font-size:12.5px;" onclick="applyAdv()">Apply Filters</button>
@@ -520,14 +517,13 @@
   </div>
   <div class="fb" id="prop-filters">
     <div class="fc on" onclick="setF(this)">All</div>
-    <div class="fc" onclick="setF(this)">Apartments</div>
-    <div class="fc" onclick="setF(this)">Villas</div>
-    <div class="fc" onclick="setF(this)">Townhouses</div>
+    <div class="fc" onclick="setF(this)">Apartment</div>
+    <div class="fc" onclick="setF(this)">Villa</div>
+    <div class="fc" onclick="setF(this)">Townhouse</div>
     <div class="fc" onclick="setF(this)">Nairobi</div>
     <div class="fc" onclick="setF(this)">Mombasa</div>
     <div class="fc" onclick="setF(this)">Kisumu</div>
     <div class="fc" onclick="setF(this)">Verified ✓</div>
-    <div class="fc" onclick="setF(this)">Off-plan</div>
   </div>
   <div class="pg" id="g-props"></div>
 </div></div>
