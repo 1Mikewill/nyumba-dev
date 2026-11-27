@@ -17,7 +17,7 @@ test.describe('Property listing in-app messaging', () => {
         data: {
           name: 'E2E Message Buyer',
           email: `message_buyer_${stamp}@example.com`,
-          password: 'Omari9!Falcon2',
+          password: 'Omari9!Falcon2', terms_accepted: true,
           phone: '0700666001',
         },
       }).then(response => response.json());
@@ -27,7 +27,7 @@ test.describe('Property listing in-app messaging', () => {
         data: {
           name: 'E2E Message Agent',
           email: `message_agent_${stamp}@example.com`,
-          password: 'Omari9!Falcon2',
+          password: 'Omari9!Falcon2', terms_accepted: true,
           phone: '0700666002',
           role: 'agent',
         },

@@ -17,7 +17,7 @@ test.describe('real ledger balance blocks render on every dashboard that earns m
     const db = knex({ client: 'pg', connection: process.env.DATABASE_URL });
     const email = `ledger_ui_agent_${Date.now()}@example.com`;
     const reg = await request.post('/api/auth/register', {
-      data: { name: 'Ledger UI Agent', email, password: 'Omari9!Falcon2', phone: '0700111222', role: 'agent' },
+      data: { name: 'Ledger UI Agent', email, password: 'Omari9!Falcon2', terms_accepted: true, phone: '0700111222', role: 'agent' },
     }).then(r => r.json());
 
     await page.goto('/');
@@ -47,7 +47,7 @@ test.describe('real ledger balance blocks render on every dashboard that earns m
     const db = knex({ client: 'pg', connection: process.env.DATABASE_URL });
     const email = `ledger_ui_landlord_${Date.now()}@example.com`;
     const reg = await request.post('/api/auth/register', {
-      data: { name: 'Ledger UI Landlord', email, password: 'Omari9!Falcon2', phone: '0700111333', role: 'landlord' },
+      data: { name: 'Ledger UI Landlord', email, password: 'Omari9!Falcon2', terms_accepted: true, phone: '0700111333', role: 'landlord' },
     }).then(r => r.json());
     const [{ id: listingId }] = await db('listings').insert({
       title: 'Ledger UI Test Listing', type: 'rent', county: 'Nairobi', town: 'Kilimani',
@@ -85,7 +85,7 @@ test.describe('real ledger balance blocks render on every dashboard that earns m
     const db = knex({ client: 'pg', connection: process.env.DATABASE_URL });
     const email = `ledger_ui_provider_${Date.now()}@example.com`;
     const reg = await request.post('/api/auth/register', {
-      data: { name: 'Ledger UI Provider', email, password: 'Omari9!Falcon2', phone: '0700111444', role: 'provider' },
+      data: { name: 'Ledger UI Provider', email, password: 'Omari9!Falcon2', terms_accepted: true, phone: '0700111444', role: 'provider' },
     }).then(r => r.json());
     await db('service_providers').insert({
       user_id: reg.user.id, name: 'Ledger UI Provider', phone: '0700111444', skills: JSON.stringify(['plumbing']),

@@ -18,7 +18,7 @@ test.describe('Service provider in-app messaging', () => {
         data: {
           name: 'E2E Service Customer',
           email: `service_message_customer_${stamp}@example.com`,
-          password: 'Omari9!Falcon2',
+          password: 'Omari9!Falcon2', terms_accepted: true,
           phone: '0700666013',
         },
       }).then(response => response.json());
@@ -28,7 +28,7 @@ test.describe('Service provider in-app messaging', () => {
         data: {
           name: providerName,
           email: `service_message_provider_${stamp}@example.com`,
-          password: 'Omari9!Falcon2',
+          password: 'Omari9!Falcon2', terms_accepted: true,
           phone: '0700666014',
           role: 'provider',
           skills: ['plumbing'],

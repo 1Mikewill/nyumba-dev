@@ -40,7 +40,7 @@ test.describe('Responsive audit -- home page and all 6 dashboards', () => {
     const stamp = Date.now();
     const db = knex({ client: 'pg', connection: process.env.DATABASE_URL });
     const reg = await request.post('/api/auth/register', {
-      data: { name: 'Audit Buyer', email: `audit_buyer_${stamp}@example.com`, password: 'Omari9!Falcon2', phone: '0700300001', role: 'buyer' },
+      data: { name: 'Audit Buyer', email: `audit_buyer_${stamp}@example.com`, password: 'Omari9!Falcon2', terms_accepted: true, phone: '0700300001', role: 'buyer' },
     }).then(r => r.json());
     // A little real content so the dashboard isn't an empty-state screenshot.
     const listing = await db('listings').where('status', 'live').first();
@@ -63,7 +63,7 @@ test.describe('Responsive audit -- home page and all 6 dashboards', () => {
     const stamp = Date.now();
     const db = knex({ client: 'pg', connection: process.env.DATABASE_URL });
     const reg = await request.post('/api/auth/register', {
-      data: { name: 'Audit Agent', email: `audit_agent_${stamp}@example.com`, password: 'Omari9!Falcon2', phone: '0700300002', role: 'agent' },
+      data: { name: 'Audit Agent', email: `audit_agent_${stamp}@example.com`, password: 'Omari9!Falcon2', terms_accepted: true, phone: '0700300002', role: 'agent' },
     }).then(r => r.json());
     await db('leads').insert({ agent_id: reg.user.id, name: 'Audit Lead', phone: '0700300003', stage: 'new_inquiry', property_type: 'apartment' });
     await db.destroy();
@@ -79,7 +79,7 @@ test.describe('Responsive audit -- home page and all 6 dashboards', () => {
     const stamp = Date.now();
     const db = knex({ client: 'pg', connection: process.env.DATABASE_URL });
     const reg = await request.post('/api/auth/register', {
-      data: { name: 'Audit Landlord', email: `audit_landlord_${stamp}@example.com`, password: 'Omari9!Falcon2', phone: '0700300004', role: 'landlord' },
+      data: { name: 'Audit Landlord', email: `audit_landlord_${stamp}@example.com`, password: 'Omari9!Falcon2', terms_accepted: true, phone: '0700300004', role: 'landlord' },
     }).then(r => r.json());
     const [{ id: listingId }] = await db('listings').insert({
       slug: `audit-rental-${stamp}`, title: 'Audit Rental Unit', type: 'rent', county: 'Nairobi', town: 'Kilimani',
@@ -101,7 +101,7 @@ test.describe('Responsive audit -- home page and all 6 dashboards', () => {
     const stamp = Date.now();
     const db = knex({ client: 'pg', connection: process.env.DATABASE_URL });
     const reg = await request.post('/api/auth/register', {
-      data: { name: 'Audit Provider', email: `audit_provider_${stamp}@example.com`, password: 'Omari9!Falcon2', phone: '0700300006', role: 'provider', skills: ['plumbing'], hourly_rate: 1200, location: 'Nairobi' },
+      data: { name: 'Audit Provider', email: `audit_provider_${stamp}@example.com`, password: 'Omari9!Falcon2', terms_accepted: true, phone: '0700300006', role: 'provider', skills: ['plumbing'], hourly_rate: 1200, location: 'Nairobi' },
     }).then(r => r.json());
     await db('service_providers').where({ user_id: reg.user.id }).update({ verified: true, available: true });
     await db.destroy();
@@ -117,7 +117,7 @@ test.describe('Responsive audit -- home page and all 6 dashboards', () => {
     const stamp = Date.now();
     const db = knex({ client: 'pg', connection: process.env.DATABASE_URL });
     const reg = await request.post('/api/auth/register', {
-      data: { name: 'Audit Host', email: `audit_host_${stamp}@example.com`, password: 'Omari9!Falcon2', phone: '0700300007', role: 'host' },
+      data: { name: 'Audit Host', email: `audit_host_${stamp}@example.com`, password: 'Omari9!Falcon2', terms_accepted: true, phone: '0700300007', role: 'host' },
     }).then(r => r.json());
     await db('listings').insert({
       slug: `audit-stay-${stamp}`, title: 'Audit Stay Unit', type: 'stay', county: 'Nairobi', town: 'Westlands',
@@ -138,7 +138,7 @@ test.describe('Responsive audit -- home page and all 6 dashboards', () => {
     const email = `audit_admin_${stamp}@example.com`;
     const password = 'Omari9!Falcon2';
     const reg = await request.post('/api/auth/register', {
-      data: { name: 'Audit Admin', email, password, phone: '0700300008', role: 'buyer' },
+      data: { name: 'Audit Admin', email, password, terms_accepted: true, phone: '0700300008', role: 'buyer' },
     }).then(r => r.json());
     // 'admin' isn't in the public self-registration allowlist (server/routes/auth.js)
     // -- same reasoning/pattern as tests/e2e/dashboard-route-gating.spec.js's own

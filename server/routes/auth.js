@@ -26,7 +26,7 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 router.post('/register', async (req, res) => {
   try {
-    const { name, email, phone, password, role = 'buyer', license_number, agency_name, skills, hourly_rate, location } = req.body;
+    const { name, email, phone, password, role = 'buyer', license_number, agency_name, skills, hourly_rate, location, terms_accepted } = req.body;
     const allowedRoles = ['buyer', 'agent', 'landlord', 'provider', 'host'];
     if (!name || !email || !password) {
       return res.status(400).json({ error: 'name, email and password are required' });
@@ -70,8 +70,17 @@ router.post('/register', async (req, res) => {
     const existing = await db('users').where({ email }).first();
     if (existing) return res.status(409).json({ error: 'Email already registered' });
 
+    // Checked last, once every other reason to reject has already had its
+    // chance to give its own specific message -- a client-side checkbox is
+    // trivially bypassable by anyone calling this endpoint directly, so this
+    // is the one real, enforced gate, but it shouldn't mask a more useful
+    // "your password is too weak" or "that email doesn't exist" error.
+    if (terms_accepted !== true) {
+      return res.status(400).json({ error: 'You must accept the Terms of Service and Privacy Policy to create an account' });
+    }
+
     const hash = await bcrypt.hash(password, 12);
-    const [{ id }] = await db('users').insert({ name, email, phone, password_hash: hash, role }).returning('id');
+    const [{ id }] = await db('users').insert({ name, email, phone, password_hash: hash, role, terms_accepted_at: new Date() }).returning('id');
 
     if (role === 'agent') {
       try {
@@ -227,6 +236,8 @@ router.post('/reset-password', async (req, res) => {
   } catch (err) { reportError(err, { route: 'POST /api/auth/reset-password', userId: req.user?.id }); res.status(500).json({ error: err.message }); }
 });
 
+const GOOGLE_SIGNUP_PENDING_TTL = '15m';
+
 router.post('/google', async (req, res) => {
   try {
     if (!googleClient) {
@@ -243,17 +254,21 @@ router.post('/google', async (req, res) => {
     const { email, name } = payload;
     if (!email) return res.status(400).json({ error: 'Google account has no email' });
 
-    let user = await db('users').where({ email }).first();
+    const user = await db('users').where({ email }).first();
+
+    // No account yet -- this is a real signup, not a sign-in. We don't create
+    // the account here: Google never tells us a role, and silently defaulting
+    // one (as this endpoint used to) is exactly the "no real consent, no real
+    // choice" problem this was built to fix. Instead we hand back a short-
+    // lived, signed proof that we already verified this Google identity, and
+    // the frontend collects the role + consent in one follow-up screen before
+    // /google/complete actually creates the row.
     if (!user) {
-      const placeholderHash = await bcrypt.hash(crypto.randomBytes(32).toString('hex'), 12);
-      const [{ id }] = await db('users').insert({
-        name: name || email.split('@')[0],
-        email,
-        password_hash: placeholderHash,
-        role: 'buyer',
-        provider: 'google',
-      }).returning('id');
-      user = await db('users').where({ id }).first();
+      const pending_token = jwt.sign(
+        { email, name: name || email.split('@')[0], purpose: 'google_signup_pending' },
+        process.env.JWT_SECRET, { expiresIn: GOOGLE_SIGNUP_PENDING_TTL }
+      );
+      return res.json({ needs_setup: true, pending_token, name: name || email.split('@')[0], email });
     }
 
     if (user.suspended) {
@@ -268,6 +283,89 @@ router.post('/google', async (req, res) => {
   } catch (err) {
     reportError(err, { route: 'POST /api/auth/google', userId: req.user?.id });
     res.status(401).json({ error: 'Google sign-in failed: ' + err.message });
+  }
+});
+
+router.post('/google/complete', async (req, res) => {
+  try {
+    const { pending_token, role, phone, license_number, agency_name, skills, hourly_rate, location, terms_accepted } = req.body;
+    if (!pending_token) return res.status(400).json({ error: 'pending_token is required' });
+
+    let pendingPayload;
+    try {
+      pendingPayload = jwt.verify(pending_token, process.env.JWT_SECRET, { algorithms: ['HS256'] });
+    } catch {
+      return res.status(401).json({ error: 'This sign-up link has expired. Please continue with Google again.' });
+    }
+    if (pendingPayload.purpose !== 'google_signup_pending') {
+      return res.status(401).json({ error: 'Invalid sign-up token' });
+    }
+    const { email, name } = pendingPayload;
+
+    const allowedRoles = ['buyer', 'agent', 'landlord', 'provider', 'host'];
+    if (!allowedRoles.includes(role)) {
+      return res.status(400).json({ error: 'Invalid role' });
+    }
+    if (terms_accepted !== true) {
+      return res.status(400).json({ error: 'You must accept the Terms of Service and Privacy Policy to create an account' });
+    }
+    if (role === 'provider' && !phone) {
+      return res.status(400).json({ error: 'Phone number is required for service providers' });
+    }
+    if (phone && !isValidKenyanPhone(phone)) {
+      return res.status(400).json({ error: 'Please enter a valid Kenyan phone number' });
+    }
+
+    // Re-check rather than trust the earlier verification alone -- someone
+    // could sit on a 15-minute pending token while a different flow (or a
+    // retry) registers the same email first.
+    const existing = await db('users').where({ email }).first();
+    if (existing) return res.status(409).json({ error: 'Email already registered' });
+
+    const placeholderHash = await bcrypt.hash(crypto.randomBytes(32).toString('hex'), 12);
+    const [{ id }] = await db('users').insert({
+      name, email, phone: phone || null, password_hash: placeholderHash, role,
+      provider: 'google', terms_accepted_at: new Date(),
+    }).returning('id');
+
+    if (role === 'agent') {
+      try {
+        await db('agents').insert({ user_id: id, license_number: license_number || null, agency_name: agency_name || null });
+      } catch (e) {
+        console.error('Failed to create agent record:', e.message || e);
+      }
+    }
+
+    if (role === 'provider') {
+      try {
+        await db('service_providers').insert({
+          user_id: id,
+          name,
+          phone,
+          skills: JSON.stringify(Array.isArray(skills) ? skills : []),
+          location: location || null,
+          hourly_rate: hourly_rate || 0,
+          bio: null,
+          verified: false,
+          available: true,
+          jobs_completed: 0,
+          rating: 0,
+          subscription_tier: 'free'
+        });
+      } catch (e) {
+        console.error('Failed to create service provider record:', e.message || e);
+      }
+    }
+
+    const user = await db('users').where({ id }).select('id','name','email','phone','role','token_version').first();
+    const token = jwt.sign({ id: user.id, email: user.email, role: user.role, token_version: user.token_version || 0 },
+      process.env.JWT_SECRET, { expiresIn: process.env.JWT_EXPIRES_IN || '7d' });
+
+    delete user.token_version;
+    res.status(201).json({ token, user });
+  } catch (err) {
+    reportError(err, { route: 'POST /api/auth/google/complete', userId: req.user?.id });
+    res.status(500).json({ error: err.message });
   }
 });
 

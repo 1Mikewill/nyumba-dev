@@ -14,7 +14,7 @@ test.describe('Provider verification: real document upload and admin review', ()
     const db = knex({ client: 'pg', connection: process.env.DATABASE_URL });
     const email = `pv_upload_${Date.now()}@example.com`;
     const reg = await request.post('/api/auth/register', {
-      data: { name: 'Verify Upload Provider', email, password: 'Omari9!Falcon2', phone: '0700333111', role: 'provider' },
+      data: { name: 'Verify Upload Provider', email, password: 'Omari9!Falcon2', terms_accepted: true, phone: '0700333111', role: 'provider' },
     }).then(r => r.json());
     // Registering with role: 'provider' already auto-creates the
     // service_providers row (server/routes/auth.js) -- fetch its real id
@@ -53,7 +53,7 @@ test.describe('Provider verification: real document upload and admin review', ()
     const db = knex({ client: 'pg', connection: process.env.DATABASE_URL });
 
     const providerUser = await request.post('/api/auth/register', {
-      data: { name: 'Verify Review Provider', email: `pv_review_${Date.now()}@example.com`, password: 'Omari9!Falcon2', phone: '0700333222', role: 'provider' },
+      data: { name: 'Verify Review Provider', email: `pv_review_${Date.now()}@example.com`, password: 'Omari9!Falcon2', terms_accepted: true, phone: '0700333222', role: 'provider' },
     }).then(r => r.json());
     // Registering with role: 'provider' already auto-creates the
     // service_providers row (server/routes/auth.js) -- fetch its real id
@@ -71,7 +71,7 @@ test.describe('Provider verification: real document upload and admin review', ()
     const adminEmail = `pv_admin_${Date.now()}@example.com`;
     const adminPassword = 'Omari9!Falcon2';
     const adminReg = await request.post('/api/auth/register', {
-      data: { name: 'Verify Review Admin', email: adminEmail, password: adminPassword, phone: '0700333333' },
+      data: { name: 'Verify Review Admin', email: adminEmail, password: adminPassword, terms_accepted: true, phone: '0700333333' },
     }).then(r => r.json());
     await db('users').where({ id: adminReg.user.id }).update({ role: 'admin' });
     // requireAuth trusts the role embedded in the JWT payload at issue time

@@ -14,7 +14,7 @@ test.describe('Booking a specific catalog item from the public request modal', (
     test.setTimeout(60000);
     const hostEmail = `fac_item_host_${Date.now()}@example.com`;
     const hostReg = await request.post('/api/auth/register', {
-      data: { name: 'Facility Item Host', email: hostEmail, password: 'Omari9!Falcon2', phone: '0700777888', role: 'host' },
+      data: { name: 'Facility Item Host', email: hostEmail, password: 'Omari9!Falcon2', terms_accepted: true, phone: '0700777888', role: 'host' },
     }).then(r => r.json());
 
     const db = knex({ client: 'pg', connection: process.env.DATABASE_URL });
@@ -29,7 +29,7 @@ test.describe('Booking a specific catalog item from the public request modal', (
 
     const buyerEmail = `fac_item_buyer_${Date.now()}@example.com`;
     const buyerReg = await request.post('/api/auth/register', {
-      data: { name: 'Facility Item Buyer', email: buyerEmail, password: 'Omari9!Falcon2', phone: '0700999000' },
+      data: { name: 'Facility Item Buyer', email: buyerEmail, password: 'Omari9!Falcon2', terms_accepted: true, phone: '0700999000' },
     }).then(r => r.json());
 
     await page.goto('/');

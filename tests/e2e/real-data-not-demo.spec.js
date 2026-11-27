@@ -18,12 +18,12 @@ test.describe('Real data instead of the legacy PROPS demo list', () => {
 
     const email = `compare_test_${Date.now()}@example.com`;
     const reg = await request.post('/api/auth/register', {
-      data: { name: 'Compare Test', email, password: 'Omari9!Falcon2', phone: '0700999444' },
+      data: { name: 'Compare Test', email, password: 'Omari9!Falcon2', terms_accepted: true, phone: '0700999444' },
     }).then(r => r.json());
 
     const agentEmail = `compare_agent_${Date.now()}@example.com`;
     const agentReg = await request.post('/api/auth/register', {
-      data: { name: 'Compare Agent', email: agentEmail, password: 'Omari9!Falcon2', phone: '0700999555', role: 'agent' },
+      data: { name: 'Compare Agent', email: agentEmail, password: 'Omari9!Falcon2', terms_accepted: true, phone: '0700999555', role: 'agent' },
     }).then(r => r.json());
     const listingA = await request.post('/api/listings', {
       headers: { Authorization: `Bearer ${agentReg.token}` },
@@ -71,7 +71,7 @@ test.describe('Real data instead of the legacy PROPS demo list', () => {
     test.setTimeout(60000);
     const email = `saved_honest_${Date.now()}@example.com`;
     const reg = await request.post('/api/auth/register', {
-      data: { name: 'Saved Honest Test', email, password: 'Omari9!Falcon2', phone: '0700999666' },
+      data: { name: 'Saved Honest Test', email, password: 'Omari9!Falcon2', terms_accepted: true, phone: '0700999666' },
     }).then(r => r.json());
 
     await page.goto('/');
@@ -88,7 +88,7 @@ test.describe('Real data instead of the legacy PROPS demo list', () => {
     const db = knex({ client: 'pg', connection: process.env.DATABASE_URL });
     const agentEmail = `overlay_agent_${Date.now()}@example.com`;
     const agentReg = await request.post('/api/auth/register', {
-      data: { name: 'Overlay Agent', email: agentEmail, password: 'Omari9!Falcon2', phone: '0700999777', role: 'agent' },
+      data: { name: 'Overlay Agent', email: agentEmail, password: 'Omari9!Falcon2', terms_accepted: true, phone: '0700999777', role: 'agent' },
     }).then(r => r.json());
     const listing = await request.post('/api/listings', {
       headers: { Authorization: `Bearer ${agentReg.token}` },
@@ -124,11 +124,11 @@ test.describe('Real data instead of the legacy PROPS demo list', () => {
     const db = knex({ client: 'pg', connection: process.env.DATABASE_URL });
     const email = `rv_honest_${Date.now()}@example.com`;
     const reg = await request.post('/api/auth/register', {
-      data: { name: 'RV Honest Test', email, password: 'Omari9!Falcon2', phone: '0700999888' },
+      data: { name: 'RV Honest Test', email, password: 'Omari9!Falcon2', terms_accepted: true, phone: '0700999888' },
     }).then(r => r.json());
     const agentEmail = `rv_agent_${Date.now()}@example.com`;
     const agentReg = await request.post('/api/auth/register', {
-      data: { name: 'RV Agent', email: agentEmail, password: 'Omari9!Falcon2', phone: '0700999222', role: 'agent' },
+      data: { name: 'RV Agent', email: agentEmail, password: 'Omari9!Falcon2', terms_accepted: true, phone: '0700999222', role: 'agent' },
     }).then(r => r.json());
     const listing = await request.post('/api/listings', {
       headers: { Authorization: `Bearer ${agentReg.token}` },
