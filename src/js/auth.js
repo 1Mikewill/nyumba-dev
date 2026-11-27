@@ -188,6 +188,13 @@ export function updateNavAuthButton(){
   const btn = document.getElementById('nav-account-btn');
   if(btn){ btn.textContent = label; btn.onclick = loggedIn ? () => openAccountPanel() : () => navigate('signin'); }
 
+  // Homepage hero's 4th CTA -- previously always said "My Dashboard" even
+  // for a guest who had never signed up, where it silently just opened the
+  // sign-in page. Same loggedIn check as nav-account-btn above, kept
+  // honest about which it actually is.
+  const heroBtn = document.getElementById('hero-dashboard-btn');
+  if(heroBtn){ heroBtn.textContent = loggedIn ? 'My Dashboard' : 'Sign In'; heroBtn.onclick = loggedIn ? () => window.openDashboardForUser() : () => navigate('signin'); }
+
   const mBtn = document.getElementById('nav-account-btn-mobile');
   if(mBtn){
     mBtn.textContent = mobileLabel;
