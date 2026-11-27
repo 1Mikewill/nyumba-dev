@@ -30,12 +30,16 @@ test.describe('Find a Pro — location filter actually filters', () => {
       await page.goto('/');
       await page.evaluate(() => window.SP('services'));
       await page.locator('#svtab-providers').click();
-      await expect(page.getByText(`${marker} Nairobi Plumber`)).toBeVisible({ timeout: 10000 });
-      await expect(page.getByText(`${marker} Mombasa Plumber`)).toBeVisible();
+      // #g-svc (the Book tab's own boot-populated grid) renders through the
+      // same renderProviders() and can show the same provider -- scope to
+      // #g-provs, the real Providers tab grid this test is actually about.
+      const grid = page.locator('#g-provs');
+      await expect(grid.getByText(`${marker} Nairobi Plumber`)).toBeVisible({ timeout: 10000 });
+      await expect(grid.getByText(`${marker} Mombasa Plumber`)).toBeVisible();
 
       await page.selectOption('#prov-location-filter', 'Nairobi');
-      await expect(page.getByText(`${marker} Nairobi Plumber`)).toBeVisible();
-      await expect(page.getByText(`${marker} Mombasa Plumber`)).not.toBeVisible();
+      await expect(grid.getByText(`${marker} Nairobi Plumber`)).toBeVisible();
+      await expect(grid.getByText(`${marker} Mombasa Plumber`)).not.toBeVisible();
     } finally {
       await db.destroy();
     }

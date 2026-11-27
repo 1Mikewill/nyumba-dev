@@ -1,4 +1,5 @@
-import { describe, it, expect, beforeAll, beforeEach } from 'vitest';
+import { describe, it, expect, beforeAll, beforeEach, vi } from 'vitest';
+import dns from 'dns';
 import request from 'supertest';
 import { app } from './helpers/app.js';
 import { ensureTestSchema, truncateAll, db } from './helpers/db.js';
@@ -12,7 +13,18 @@ import { makeAuthedUser } from './helpers/auth.js';
 // jobs_completed incremented on real booking completion).
 
 beforeAll(async () => { await ensureTestSchema(); });
-beforeEach(async () => { await truncateAll(); });
+beforeEach(async () => {
+  // The one real POST /api/auth/register test below hits the live
+  // email-domain-verification check unless DNS is stubbed -- same reasoning
+  // and same stub as tests/auth.test.js (found this the hard way on the
+  // Agents branch: a real lookup against @example.com can legitimately come
+  // back "unavailable" rather than a clean pass/fail, a flaky 503 instead of
+  // the expected 201).
+  vi.restoreAllMocks();
+  vi.spyOn(dns.promises, 'resolveMx').mockResolvedValue([{ exchange: 'mail.example.test', priority: 10 }]);
+  vi.spyOn(dns.promises, 'lookup').mockResolvedValue({ address: '192.0.2.1', family: 4 });
+  await truncateAll();
+});
 
 async function makeProvider(overrides = {}) {
   const { user } = await makeAuthedUser({ role: 'provider' });
