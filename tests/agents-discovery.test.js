@@ -1,4 +1,5 @@
-import { describe, it, expect, beforeAll, beforeEach } from 'vitest';
+import { describe, it, expect, beforeAll, beforeEach, vi } from 'vitest';
+import dns from 'dns';
 import request from 'supertest';
 import { app } from './helpers/app.js';
 import { ensureTestSchema, truncateAll, db } from './helpers/db.js';
@@ -12,7 +13,18 @@ import { makeAuthedUser } from './helpers/auth.js';
 // any), and tier=luxury is derived from real listing prices.
 
 beforeAll(async () => { await ensureTestSchema(); });
-beforeEach(async () => { await truncateAll(); });
+beforeEach(async () => {
+  // The one real POST /api/auth/register test below hits the real
+  // email-domain-verification check (server/emailValidation.js), which
+  // makes a real DNS call unless stubbed -- same reasoning and same stub
+  // tests/auth.test.js already uses, needed here since @example.com has no
+  // real MX records and a real lookup can legitimately come back
+  // unavailable rather than just "doesn't exist", surfacing as a flaky 503.
+  vi.restoreAllMocks();
+  vi.spyOn(dns.promises, 'resolveMx').mockResolvedValue([{ exchange: 'mail.example.test', priority: 10 }]);
+  vi.spyOn(dns.promises, 'lookup').mockResolvedValue({ address: '192.0.2.1', family: 4 });
+  await truncateAll();
+});
 
 // makeAuthedUser({role:'agent'}) only creates the users row (role='agent')
 // -- it never creates the matching agents row, same as a real signup before
