@@ -539,14 +539,13 @@
 <div id="land" class="page"><div class="sec">
   <div class="st" style="margin-bottom:4px;">Land <span>&amp; Plots</span></div>
   <div class="ssub" style="margin-bottom:24px;">Residential, commercial &amp; agricultural land</div>
-  <div class="fb">
-    <div class="fc on" onclick="setF(this)">All</div>
-    <div class="fc" onclick="setF(this)">Residential</div>
-    <div class="fc" onclick="setF(this)">Commercial</div>
-    <div class="fc" onclick="setF(this)">Agricultural</div>
-    <div class="fc" onclick="setF(this)">Ready Title</div>
-    <div class="fc" onclick="setF(this)">Nairobi Area</div>
-    <div class="fc" onclick="setF(this)">Coast</div>
+  <div class="fb" id="land-filters">
+    <div class="fc on" onclick="filterLand(this,'')">All</div>
+    <div class="fc" onclick="filterLand(this,'Residential')">Residential</div>
+    <div class="fc" onclick="filterLand(this,'Commercial')">Commercial</div>
+    <div class="fc" onclick="filterLand(this,'Agricultural')">Agricultural</div>
+    <div class="fc" onclick="filterLand(this,'Mixed-use')">Mixed-use</div>
+    <div class="fc" onclick="filterLand(this,'Industrial')">Industrial</div>
   </div>
   <div class="pg" id="g-land"></div>
 </div></div>
