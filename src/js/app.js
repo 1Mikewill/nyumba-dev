@@ -3020,7 +3020,7 @@ window.openLandlordListPropertyModal = function(propertyId, title, county, town)
 };
 
 function abAddUnitType(){
-  AB_UNIT_TYPES.push({ id: AB_NEXT_ID++, unit_type:'', price:'', bedrooms:'', bathrooms:'1', size:'', features:'', deposit:'', unit_count:'', photos:[] });
+  AB_UNIT_TYPES.push({ id: AB_NEXT_ID++, unit_type:'', price:'', bedrooms:'', bathrooms:'1', size:'', features:'', deposit:'', unit_count:'', property_type:'', off_plan:false, photos:[] });
   abRenderUnitTypes();
 }
 window.abAddUnitType = abAddUnitType;
@@ -3076,6 +3076,11 @@ function abRenderUnitTypes(){
         +'<div class="fg"><label class="fl">Size</label><input class="fi" placeholder="e.g. 120 m²" value="'+escapeHtml(u.size)+'" oninput="abUpdateUnitType('+u.id+',\'size\',this.value)"></div>'
         +'<div class="fg"><label class="fl">How many units</label><input class="fi" type="number" min="1" placeholder="e.g. 5" value="'+escapeHtml(u.unit_count)+'" oninput="abUpdateUnitType('+u.id+',\'unit_count\',this.value)"></div>'
       +'</div>'
+      +'<div class="fg"><label class="fl">Property Type <span style="font-weight:400;color:var(--stone);">(optional)</span></label><select class="fs" onchange="abUpdateUnitType('+u.id+',\'property_type\',this.value)">'
+        +'<option value=""'+(!u.property_type?' selected':'')+'>Select type (optional)</option>'
+        +['Apartment','Villa','Townhouse','Maisonette','Bungalow','Penthouse'].map(function(v){ return '<option'+(u.property_type===v?' selected':'')+'>'+v+'</option>'; }).join('')
+      +'</select></div>'
+      +'<label style="display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--dark);margin-bottom:12px;cursor:pointer;"><input type="checkbox" '+(u.off_plan?'checked ':'')+'onchange="abUpdateUnitType('+u.id+',\'off_plan\',this.checked)"> This is an off-plan / pre-construction property</label>'
       +'<div class="fg"><label class="fl">Key Features (comma-separated)</label><input class="fi" placeholder="e.g. Swimming Pool, Generator, DSQ" value="'+escapeHtml(u.features)+'" oninput="abUpdateUnitType('+u.id+',\'features\',this.value)"></div>'
       +'<div class="fg"><label class="fl">Deposit (KES, rentals only — optional)</label><input class="fi" type="number" placeholder="leave blank to default to 2 months\' rent" value="'+escapeHtml(u.deposit)+'" oninput="abUpdateUnitType('+u.id+',\'deposit\',this.value)"></div>'
       +'<div class="fg"><label class="fl">Photos (up to 10)</label>'
@@ -3137,6 +3142,8 @@ async function submitBuilding(){
     };
     if(type==='stay') body.nightly_rate = parseFloat(unit.price);
     if(type==='rent' && unit.deposit) body.deposit_amount = parseFloat(unit.deposit);
+    if(unit.property_type) body.property_type = unit.property_type;
+    if(type==='buy' && unit.off_plan) body.off_plan = true;
     if(propertyId){ body.property_id = propertyId; body.unit_type = unit.unit_type.trim(); }
     return body;
   }
@@ -3654,10 +3661,14 @@ window.getSavedListingsCount = function() { return SAVED_LISTING_IDS.size + wish
 
 // Filter chip toggle (called 47+ times on every filter bar)
 // Chips on #prop-filters mix location names in with property-type/status
-// labels; only the ones that are real county names can be honestly wired to
-// the real county= filter today -- the rest stay visual-only rather than
-// pretend to filter something the backend doesn't support yet.
+// labels -- property_type and verified are now real, backend-filterable
+// columns too (see GET /api/listings), so only "Off-plan" stays off this bar
+// entirely: off-plan only means anything for type='buy', and this bar is
+// shared with 'rent' mode via the Buy/Rent toggle.
 var PROP_FILTER_COUNTIES = ['Nairobi','Mombasa','Kisumu'];
+var PROP_FILTER_TYPES = ['Apartment','Villa','Townhouse'];
+var PROPERTY_TYPE_FILTER = null;
+var PROPERTY_VERIFIED_FILTER = false;
 
 function setF(el){
   var bar=el.closest('.fb');
@@ -3668,10 +3679,12 @@ function setF(el){
     var label = el.textContent.trim();
     var mode = document.getElementById('tg-buy').classList.contains('on') ? 'buy' : 'rent';
     PROPERTY_COUNTY_FILTER = PROP_FILTER_COUNTIES.indexOf(label)!==-1 ? label : null;
+    PROPERTY_TYPE_FILTER = PROP_FILTER_TYPES.indexOf(label)!==-1 ? label : null;
+    PROPERTY_VERIFIED_FILTER = label === 'Verified ✓';
     var path = '/for-'+(mode==='buy'?'sale':'rent')+(PROPERTY_COUNTY_FILTER?'/'+slugifyCounty(PROPERTY_COUNTY_FILTER):'');
     if(window.location.pathname!==path) window.history.pushState({id:'properties',mode:mode,county:PROPERTY_COUNTY_FILTER}, '', path);
     updatePageMeta('properties', {mode:mode, county:PROPERTY_COUNTY_FILTER});
-    loadRealProperties(mode, PROPERTY_COUNTY_FILTER);
+    loadRealProperties(mode, PROPERTY_COUNTY_FILTER, {property_type:PROPERTY_TYPE_FILTER, verified:PROPERTY_VERIFIED_FILTER});
   }
 }
 
@@ -3812,21 +3825,23 @@ function applyAdv(){
   var maxp = (document.getElementById('adv-maxp')||{}).value;
   var bedsSel = (document.getElementById('adv-beds')||{}).value;
   var beds = (bedsSel && bedsSel!=='Any') ? bedsSel.replace('+','') : null;
+  var propType = (document.getElementById('adv-type')||{}).value || null;
+  var offPlan = (document.getElementById('adv-offplan')||{}).checked || false;
   var path = '/for-'+(mode==='buy'?'sale':'rent')+(PROPERTY_COUNTY_FILTER?'/'+slugifyCounty(PROPERTY_COUNTY_FILTER):'');
   if(window.location.pathname!==path) window.history.pushState({id:'properties',mode:mode,county:PROPERTY_COUNTY_FILTER}, '', path);
   updatePageMeta('properties', {mode:mode, county:PROPERTY_COUNTY_FILTER});
   T('Filters applied ✓');
   var w=document.getElementById('adv-wrap');
   if(w) w.style.display='none';
-  loadRealProperties(mode, PROPERTY_COUNTY_FILTER, {min_price:minp, max_price:maxp, beds:beds});
+  loadRealProperties(mode, PROPERTY_COUNTY_FILTER, {min_price:minp, max_price:maxp, beds:beds, property_type:propType, off_plan:offPlan});
 }
 
 // Clear advanced filters
 function clearAdv(){
-  ['adv-minp','adv-maxp','adv-avail'].forEach(function(id){
+  ['adv-minp','adv-maxp'].forEach(function(id){
     var e=document.getElementById(id);if(e)e.value='';
   });
-  ['adv-type','adv-beds','adv-loc','adv-src','adv-am','adv-near'].forEach(function(id){
+  ['adv-type','adv-beds','adv-loc'].forEach(function(id){
     var e=document.getElementById(id);if(e){
       e.selectedIndex=0;
       // selectedIndex doesn't fire 'change' on its own -- adv-loc's typeahead
@@ -3836,6 +3851,7 @@ function clearAdv(){
       e.dispatchEvent(new Event('change'));
     }
   });
+  var offPlanEl = document.getElementById('adv-offplan'); if(offPlanEl) offPlanEl.checked = false;
   T('Filters cleared');
   PROPERTY_COUNTY_FILTER = null;
   var mode = document.getElementById('tg-buy').classList.contains('on') ? 'buy' : 'rent';

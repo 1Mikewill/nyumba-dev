@@ -180,6 +180,14 @@ export async function initDB() {
     });
   }
 
+  // Lets a for-sale listing be marked as off-plan / pre-construction -- the
+  // Properties page's "Listing Source" filter used to offer this as a choice
+  // with nothing behind it (no column, nothing on the creation form ever set
+  // it), so it could never match a real listing.
+  if (await has('listings') && !await db.schema.hasColumn('listings', 'off_plan')) {
+    await db.schema.alterTable('listings', t => { t.boolean('off_plan').notNullable().defaultTo(false); });
+  }
+
   // A host's bookable extras (Sawela Resort's Spa, Go-Karting, a Conference
   // Room) -- deliberately a separate table from provider_services below, not
   // a repurposing of it: provider_services is an independent service
