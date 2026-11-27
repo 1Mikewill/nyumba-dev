@@ -1,5 +1,6 @@
 import 'dotenv/config';
 import { test, expect } from '@playwright/test';
+import knex from 'knex';
 
 // "Configure Stay Listing" used to always POST an empty body -- the button,
 // the endpoint and the schema (target_guest, wifi_speed_mbps, weekly/monthly
@@ -19,6 +20,11 @@ test.describe('Host Dashboard — stay configuration fields actually get saved',
       headers: { Authorization: `Bearer ${reg.token}` },
       data: { title: `${marker} Nomad Studio`, type: 'rent', county: 'Nairobi', town: 'Kilimani', price: 7000 },
     }).then(r => r.json());
+    // Freshly created listings start status='pending' -- GET
+    // /api/stays/ext/listings only ever returns status='live' rows.
+    const db = knex({ client: 'pg', connection: process.env.DATABASE_URL });
+    await db('listings').where({ id: listing.id }).update({ status: 'live' });
+    await db.destroy();
 
     await page.goto('/');
     await page.evaluate(token => localStorage.setItem('omari_token', token), reg.token);

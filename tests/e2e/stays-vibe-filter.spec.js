@@ -31,15 +31,19 @@ test.describe('Browse Stays — mood pills actually filter', () => {
     try {
       await page.goto('/');
       await page.evaluate(() => window.SP('stays'));
-      await expect(page.getByText(`${marker} Diani Beach Cottage`)).toBeVisible();
-      await expect(page.getByText(`${marker} Mara Safari Camp`)).toBeVisible();
+      // #g-home-stays' own boot-populated preview grid stays in the DOM
+      // regardless of which page is active, and can match the same listing --
+      // scope every assertion to #g-stays (the real Browse Stays grid).
+      const grid = page.locator('#g-stays');
+      await expect(grid.getByText(`${marker} Diani Beach Cottage`)).toBeVisible();
+      await expect(grid.getByText(`${marker} Mara Safari Camp`)).toBeVisible();
 
       await page.locator('#stays-panel-browse .fb .fc', { hasText: 'Beachfront' }).click();
-      await expect(page.getByText(`${marker} Diani Beach Cottage`)).toBeVisible();
-      await expect(page.getByText(`${marker} Mara Safari Camp`)).not.toBeVisible();
+      await expect(grid.getByText(`${marker} Diani Beach Cottage`)).toBeVisible();
+      await expect(grid.getByText(`${marker} Mara Safari Camp`)).not.toBeVisible();
 
       await page.locator('#stays-panel-browse .fb .fc', { hasText: 'All Stays' }).click();
-      await expect(page.getByText(`${marker} Mara Safari Camp`)).toBeVisible();
+      await expect(grid.getByText(`${marker} Mara Safari Camp`)).toBeVisible();
     } finally {
       await db.destroy();
     }
@@ -68,9 +72,10 @@ test.describe('Browse Stays — mood pills actually filter', () => {
     try {
       await page.goto('/');
       await page.evaluate(() => window.SP('stays'));
+      const grid = page.locator('#g-stays');
       await page.locator('#stays-panel-browse .fb .fc', { hasText: 'Under 10K/night' }).click();
-      await expect(page.getByText(`${marker} Budget Room`)).toBeVisible();
-      await expect(page.getByText(`${marker} Luxury Suite`)).not.toBeVisible();
+      await expect(grid.getByText(`${marker} Budget Room`)).toBeVisible();
+      await expect(grid.getByText(`${marker} Luxury Suite`)).not.toBeVisible();
     } finally {
       await db.destroy();
     }
