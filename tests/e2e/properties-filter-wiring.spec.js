@@ -32,17 +32,23 @@ test.describe('Properties — quick bar and advanced filters actually filter', (
 
     try {
       await page.goto('/for-sale');
-      await expect(page.getByText(`${marker} City Apartment`)).toBeVisible();
-      await expect(page.getByText(`${marker} Garden Villa`)).toBeVisible();
+      // #g-home's own boot-populated recent-listings grid stays in the DOM
+      // regardless of which page is active, and can show the same listing --
+      // scope every assertion to #g-props (the real Properties grid) so a
+      // strict-mode "resolved to 2 elements" doesn't come from that, not a
+      // real filter bug.
+      const grid = page.locator('#g-props');
+      await expect(grid.getByText(`${marker} City Apartment`)).toBeVisible();
+      await expect(grid.getByText(`${marker} Garden Villa`)).toBeVisible();
 
       await page.locator('#prop-filters .fc', { hasText: 'Apartment' }).click();
-      await expect(page.getByText(`${marker} City Apartment`)).toBeVisible();
-      await expect(page.getByText(`${marker} Garden Villa`)).not.toBeVisible();
+      await expect(grid.getByText(`${marker} City Apartment`)).toBeVisible();
+      await expect(grid.getByText(`${marker} Garden Villa`)).not.toBeVisible();
 
       await page.locator('#prop-filters .fc', { hasText: 'All' }).click();
       await page.locator('#prop-filters .fc', { hasText: 'Verified ✓' }).click();
-      await expect(page.getByText(`${marker} City Apartment`)).toBeVisible();
-      await expect(page.getByText(`${marker} Garden Villa`)).not.toBeVisible();
+      await expect(grid.getByText(`${marker} City Apartment`)).toBeVisible();
+      await expect(grid.getByText(`${marker} Garden Villa`)).not.toBeVisible();
     } finally {
       await db.destroy();
     }
@@ -70,13 +76,14 @@ test.describe('Properties — quick bar and advanced filters actually filter', (
 
     try {
       await page.goto('/for-sale');
+      const grid = page.locator('#g-props');
       await page.getByRole('button', { name: /Advanced Filters/i }).click();
       await page.selectOption('#adv-type', 'Villa');
       await page.locator('#adv-offplan').check();
       await page.getByRole('button', { name: 'Apply Filters' }).click();
 
-      await expect(page.getByText(`${marker} Off-Plan Villa`)).toBeVisible();
-      await expect(page.getByText(`${marker} Ready Villa`)).not.toBeVisible();
+      await expect(grid.getByText(`${marker} Off-Plan Villa`)).toBeVisible();
+      await expect(grid.getByText(`${marker} Ready Villa`)).not.toBeVisible();
     } finally {
       await db.destroy();
     }
