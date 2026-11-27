@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeAll, beforeEach, vi } from 'vitest';
+import dns from 'dns';
 import request from 'supertest';
 import jwt from 'jsonwebtoken';
 import { app } from './helpers/app.js';
@@ -19,6 +20,15 @@ vi.mock('google-auth-library', () => ({
 
 beforeAll(async () => { await ensureTestSchema(); });
 beforeEach(async () => {
+  // A couple of tests below seed an "existing user" via the real
+  // POST /api/auth/register, which hits the live email-domain-verification
+  // check unless DNS is stubbed -- same reasoning and same stub as
+  // tests/auth.test.js (found the hard way on a different branch: a real
+  // lookup against @example.com can legitimately come back "unavailable"
+  // rather than a clean pass/fail, a flaky 503 instead of the expected 201).
+  vi.restoreAllMocks();
+  vi.spyOn(dns.promises, 'resolveMx').mockResolvedValue([{ exchange: 'mail.example.test', priority: 10 }]);
+  vi.spyOn(dns.promises, 'lookup').mockResolvedValue({ address: '192.0.2.1', family: 4 });
   await truncateAll();
   nextPayload = { email: 'googleuser@example.com', name: 'Google User' };
 });
