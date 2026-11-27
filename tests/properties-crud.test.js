@@ -260,3 +260,26 @@ describe('GET /api/listings -- building_id filter and standalone listings stay u
     expect(res.body.data[0].building_title).toBe('Greenview');
   });
 });
+
+describe('GET /api/listings -- zoning filter (Land & Plots page)', () => {
+  it('zoning filters to only listings with that exact Land Use/Zoning value', async () => {
+    const { user } = await makeAuthedUser({ role: 'agent' });
+    await makeListing(user.id, { type: 'land', zoning: 'Residential' });
+    await makeListing(user.id, { type: 'land', zoning: 'Agricultural' });
+
+    const res = await request(app).get('/api/listings?type=land&zoning=Residential');
+    expect(res.status).toBe(200);
+    expect(res.body.data).toHaveLength(1);
+    expect(res.body.data[0].zoning).toBe('Residential');
+  });
+
+  it('with no zoning filter, listings of every zoning value come back', async () => {
+    const { user } = await makeAuthedUser({ role: 'agent' });
+    await makeListing(user.id, { type: 'land', zoning: 'Residential' });
+    await makeListing(user.id, { type: 'land', zoning: 'Commercial' });
+
+    const res = await request(app).get('/api/listings?type=land');
+    expect(res.status).toBe(200);
+    expect(res.body.data).toHaveLength(2);
+  });
+});

@@ -64,7 +64,7 @@ const uploadVerificationDoc = multer({
 // GET /api/listings
 router.get('/', async (req, res) => {
   try {
-    const { type, county, min_price, max_price, beds, q, featured, building_id, limit = 50, offset = 0 } = req.query;
+    const { type, county, min_price, max_price, beds, zoning, q, featured, building_id, limit = 50, offset = 0 } = req.query;
     // Left join, not inner: property_id is null for every standalone listing
     // (the overwhelming majority today), and an inner join would silently
     // drop them from every search result. building_id is this filter's own
@@ -82,6 +82,7 @@ router.get('/', async (req, res) => {
     if (min_price)    query = query.where('l.price', '>=', Number(min_price));
     if (max_price)    query = query.where('l.price', '<=', Number(max_price));
     if (beds)         query = query.where('l.bedrooms', '>=', Number(beds));
+    if (zoning)       query = query.where('l.zoning', zoning);
     if (featured)     query = query.where('l.featured', true);
     if (building_id)  query = query.where('l.property_id', building_id);
     if (q) {

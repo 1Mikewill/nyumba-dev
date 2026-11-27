@@ -278,6 +278,7 @@ export async function loadListingsGrid(gridId, mode, county, extra, emptyNoun){
       if(extra.min_price) qs += '&min_price='+encodeURIComponent(extra.min_price);
       if(extra.max_price) qs += '&max_price='+encodeURIComponent(extra.max_price);
       if(extra.beds)      qs += '&beds='+encodeURIComponent(extra.beds);
+      if(extra.zoning)    qs += '&zoning='+encodeURIComponent(extra.zoning);
     }
     var res = await fetch('/api/listings?'+qs);
     var data = res.ok ? await res.json() : {data:[]};

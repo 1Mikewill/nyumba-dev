@@ -3675,6 +3675,18 @@ function setF(el){
   }
 }
 
+// Land's own filter bar, not generic setF() -- unlike Properties' quick bar,
+// every pill here is a real listings.zoning value (Land Use/Zoning on the Add
+// Land Listing form), so this can filter #g-land directly instead of just
+// toggling .on and doing nothing.
+function filterLand(el, zoning) {
+  var bar = el.closest('.fb');
+  if (bar) bar.querySelectorAll('.fc').forEach(function(c){ c.classList.remove('on'); });
+  el.classList.add('on');
+  loadListingsGrid('g-land', 'land', null, zoning ? {zoning:zoning} : null, 'land parcels');
+}
+window.filterLand = filterLand;
+
 // ── Browse by county directory (all 47 Kenya counties) ─────────────────────
 const COUNTY_DIRECTORY = [
   { county:'Baringo', towns:['Kabarnet','Eldama Ravine'] },
