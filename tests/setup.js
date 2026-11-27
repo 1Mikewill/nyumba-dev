@@ -16,12 +16,26 @@ if (!/test/i.test(testDatabaseName)) {
 // Local development commonly has DATABASE_URL pointed at the real database,
 // so keep refusing identical targets there. CI provisions an isolated
 // omari_test database and intentionally uses it for both URLs.
-if (process.env.CI !== 'true' && configuredDatabaseUrl &&
-  configuredDatabaseUrl.host === testDatabaseUrl.host &&
-  configuredDatabaseUrl.pathname === testDatabaseUrl.pathname) {
-  throw new Error('DATABASE_URL and TEST_DATABASE_URL point to the same database; refusing to run destructive tests.');
+//
+// The __OMARI_TEST_DB_SWAPPED guard: this file reruns once per test file,
+// but under vitest.config.js's poolOptions.forks.singleFork (added to work
+// around a tinypool/Node24 bug, see that file's own comment), every file
+// now shares one real OS process -- and process.env is real process-level
+// state, not something vitest's per-file isolation resets. Without this
+// flag, file 1's own DATABASE_URL swap below leaks into file 2's run, file
+// 2 sees DATABASE_URL already equal to TEST_DATABASE_URL, and mistakes its
+// own prior work for the exact misconfiguration this check exists to catch
+// -- confirmed by direct reproduction: every file after the first failed
+// with this same throw the moment singleFork shipped.
+if (!process.env.__OMARI_TEST_DB_SWAPPED) {
+  if (process.env.CI !== 'true' && configuredDatabaseUrl &&
+    configuredDatabaseUrl.host === testDatabaseUrl.host &&
+    configuredDatabaseUrl.pathname === testDatabaseUrl.pathname) {
+    throw new Error('DATABASE_URL and TEST_DATABASE_URL point to the same database; refusing to run destructive tests.');
+  }
+  process.env.DATABASE_URL = process.env.TEST_DATABASE_URL;
+  process.env.__OMARI_TEST_DB_SWAPPED = '1';
 }
-process.env.DATABASE_URL = process.env.TEST_DATABASE_URL;
 process.env.JWT_SECRET = process.env.JWT_SECRET || 'test-only-jwt-secret-not-used-in-production';
 
 const { db } = await import('../server/db.js');
@@ -60,3 +74,28 @@ if (typeof global.fetch === 'function') {
   const { vi } = await import('vitest');
   vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, text: async () => '' })));
 }
+
+// Snapshot process.env right after this file's own setup above, and restore
+// it once this test file's own suite finishes. Needed for the same reason as
+// __OMARI_TEST_DB_SWAPPED above: under singleFork, every test file shares one
+// real OS process, so process.env is real, persistent state -- several test
+// files set their own feature flag at module scope assuming "I get my own
+// fresh process" (e.g. tests/payouts.test.js, tests/booking-refunds.test.js,
+// and tests/notifications.test.js all set PAYOUTS_ENABLED/REFUNDS_ENABLED =
+// 'true' at import time), which would otherwise leak into every file that
+// runs afterward. Confirmed by direct reproduction: tests/payouts-disabled.
+// test.js and tests/refunds-disabled.test.js -- which specifically assert
+// the real shipped default (those flags left unset) -- failed once a file
+// that sets them ran earlier in the same process. Restoring in afterAll
+// (registered last here, so it runs last -- afterAll hooks unwind in
+// reverse registration order) undoes exactly what this one file's own tests
+// changed, without touching the DATABASE_URL/JWT_SECRET/rate-limit baseline
+// this same setup already established above.
+const envSnapshotForThisFile = { ...process.env };
+const { afterAll } = await import('vitest');
+afterAll(() => {
+  for (const key of Object.keys(process.env)) {
+    if (!(key in envSnapshotForThisFile)) delete process.env[key];
+  }
+  Object.assign(process.env, envSnapshotForThisFile);
+});
