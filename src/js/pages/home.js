@@ -277,7 +277,7 @@ export function renderHomePage() {
         <div class="cn">Buyer &amp; Renter</div>
         <ul class="pcb">
           <li>Search &amp; save properties</li>
-          <li>Price-drop alerts</li>
+          <li>Post property requests</li>
           <li>Message agents &amp; hosts</li>
         </ul>
         <button class="btn bg" onclick="SP('properties')">Browse Properties →</button>
