@@ -207,6 +207,17 @@ nav{position:fixed;top:0;left:0;right:0;z-index:300;background:var(--nav-bg);bac
 .cc-photo{padding:0;overflow:hidden;}
 .cc-photo-img{width:100%;height:120px;object-fit:cover;display:block;}
 .cc-photo-body{padding:16px;}
+/* Real listing/provider photos (src/js/home-card-photos.js): two stacked
+   layers crossfade inside a frame the same 120px tall as the single static
+   photo it wraps. A service card's icon sits underneath and shows until a
+   photo has loaded over it. */
+.cc-photo-frame{position:relative;height:120px;overflow:hidden;background:var(--sur2);}
+.cc-photo-frame .cc-photo-img{position:absolute;inset:0;height:100%;opacity:0;transition:opacity .7s ease;}
+.cc-photo-frame .cc-photo-img.on{opacity:1;}
+.cc-svc-icon{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:30px;}
+@media (prefers-reduced-motion: reduce){
+  .cc-photo-frame .cc-photo-img{transition:none;}
+}
 .cn{font-weight:600;font-size:13px;color:var(--text);margin-bottom:3px;}
 .cct{font-size:11px;color:var(--stone);}
 .pcg{display:grid;grid-template-columns:repeat(5,1fr);gap:13px;margin-bottom:48px;}

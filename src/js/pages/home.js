@@ -103,6 +103,7 @@
 //           shipped was out of scope for this pass).
 
 import { skillsByCategory } from '../service-skills.js';
+import { initHomeCardPhotos } from '../home-card-photos.js';
 
 export function renderHomePage() {
   const root = document.getElementById('home');
@@ -188,10 +189,10 @@ export function renderHomePage() {
   <div class="sec">
     <div class="shdr"><div><div class="st">Browse by <span>category</span></div><div class="ssub">Everything you need in one platform</div></div></div>
     <div class="cg">
-      <div class="cc cc-photo" onclick="SP('properties');setTgl('buy')"><img class="cc-photo-img" src="/category-buy.jpg" alt="" loading="lazy"><div class="cc-photo-body"><div class="cn">Buy Property</div><div class="cct"><span data-platform-stat="buy">—</span> listings</div></div></div>
-      <div class="cc cc-photo" onclick="SP('properties');setTgl('rent')"><img class="cc-photo-img" src="/category-rent.jpg" alt="" loading="lazy"><div class="cc-photo-body"><div class="cn">Rent Property</div><div class="cct"><span data-platform-stat="rent">—</span> listings</div></div></div>
-      <div class="cc cc-photo" onclick="SP('stays')"><img class="cc-photo-img" src="/category-stay.jpg" alt="" loading="lazy"><div class="cc-photo-body"><div class="cn">BnB &amp; Stays</div><div class="cct"><span data-platform-stat="stay">—</span> listings</div></div></div>
-      <div class="cc cc-photo" onclick="SP('land')"><img class="cc-photo-img" src="/category-land.jpg" alt="" loading="lazy"><div class="cc-photo-body"><div class="cn">Land &amp; Plots</div><div class="cct"><span data-platform-stat="land">—</span> listings</div></div></div>
+      <div class="cc cc-photo" data-card-photos="buy" onclick="SP('properties');setTgl('buy')"><img class="cc-photo-img" src="/category-buy.jpg" alt="" loading="lazy"><div class="cc-photo-body"><div class="cn">Buy Property</div><div class="cct"><span data-platform-stat="buy">—</span> listings</div></div></div>
+      <div class="cc cc-photo" data-card-photos="rent" onclick="SP('properties');setTgl('rent')"><img class="cc-photo-img" src="/category-rent.jpg" alt="" loading="lazy"><div class="cc-photo-body"><div class="cn">Rent Property</div><div class="cct"><span data-platform-stat="rent">—</span> listings</div></div></div>
+      <div class="cc cc-photo" data-card-photos="stay" onclick="SP('stays')"><img class="cc-photo-img" src="/category-stay.jpg" alt="" loading="lazy"><div class="cc-photo-body"><div class="cn">BnB &amp; Stays</div><div class="cct"><span data-platform-stat="stay">—</span> listings</div></div></div>
+      <div class="cc cc-photo" data-card-photos="land" onclick="SP('land')"><img class="cc-photo-img" src="/category-land.jpg" alt="" loading="lazy"><div class="cc-photo-body"><div class="cn">Land &amp; Plots</div><div class="cct"><span data-platform-stat="land">—</span> listings</div></div></div>
       <div class="cc" onclick="SP('map-search')"><div class="ci">🗺️</div><div class="cn">Map Search</div><div class="cct">Search by location</div></div>
       <div class="cc" onclick="SP('requests')"><div class="ci">🔔</div><div class="cn">Property Requests</div><div class="cct">Tell agents what you need</div></div>
       <div class="cc" onclick="SP('list-property')"><div class="ci">➕</div><div class="cn">List a Property</div><div class="cct">From KES 3,500/mo</div></div>
@@ -210,7 +211,7 @@ export function renderHomePage() {
           'Events & Home Life': 'Catering, moving, tutoring &amp; more',
           'Tech & Vehicles': 'IT support &amp; vehicle mechanics',
         };
-        return skillsByCategory().map(g => `<div class="cc" onclick="openServicesCategory('${g.category}')"><div class="ci">${g.skills[0].icon}</div><div class="cn">${g.category}</div><div class="cct">${blurbs[g.category] || ''}</div></div>`).join('');
+        return skillsByCategory().map(g => `<div class="cc" data-service-category="${g.category.replace(/&/g, '&amp;')}" onclick="openServicesCategory('${g.category}')"><div class="ci">${g.skills[0].icon}</div><div class="cn">${g.category}</div><div class="cct">${blurbs[g.category] || ''}</div></div>`).join('');
       })()}
     </div>
 
@@ -331,4 +332,8 @@ export function renderHomePage() {
   // a general promo-banner system. Needs its own code edit next season.
   const seasonEl = document.getElementById('hseason-banner');
   if (seasonEl && new Date().getMonth() === 11) seasonEl.style.display = '';
+
+  // Real listing/provider photos on the category and service cards -- see
+  // home-card-photos.js. Fetches nothing until the cards are near the viewport.
+  initHomeCardPhotos();
 }
