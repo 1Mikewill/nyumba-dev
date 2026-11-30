@@ -96,15 +96,27 @@ nav{position:fixed;top:0;left:0;right:0;z-index:300;background:var(--nav-bg);bac
    consistent set, without changing .bgo's hover everywhere else it's used
    on the site (e.g. "List a Property", "Learn More"). */
 .hbtns .bgo:hover{background:var(--dark);color:var(--gold);}
+/* My Dashboard / Sign In: the one hero button that's about the visitor's own
+   account, so it gets its own look -- cream with a gold ring -- instead of
+   blending into the gold row beside it. Fixed colours, not theme variables,
+   since the hero is dark in both themes. */
+.hero-dash-btn{background:var(--cream);color:var(--dark);border:2px solid var(--gold);box-shadow:0 0 0 4px rgba(200,168,75,.18);font-weight:700;}
+.hero-dash-btn:hover{background:var(--gold);color:var(--dark);transform:translateY(-1px);}
 .hg{background:rgba(255,255,255,.1);color:var(--cream);border:1px solid rgba(255,255,255,.15);}.hg:hover{background:rgba(255,255,255,.18);}
 .hsc{max-width:680px;}
-.hstabs{display:flex;gap:4px;margin-bottom:10px;flex-wrap:wrap;}
+.hstabs{display:inline-flex;gap:2px;margin-bottom:12px;padding:4px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14);border-radius:12px;flex-wrap:wrap;max-width:100%;}
 /* padding bumped from 8px 16px: measured at 75x33px on a real phone
    viewport, short of the ~48px touch-target height every competitor
    benchmarked for this (Airbnb, Rightmove, Redfin) actually ships. */
-.hstab{background:rgba(255,255,255,.08);color:var(--sl);font-size:12.5px;font-weight:600;padding:15px 18px;border-radius:8px;cursor:pointer;transition:all .15s;}
-.hstab.on{background:var(--gold);color:var(--text);}
+.hstab{background:transparent;border:none;font-family:inherit;color:var(--sl);font-size:12.5px;font-weight:600;padding:0 16px;min-height:44px;border-radius:9px;cursor:pointer;transition:all .15s;}
+.hstab.on{background:var(--gold);color:var(--dark);}
 .hstab:hover:not(.on){background:rgba(255,255,255,.16);color:var(--cream);}
+/* Phones: five equal segments on one line instead of wrapping "Land" onto a
+   second row. Still 44px tall for touch. */
+@media (max-width:560px){
+  .hstabs{display:flex;flex-wrap:nowrap;width:100%;}
+  .hstab{flex:1 1 0;min-width:0;padding:0 4px;font-size:12px;white-space:nowrap;}
+}
 /* Popular-county quick-browse row, sitting between the mode tabs and the
    search bar -- deliberately one step quieter than .hstab (lighter glass,
    smaller type) so it reads as a secondary refinement, not a second set of
@@ -135,7 +147,7 @@ nav{position:fixed;top:0;left:0;right:0;z-index:300;background:var(--nav-bg);bac
 .sdv{width:1px;height:24px;background:var(--bdr);}
 .ssel{border:none;outline:none;font-family:'DM Sans',sans-serif;font-size:12.5px;font-weight:500;color:var(--text);background:transparent;cursor:pointer;padding:0 7px;}
 .hsts{display:flex;gap:40px;margin-top:36px;}
-.hsv{font-family:'Playfair Display',serif;font-size:28px;font-weight:700;color:var(--cream);line-height:1;margin-bottom:3px;}
+.hsv{font-family:'Playfair Display',serif;font-size:19px;font-weight:700;color:var(--cream);line-height:1.15;margin-bottom:3px;}
 .hsl{font-size:11.5px;color:var(--sl);}
 .sec{padding:60px 36px;max-width:1200px;margin:0 auto;}
 .shdr{display:flex;align-items:flex-end;justify-content:space-between;margin-bottom:28px;}
@@ -1720,7 +1732,7 @@ body.host-mode #ft { display: none !important; }
   .sbar input { font-size:13px; }
   .ssel { font-size:11px; padding:0 5px; }
   .hsts { gap:24px; margin-top:24px; flex-direction:column; }
-  .hsv { font-size:24px; }
+  .hsv { font-size:18px; }
   .hsl { font-size:10px; }
   .sec { padding:32px 16px; }
   .st { font-size:24px; }
@@ -1890,7 +1902,7 @@ body.host-mode #ft { display: none !important; }
   .sbar input { font-size:12px; }
   .ssel { font-size:10px; padding:0 4px; }
   .hsts { gap:16px; margin-top:16px; }
-  .hsv { font-size:20px; margin-bottom:2px; }
+  .hsv { font-size:16px; margin-bottom:2px; }
   .hsl { font-size:9px; }
   .sec { padding:24px 12px; }
   .st { font-size:20px; margin-bottom:8px; }
@@ -2073,7 +2085,7 @@ body.host-mode #ft { display: none !important; }
   .hsub { font-size:11px; margin-bottom:14px; }
   .sbar { padding:4px 4px 4px 10px; gap:5px; }
   .hsts { gap:12px; margin-top:12px; }
-  .hsv { font-size:18px; }
+  .hsv { font-size:15px; }
   .sec { padding:18px 10px; }
   .st { font-size:18px; }
   .pg { gap:9px; }

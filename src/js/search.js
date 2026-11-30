@@ -94,10 +94,10 @@ export async function runGlobalSearch(query, opts) {
   const properties = rows.filter(r => r.type !== 'stay');
   const stays = rows.filter(r => r.type === 'stay');
 
-  // A category tab is always active (HERO_MODE defaults to 'buy', there's no
-  // "all types" tab) -- so exactly one of Properties/Stays is ever relevant
-  // once `opts.type` is set, and showing the other as a permanently-empty
-  // section would just be confusing rather than honest.
+  // With a specific type picked on the hero's search switch, exactly one of
+  // Properties/Stays is relevant, and showing the other as a permanently-
+  // empty section would just be confusing rather than honest. With "All"
+  // (no type), both show.
   const propSectionEl = document.getElementById('search-properties-section');
   const staysSectionEl = document.getElementById('search-stays-section');
   if (propSectionEl)  propSectionEl.style.display  = opts.type === 'stay' ? 'none' : '';
