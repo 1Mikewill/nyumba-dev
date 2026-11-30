@@ -506,10 +506,7 @@
         <div class="adv-item"><label>Property Type</label><select id="adv-type"><option value="">Any Type</option><option>Apartment</option><option>Villa</option><option>Townhouse</option><option>Maisonette</option><option>Bungalow</option><option>Penthouse</option></select></div>
         <div class="adv-item"><label>Min Bedrooms</label><select id="adv-beds"><option value="">Any</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5+</option></select></div>
         <div class="adv-item"><label>Location</label><select id="adv-loc"><option value="">Any Location</option><option>Baringo</option><option>Bomet</option><option>Bungoma</option><option>Busia</option><option>Elgeyo-Marakwet</option><option>Embu</option><option>Garissa</option><option>Homa Bay</option><option>Isiolo</option><option>Kajiado</option><option>Kakamega</option><option>Kericho</option><option>Kiambu</option><option>Kilifi</option><option>Kirinyaga</option><option>Kisii</option><option>Kisumu</option><option>Kitui</option><option>Kwale</option><option>Laikipia</option><option>Lamu</option><option>Machakos</option><option>Makueni</option><option>Mandera</option><option>Marsabit</option><option>Meru</option><option>Migori</option><option>Mombasa</option><option>Murang'a</option><option>Nairobi</option><option>Nakuru</option><option>Nandi</option><option>Narok</option><option>Nyamira</option><option>Nyandarua</option><option>Nyeri</option><option>Samburu</option><option>Siaya</option><option>Taita-Taveta</option><option>Tana River</option><option>Tharaka-Nithi</option><option>Trans-Nzoia</option><option>Turkana</option><option>Uasin Gishu</option><option>Vihiga</option><option>Wajir</option><option>West Pokot</option></select></div>
-        <div class="adv-item"><label>Listing Source</label><select id="adv-src"><option value="">Agent &amp; Owner</option><option>Agent Listed</option><option>Owner Listed</option><option>Off-plan / New Build</option></select></div>
-        <div class="adv-item"><label>Amenities</label><select id="adv-am"><option value="">Any</option><option>Swimming Pool</option><option>Generator</option><option>Gated Estate</option><option>DSQ / BQ</option><option>Solar Panels</option></select></div>
-        <div class="adv-item"><label>Availability (Rent)</label><input type="date" id="adv-avail"></div>
-        <div class="adv-item"><label>Include Nearby Areas</label><select id="adv-near"><option>No</option><option>+5km radius</option><option>+10km radius</option></select></div>
+        <div class="adv-item" style="display:flex;align-items:flex-end;"><label style="display:flex;align-items:center;gap:8px;cursor:pointer;"><input type="checkbox" id="adv-offplan"> Off-plan / pre-construction only</label></div>
       </div>
       <div style="display:flex;gap:8px;">
         <button class="btn bp" style="font-size:12.5px;" onclick="applyAdv()">Apply Filters</button>
@@ -520,14 +517,13 @@
   </div>
   <div class="fb" id="prop-filters">
     <div class="fc on" onclick="setF(this)">All</div>
-    <div class="fc" onclick="setF(this)">Apartments</div>
-    <div class="fc" onclick="setF(this)">Villas</div>
-    <div class="fc" onclick="setF(this)">Townhouses</div>
+    <div class="fc" onclick="setF(this)">Apartment</div>
+    <div class="fc" onclick="setF(this)">Villa</div>
+    <div class="fc" onclick="setF(this)">Townhouse</div>
     <div class="fc" onclick="setF(this)">Nairobi</div>
     <div class="fc" onclick="setF(this)">Mombasa</div>
     <div class="fc" onclick="setF(this)">Kisumu</div>
     <div class="fc" onclick="setF(this)">Verified ✓</div>
-    <div class="fc" onclick="setF(this)">Off-plan</div>
   </div>
   <div class="pg" id="g-props"></div>
 </div></div>
@@ -539,14 +535,13 @@
 <div id="land" class="page"><div class="sec">
   <div class="st" style="margin-bottom:4px;">Land <span>&amp; Plots</span></div>
   <div class="ssub" style="margin-bottom:24px;">Residential, commercial &amp; agricultural land</div>
-  <div class="fb">
-    <div class="fc on" onclick="setF(this)">All</div>
-    <div class="fc" onclick="setF(this)">Residential</div>
-    <div class="fc" onclick="setF(this)">Commercial</div>
-    <div class="fc" onclick="setF(this)">Agricultural</div>
-    <div class="fc" onclick="setF(this)">Ready Title</div>
-    <div class="fc" onclick="setF(this)">Nairobi Area</div>
-    <div class="fc" onclick="setF(this)">Coast</div>
+  <div class="fb" id="land-filters">
+    <div class="fc on" onclick="filterLand(this,'')">All</div>
+    <div class="fc" onclick="filterLand(this,'Residential')">Residential</div>
+    <div class="fc" onclick="filterLand(this,'Commercial')">Commercial</div>
+    <div class="fc" onclick="filterLand(this,'Agricultural')">Agricultural</div>
+    <div class="fc" onclick="filterLand(this,'Mixed-use')">Mixed-use</div>
+    <div class="fc" onclick="filterLand(this,'Industrial')">Industrial</div>
   </div>
   <div class="pg" id="g-land"></div>
 </div></div>
@@ -558,14 +553,13 @@
 <div id="agents" class="page"><div class="sec">
   <div class="st" style="margin-bottom:4px;">Find <span>Agents</span></div>
   <div class="ssub" style="margin-bottom:24px;">Verified real estate professionals across Kenya</div>
-  <div class="fb">
-    <div class="fc on" onclick="setF(this)">All</div>
-    <div class="fc" onclick="setF(this)">Nairobi</div>
-    <div class="fc" onclick="setF(this)">Mombasa</div>
-    <div class="fc" onclick="setF(this)">Kisumu</div>
-    <div class="fc" onclick="setF(this)">Nakuru</div>
-    <div class="fc" onclick="setF(this)">Top Rated</div>
-    <div class="fc" onclick="setF(this)">Luxury</div>
+  <div class="fb" id="agents-filters">
+    <div class="fc on" onclick="filterAgents(this)">All</div>
+    <div class="fc" onclick="filterAgents(this)">Nairobi</div>
+    <div class="fc" onclick="filterAgents(this)">Mombasa</div>
+    <div class="fc" onclick="filterAgents(this)">Kisumu</div>
+    <div class="fc" onclick="filterAgents(this)">Nakuru</div>
+    <div class="fc" onclick="filterAgents(this)">Luxury</div>
   </div>
   <div class="agd" id="g-agents"></div>
 </div></div>
@@ -822,7 +816,8 @@
       <div class="logo" style="justify-content:center;margin-bottom:5px;"><img src="/omari-logo-full.png" alt="OMARI Platform" style="height:32px;width:auto;"></div>
       <div style="font-size:13px;color:var(--stone);">Sign in to your account</div>
     </div>
-    <div id="google-signin-btn" style="display:flex;justify-content:center;margin-bottom:10px;"></div>
+    <div id="google-signin-btn" style="display:flex;justify-content:center;margin-bottom:6px;"></div>
+    <p style="text-align:center;font-size:11px;color:var(--stone);margin-bottom:10px;">By continuing, you agree to our <a href="#" style="color:var(--gm);" onclick="openTermsOfService();return false;">Terms of Service</a> and <a href="#" style="color:var(--gm);" onclick="openPrivacyPolicy();return false;">Privacy Policy</a>.</p>
     <div class="odv"><span>or</span></div>
     <div class="fg"><label class="fl">Email</label><input class="fi" id="si-email" type="email" placeholder="you@example.com"></div>
     <div class="fg">
@@ -879,18 +874,41 @@
       <div class="logo" style="justify-content:center;margin-bottom:5px;"><img src="/omari-logo-full.png" alt="OMARI Platform" style="height:32px;width:auto;"></div>
       <div style="font-size:13px;color:var(--stone);">Create your OMARI account</div>
     </div>
+    <div id="google-signup-btn" style="display:flex;justify-content:center;margin-bottom:6px;"></div>
+    <p style="text-align:center;font-size:11px;color:var(--stone);margin-bottom:10px;">By continuing, you agree to our <a href="#" style="color:var(--gm);" onclick="openTermsOfService();return false;">Terms of Service</a> and <a href="#" style="color:var(--gm);" onclick="openPrivacyPolicy();return false;">Privacy Policy</a>.</p>
+    <div class="odv"><span>or</span></div>
     <div class="fg"><label class="fl">Full Name</label><input class="fi" id="su-name" type="text" placeholder="Jane Doe"></div>
     <div class="fg"><label class="fl">Email</label><input class="fi" id="su-email" type="email" placeholder="you@example.com"></div>
     <div class="fg"><label class="fl">Phone</label><input class="fi" id="su-phone" type="tel" placeholder="07xx xxx xxx"></div>
     <div class="fg"><label class="fl">Role</label><select class="fi" id="su-role" onchange="toggleAgentFields(this.value)"><option value="buyer">User</option><option value="agent">Agent</option><option value="landlord">Landlord</option><option value="provider">Service Provider</option><option value="host">Host (Hotel / Corporate Stays)</option></select></div>
     <div class="fg agent-only" style="display:none;"><label class="fl">Licence Number</label><input class="fi" id="su-license" type="text" placeholder="Licence #"></div>
     <div class="fg agent-only" style="display:none;"><label class="fl">Agency Name</label><input class="fi" id="su-agency" type="text" placeholder="Agency Ltd"></div>
+    <div class="fg agent-only" style="display:none;"><label class="fl">County <span style="font-weight:400;color:var(--stone);">(where you're starting out -- you'll show up under your real listings' counties once you have any)</span></label><select class="fi" id="su-agent-county"><option value="" disabled selected>Select county</option><option>Baringo</option><option>Bomet</option><option>Bungoma</option><option>Busia</option><option>Elgeyo-Marakwet</option><option>Embu</option><option>Garissa</option><option>Homa Bay</option><option>Isiolo</option><option>Kajiado</option><option>Kakamega</option><option>Kericho</option><option>Kiambu</option><option>Kilifi</option><option>Kirinyaga</option><option>Kisii</option><option>Kisumu</option><option>Kitui</option><option>Kwale</option><option>Laikipia</option><option>Lamu</option><option>Machakos</option><option>Makueni</option><option>Mandera</option><option>Marsabit</option><option>Meru</option><option>Migori</option><option>Mombasa</option><option>Murang'a</option><option>Nairobi</option><option>Nakuru</option><option>Nandi</option><option>Narok</option><option>Nyamira</option><option>Nyandarua</option><option>Nyeri</option><option>Samburu</option><option>Siaya</option><option>Taita-Taveta</option><option>Tana River</option><option>Tharaka-Nithi</option><option>Trans-Nzoia</option><option>Turkana</option><option>Uasin Gishu</option><option>Vihiga</option><option>Wajir</option><option>West Pokot</option></select></div>
     <div class="fg provider-only" style="display:none;"><label class="fl">Service Skills</label><input class="fi" id="su-skills" type="text" placeholder="Plumbing, Electrical, Cleaning"></div>
     <div class="fg provider-only" style="display:none;"><label class="fl">Hourly Rate</label><input class="fi" id="su-hourly-rate" type="number" placeholder="KES per hour"></div>
-    <div class="fg provider-only" style="display:none;"><label class="fl">Service Location</label><input class="fi" id="su-location" type="text" placeholder="Nairobi, Mombasa, Kisumu"></div>
+    <div class="fg provider-only" style="display:none;"><label class="fl">Service Location</label><select class="fi" id="su-location"><option value="" disabled selected>Select county</option><option>Baringo</option><option>Bomet</option><option>Bungoma</option><option>Busia</option><option>Elgeyo-Marakwet</option><option>Embu</option><option>Garissa</option><option>Homa Bay</option><option>Isiolo</option><option>Kajiado</option><option>Kakamega</option><option>Kericho</option><option>Kiambu</option><option>Kilifi</option><option>Kirinyaga</option><option>Kisii</option><option>Kisumu</option><option>Kitui</option><option>Kwale</option><option>Laikipia</option><option>Lamu</option><option>Machakos</option><option>Makueni</option><option>Mandera</option><option>Marsabit</option><option>Meru</option><option>Migori</option><option>Mombasa</option><option>Murang'a</option><option>Nairobi</option><option>Nakuru</option><option>Nandi</option><option>Narok</option><option>Nyamira</option><option>Nyandarua</option><option>Nyeri</option><option>Samburu</option><option>Siaya</option><option>Taita-Taveta</option><option>Tana River</option><option>Tharaka-Nithi</option><option>Trans-Nzoia</option><option>Turkana</option><option>Uasin Gishu</option><option>Vihiga</option><option>Wajir</option><option>West Pokot</option></select></div>
     <div class="fg"><label class="fl">Password</label><div class="pw-wrap"><input class="fi" id="su-password" type="password" placeholder="••••••••" oninput="updatePasswordStrengthHint('su-password','su-password-hint')"><button type="button" class="pw-eye" onclick="togglePasswordVisibility('su-password',this)" aria-label="Show password">👁</button></div><div id="su-password-hint"></div></div>
+    <label style="display:flex;align-items:flex-start;gap:8px;font-size:12.5px;color:var(--dark);margin-bottom:16px;cursor:pointer;"><input type="checkbox" id="su-terms-accept" style="margin-top:2px;"> I agree to the <a href="#" style="color:var(--gm);font-weight:600;" onclick="openTermsOfService();return false;">Terms of Service</a> and <a href="#" style="color:var(--gm);font-weight:600;" onclick="openPrivacyPolicy();return false;">Privacy Policy</a></label>
     <button class="btn bp" style="width:100%;justify-content:center;margin-bottom:10px;" onclick="handleSignUp()">Create Account</button>
     <p style="text-align:center;font-size:12.5px;color:var(--stone);">Already have an account? <a href="#" style="color:var(--gm);font-weight:600;" onclick="SP('signin')">Sign in</a></p>
+  </div></div>
+</div>
+
+<div id="google-signup-setup" class="page">
+  <div class="swrap"><div class="scard">
+    <div style="text-align:center;margin-bottom:24px;">
+      <div class="logo" style="justify-content:center;margin-bottom:5px;"><img src="/omari-logo-full.png" alt="OMARI Platform" style="height:32px;width:auto;"></div>
+      <div style="font-size:13px;color:var(--stone);">Welcome, <span id="gsu-welcome-name">there</span> — one last step</div>
+    </div>
+    <div class="fg"><label class="fl">Phone</label><input class="fi" id="gsu-phone" type="tel" placeholder="07xx xxx xxx"></div>
+    <div class="fg"><label class="fl">Role</label><select class="fi" id="gsu-role" onchange="toggleAgentFields(this.value)"><option value="buyer">User</option><option value="agent">Agent</option><option value="landlord">Landlord</option><option value="provider">Service Provider</option><option value="host">Host (Hotel / Corporate Stays)</option></select></div>
+    <div class="fg agent-only" style="display:none;"><label class="fl">Licence Number</label><input class="fi" id="gsu-license" type="text" placeholder="Licence #"></div>
+    <div class="fg agent-only" style="display:none;"><label class="fl">Agency Name</label><input class="fi" id="gsu-agency" type="text" placeholder="Agency Ltd"></div>
+    <div class="fg provider-only" style="display:none;"><label class="fl">Service Skills</label><input class="fi" id="gsu-skills" type="text" placeholder="Plumbing, Electrical, Cleaning"></div>
+    <div class="fg provider-only" style="display:none;"><label class="fl">Hourly Rate</label><input class="fi" id="gsu-hourly-rate" type="number" placeholder="KES per hour"></div>
+    <div class="fg provider-only" style="display:none;"><label class="fl">Service Location</label><input class="fi" id="gsu-location" type="text" placeholder="Nairobi, Mombasa, Kisumu"></div>
+    <label style="display:flex;align-items:flex-start;gap:8px;font-size:12.5px;color:var(--dark);margin-bottom:16px;cursor:pointer;"><input type="checkbox" id="gsu-terms-accept" style="margin-top:2px;"> I agree to the <a href="#" style="color:var(--gm);font-weight:600;" onclick="openTermsOfService();return false;">Terms of Service</a> and <a href="#" style="color:var(--gm);font-weight:600;" onclick="openPrivacyPolicy();return false;">Privacy Policy</a></label>
+    <button class="btn bp" style="width:100%;justify-content:center;margin-bottom:10px;" onclick="completeGoogleSignup()">Finish Creating Account</button>
   </div></div>
 </div>
 
@@ -944,7 +962,7 @@
     </div>
   </div>
   <div class="fbt">
-    <div class="fcpy">© 2026 OMARI Platform Ltd. All rights reserved. Nairobi, Kenya.</div>
+    <div class="fcpy">© 2026 Agora Prasis Group Limited (trading as OMARI Platform). All rights reserved. Nairobi, Kenya.</div>
     <div class="fbdg">🏠 M-Pesa · Stripe · Airtel Money · SWIFT</div>
   </div>
 </footer>

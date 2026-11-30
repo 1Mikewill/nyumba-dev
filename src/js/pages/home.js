@@ -120,7 +120,16 @@ export function renderHomePage() {
         <button class="btn bgo" onclick="SP('properties');setTgl('buy')">Browse Properties →</button>
         <button class="btn bgo" onclick="SP('stays')">🌴 BnB & Stays</button>
         <button class="btn bgo" onclick="SP('agents')">Find an Agent</button>
-        <button class="btn bgo" onclick="openDashboardForUser()">My Dashboard</button>
+        <!-- Default assumes signed-out (safe guess before restoreSession's
+             async check resolves) -- updateNavAuthButton() (auth.js) corrects
+             this the moment real auth state is known, the same established
+             mechanism nav-account-btn already uses. Not a one-time check
+             here: this template only ever runs once at boot, so a plain
+             condition would go stale the instant someone signs in/out
+             without a full page reload -- exactly the bug already fixed
+             once for a different duplicate dashboard shortcut (see app.js's
+             own comment on the removed mobile menu dashboard link). -->
+        <button class="btn bgo" id="hero-dashboard-btn" onclick="SP('signin')">Sign In</button>
       </div>
       <div class="hsc">
         <!-- None starts ".on" -- HERO_MODE defaults to null (app.js), not

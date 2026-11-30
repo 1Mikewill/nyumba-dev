@@ -24,7 +24,7 @@ test.describe('property enquiries inbox', () => {
         data: {
           name: 'E2E Enquiry Renter',
           email: `enquiry_renter_${stamp}@example.com`,
-          password: 'Omari9!Falcon2',
+          password: 'Omari9!Falcon2', terms_accepted: true,
           phone: '0700666011',
         },
       });
@@ -36,7 +36,7 @@ test.describe('property enquiries inbox', () => {
         data: {
           name: 'E2E Enquiry Landlord',
           email: `enquiry_contact_${stamp}@example.com`,
-          password: 'Omari9!Falcon2',
+          password: 'Omari9!Falcon2', terms_accepted: true,
           phone: '0700666012',
           role: 'landlord',
         },

@@ -168,6 +168,23 @@ export function renderHostDashboardPage() {
                 <div style="font-weight:700;font-size:14px;margin-bottom:4px;">+ List on OMARI Stays</div>
                 <div style="font-size:12.5px;color:var(--stone);margin-bottom:14px;">Pick a room type below, then activate it for short or medium-term stay bookings in one click.</div>
                 <select class="fi" id="host-link-listing" style="width:100%;margin-bottom:12px;font-size:12.5px;" onchange="onHostLinkListingChange()"></select>
+                <div style="display:flex;gap:8px;margin-bottom:8px;">
+                  <input class="fi" id="hcfg-weekly" type="number" placeholder="Weekly rate (optional)" style="flex:1;font-size:12.5px;">
+                  <input class="fi" id="hcfg-monthly" type="number" placeholder="Monthly rate (optional)" style="flex:1;font-size:12.5px;">
+                </div>
+                <select class="fi" id="hcfg-guest" style="width:100%;margin-bottom:8px;font-size:12.5px;">
+                  <option value="">Best for (optional)</option>
+                  <option value="digital_nomad">Digital Nomad</option>
+                  <option value="corporate">Corporate</option>
+                  <option value="diaspora">Diaspora</option>
+                  <option value="ngo_embassy">NGO / Embassy</option>
+                  <option value="tourist">Tourist</option>
+                </select>
+                <div style="display:flex;gap:8px;margin-bottom:8px;">
+                  <input class="fi" id="hcfg-minnights" type="number" min="1" placeholder="Min nights" style="flex:1;font-size:12.5px;">
+                  <input class="fi" id="hcfg-maxnights" type="number" min="1" placeholder="Max nights" style="flex:1;font-size:12.5px;">
+                </div>
+                <input class="fi" id="hcfg-wifi" type="number" placeholder="Wifi speed, Mbps (optional)" style="width:100%;margin-bottom:12px;font-size:12.5px;">
                 <button class="btn bp" style="width:100%;justify-content:center;font-size:13px;" id="host-configure-btn" onclick="configureStayListing()">Configure Stay Listing →</button>
               </div>
               <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:20px;">
@@ -636,10 +653,25 @@ export async function configureStayListing() {
   if (btn) { btn.disabled = true; btn.textContent = 'Configuring…'; }
   try {
     const token = localStorage.getItem('omari_token');
+    // Everything here is optional -- leaving them all blank keeps the old
+    // "just activate it" behavior (server defaults min_nights=1/max_nights=90).
+    const body = {};
+    const weekly = document.getElementById('hcfg-weekly')?.value;
+    const monthly = document.getElementById('hcfg-monthly')?.value;
+    const guest = document.getElementById('hcfg-guest')?.value;
+    const minNights = document.getElementById('hcfg-minnights')?.value;
+    const maxNights = document.getElementById('hcfg-maxnights')?.value;
+    const wifi = document.getElementById('hcfg-wifi')?.value;
+    if (weekly) body.weekly_rate = parseFloat(weekly);
+    if (monthly) body.monthly_rate = parseFloat(monthly);
+    if (guest) body.target_guest = guest;
+    if (minNights) body.min_nights = parseInt(minNights, 10);
+    if (maxNights) body.max_nights = parseInt(maxNights, 10);
+    if (wifi) body.wifi_speed_mbps = parseInt(wifi, 10);
     const res = await fetch('/api/stays/ext/listings/' + encodeURIComponent(id), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
-      body: JSON.stringify({}),
+      body: JSON.stringify(body),
     });
     const data = await res.json();
     if (!res.ok) { T(data.error || 'Unable to configure this listing'); return; }

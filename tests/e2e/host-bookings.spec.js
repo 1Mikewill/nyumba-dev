@@ -15,7 +15,7 @@ test.describe('Host Dashboard — Bookings and notifications', () => {
     const stamp = Date.now();
 
     const hostReg = await request.post('/api/auth/register', {
-      data: { name: 'Booking Notify Host', email: `host_bk_${stamp}@example.com`, password: 'Omari9!Falcon2', phone: '0700666777', role: 'host' },
+      data: { name: 'Booking Notify Host', email: `host_bk_${stamp}@example.com`, password: 'Omari9!Falcon2', terms_accepted: true, phone: '0700666777', role: 'host' },
     }).then(r => r.json());
 
     const [{ id: listingId }] = await db('listings').insert({
@@ -25,7 +25,7 @@ test.describe('Host Dashboard — Bookings and notifications', () => {
     }).returning('id');
 
     const guestReg = await request.post('/api/auth/register', {
-      data: { name: 'Booking Notify Guest', email: `guest_bk_${stamp}@example.com`, password: 'Omari9!Falcon2', phone: '0700666778' },
+      data: { name: 'Booking Notify Guest', email: `guest_bk_${stamp}@example.com`, password: 'Omari9!Falcon2', terms_accepted: true, phone: '0700666778' },
     }).then(r => r.json());
 
     // The real booking flow, through the API the frontend itself calls --

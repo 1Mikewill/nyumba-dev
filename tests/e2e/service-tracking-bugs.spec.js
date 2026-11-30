@@ -23,14 +23,14 @@ test.describe('Emergency booking surge pricing', () => {
     const providerName = `Emergency Flow Provider ${stamp}`;
     const providerReg = await request.post('/api/auth/register', {
       data: {
-        name: providerName, email: `emergency_flow_provider_${stamp}@example.com`, password: 'Omari9!Falcon2', phone: '0700222555', role: 'provider',
+        name: providerName, email: `emergency_flow_provider_${stamp}@example.com`, password: 'Omari9!Falcon2', terms_accepted: true, phone: '0700222555', role: 'provider',
         skills: ['plumbing'], hourly_rate: 1000, location: 'Nairobi',
       },
     }).then(r => r.json());
     await db('service_providers').where({ user_id: providerReg.user.id }).update({ verified: true, available: true });
 
     const customerReg = await request.post('/api/auth/register', {
-      data: { name: 'Emergency Flow Customer', email: `emergency_flow_customer_${stamp}@example.com`, password: 'Omari9!Falcon2', phone: '0700222666', role: 'buyer' },
+      data: { name: 'Emergency Flow Customer', email: `emergency_flow_customer_${stamp}@example.com`, password: 'Omari9!Falcon2', terms_accepted: true, phone: '0700222666', role: 'buyer' },
     }).then(r => r.json());
 
     await page.goto('/');
@@ -94,7 +94,7 @@ test.describe('Live tracking map state across sessions', () => {
     test.setTimeout(30000);
     const email = `track_state_${Date.now()}@example.com`;
     const reg = await request.post('/api/auth/register', {
-      data: { name: 'Track State Test', email, password: 'Omari9!Falcon2', phone: '0700222777' },
+      data: { name: 'Track State Test', email, password: 'Omari9!Falcon2', terms_accepted: true, phone: '0700222777' },
     }).then(r => r.json());
 
     await page.goto('/');
@@ -150,17 +150,17 @@ test.describe('Switching tracked bookings mid-request', () => {
     const stamp = Date.now();
 
     const providerAReg = await request.post('/api/auth/register', {
-      data: { name: `Race Provider Alpha ${stamp}`, email: `race_provider_a_${stamp}@example.com`, password: 'Omari9!Falcon2', phone: '0700222888', role: 'provider', skills: ['plumbing'], hourly_rate: 1000, location: 'Nairobi' },
+      data: { name: `Race Provider Alpha ${stamp}`, email: `race_provider_a_${stamp}@example.com`, password: 'Omari9!Falcon2', terms_accepted: true, phone: '0700222888', role: 'provider', skills: ['plumbing'], hourly_rate: 1000, location: 'Nairobi' },
     }).then(r => r.json());
     const providerBReg = await request.post('/api/auth/register', {
-      data: { name: `Race Provider Beta ${stamp}`, email: `race_provider_b_${stamp}@example.com`, password: 'Omari9!Falcon2', phone: '0700222999', role: 'provider', skills: ['plumbing'], hourly_rate: 1000, location: 'Nairobi' },
+      data: { name: `Race Provider Beta ${stamp}`, email: `race_provider_b_${stamp}@example.com`, password: 'Omari9!Falcon2', terms_accepted: true, phone: '0700222999', role: 'provider', skills: ['plumbing'], hourly_rate: 1000, location: 'Nairobi' },
     }).then(r => r.json());
     await db('service_providers').whereIn('user_id', [providerAReg.user.id, providerBReg.user.id]).update({ verified: true, available: true });
     const providerA = await db('service_providers').where({ user_id: providerAReg.user.id }).first();
     const providerB = await db('service_providers').where({ user_id: providerBReg.user.id }).first();
 
     const customerReg = await request.post('/api/auth/register', {
-      data: { name: 'Race Customer', email: `race_customer_${stamp}@example.com`, password: 'Omari9!Falcon2', phone: '0700223000', role: 'buyer' },
+      data: { name: 'Race Customer', email: `race_customer_${stamp}@example.com`, password: 'Omari9!Falcon2', terms_accepted: true, phone: '0700223000', role: 'buyer' },
     }).then(r => r.json());
 
     const [bookingA] = await db('service_bookings').insert({
