@@ -133,7 +133,7 @@ export function renderServicesPage() {
         <input type="checkbox" id="top-pro-only" onchange="filterTopPros(this.checked)"> Top Pro only
       </label>
     </div>
-    <div id="g-provs" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:16px;"></div>
+    <div id="g-provs" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:16px;"></div>
   </div>
 
   <!-- MY BOOKINGS TAB -->

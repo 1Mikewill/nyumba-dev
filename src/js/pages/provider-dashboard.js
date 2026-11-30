@@ -424,6 +424,72 @@ function pdCompleteBooking(id) {
 }
 window.pdCompleteBooking = pdCompleteBooking;
 
+// ── Availability (Availability & Skills → Availability card) ──
+// The provider's own on/off switch (service_providers.available), plus the
+// one thing that also stops bookings without them touching it: being on a
+// job (a confirmed or in-progress booking -- see ACTIVE_JOB_STATUSES in
+// server/routes/services_market.js). Both show on the public card too.
+let _pdAvailable = null;
+
+function pdRenderAvailability(provider) {
+  const pill = document.getElementById('pd-avail-pill');
+  const text = document.getElementById('pd-avail-text');
+  const btn = document.getElementById('pd-avail-toggle');
+  if (!pill || !text || !btn) return;
+  if (!provider) {
+    _pdAvailable = null;
+    pill.style.display = 'none';
+    text.textContent = 'Complete your provider profile to set your availability.';
+    btn.style.display = 'none';
+    return;
+  }
+  _pdAvailable = provider.available !== false;
+  const job = provider.active_job;
+  let state;
+  if (!_pdAvailable) {
+    state = { label: 'Not available', bg: '#FBE9E7', fg: '#C0392B', text: "You're not taking new requests. Customers still see your card, marked Not available." };
+  } else if (provider.busy) {
+    state = { label: 'Booked', bg: '#FDF5E6', fg: '#B7791F', text: `You're on a job${job && job.reference ? ' (' + job.reference + ')' : ''}. New bookings open again once it's marked complete.` };
+  } else {
+    state = { label: 'Available', bg: '#E8F5EE', fg: '#2A9D8F', text: 'You are available for new service requests.' };
+  }
+  pill.textContent = state.label;
+  pill.style.background = state.bg;
+  pill.style.color = state.fg;
+  pill.style.display = '';
+  text.textContent = state.text;
+  btn.textContent = _pdAvailable ? 'Turn off availability' : 'Turn on availability';
+  btn.style.display = '';
+}
+
+async function pdToggleAvailability() {
+  if (!_ppProviderId || _pdAvailable === null) { window.T('Complete your provider profile first'); return; }
+  const next = !_pdAvailable;
+  const btn = document.getElementById('pd-avail-toggle');
+  const msg = document.getElementById('pd-avail-msg');
+  if (btn) btn.disabled = true;
+  try {
+    const res = await fetch(`/api/services/market/providers/${_ppProviderId}`, {
+      method: 'PUT', headers: pdAuthHeaders(), body: JSON.stringify({ available: next }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) { window.T(data.error || 'Could not update your availability'); return; }
+    // Re-read rather than assume: being on a job is decided server-side.
+    const meRes = await fetch('/api/services/market/providers/me', { headers: pdAuthHeaders() });
+    pdRenderAvailability(meRes.ok ? await meRes.json() : { available: next });
+    if (msg) {
+      msg.textContent = next ? 'You are now available for requests.' : "You are now unavailable. New requests are paused until you turn this back on.";
+      msg.classList.toggle('pd-avail-msg-off', !next);
+      msg.style.display = '';
+    }
+  } catch (err) {
+    window.T('Could not update your availability — check your connection');
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+window.pdToggleAvailability = pdToggleAvailability;
+
 function pdStatusLabel(status) {
   const labels = { pending: 'Pending', quoted: 'Quoted', confirmed: 'Confirmed', in_progress: 'In Progress', completed: 'Completed', cancelled: 'Cancelled' };
   const colors = { pending: '#C8A84B', quoted: '#C8A84B', confirmed: '#2A9D8F', in_progress: '#2563EB', completed: '#6B7280', cancelled: '#E63946' };
@@ -440,12 +506,14 @@ export async function loadProviderDashboardData() {
 
     if (!profileRes.ok) {
       setAvatarVerifiedRing('pd-user-avatar', false);
+      pdRenderAvailability(null);
       if (jobsEl) jobsEl.innerHTML = '<div style="color:var(--stone);font-size:13px;padding:20px 0;">Complete your provider profile to start receiving requests. <a href="#" onclick="openProviderProfileModal();return false;" style="color:var(--gold);font-weight:600;">Complete it now →</a></div>';
       return;
     }
     const provider = await profileRes.json();
     setAvatarVerifiedRing('pd-user-avatar', !!provider.verified);
     _ppProviderId = provider.id;
+    pdRenderAvailability(provider);
     pdLoadVerificationStatus();
     renderProviderServiceItems(provider.items || []);
     const bookings = bookingsRes.ok ? await bookingsRes.json() : [];
@@ -639,9 +707,11 @@ export function renderProviderDashboardPage() {
 
           <!-- ── VIEW: AVAILABILITY & SKILLS ── -->
           <div class="ldp-view" id="pd-availability">
-            <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:20px;margin-bottom:20px;">
+            <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:20px;margin-bottom:20px;" id="pd-availability-card">
               <div style="font-size:14px;font-weight:700;margin-bottom:12px;">Availability</div>
-              <div style="display:flex;gap:10px;flex-wrap:wrap;"><span class="vbdg" style="background:#E8F5EE;color:#2A9D8F;">Available</span><span class="vbdg" style="background:#FBE9E7;color:#C0392B;">Booked today</span></div>
+              <div class="pd-avail-row"><span class="vbdg" id="pd-avail-pill" style="display:none;"></span><span id="pd-avail-text" class="pd-avail-text">Loading…</span></div>
+              <button class="btn bp pd-avail-toggle" id="pd-avail-toggle" style="display:none;" onclick="pdToggleAvailability()">Turn off availability</button>
+              <div id="pd-avail-msg" class="pd-avail-msg" role="status" style="display:none;"></div>
             </div>
             <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:20px;margin-bottom:20px;">
               <div style="font-size:14px;font-weight:700;margin-bottom:8px;">Verification</div>

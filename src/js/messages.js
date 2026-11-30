@@ -407,7 +407,9 @@ export async function getUnreadMessageCount() {
   }
 }
 
-export function startAgentConversation(agentUserId, agentName) {
+// `draft` optionally pre-fills the message box (the agent card's Tour button
+// uses it to ask for a viewing tour); it's never sent until the user sends it.
+export function startAgentConversation(agentUserId, agentName, draft = '') {
   const contactId = safeInteger(agentUserId);
   if (!window.currentUser) {
     T('Sign in to message this agent');
@@ -430,7 +432,12 @@ export function startAgentConversation(agentUserId, agentName) {
   };
   activeThreadKey = messageThreadKey(null, contactId);
   window.SP('messages');
-  window.setTimeout(() => document.getElementById('msg-input')?.focus(), 0);
+  window.setTimeout(() => {
+    const input = document.getElementById('msg-input');
+    if (!input) return;
+    if (typeof draft === 'string' && draft && !input.value) input.value = draft;
+    input.focus();
+  }, 0);
 }
 
 export function resetMessagesSession() {

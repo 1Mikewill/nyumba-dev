@@ -108,25 +108,62 @@ function svcRef() {
 const TOP_PRO_MIN_RATING = 4.5;
 const TOP_PRO_MIN_JOBS = 10;
 
+// ── Availability ──
+// Two separate things stop a provider being booked:
+//   - sp.available, the provider's own switch (the dashboard's "Turn off
+//     availability"). While it's off, new requests are refused; bookings
+//     already confirmed carry on.
+//   - an active job. A provider takes one job at a time, so they count as
+//     booked from the moment a booking is confirmed (the customer approves
+//     their quote, or they accept a catalog-item booking) until it is
+//     completed or cancelled. While booked, new requests are refused and a
+//     second booking can't be confirmed; requests sent before that wait (or
+//     can be cancelled as before) until the job is done.
+// Unavailable and busy providers still appear in the public list, marked as
+// such, so customers can see them and come back -- they just can't book.
+const ACTIVE_JOB_STATUSES = ['confirmed', 'in_progress'];
+
+function activeJobQuery(conn, providerId) {
+  return conn('service_bookings').where({ provider_id: providerId }).whereIn('status', ACTIVE_JOB_STATUSES);
+}
+
+// Refuses to confirm a booking while the same provider has another active
+// job. Locks the provider row first so two confirmations racing for the same
+// provider can't both see "no active job" and both go through.
+async function assertProviderFreeToConfirm(trx, booking, message) {
+  if (!booking.provider_id) return;
+  await trx('service_providers').where({ id: booking.provider_id }).forUpdate().first();
+  const other = await activeJobQuery(trx, booking.provider_id).whereNot({ id: booking.id }).first('id');
+  if (other) {
+    const err = new Error(message);
+    err.status = 409;
+    err.code = 'provider_busy';
+    throw err;
+  }
+}
+
 // GET /api/services/market/providers
 router.get('/providers', async (req, res) => {
   try {
     const { skill, location, q, top_pro, limit = 30 } = req.query;
     let query = db('service_providers as sp')
       .leftJoin('users as u', 'sp.user_id', 'u.id')
-      .where({ 'sp.verified': true, 'sp.available': true })
-      // created_at as a tiebreaker (WI-59): with no secondary sort, a tie at
-      // rating 0 -- which every never-reviewed provider starts at, and a lot
-      // of providers end up permanently stuck at if they only ever get
-      // approved and never actually reviewed -- resolves in arbitrary
-      // database row order. A newly-approved provider isn't guaranteed to
-      // land in the first `limit` rows among a large enough tie, even though
-      // it's correctly verified and available. Newest-first among ties means
-      // a fresh approval is reliably visible immediately, not dependent on
-      // how many other zero-rated providers happen to already exist.
-      .orderBy([{ column: 'sp.rating', order: 'desc' }, { column: 'sp.created_at', order: 'desc' }])
+      .where({ 'sp.verified': true })
+      // Bookable providers first, then providers on a job, then providers who
+      // switched themselves off. Within each, created_at is a tiebreaker
+      // (WI-59): with no secondary sort, a tie at rating 0 -- which every
+      // never-reviewed provider starts at, and a lot of providers end up
+      // permanently stuck at if they only ever get approved and never
+      // actually reviewed -- resolves in arbitrary database row order. A
+      // newly-approved provider isn't guaranteed to land in the first `limit`
+      // rows among a large enough tie, even though it's correctly verified
+      // and available. Newest-first among ties means a fresh approval is
+      // reliably visible immediately, not dependent on how many other
+      // zero-rated providers happen to already exist.
+      .orderByRaw('sp.available DESC, busy ASC, sp.rating DESC, sp.created_at DESC')
       .limit(Number(limit))
-      .select('sp.*', 'u.email', 'u.avatar_url'); // email is needed for the real contact links (WhatsApp/SMS/Email use sp.phone directly)
+      .select('sp.*', 'u.email', 'u.avatar_url', // email is needed for the real contact links (WhatsApp/SMS/Email use sp.phone directly)
+        db.raw('EXISTS (SELECT 1 FROM service_bookings sb WHERE sb.provider_id = sp.id AND sb.status = ANY(?)) AS busy', [ACTIVE_JOB_STATUSES]));
     if (location) query = query.where('sp.location', location);
     if (top_pro)  query = query.where('sp.rating', '>=', TOP_PRO_MIN_RATING).andWhere('sp.jobs_completed', '>=', TOP_PRO_MIN_JOBS);
     if (q) query = query.whereLike('sp.name', `%${q}%`);
@@ -171,7 +208,16 @@ router.get('/providers/me', requireAuth, async (req, res) => {
       .whereNot('payment_status', 'paid')
       .sum({ outstanding: db.raw('coalesce(deposit_amount, 0)') });
 
-    res.json({ ...provider, items, monthly_revenue: Number(monthly_revenue) || 0, outstanding: Number(outstanding) || 0 });
+    // The job (if any) that currently makes this provider unbookable -- see
+    // ACTIVE_JOB_STATUSES. The dashboard's Availability card shows it.
+    const activeJob = await activeJobQuery(db, provider.id)
+      .orderBy('confirmed_at', 'asc')
+      .first('id', 'reference', 'status', 'service_category', 'scheduled_at');
+
+    res.json({
+      ...provider, items, monthly_revenue: Number(monthly_revenue) || 0, outstanding: Number(outstanding) || 0,
+      busy: !!activeJob, active_job: activeJob || null,
+    });
   } catch (err) { reportError(err, { route: 'GET /api/services/market/providers/me', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
@@ -189,7 +235,10 @@ router.get('/providers/:id', async (req, res) => {
     // Public view: only live items, fetched fresh rather than relying on any
     // client-side cache -- same reasoning as properties.js's GET /:id.
     const items = await db('provider_services').where({ provider_id: provider.id, status: 'live' });
-    res.json({ ...provider, recent_reviews, items });
+    // busy only, never which job -- the customer side just needs to know the
+    // provider can't take a booking right now.
+    const busy = !!(await activeJobQuery(db, provider.id).first('id'));
+    res.json({ ...provider, busy, recent_reviews, items });
   } catch (err) { reportError(err, { route: 'GET /api/services/market/providers/:id', userId: req.user?.id }); res.status(500).json({ error: err.message }); }
 });
 
@@ -437,6 +486,13 @@ router.get('/bookings/:id', requireAuth, async (req, res) => {
     if (!isAdmin && !isCustomer && !isProvider) {
       return res.status(403).json({ error: 'Not your booking' });
     }
+    // The provider's profile photo, for the tracking card -- the same photo
+    // their public card already shows.
+    let providerAvatarUrl = null;
+    if (provider?.user_id) {
+      const providerUser = await db('users').where({ id: provider.user_id }).first('avatar_url');
+      providerAvatarUrl = providerUser?.avatar_url || null;
+    }
 
     const serviceItem = booking.service_item_id
       ? await db('provider_services').where({ id: booking.service_item_id }).first()
@@ -446,6 +502,7 @@ router.get('/bookings/:id', requireAuth, async (req, res) => {
       ...booking,
       provider: provider ? {
         id: provider.id, name: provider.name, phone: provider.phone, rating: provider.rating,
+        avatar_url: providerAvatarUrl,
         current_lat: provider.current_lat, current_lng: provider.current_lng,
         last_location_update: provider.last_location_update,
       } : null,
@@ -479,6 +536,22 @@ router.post('/bookings', requireAuth, async (req, res) => {
     }
     if (!service_category) {
       return res.status(400).json({ error: 'service_category, location, scheduled_at required' });
+    }
+
+    // A booking for a specific provider needs that provider to be taking
+    // work: switched on, and not already on a job (see ACTIVE_JOB_STATUSES).
+    if (provider_id !== undefined && provider_id !== null && provider_id !== '') {
+      const providerKey = Number(provider_id);
+      if (!Number.isSafeInteger(providerKey) || providerKey <= 0) return res.status(400).json({ error: 'Invalid provider' });
+      const provider = await db('service_providers').where({ id: providerKey }).first();
+      if (!provider) return res.status(404).json({ error: 'Provider not found' });
+      if (!provider.available) {
+        return res.status(409).json({ error: `${provider.name} isn't taking new jobs right now.`, code: 'provider_unavailable' });
+      }
+      if (await activeJobQuery(db, provider.id).first('id')) {
+        return res.status(409).json({ error: `${provider.name} is on another job and can be booked once it's complete.`, code: 'provider_busy' });
+      }
+      provider_id = provider.id;
     }
 
     // Catalog items already have a real, known, admin-reviewed price --
@@ -595,6 +668,13 @@ router.patch('/bookings/:id/status', requireAuth, async (req, res) => {
         throw err;
       }
 
+      // One job at a time: a provider already on a confirmed or in-progress
+      // job can't take on a second one until it's done.
+      if (status === 'confirmed') {
+        await assertProviderFreeToConfirm(trx, booking,
+          'This provider is already on another job. This booking can be confirmed once that job is complete.');
+      }
+
       const update = { status, updated_at: new Date() };
       if (final_amount !== undefined) update.final_amount = Number(final_amount);
       // WI-47: only a catalog-item booking ever reaches 'confirmed' through
@@ -672,6 +752,10 @@ router.patch('/bookings/:id/approve-quote', requireAuth, async (req, res) => {
       if (!booking) { const err = new Error('Booking not found'); err.status = 404; throw err; }
       if (booking.customer_id !== req.user.id) { const err = new Error('Only the customer who made this request can approve the quote'); err.status = 403; throw err; }
       if (booking.status !== 'quoted') { const err = new Error(`Cannot approve a ${booking.status} booking`); err.status = 409; throw err; }
+      // One job at a time: if the provider took another job after quoting
+      // this one, it waits until that job is complete.
+      await assertProviderFreeToConfirm(trx, booking,
+        'This provider is on another job right now. You can approve this quote once that job is complete.');
 
       await trx('service_bookings').where({ id: booking.id }).update({ status: 'confirmed', confirmed_at: new Date(), updated_at: new Date() });
 

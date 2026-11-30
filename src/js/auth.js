@@ -488,8 +488,10 @@ export async function handleResetPassword(){
 export function toggleAgentFields(role){
   var agentEls=document.querySelectorAll('.agent-only');
   var providerEls=document.querySelectorAll('.provider-only');
+  var proEls=document.querySelectorAll('.pro-only'); // agents and providers both: the profile photo field
   agentEls.forEach(function(e){ e.style.display = (role==='agent') ? 'block' : 'none'; });
   providerEls.forEach(function(e){ e.style.display = (role==='provider') ? 'block' : 'none'; });
+  proEls.forEach(function(e){ e.style.display = (role==='agent'||role==='provider') ? 'block' : 'none'; });
 }
 
 // Lets a marketing entry point (the homepage "Who OMARI is for" cards, the
@@ -530,6 +532,72 @@ export async function handleSignUp(){
     var res=await fetch('/api/auth/register',{ method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body) });
     var data=await res.json();
     if(!res.ok){ T(data.error||'Sign up failed'); return; }
+    // The profile photo can only be uploaded once the account exists (the
+    // upload needs its token), so it goes up now, before the session is
+    // stored -- that way the dashboard opens already showing it. A refused
+    // or failed photo never undoes the signup; they can add one later from
+    // their account panel.
+    var photo = (role==='agent'||role==='provider') ? signupPhotoFile : null;
+    if(photo){
+      var uploaded = await uploadSignupPhoto(photo, data.token);
+      if(uploaded.url) data.user = Object.assign({}, data.user, { avatar_url: uploaded.url });
+      clearSignupPhoto();
+      await persistAuthSession(data, uploaded.url ? 'Account created ✓' : "Account created ✓ but your photo wasn't added: " + uploaded.error);
+      return;
+    }
     await persistAuthSession(data, 'Account created ✓');
   } catch(err){ console.error(err); T('Unable to create account — check your connection'); }
+}
+
+// ── Signup profile photo (agents and service providers) ──────────────────
+// Picked and previewed on the signup form, then uploaded through the normal
+// POST /api/avatars -- same checks and AI moderation as a photo added later
+// from the account panel -- the moment handleSignUp() has an account to
+// attach it to.
+var SIGNUP_PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+var SIGNUP_PHOTO_MAX_BYTES = 5 * 1024 * 1024; // the server's own limit (server/routes/avatars.js)
+var signupPhotoFile = null;
+var signupPhotoPreviewUrl = null;
+
+export function previewSignupPhoto(input){
+  var file = input && input.files && input.files[0];
+  if(!file) return;
+  if(SIGNUP_PHOTO_TYPES.indexOf(file.type) === -1){ T('Choose a JPG, PNG or WebP photo'); input.value=''; return; }
+  if(file.size > SIGNUP_PHOTO_MAX_BYTES){ T('That photo is over 5 MB. Choose a smaller one.'); input.value=''; return; }
+  signupPhotoFile = file;
+  if(signupPhotoPreviewUrl) URL.revokeObjectURL(signupPhotoPreviewUrl);
+  signupPhotoPreviewUrl = URL.createObjectURL(file);
+  var preview = document.getElementById('su-photo-preview');
+  if(preview){
+    var img = document.createElement('img');
+    img.src = signupPhotoPreviewUrl;
+    img.alt = 'Your profile photo';
+    preview.replaceChildren(img);
+  }
+  var clear = document.getElementById('su-photo-clear');
+  if(clear) clear.style.display = '';
+}
+
+export function clearSignupPhoto(){
+  signupPhotoFile = null;
+  if(signupPhotoPreviewUrl){ URL.revokeObjectURL(signupPhotoPreviewUrl); signupPhotoPreviewUrl = null; }
+  var input = document.getElementById('su-photo');
+  if(input) input.value = '';
+  var preview = document.getElementById('su-photo-preview');
+  if(preview) preview.textContent = '📷';
+  var clear = document.getElementById('su-photo-clear');
+  if(clear) clear.style.display = 'none';
+}
+
+async function uploadSignupPhoto(file, token){
+  try {
+    var body = new FormData();
+    body.append('photo', file);
+    var res = await fetch('/api/avatars', { method:'POST', headers:{ Authorization:'Bearer '+token }, body: body });
+    var out = await res.json().catch(function(){ return {}; });
+    if(!res.ok) return { error: out.error || 'it could not be uploaded.' };
+    return { url: out.avatar_url };
+  } catch(err){
+    return { error: 'it could not be uploaded. Check your connection.' };
+  }
 }

@@ -13,7 +13,7 @@ router.get('/', requireAuth, async (req, res) => {
       .join('users as u', 'l.agent_id', 'u.id')
       .where('sp.user_id', req.user.id)
       .orderBy('sp.created_at', 'desc')
-      .select('l.*', 'u.name as agent_name', 'u.phone as agent_phone', 'sp.created_at as saved_at');
+      .select('l.*', 'u.name as agent_name', 'u.phone as agent_phone', 'u.avatar_url as agent_avatar_url', 'sp.created_at as saved_at');
     res.json(rows);
   } catch (err) { reportError(err, { route: 'GET /api/saved-properties', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });

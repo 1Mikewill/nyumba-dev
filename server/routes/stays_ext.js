@@ -37,7 +37,7 @@ router.get('/listings', async (req, res) => {
       // returns -- a real listing's actual ✓ Verified badge would never have
       // shown correctly for anything fetched through this endpoint.
       .select(
-        'l.*', 'u.name as agent_name', 'u.phone as agent_phone', 'u.role as agent_role',
+        'l.*', 'u.name as agent_name', 'u.phone as agent_phone', 'u.role as agent_role', 'u.avatar_url as agent_avatar_url',
         'sl.stay_category', 'sl.weekly_rate', 'sl.monthly_rate',
         'sl.target_guest', 'sl.min_nights', 'sl.max_nights',
         'sl.wifi_speed_mbps', 'sl.no_cleaning_fee_monthly',

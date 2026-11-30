@@ -150,11 +150,15 @@ router.post('/', requireAuth, sendMessageLimit, async (req, res) => {
           return res.status(403).json({ error: 'You can only start a conversation with the contact for a live listing' });
         }
       } else if (requestId === null) {
+        // Any verified provider -- the same set the public provider list
+        // shows. A provider who has switched their availability off (or is on
+        // a job) is still listed, marked "Not available", and can still be
+        // messaged, e.g. to ask when they're free; only booking is blocked.
         const provider = await db('service_providers')
-          .where({ id: providerId, user_id: recipientId, verified: true, available: true })
+          .where({ id: providerId, user_id: recipientId, verified: true })
           .first();
         if (!provider) {
-          return res.status(403).json({ error: 'You can only start a conversation with a verified, available service provider' });
+          return res.status(403).json({ error: 'You can only start a conversation with a verified service provider' });
         }
       }
     }
