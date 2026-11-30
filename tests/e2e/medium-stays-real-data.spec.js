@@ -14,7 +14,7 @@ test.describe('Monthly Stays tab — real data, not a mock array', () => {
     const db = knex({ client: 'pg', connection: process.env.DATABASE_URL });
     const email = `medium_stay_host_${Date.now()}@example.com`;
     const reg = await request.post('/api/auth/register', {
-      data: { name: 'Medium Stay Host', email, password: 'Omari9!Falcon2', phone: '0700666222', role: 'host' },
+      data: { name: 'Medium Stay Host', email, password: 'Omari9!Falcon2', terms_accepted: true, phone: '0700666222', role: 'host' },
     }).then(r => r.json());
 
     const [{ id: listingId }] = await db('listings').insert({

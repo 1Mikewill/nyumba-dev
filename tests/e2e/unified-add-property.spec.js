@@ -10,7 +10,7 @@ test.describe('Landlord private save and platform listing flow', () => {
     test.setTimeout(60000);
     const email = `ldp_build_${Date.now()}@example.com`;
     const reg = await request.post('/api/auth/register', {
-      data: { name: 'Building Test Landlord', email, password: 'Omari9!Falcon2', phone: '0700666777', role: 'landlord' },
+      data: { name: 'Building Test Landlord', email, password: 'Omari9!Falcon2', terms_accepted: true, phone: '0700666777', role: 'landlord' },
     }).then(r => r.json());
 
     await page.goto('/');
@@ -83,7 +83,7 @@ test.describe('Landlord private save and platform listing flow', () => {
     test.setTimeout(60000);
     const email = `lp_solo_${Date.now()}@example.com`;
     const reg = await request.post('/api/auth/register', {
-      data: { name: 'Solo Listing Agent', email, password: 'Omari9!Falcon2', phone: '0700888999', role: 'agent' },
+      data: { name: 'Solo Listing Agent', email, password: 'Omari9!Falcon2', terms_accepted: true, phone: '0700888999', role: 'agent' },
     }).then(r => r.json());
 
     await page.goto('/');

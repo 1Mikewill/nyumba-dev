@@ -288,6 +288,14 @@ async function persistAuthSession(data, successMessage){
   return true;
 }
 
+// Holds the server's proof that we already verified a brand-new Google
+// identity, for the span between that verification and the interstitial
+// (role + consent) screen actually submitting. Nothing sensitive lives here
+// -- the real proof is the signed pending_token itself, which the server
+// re-checks on /google/complete; this is just convenience state so the
+// interstitial doesn't need its own hidden form fields.
+let GOOGLE_SIGNUP_PENDING = null;
+
 async function handleGoogleCredential(response){
   try {
     const res = await fetch('/api/auth/google', {
@@ -296,14 +304,53 @@ async function handleGoogleCredential(response){
     });
     const data = await res.json();
     if(!res.ok){ T(data.error || 'Google sign-in failed'); return; }
+    // No account exists yet for this Google identity -- this is a real
+    // signup, not a sign-in. We never auto-pick a role (that was the whole
+    // problem with the old behaviour here), so this hands off to a one-time
+    // screen that collects the role and the Terms/Privacy consent before any
+    // account is actually created.
+    if(data.needs_setup){
+      GOOGLE_SIGNUP_PENDING = { pending_token: data.pending_token, name: data.name, email: data.email };
+      var nameEl = document.getElementById('gsu-welcome-name');
+      if(nameEl) nameEl.textContent = data.name;
+      var roleSel = document.getElementById('gsu-role');
+      if(roleSel){ roleSel.value = 'buyer'; toggleAgentFields('buyer'); }
+      navigate('google-signup-setup');
+      return;
+    }
     await persistAuthSession(data, 'Signed in with Google ✓');
   } catch(err){ console.error(err); T('Unable to sign in with Google — check your connection'); }
+}
+
+export async function completeGoogleSignup(){
+  if(!GOOGLE_SIGNUP_PENDING){ T('Your Google sign-up session expired — please continue with Google again.'); navigate('signup'); return; }
+  var role=document.getElementById('gsu-role')?.value || 'buyer';
+  var phone=document.getElementById('gsu-phone')?.value.trim();
+  var license=document.getElementById('gsu-license')?.value.trim();
+  var agency=document.getElementById('gsu-agency')?.value.trim();
+  var skills=document.getElementById('gsu-skills')?.value.trim().split(',').map(function(s){ return s.trim(); }).filter(Boolean);
+  var hourly_rate=parseFloat(document.getElementById('gsu-hourly-rate')?.value||0);
+  var location=document.getElementById('gsu-location')?.value.trim();
+  var termsAccepted=document.getElementById('gsu-terms-accept')?.checked;
+  if(!termsAccepted){ T('Please accept the Terms of Service and Privacy Policy'); return; }
+  try {
+    var body={
+      pending_token: GOOGLE_SIGNUP_PENDING.pending_token,
+      role, phone, license_number:license, agency_name:agency, terms_accepted:true,
+    };
+    if(role==='provider'){ body.skills=skills; body.hourly_rate=hourly_rate; body.location=location; }
+    var res=await fetch('/api/auth/google/complete',{ method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body) });
+    var data=await res.json();
+    if(!res.ok){ T(data.error||'Could not finish creating your account'); return; }
+    GOOGLE_SIGNUP_PENDING = null;
+    await persistAuthSession(data, 'Account created ✓');
+  } catch(err){ console.error(err); T('Unable to create account — check your connection'); }
 }
 
 export function initGoogleSignIn(retriesLeft){
   if (retriesLeft === undefined) retriesLeft = 50;
   const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
-  if (!clientId) return; // not configured yet -- button container just stays empty
+  if (!clientId) return; // not configured yet -- button containers just stay empty
   if (!window.google?.accounts?.id) {
     if (retriesLeft <= 0) return;
     setTimeout(() => initGoogleSignIn(retriesLeft - 1), 100);
@@ -316,10 +363,15 @@ export function initGoogleSignIn(retriesLeft){
   // let a third-party script failure surface as an uncaught page error.
   try {
     window.google.accounts.id.initialize({ client_id: clientId, callback: handleGoogleCredential });
-    const container = document.getElementById('google-signin-btn');
-    if (container) {
-      window.google.accounts.id.renderButton(container, { theme: 'outline', size: 'large', width: 320, text: 'continue_with' });
-    }
+    // Same button, same callback, on both Sign In and Signup -- the backend
+    // decides sign-in vs. needs-setup by whether the email already has an
+    // account, so there's nothing page-specific about which one you clicked.
+    ['google-signin-btn', 'google-signup-btn'].forEach(function(containerId){
+      var container = document.getElementById(containerId);
+      if (container) {
+        window.google.accounts.id.renderButton(container, { theme: 'outline', size: 'large', width: 320, text: 'continue_with' });
+      }
+    });
   } catch (err) {
     console.error('Google Sign-In failed to initialize:', err);
   }
@@ -462,9 +514,11 @@ export async function handleSignUp(){
   var location=document.getElementById('su-location')?.value.trim();
   var agentCounty=document.getElementById('su-agent-county')?.value;
   var password=document.getElementById('su-password')?.value;
+  var termsAccepted=document.getElementById('su-terms-accept')?.checked;
   if(!name||!email||!password){ T('Name, email and password are required'); return; }
+  if(!termsAccepted){ T('Please accept the Terms of Service and Privacy Policy'); return; }
   try {
-    var body={ name, email, phone, role, license_number:license, agency_name:agency, password };
+    var body={ name, email, phone, role, license_number:license, agency_name:agency, password, terms_accepted:true };
     if(role==='provider'){
       body.skills=skills;
       body.hourly_rate=hourly_rate;

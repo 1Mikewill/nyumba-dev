@@ -28,6 +28,13 @@ export async function initDB() {
   if (await has('users') && !await db.schema.hasColumn('users', 'provider')) {
     await db.schema.alterTable('users', t => { t.string('provider').defaultTo('local'); });
   }
+  // Records when a user actually accepted the Terms of Service / Privacy
+  // Policy, instead of just implying it in page text. Null for accounts
+  // created before this was enforced -- this is a going-forward record, not
+  // a retroactive claim about consent nobody actually gave.
+  if (await has('users') && !await db.schema.hasColumn('users', 'terms_accepted_at')) {
+    await db.schema.alterTable('users', t => { t.timestamp('terms_accepted_at'); });
+  }
   // token_version enables real JWT revocation -- bumping it (e.g. on password
   // reset) invalidates every token issued before that point immediately,
   // rather than waiting out the full 7-day expiry.

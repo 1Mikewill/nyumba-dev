@@ -19,7 +19,7 @@ test.describe('Global search — real results across all four categories', () =>
 
     const agentEmail = `search_agent_${Date.now()}@example.com`;
     const agentReg = await request.post('/api/auth/register', {
-      data: { name: `${marker} Realty Agent`, email: agentEmail, password: 'Omari9!Falcon2', phone: '0700777111', role: 'agent' },
+      data: { name: `${marker} Realty Agent`, email: agentEmail, password: 'Omari9!Falcon2', terms_accepted: true, phone: '0700777111', role: 'agent' },
     }).then(r => r.json());
     // GET /api/agents, GET /api/listings and GET /api/services/market/providers
     // all gate on a real moderation column (verified / status='live' /
@@ -31,7 +31,7 @@ test.describe('Global search — real results across all four categories', () =>
     const providerEmail = `search_provider_${Date.now()}@example.com`;
     const providerReg = await request.post('/api/auth/register', {
       data: {
-        name: `${marker} Plumbing Co`, email: providerEmail, password: 'Omari9!Falcon2', phone: '0700777222',
+        name: `${marker} Plumbing Co`, email: providerEmail, password: 'Omari9!Falcon2', terms_accepted: true, phone: '0700777222',
         role: 'provider', skills: ['plumbing'], hourly_rate: 1500,
       },
     }).then(r => r.json());
@@ -72,7 +72,7 @@ test.describe('Global search — real results across all four categories', () =>
     const marker = `Pricefx${Date.now()}`;
     const agentEmail = `search_price_${Date.now()}@example.com`;
     const agentReg = await request.post('/api/auth/register', {
-      data: { name: 'Price Filter Agent', email: agentEmail, password: 'Omari9!Falcon2', phone: '0700777333', role: 'agent' },
+      data: { name: 'Price Filter Agent', email: agentEmail, password: 'Omari9!Falcon2', terms_accepted: true, phone: '0700777333', role: 'agent' },
     }).then(r => r.json());
 
     const cheap = await request.post('/api/listings', {

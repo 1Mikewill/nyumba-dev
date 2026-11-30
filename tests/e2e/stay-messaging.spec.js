@@ -17,7 +17,7 @@ test.describe('Stay listing in-app messaging', () => {
         data: {
           name: 'E2E Stay Guest',
           email: `stay_guest_${stamp}@example.com`,
-          password: 'Omari9!Falcon2',
+          password: 'Omari9!Falcon2', terms_accepted: true,
           phone: '0700666011',
         },
       }).then(response => response.json());
@@ -27,7 +27,7 @@ test.describe('Stay listing in-app messaging', () => {
         data: {
           name: 'E2E Stay Host',
           email: `stay_host_${stamp}@example.com`,
-          password: 'Omari9!Falcon2',
+          password: 'Omari9!Falcon2', terms_accepted: true,
           phone: '0700666012',
           role: 'host',
         },

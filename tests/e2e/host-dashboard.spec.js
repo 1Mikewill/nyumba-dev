@@ -14,7 +14,7 @@ test.describe('Host role and Host Dashboard', () => {
     test.setTimeout(60000);
     const email = `host_test_${Date.now()}@example.com`;
     const reg = await request.post('/api/auth/register', {
-      data: { name: 'Host Test User', email, password: 'Omari9!Falcon2', phone: '0700444333', role: 'host' },
+      data: { name: 'Host Test User', email, password: 'Omari9!Falcon2', terms_accepted: true, phone: '0700444333', role: 'host' },
     }).then(r => r.json());
     expect(reg.user.role).toBe('host');
 
@@ -71,7 +71,7 @@ test.describe('Host role and Host Dashboard', () => {
     test.setTimeout(60000);
     const email = `host_standalone_${Date.now()}@example.com`;
     const reg = await request.post('/api/auth/register', {
-      data: { name: 'Host Standalone Test', email, password: 'Omari9!Falcon2', phone: '0700111222', role: 'host' },
+      data: { name: 'Host Standalone Test', email, password: 'Omari9!Falcon2', terms_accepted: true, phone: '0700111222', role: 'host' },
     }).then(r => r.json());
 
     await page.goto('/');
@@ -110,7 +110,7 @@ test.describe('Host role and Host Dashboard', () => {
     test.setTimeout(60000);
     const email = `host_pricing_${Date.now()}@example.com`;
     const reg = await request.post('/api/auth/register', {
-      data: { name: 'Host Pricing Test', email, password: 'Omari9!Falcon2', phone: '0700999111', role: 'host' },
+      data: { name: 'Host Pricing Test', email, password: 'Omari9!Falcon2', terms_accepted: true, phone: '0700999111', role: 'host' },
     }).then(r => r.json());
 
     await page.goto('/');
@@ -153,7 +153,7 @@ test.describe('Host role and Host Dashboard', () => {
     test.setTimeout(60000);
     const email = `host_link_test_${Date.now()}@example.com`;
     const reg = await request.post('/api/auth/register', {
-      data: { name: 'Host Link Test', email, password: 'Omari9!Falcon2', phone: '0700222111', role: 'host' },
+      data: { name: 'Host Link Test', email, password: 'Omari9!Falcon2', terms_accepted: true, phone: '0700222111', role: 'host' },
     }).then(r => r.json());
 
     const building = await request.post('/api/properties', {
@@ -208,7 +208,7 @@ test.describe('Host role and Host Dashboard', () => {
     test.setTimeout(60000);
     const email = `host_portal_shell_${Date.now()}@example.com`;
     const reg = await request.post('/api/auth/register', {
-      data: { name: 'Host Portal Shell', email, password: 'Omari9!Falcon2', phone: '0700333444', role: 'host' },
+      data: { name: 'Host Portal Shell', email, password: 'Omari9!Falcon2', terms_accepted: true, phone: '0700333444', role: 'host' },
     }).then(r => r.json());
 
     await page.goto('/');
@@ -247,7 +247,7 @@ test.describe('Host role and Host Dashboard', () => {
   test('a buyer hitting /host-dashboard directly is redirected home, not shown the shell', async ({ page, request }) => {
     const email = `buyer_hostcheck_${Date.now()}@example.com`;
     const reg = await request.post('/api/auth/register', {
-      data: { name: 'Buyer Test', email, password: 'Omari9!Falcon2' },
+      data: { name: 'Buyer Test', email, password: 'Omari9!Falcon2', terms_accepted: true },
     }).then(r => r.json());
 
     await page.goto('/');
