@@ -1,5 +1,5 @@
 import { navigate, unlockBodyScroll, closePortalSidebar, setAvatarVerifiedRing, CM } from '../ui-primitives.js';
-import { avatarHtml } from '../rendering.js';
+import { avatarHtml, safeAssetUrl, cloudinarySized } from '../rendering.js';
 import { escapeHtml } from '../rendering.js';
 import { SKILL_OPTIONS as PROVIDER_SKILL_OPTIONS, skillsByCategory } from '../service-skills.js';
 import { downloadCsv } from '../download.js';
@@ -490,6 +490,134 @@ async function pdToggleAvailability() {
 }
 window.pdToggleAvailability = pdToggleAvailability;
 
+// ── Portfolio (Portfolio view) ──
+// Work photos and video links customers see from the provider's card
+// (server/routes/provider-portfolio.js has the rules and limits).
+const PF_PLATFORM_LABELS = { tiktok: 'TikTok', youtube: 'YouTube', instagram: 'Instagram' };
+const PF_PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+const PF_MAX_PHOTO_BYTES = 8 * 1024 * 1024;
+const PF_PHOTOS_PER_UPLOAD = 6;
+let _pdPortfolio = null;
+
+// No Content-Type here: a FormData upload needs the browser to set its own
+// multipart boundary, which pdAuthHeaders()'s JSON content type would break.
+function pdPortfolioAuth() {
+  const token = localStorage.getItem('omari_token');
+  return token ? { Authorization: 'Bearer ' + token } : {};
+}
+
+async function pdLoadPortfolio() {
+  try {
+    const res = await fetch('/api/services/market/providers/me/portfolio', { headers: pdPortfolioAuth() });
+    pdRenderPortfolio(res.ok ? await res.json() : null);
+  } catch (err) {
+    pdRenderPortfolio(null);
+  }
+}
+
+function pdRenderPortfolio(data) {
+  const photosEl = document.getElementById('pd-pf-photos');
+  const videosEl = document.getElementById('pd-pf-videos');
+  if (!photosEl || !videosEl) return;
+  _pdPortfolio = data;
+  const photoCount = document.getElementById('pd-pf-photo-count');
+  const videoCount = document.getElementById('pd-pf-video-count');
+  if (!data) {
+    photosEl.textContent = 'Complete your provider profile to add your work.';
+    videosEl.textContent = '';
+    if (photoCount) photoCount.textContent = '';
+    if (videoCount) videoCount.textContent = '';
+    return;
+  }
+  const photos = data.photos || [];
+  const videos = data.videos || [];
+  if (photoCount) photoCount.textContent = `${photos.length} of ${data.max_photos}`;
+  if (videoCount) videoCount.textContent = `${videos.length} of ${data.max_videos}`;
+  photosEl.innerHTML = photos.length
+    ? photos.map(p => {
+        const url = safeAssetUrl(p.url);
+        if (!url) return '';
+        return `<div class="pd-pf-photo"><img src="${escapeHtml(cloudinarySized(url, 'c_fill,w_240,h_240,q_auto,f_auto'))}" data-full="${escapeHtml(url)}" onerror="this.onerror=null;this.src=this.dataset.full" alt="" loading="lazy"><button type="button" class="pd-pf-remove" aria-label="Remove photo" title="Remove photo" onclick="pdRemovePortfolioItem(${Number(p.id)})">✕</button></div>`;
+      }).join('')
+    : '<div class="pd-pf-empty">No photos yet.</div>';
+  videosEl.innerHTML = videos.length
+    ? videos.map(v => `<div class="pd-pf-video"><span class="pd-pf-platform">${escapeHtml(PF_PLATFORM_LABELS[v.platform] || 'Video')}</span><a href="${escapeHtml(v.url)}" target="_blank" rel="noopener noreferrer nofollow">${escapeHtml(v.caption || v.url)}</a><button type="button" class="pd-pf-remove-link" onclick="pdRemovePortfolioItem(${Number(v.id)})">Remove</button></div>`).join('')
+    : '<div class="pd-pf-empty">No videos yet.</div>';
+  const photoAdd = document.getElementById('pd-pf-photo-add');
+  if (photoAdd) photoAdd.classList.toggle('pd-pf-full', photos.length >= data.max_photos);
+}
+
+async function pdAddPortfolioPhotos(fileList) {
+  if (!_pdPortfolio) { window.T('Complete your provider profile first'); return; }
+  const picked = Array.from(fileList || []);
+  if (!picked.length) return;
+  const files = picked.filter(f => PF_PHOTO_TYPES.includes(f.type) && f.size <= PF_MAX_PHOTO_BYTES);
+  if (!files.length) { window.T('Choose JPG, PNG or WebP photos, up to 8 MB each'); return; }
+  const room = _pdPortfolio.max_photos - (_pdPortfolio.photos || []).length;
+  if (room <= 0) { window.T(`You already have ${_pdPortfolio.max_photos} photos. Remove one to add another.`); return; }
+  const batch = files.slice(0, Math.min(PF_PHOTOS_PER_UPLOAD, room));
+  const skipped = picked.length - batch.length;
+  const label = document.getElementById('pd-pf-photo-add');
+  const labelText = label ? label.firstChild : null;
+  if (labelText) labelText.textContent = 'Uploading…';
+  try {
+    const body = new FormData();
+    batch.forEach(f => body.append('photos', f));
+    const res = await fetch(`/api/services/market/providers/${_pdPortfolio.provider_id}/portfolio/photos`, { method: 'POST', headers: pdPortfolioAuth(), body });
+    const data = await res.json().catch(() => ({}));
+    if (data.photos) pdRenderPortfolio({ ..._pdPortfolio, photos: data.photos, videos: data.videos });
+    if (!res.ok) { window.T(data.error || 'Could not upload the photos'); return; }
+    const parts = [`${data.added} photo${data.added === 1 ? '' : 's'} added ✓`];
+    if (data.refused) parts.push(`${data.refused} not accepted: use clear photos of your own work`);
+    if (skipped > 0) parts.push(`${skipped} left out (type, size or limit)`);
+    window.T(parts.join('. '));
+  } catch (err) {
+    window.T('Could not upload the photos — check your connection');
+  } finally {
+    if (labelText) labelText.textContent = 'Add photos';
+  }
+}
+
+async function pdAddPortfolioVideo() {
+  if (!_pdPortfolio) { window.T('Complete your provider profile first'); return; }
+  const urlEl = document.getElementById('pd-pf-video-url');
+  const captionEl = document.getElementById('pd-pf-video-caption');
+  const url = (urlEl?.value || '').trim();
+  if (!url) { window.T('Paste a link to your video first'); return; }
+  const btn = document.getElementById('pd-pf-video-add');
+  if (btn) btn.disabled = true;
+  try {
+    const res = await fetch(`/api/services/market/providers/${_pdPortfolio.provider_id}/portfolio/videos`, {
+      method: 'POST', headers: pdAuthHeaders(), body: JSON.stringify({ url, caption: (captionEl?.value || '').trim() }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) { window.T(data.error || 'Could not add the link'); return; }
+    pdRenderPortfolio({ ..._pdPortfolio, photos: data.photos, videos: data.videos });
+    if (urlEl) urlEl.value = '';
+    if (captionEl) captionEl.value = '';
+    window.T('Video link added ✓');
+  } catch (err) {
+    window.T('Could not add the link — check your connection');
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+async function pdRemovePortfolioItem(itemId) {
+  if (!_pdPortfolio) return;
+  try {
+    const res = await fetch(`/api/services/market/providers/${_pdPortfolio.provider_id}/portfolio/${Number(itemId)}`, { method: 'DELETE', headers: pdPortfolioAuth() });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) { window.T(data.error || 'Could not remove it'); return; }
+    pdRenderPortfolio({ ..._pdPortfolio, photos: data.photos, videos: data.videos });
+  } catch (err) {
+    window.T('Could not remove it — check your connection');
+  }
+}
+window.pdAddPortfolioPhotos = pdAddPortfolioPhotos;
+window.pdAddPortfolioVideo = pdAddPortfolioVideo;
+window.pdRemovePortfolioItem = pdRemovePortfolioItem;
+
 function pdStatusLabel(status) {
   const labels = { pending: 'Pending', quoted: 'Quoted', confirmed: 'Confirmed', in_progress: 'In Progress', completed: 'Completed', cancelled: 'Cancelled' };
   const colors = { pending: '#C8A84B', quoted: '#C8A84B', confirmed: '#2A9D8F', in_progress: '#2563EB', completed: '#6B7280', cancelled: '#E63946' };
@@ -507,6 +635,7 @@ export async function loadProviderDashboardData() {
     if (!profileRes.ok) {
       setAvatarVerifiedRing('pd-user-avatar', false);
       pdRenderAvailability(null);
+      pdRenderPortfolio(null);
       if (jobsEl) jobsEl.innerHTML = '<div style="color:var(--stone);font-size:13px;padding:20px 0;">Complete your provider profile to start receiving requests. <a href="#" onclick="openProviderProfileModal();return false;" style="color:var(--gold);font-weight:600;">Complete it now →</a></div>';
       return;
     }
@@ -514,6 +643,7 @@ export async function loadProviderDashboardData() {
     setAvatarVerifiedRing('pd-user-avatar', !!provider.verified);
     _ppProviderId = provider.id;
     pdRenderAvailability(provider);
+    pdLoadPortfolio();
     pdLoadVerificationStatus();
     renderProviderServiceItems(provider.items || []);
     const bookings = bookingsRes.ok ? await bookingsRes.json() : [];
@@ -636,6 +766,9 @@ export function renderProviderDashboardPage() {
           <div class="ldp-nav-item" onclick="pdNav(this,'pd-availability')">
             <span class="ldp-nav-icon">🔧</span> Availability &amp; Skills
           </div>
+          <div class="ldp-nav-item" onclick="pdNav(this,'pd-portfolio')">
+            <span class="ldp-nav-icon">📷</span> Portfolio
+          </div>
 
           <div class="ldp-nav-label">Account</div>
           <div class="ldp-nav-item" onclick="openProviderProfileModal()">
@@ -725,6 +858,28 @@ export function renderProviderDashboardPage() {
             </div>
           </div>
 
+          <!-- Work portfolio: photos of past jobs and links to videos of the
+               provider's work (routes/provider-portfolio.js). Customers open
+               it from the provider's public card. -->
+          <div class="ldp-view" id="pd-portfolio">
+            <div class="pd-pf-card">
+              <div class="pd-pf-head"><div class="pd-pf-title">Work photos</div><div class="pd-pf-count" id="pd-pf-photo-count"></div></div>
+              <div class="pd-pf-sub">Show customers jobs you've done. Before-and-after pairs work best. Every photo is checked automatically before it goes up, so use clear photos of your own work, and leave clients' faces, house numbers and gate details out of shot.</div>
+              <div class="pd-pf-grid" id="pd-pf-photos">Loading…</div>
+              <label class="btn bp pd-pf-add" id="pd-pf-photo-add">Add photos<input type="file" id="pd-pf-photo-input" accept="image/jpeg,image/png,image/webp" multiple style="display:none;" onchange="pdAddPortfolioPhotos(this.files);this.value=''"></label>
+            </div>
+            <div class="pd-pf-card">
+              <div class="pd-pf-head"><div class="pd-pf-title">Videos</div><div class="pd-pf-count" id="pd-pf-video-count"></div></div>
+              <div class="pd-pf-sub">Paste links to videos of your work on TikTok, YouTube or Instagram. They open on that site, so customers only use data on the videos they choose to watch.</div>
+              <div class="pd-pf-videos" id="pd-pf-videos">Loading…</div>
+              <div class="pd-pf-form">
+                <input class="fi" id="pd-pf-video-url" type="url" placeholder="https://www.tiktok.com/@you/video/…">
+                <input class="fi" id="pd-pf-video-caption" type="text" maxlength="140" placeholder="What's in the video? (optional)">
+                <button class="btn bp" id="pd-pf-video-add" onclick="pdAddPortfolioVideo()">Add link</button>
+              </div>
+            </div>
+          </div>
+
         </div>
       </div>
     </div>
@@ -756,6 +911,7 @@ function pdNav(navEl, viewId) {
   var titles = {
     'pd-dashboard': ['Provider Dashboard', pdDashboardSubtitle()],
     'pd-availability': ['Availability & Skills', 'Control when you show up in the marketplace, and what for.'],
+    'pd-portfolio': ['Portfolio', 'Show customers your past work: photos and video links.'],
   };
   var info = document.getElementById('pd-topbar-info');
   if (info && titles[viewId]) {
