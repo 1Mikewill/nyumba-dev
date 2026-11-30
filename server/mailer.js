@@ -51,15 +51,18 @@ const RETRY_DELAY_MS = 2000;
 
 function sleep(ms) { return new Promise(resolve => setTimeout(resolve, ms)); }
 
-export async function sendMail({ to, subject, text, html }) {
+export async function sendMail({ to, subject, text, html, attachments, replyTo }) {
   if (!transporter) {
     console.log(`\n📧 [DEV EMAIL — SMTP not configured] To: ${to}\nSubject: ${subject}\n${text}\n`);
     return { devMode: true };
   }
   const message = {
     from: process.env.SMTP_USER,
-    to, subject, text, html,
-    attachments: html ? [{ filename: 'omari-logo.png', path: LOGO_PATH, cid: LOGO_CID }] : [],
+    to, subject, text, html, replyTo,
+    attachments: [
+      ...(html ? [{ filename: 'omari-logo.png', path: LOGO_PATH, cid: LOGO_CID }] : []),
+      ...(attachments || []),
+    ],
   };
   try {
     return await transporter.sendMail(message);
