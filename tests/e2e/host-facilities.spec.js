@@ -14,7 +14,7 @@ test.describe('Host Dashboard — Facilities', () => {
     const db = knex({ client: 'pg', connection: process.env.DATABASE_URL });
     const email = `host_fac_test_${Date.now()}@example.com`;
     const reg = await request.post('/api/auth/register', {
-      data: { name: 'Facilities Host', email, password: 'Omari9!Falcon2', phone: '0700555666', role: 'host' },
+      data: { name: 'Facilities Host', email, password: 'Omari9!Falcon2', terms_accepted: true, phone: '0700555666', role: 'host' },
     }).then(r => r.json());
 
     const [{ id: propertyId }] = await db('properties').insert({
@@ -59,7 +59,7 @@ test.describe('Host Dashboard — Facilities', () => {
     // ── Customer side: book the room, see the Spa as an add-on, select it ──
     const guestEmail = `fac_guest_${Date.now()}@example.com`;
     const guestReg = await request.post('/api/auth/register', {
-      data: { name: 'Facilities Guest', email: guestEmail, password: 'Omari9!Falcon2', phone: '0700777888' },
+      data: { name: 'Facilities Guest', email: guestEmail, password: 'Omari9!Falcon2', terms_accepted: true, phone: '0700777888' },
     }).then(r => r.json());
     await page.evaluate(token => localStorage.setItem('omari_token', token), guestReg.token);
     await page.goto('/');
@@ -109,7 +109,7 @@ test.describe('Host Dashboard — Facilities', () => {
     const stamp = Date.now();
     const email = `host_race_test_${stamp}@example.com`;
     const reg = await request.post('/api/auth/register', {
-      data: { name: 'Race Host', email, password: 'Omari9!Falcon2', phone: '0700999222', role: 'host' },
+      data: { name: 'Race Host', email, password: 'Omari9!Falcon2', terms_accepted: true, phone: '0700999222', role: 'host' },
     }).then(r => r.json());
 
     const [{ id: listingAId }] = await db('listings').insert({

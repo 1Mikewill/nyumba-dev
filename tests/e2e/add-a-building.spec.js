@@ -8,7 +8,7 @@ test.describe('List a privately saved building, then add a unit type', () => {
     test.setTimeout(60000);
     const email = `building_test_${Date.now()}@example.com`;
     const reg = await request.post('/api/auth/register', {
-      data: { name: 'Building Test Landlord', email, password: 'Omari9!Falcon2', phone: '0700333222', role: 'landlord' },
+      data: { name: 'Building Test Landlord', email, password: 'Omari9!Falcon2', terms_accepted: true, phone: '0700333222', role: 'landlord' },
     }).then(r => r.json());
 
     await page.goto('/');

@@ -20,7 +20,7 @@ test.describe('Listing moderation live status', () => {
         data: {
           name: 'E2E Moderation Listing Host',
           email: `moderation_owner_${stamp}@example.com`,
-          password: 'Omari9!Falcon2',
+          password: 'Omari9!Falcon2', terms_accepted: true,
           phone: '0700666015',
           role: 'host',
         },
@@ -48,6 +48,7 @@ test.describe('Listing moderation live status', () => {
           name: 'E2E Moderation Admin',
           email: adminEmail,
           password: adminPassword,
+          terms_accepted: true,
           phone: '0700666016',
         },
       }).then(response => response.json());
@@ -74,7 +75,7 @@ test.describe('Listing moderation live status', () => {
         data: {
           name: 'E2E Moderation Outsider',
           email: `moderation_outsider_${stamp}@example.com`,
-          password: 'Omari9!Falcon2',
+          password: 'Omari9!Falcon2', terms_accepted: true,
           phone: '0700666017',
           role: 'host',
         },

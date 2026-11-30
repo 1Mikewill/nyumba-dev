@@ -51,7 +51,7 @@ test.describe('Mobile hamburger menu — grouped and role-aware', () => {
     test.setTimeout(60000);
     const email = `mobnav_buyer_${Date.now()}@example.com`;
     const reg = await request.post('/api/auth/register', {
-      data: { name: 'Mobile Nav Buyer', email, password: 'Omari9!Falcon2', phone: '0700555111', role: 'buyer' },
+      data: { name: 'Mobile Nav Buyer', email, password: 'Omari9!Falcon2', terms_accepted: true, phone: '0700555111', role: 'buyer' },
     }).then(r => r.json());
 
     await page.goto('/');
@@ -110,7 +110,7 @@ test.describe('Mobile hamburger menu — grouped and role-aware', () => {
     test.setTimeout(60000);
     const email = `mobnav_agent_${Date.now()}@example.com`;
     const reg = await request.post('/api/auth/register', {
-      data: { name: 'Mobile Nav Agent', email, password: 'Omari9!Falcon2', phone: '0700555222', role: 'agent' },
+      data: { name: 'Mobile Nav Agent', email, password: 'Omari9!Falcon2', terms_accepted: true, phone: '0700555222', role: 'agent' },
     }).then(r => r.json());
 
     await page.goto('/');
@@ -133,7 +133,7 @@ test.describe('Mobile hamburger menu — grouped and role-aware', () => {
     test.setTimeout(60000);
     const email = `mobnav_host_${Date.now()}@example.com`;
     const reg = await request.post('/api/auth/register', {
-      data: { name: 'Mobile Nav Host', email, password: 'Omari9!Falcon2', phone: '0700555333', role: 'host' },
+      data: { name: 'Mobile Nav Host', email, password: 'Omari9!Falcon2', terms_accepted: true, phone: '0700555333', role: 'host' },
     }).then(r => r.json());
 
     await page.goto('/');

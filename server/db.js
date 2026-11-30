@@ -28,6 +28,13 @@ export async function initDB() {
   if (await has('users') && !await db.schema.hasColumn('users', 'provider')) {
     await db.schema.alterTable('users', t => { t.string('provider').defaultTo('local'); });
   }
+  // Records when a user actually accepted the Terms of Service / Privacy
+  // Policy, instead of just implying it in page text. Null for accounts
+  // created before this was enforced -- this is a going-forward record, not
+  // a retroactive claim about consent nobody actually gave.
+  if (await has('users') && !await db.schema.hasColumn('users', 'terms_accepted_at')) {
+    await db.schema.alterTable('users', t => { t.timestamp('terms_accepted_at'); });
+  }
   // token_version enables real JWT revocation -- bumping it (e.g. on password
   // reset) invalidates every token issued before that point immediately,
   // rather than waiting out the full 7-day expiry.
@@ -178,6 +185,21 @@ export async function initDB() {
     await db.schema.alterTable('listings', t => {
       t.integer('property_id'); t.string('unit_type'); t.integer('unit_count');
     });
+  }
+
+  // Lets a for-sale listing be marked as off-plan / pre-construction -- the
+  // Properties page's "Listing Source" filter used to offer this as a choice
+  // with nothing behind it (no column, nothing on the creation form ever set
+  // it), so it could never match a real listing.
+  if (await has('listings') && !await db.schema.hasColumn('listings', 'off_plan')) {
+    await db.schema.alterTable('listings', t => { t.boolean('off_plan').notNullable().defaultTo(false); });
+  }
+
+  // Browse Stays' mood pills (Beachfront/Safari/Mountain/City/Lakeside) used
+  // to be purely decorative -- no column backed them. Derived automatically
+  // from county at creation time (server/stayVibe.js), never host-picked.
+  if (await has('listings') && !await db.schema.hasColumn('listings', 'stay_vibe')) {
+    await db.schema.alterTable('listings', t => { t.string('stay_vibe'); });
   }
 
   // A host's bookable extras (Sawela Resort's Spa, Go-Karting, a Conference

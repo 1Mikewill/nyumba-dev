@@ -232,12 +232,12 @@ import { startProviderConversation } from './messages.js';
 // SERVICES MARKETPLACE — Providers, Bookings, Emergency
 // ══════════════════════════════════════════════════════════════
 
-// PROV_FILTERS tracks the current search/skill/top-pro state so the three
+// PROV_FILTERS tracks the current search/skill/location/top-pro state so the
 // filter controls compose (e.g. "top pro" + a skill) instead of each one
 // clobbering the others, then re-queries the real backend -- this directory
 // used to filter a static MOCK_PROVIDERS array client-side; GET
 // /api/services/market/providers already supports all of these server-side.
-let PROV_FILTERS = { q: '', skill: '', top_pro: false };
+let PROV_FILTERS = { q: '', skill: '', location: '', top_pro: false };
 
 // The "Book a Service" tab's category-chip filter. See this file's header
 // comment for why the old early-in-app.js declaration workaround (needed to
@@ -269,6 +269,7 @@ export async function loadProviders() {
     const qs = new URLSearchParams();
     if (PROV_FILTERS.q) qs.set('q', PROV_FILTERS.q);
     if (PROV_FILTERS.skill) qs.set('skill', PROV_FILTERS.skill);
+    if (PROV_FILTERS.location) qs.set('location', PROV_FILTERS.location);
     if (PROV_FILTERS.top_pro) qs.set('top_pro', 'true');
     const res = await fetch('/api/services/market/providers?' + qs.toString());
     const providers = res.ok ? await res.json() : [];
@@ -391,6 +392,10 @@ export function filterProviders(q) {
 }
 export function filterProvidersBySkill(skill) {
   PROV_FILTERS.skill = skill;
+  loadProviders();
+}
+export function filterProvidersByLocation(location) {
+  PROV_FILTERS.location = location;
   loadProviders();
 }
 export function filterTopPros(checked) {

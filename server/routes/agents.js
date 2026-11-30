@@ -6,10 +6,15 @@ import { reportError } from '../errors.js';
 
 const router = Router();
 
+// Starting point for "handles premium listings" -- not a self-declared tag
+// (benchmarked: Zillow shows an agent's real sold-price range instead of a
+// chosen label). Tune once there's real pricing data to look at.
+const LUXURY_PRICE_THRESHOLD = 20000000; // KES
+
 // GET /api/agents
 router.get('/', async (req, res) => {
   try {
-    const { location, q, limit = 20 } = req.query;
+    const { location, tier, q, limit = 20 } = req.query;
     let query = db('agents')
       .join('users', 'agents.user_id', 'users.id')
       .select('agents.*', 'users.name', 'users.email', 'users.phone', 'users.avatar_url')
@@ -23,7 +28,39 @@ router.get('/', async (req, res) => {
       // means a fresh verification is reliably visible immediately.
       .orderBy([{ column: 'agents.rating', order: 'desc' }, { column: 'agents.created_at', order: 'desc' }])
       .limit(Number(limit));
-    if (location) query = query.where('agents.location', location);
+    // "Areas served" is derived from the agent's own real live listings
+    // rather than trusted from a single self-declared field, which can go
+    // stale or just be wrong the moment they start working a different area
+    // -- benchmarked against how BuyRentKenya organizes its own agent
+    // directory by real area, not a self-picked tag. agents.location is kept
+    // only as the day-one bootstrap for an agent with no listings yet; the
+    // moment they have one live listing anywhere, their self-declared value
+    // stops counting on its own.
+    if (location) {
+      query = query.where(function () {
+        this.whereExists(function () {
+          this.select(1).from('listings')
+            .whereRaw('listings.agent_id = agents.user_id')
+            .andWhere('listings.county', location)
+            .andWhere('listings.status', 'live');
+        }).orWhere(function () {
+          this.whereNotExists(function () {
+            this.select(1).from('listings')
+              .whereRaw('listings.agent_id = agents.user_id')
+              .andWhere('listings.status', 'live');
+          }).andWhere('agents.location', location);
+        });
+      });
+    }
+    if (tier === 'luxury') {
+      query = query.whereExists(function () {
+        this.select(1).from('listings')
+          .whereRaw('listings.agent_id = agents.user_id')
+          .andWhere('listings.type', 'buy')
+          .andWhere('listings.status', 'live')
+          .andWhere('listings.price', '>=', LUXURY_PRICE_THRESHOLD);
+      });
+    }
     if (q) query = query.whereLike('users.name', `%${q}%`);
     res.json(await query);
   } catch (err) { reportError(err, { route: 'GET /api/agents', userId: req.user?.id }); res.status(500).json({ error: err.message }); }
