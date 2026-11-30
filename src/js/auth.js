@@ -460,6 +460,7 @@ export async function handleSignUp(){
   var skills=document.getElementById('su-skills')?.value.trim().split(',').map(function(s){ return s.trim(); }).filter(Boolean);
   var hourly_rate=parseFloat(document.getElementById('su-hourly-rate')?.value||0);
   var location=document.getElementById('su-location')?.value.trim();
+  var agentCounty=document.getElementById('su-agent-county')?.value;
   var password=document.getElementById('su-password')?.value;
   if(!name||!email||!password){ T('Name, email and password are required'); return; }
   try {
@@ -468,6 +469,9 @@ export async function handleSignUp(){
       body.skills=skills;
       body.hourly_rate=hourly_rate;
       body.location=location;
+    }
+    if(role==='agent' && agentCounty){
+      body.location=agentCounty;
     }
     var res=await fetch('/api/auth/register',{ method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body) });
     var data=await res.json();

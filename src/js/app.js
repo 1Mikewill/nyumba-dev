@@ -775,11 +775,14 @@ window.renderAgentCard = renderAgentCard;
 // actual agents instead of the six fictional ones in the AGENTS demo object.
 let REAL_AGENTS_CACHE = [];
 
-async function renderAgents(){
+async function renderAgents(extra){
   const el = document.getElementById('g-agents');
   if(!el) return;
   try {
-    const res = await fetch('/api/agents?limit=24');
+    var qs = 'limit=24';
+    if(extra && extra.location) qs += '&location='+encodeURIComponent(extra.location);
+    if(extra && extra.tier)     qs += '&tier='+encodeURIComponent(extra.tier);
+    const res = await fetch('/api/agents?'+qs);
     if(res.ok){
       const agents = await res.json();
       if(Array.isArray(agents) && agents.length){
@@ -3699,6 +3702,23 @@ function filterLand(el, zoning) {
   loadListingsGrid('g-land', 'land', null, zoning ? {zoning:zoning} : null, 'land parcels');
 }
 window.filterLand = filterLand;
+
+// Agents' own filter bar, not generic setF() -- location is a real, derived
+// GET /api/agents filter (an agent's own live listings, not a self-declared
+// tag -- see server/routes/agents.js), and "Luxury" is a real price-tier
+// filter now too. "Top Rated" was deliberately dropped: the list is already
+// always sorted by rating by default, so it never represented a real choice.
+var AGENT_FILTER_COUNTIES = ['Nairobi','Mombasa','Kisumu','Nakuru'];
+function filterAgents(el){
+  var bar = el.closest('.fb');
+  if (bar) bar.querySelectorAll('.fc').forEach(function(c){ c.classList.remove('on'); });
+  el.classList.add('on');
+  var label = el.textContent.trim();
+  var extra = AGENT_FILTER_COUNTIES.indexOf(label)!==-1 ? {location:label}
+    : label === 'Luxury' ? {tier:'luxury'} : null;
+  renderAgents(extra);
+}
+window.filterAgents = filterAgents;
 
 // ── Browse by county directory (all 47 Kenya counties) ─────────────────────
 const COUNTY_DIRECTORY = [

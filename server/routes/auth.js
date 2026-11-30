@@ -75,7 +75,10 @@ router.post('/register', async (req, res) => {
 
     if (role === 'agent') {
       try {
-        await db('agents').insert({ user_id: id, license_number: license_number || null, agency_name: agency_name || null });
+        // location is only a day-one bootstrap -- GET /api/agents stops
+        // trusting it for a given agent the moment they have a real live
+        // listing anywhere (see server/routes/agents.js).
+        await db('agents').insert({ user_id: id, license_number: license_number || null, agency_name: agency_name || null, location: location || null });
       } catch (e) {
         console.error('Failed to create agent record:', e.message || e);
       }
