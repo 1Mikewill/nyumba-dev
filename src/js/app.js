@@ -3286,7 +3286,9 @@ function abRenderUnitTypes(){
   };
   var cardHead = function(u, label){
     return '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">'
-      +'<div style="font-size:12.5px;font-weight:700;color:var(--dark);">'+label+'</div>'
+      // var(--text), not var(--dark): --dark is a near-black brand colour
+      // that all but disappears on the dark theme's card background.
+      +'<div style="font-size:12.5px;font-weight:700;color:var(--text);">'+label+'</div>'
       +'<span class="ldp-card-act" onclick="abRemoveUnitType('+u.id+')">Remove</span>'
     +'</div>';
   };
