@@ -151,6 +151,7 @@ nav{position:fixed;top:0;left:0;right:0;z-index:300;background:var(--nav-bg);bac
 .ssub{font-size:13.5px;color:var(--stone);margin-top:4px;font-weight:300;}
 .pg{display:grid;grid-template-columns:repeat(3,1fr);gap:20px;}
 .pg2{grid-template-columns:repeat(2,1fr);}
+.req-grid{display:grid;grid-template-columns:1fr 1fr;gap:24px;}
 .pc{position:relative;background:var(--sur);border-radius:var(--rl);overflow:hidden;box-shadow:var(--shd);transition:transform .25s,box-shadow .25s;cursor:pointer;border:1px solid var(--bdr);}
 .pc:hover{transform:translateY(-4px);box-shadow:var(--shm);}
 .pi{width:100%;height:200px;position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center;}
@@ -1404,7 +1405,7 @@ body.host-mode #ft { display: none !important; }
 .cpbar{display:flex;gap:8px;margin-bottom:20px;align-items:center;flex-wrap:wrap;}
 .cptag{background:var(--sur2);border:1px solid var(--bdr);border-radius:8px;padding:6px 12px;font-size:12px;font-weight:600;color:var(--text);display:flex;align-items:center;gap:6px;}
 .cptag button{background:none;border:none;cursor:pointer;font-size:14px;color:var(--stone);padding:0;line-height:1;}
-@media(max-width:900px){.nls,.nr .bg{display:none;}.hbg2{display:flex;}.hero h1{font-size:36px;}.hbg{display:none;}.pg,.agd,.cg,.pcg{grid-template-columns:1fr 1fr;}.sg{grid-template-columns:1fr 1fr;}.fi2{grid-template-columns:1fr 1fr;gap:24px;}.sec{padding:40px 16px;}nav{padding:0 16px;}.hero{padding:48px 16px 68px;}.hsts{gap:24px;}.bkg{grid-template-columns:1fr 1fr;}.fr{grid-template-columns:1fr;}}
+@media(max-width:900px){.nls,.nr .bg{display:none;}.hbg2{display:flex;}.hero h1{font-size:36px;}.hbg{display:none;}.pg,.agd,.cg,.pcg{grid-template-columns:1fr 1fr;}.sg{grid-template-columns:1fr 1fr;}.fi2{grid-template-columns:1fr 1fr;gap:24px;}.sec{padding:40px 16px;}nav{padding:0 16px;}.hero{padding:48px 16px 68px;}.hsts{gap:24px;}.bkg{grid-template-columns:1fr 1fr;}.fr{grid-template-columns:1fr;}.req-grid{grid-template-columns:1fr;}}
 @media(max-width:560px){.pg,.agd,.cg,.sg,.pcg{grid-template-columns:1fr;}.hero h1{font-size:28px;}.hbtns{flex-direction:column;align-items:flex-start;}.hsts{flex-wrap:wrap;gap:16px;}.fi2{grid-template-columns:1fr;gap:20px;}.sbar{flex-direction:column;padding:10px;gap:7px;}.sdv{width:100%;height:1px;}.bkg{grid-template-columns:1fr;}.mft{flex-direction:column;}.msps{gap:10px;}.mfg{grid-template-columns:1fr;}.pg2{grid-template-columns:1fr;}.calcres{grid-template-columns:1fr;}
   /* Each footer link group (.flg -- Properties/Platform/Company) reads as
      one long one-per-line list once .fi2 above collapses to a single column
