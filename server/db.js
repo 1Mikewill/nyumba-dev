@@ -1,4 +1,5 @@
 import knex from 'knex';
+import crypto from 'crypto';
 import { DEFAULT_STAY_COMMISSION_RATE } from './commissionRates.js';
 
 const DATABASE_URL = process.env.DATABASE_URL;
@@ -332,6 +333,21 @@ export async function initDB() {
   if (await has('requests') && !await db.schema.hasColumn('requests', 'claimed_at')) {
     await db.schema.alterTable('requests', t => { t.timestamp('claimed_at'); });
   }
+
+  // Audit trail for POST/DELETE /api/requests/:id/claim -- also what the
+  // per-agent claim-rate limit counts against. Found necessary after a
+  // review showed an unverified "agent" account (the role is
+  // self-selectable at signup) could claim a request to read the
+  // requester's phone number, release it, and repeat for every open
+  // request with nothing to stop or even notice the pattern.
+  if (!await has('request_claim_events')) await db.schema.createTable('request_claim_events', t => {
+    t.increments('id');
+    t.integer('request_id').notNullable();
+    t.integer('agent_id').notNullable();
+    t.string('action').notNullable(); // 'claim' | 'release'
+    t.timestamps(true, true);
+    t.index(['agent_id', 'created_at']);
+  });
 
   if (!await has('messages')) await db.schema.createTable('messages', t => {
     t.increments('id'); t.integer('sender_id'); t.integer('recipient_id');
@@ -908,6 +924,33 @@ export async function initExtendedDB() {
     t.text('verification_note');
     t.timestamps(true, true);
   });
+
+  // The Paybill confirmation webhook (server/routes/mpesa-c2b.js) used to
+  // have no secret of any kind in its address -- anyone could POST a
+  // fabricated payment confirmation to it. Every account's callback URL
+  // now embeds this per-account secret; a request without a matching one
+  // is rejected before it ever gets near the receipts table. Existing
+  // accounts (none yet live in production as of this change) are backfilled
+  // with a fresh secret and reset to registration_status 'pending', since
+  // their old, secret-less registered URL no longer does anything -- they
+  // need to re-register to pick up the new one.
+  if (await has('landlord_mpesa_accounts') && !await db.schema.hasColumn('landlord_mpesa_accounts', 'callback_secret')) {
+    await db.schema.alterTable('landlord_mpesa_accounts', t => { t.string('callback_secret'); });
+  }
+  // Deliberately unconditional, not nested in the one-time ALTER above --
+  // this catches any row that ends up with a null secret for any reason,
+  // not just the one at the moment this column was first added. Cheap:
+  // a no-op select when nothing is null, which is true on every normal boot.
+  if (await has('landlord_mpesa_accounts')) {
+    const rows = await db('landlord_mpesa_accounts').whereNull('callback_secret').select('id');
+    for (const row of rows) {
+      await db('landlord_mpesa_accounts').where({ id: row.id }).update({
+        callback_secret: crypto.randomBytes(24).toString('hex'),
+        registration_status: 'pending',
+        registered_at: null,
+      });
+    }
+  }
 
   if (!await has('landlord_mpesa_receipts')) await db.schema.createTable('landlord_mpesa_receipts', t => {
     t.increments('id');

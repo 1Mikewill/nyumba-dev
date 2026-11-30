@@ -6,6 +6,58 @@ import { notifyUser } from '../notify.js';
 
 const router = Router();
 
+// A claim's own age limit -- a request an agent claimed and then never
+// acted on for this long becomes claimable by someone else again, rather
+// than staying locked to an inactive agent forever.
+const CLAIM_STALE_AFTER_MS = 7 * 24 * 60 * 60 * 1000;
+// How many claim attempts one agent can make in a rolling hour. The
+// verified-agent check below is the real fix for the phone-harvesting
+// issue this closes; this is the defense-in-depth layer for a verified
+// account that's been compromised or is running a script.
+const CLAIM_RATE_LIMIT = 20;
+const CLAIM_RATE_WINDOW_MS = 60 * 60 * 1000;
+
+// Claiming used to only check requireRole('agent') -- but that role is
+// self-selectable at signup (server/routes/auth.js), with no verification
+// step of any kind. That meant any throwaway account could claim a
+// request (revealing the requester's real phone number), release it, and
+// repeat for every open request on the platform. agent_licences is the
+// real verification record here: an admin has to have actually checked
+// the agent against the EARB public directory for its status to be
+// 'verified' (see server/db.js's own comment on that column).
+async function requireVerifiedAgent(req, res, next) {
+  try {
+    // agent_licences.agent_id is a foreign key to agents.id, NOT users.id --
+    // a real, separate auto-increment sequence (server/db.js's own 'agents'
+    // table has its own 'id', with 'user_id' as the link back). Querying
+    // agent_licences directly with req.user.id (a users.id) would compare
+    // the wrong ID space entirely: found during /security-review, before
+    // this branch shipped. Same resolution as server/routes/crm.js's own
+    // GET /licence.
+    const agent = await db('agents').where({ user_id: req.user.id }).first();
+    const licence = agent && await db('agent_licences').where({ agent_id: agent.id }).first();
+    if (licence?.status !== 'verified') {
+      return res.status(403).json({ error: 'Only verified agents can claim property requests' });
+    }
+    next();
+  } catch (err) { reportError(err, { route: 'requireVerifiedAgent', userId: req.user?.id }); res.status(500).json({ error: err.message }); }
+}
+
+async function enforceClaimRateLimit(req, res, next) {
+  try {
+    const since = new Date(Date.now() - CLAIM_RATE_WINDOW_MS);
+    const { count } = await db('request_claim_events')
+      .where({ agent_id: req.user.id, action: 'claim' })
+      .where('created_at', '>=', since)
+      .count('id as count')
+      .first();
+    if (Number(count) >= CLAIM_RATE_LIMIT) {
+      return res.status(429).json({ error: 'Too many claims in a short period -- try again later' });
+    }
+    next();
+  } catch (err) { reportError(err, { route: 'enforceClaimRateLimit', userId: req.user?.id }); res.status(500).json({ error: err.message }); }
+}
+
 // GET /api/requests — was a public feed with no auth at all, exposing every
 // requester's real name and phone to anyone, signed in or not. Requests are
 // meant for agents to act on ("let agents bring it to you"), not a public
@@ -28,13 +80,20 @@ router.get('/', requireAuth, async (req, res) => {
 });
 
 // Claiming is atomic so two agents cannot both take the same open request.
-router.post('/:id/claim', requireAuth, requireRole('agent'), async (req, res) => {
+// A claim is also up for grabs again once it's gone stale (see
+// CLAIM_STALE_AFTER_MS) -- the WHERE clause itself allows re-claiming it,
+// not a separate cleanup step, so this stays correct under concurrency.
+router.post('/:id/claim', requireAuth, requireRole('agent'), requireVerifiedAgent, enforceClaimRateLimit, async (req, res) => {
   try {
+    const staleCutoff = new Date(Date.now() - CLAIM_STALE_AFTER_MS);
     const updated = await db('requests')
       .where({ id: req.params.id, status: 'open' })
-      .whereNull('claimed_by_agent_id')
+      .where(function () { this.whereNull('claimed_by_agent_id').orWhere('claimed_at', '<', staleCutoff); })
       .update({ claimed_by_agent_id: req.user.id, claimed_at: new Date(), updated_at: new Date() });
-    if (updated) return res.json({ message: 'Request claimed' });
+    if (updated) {
+      await db('request_claim_events').insert({ request_id: req.params.id, agent_id: req.user.id, action: 'claim' });
+      return res.json({ message: 'Request claimed' });
+    }
 
     const row = await db('requests').where({ id: req.params.id }).first();
     if (!row) return res.status(404).json({ error: 'Request not found' });
@@ -51,7 +110,10 @@ router.delete('/:id/claim', requireAuth, requireRole('agent'), async (req, res) 
     const updated = await db('requests')
       .where({ id: req.params.id, status: 'open', claimed_by_agent_id: Number(req.user.id) })
       .update({ claimed_by_agent_id: null, claimed_at: null, updated_at: new Date() });
-    if (updated) return res.json({ message: 'Request released' });
+    if (updated) {
+      await db('request_claim_events').insert({ request_id: req.params.id, agent_id: req.user.id, action: 'release' });
+      return res.json({ message: 'Request released' });
+    }
 
     const row = await db('requests').where({ id: req.params.id }).first();
     if (!row) return res.status(404).json({ error: 'Request not found' });

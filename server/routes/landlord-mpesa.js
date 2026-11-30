@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import axios from 'axios';
+import crypto from 'crypto';
 import { db } from '../db.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { logLandlordActivity } from '../landlordActivity.js';
@@ -127,6 +128,16 @@ async function registerAccount(accountId) {
     updated_at: new Date(),
   });
 
+  // Every account must have its own callback secret before anything gets
+  // registered with Safaricom -- new accounts get one on creation and the
+  // db.js migration backfills existing rows, so this is a defensive
+  // fallback, not the normal path.
+  let callbackSecret = account.callback_secret;
+  if (!callbackSecret) {
+    callbackSecret = crypto.randomBytes(24).toString('hex');
+    await db('landlord_mpesa_accounts').where({ id: accountId }).update({ callback_secret: callbackSecret });
+  }
+
   try {
     const consumerKey = await decryptSecret(JSON.parse(account.encrypted_consumer_key));
     const consumerSecret = await decryptSecret(JSON.parse(account.encrypted_consumer_secret));
@@ -136,13 +147,17 @@ async function registerAccount(accountId) {
       { headers: { Authorization: `Basic ${credentials}` } }
     );
     const origin = publicOrigin();
-    const callbackUrl = `${origin}/api/paybill/confirm`;
+    // The secret in the path is what actually stops a forged callback --
+    // see server/routes/mpesa-c2b.js, which rejects anything that doesn't
+    // match this exact account's callback_secret before touching the
+    // receipts table at all.
+    const callbackUrl = `${origin}/api/paybill/confirm/${callbackSecret}`;
     const { data } = await axios.post(
       `${MPESA_BASE}/mpesa/c2b/v1/registerurl`,
       {
         ShortCode: account.shortcode,
         ResponseType: 'Completed',
-        ValidationURL: `${callbackUrl.replace(/\/confirm$/, '')}/validate`,
+        ValidationURL: `${origin}/api/paybill/validate/${callbackSecret}`,
         ConfirmationURL: callbackUrl,
       },
       { headers: { Authorization: `Bearer ${tokenData.access_token}` } }
@@ -327,6 +342,7 @@ router.post('/account', landlordOnly, async (req, res) => {
           account_type: 'paybill',
           encrypted_consumer_key: encryptedConsumerKey,
           encrypted_consumer_secret: encryptedConsumerSecret,
+          callback_secret: crypto.randomBytes(24).toString('hex'),
         }).returning('id');
         accountId = row.id;
       } catch (insertErr) {
@@ -465,12 +481,27 @@ router.post('/admin/accounts/:landlordId/verify', requireRole('admin'), async (r
 router.post('/admin/receipts/:id/verify', requireRole('admin'), async (req, res) => {
   const evidence = requireEvidence(req.body?.evidence);
   if (!evidence) return res.status(400).json({ error: 'Provide landlord statement evidence of at least 8 characters' });
+  // An evidence note alone never actually checked anything -- a receipt row
+  // can be forged (see server/routes/mpesa-c2b.js's own notes on the
+  // duplicate-receipt-number race this closes) with its stored amount
+  // already wrong, and an 8-character note would still pass it. The admin
+  // must type the real amount off the landlord's own statement, and it has
+  // to match exactly what's stored; a mismatch means either the receipt
+  // was tampered with or the admin is looking at the wrong statement line,
+  // and either way this must not verify.
+  const confirmedAmount = Number(req.body?.confirmed_amount);
+  if (!Number.isFinite(confirmedAmount) || confirmedAmount <= 0) {
+    return res.status(400).json({ error: 'Enter the real amount from the landlord statement to verify' });
+  }
   try {
     await db.transaction(async trx => {
       const receipt = await trx('landlord_mpesa_receipts').where({ id: req.params.id }).forUpdate().first();
       if (!receipt) throw Object.assign(new Error('Receipt not found'), { status: 404 });
       if (!receipt.landlord_id || receipt.status === 'quarantined_shortcode') {
         throw Object.assign(new Error('Assign the quarantined shortcode to a verified landlord account first'), { status: 409 });
+      }
+      if (Math.round(confirmedAmount * 100) !== Math.round(Number(receipt.amount) * 100)) {
+        throw Object.assign(new Error(`Amount does not match the stored receipt (KES ${Number(receipt.amount).toLocaleString()}) -- check the statement and try again`), { status: 409 });
       }
       // Idempotent: a retry or double-click on an already-verified receipt
       // must not re-run auto-allocation. Re-running it regresses a fully
@@ -502,6 +533,44 @@ router.post('/admin/receipts/:id/verify', requireRole('admin'), async (req, res)
     const status = err.status || 500;
     if (status === 500) console.error('[POST /api/landlord/mpesa/admin/receipts/:id/verify]', redactForLog(err));
     res.status(status).json({ error: status === 500 ? 'Could not verify receipt' : err.message });
+  }
+});
+
+// A receipt that doesn't check out against the real statement -- a forged
+// callback, a genuine mismatch, whatever the reason -- previously had no
+// way to be marked bad; it just sat unverified forever, or an admin could
+// only verify it (with no amount check, until the fix above) or ignore it.
+// Only reachable before verification: an already-verified, already-
+// allocated receipt needs a real reversal process, which this isn't.
+router.post('/admin/receipts/:id/reject', requireRole('admin'), async (req, res) => {
+  const evidence = requireEvidence(req.body?.evidence);
+  if (!evidence) return res.status(400).json({ error: 'Provide a reason of at least 8 characters' });
+  try {
+    const receipt = await db('landlord_mpesa_receipts').where({ id: req.params.id }).first();
+    if (!receipt) return res.status(404).json({ error: 'Receipt not found' });
+    if (receipt.verification_state === 'verified') {
+      return res.status(409).json({ error: 'This receipt is already verified and allocated -- rejecting it now would not undo that' });
+    }
+    await db('landlord_mpesa_receipts').where({ id: receipt.id }).update({
+      verification_state: 'rejected',
+      verification_admin_id: req.user.id,
+      verification_note: evidence,
+      verified_at: new Date(),
+      status: 'rejected',
+      review_reason: 'admin_rejected',
+      updated_at: new Date(),
+    });
+    if (receipt.landlord_id) {
+      await logLandlordActivity(db, receipt.landlord_id, 'paybill_receipt_rejected', {
+        receipt_id: receipt.id,
+        receipt_number: receipt.receipt_number,
+        admin_id: req.user.id,
+      });
+    }
+    res.json({ message: 'Receipt rejected' });
+  } catch (err) {
+    console.error('[POST /api/landlord/mpesa/admin/receipts/:id/reject]', redactForLog(err));
+    res.status(500).json({ error: 'Could not reject receipt' });
   }
 });
 
