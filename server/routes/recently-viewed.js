@@ -28,7 +28,7 @@ router.get('/', requireAuth, async (req, res) => {
       .where('rv.user_id', req.user.id)
       .orderBy('rv.viewed_at', 'desc')
       .limit(limit)
-      .select('l.*', 'u.name as agent_name', 'u.phone as agent_phone', 'rv.viewed_at');
+      .select('l.*', 'u.name as agent_name', 'u.phone as agent_phone', 'u.avatar_url as agent_avatar_url', 'rv.viewed_at');
     res.json(rows);
   } catch (err) { reportError(err, { route: 'GET /api/recently-viewed', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });

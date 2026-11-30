@@ -589,7 +589,7 @@
 
   <div>
     <div class="shdr" style="margin-bottom:14px;"><div><div class="st" style="font-size:19px;">Service Providers <span id="search-count-providers" style="font-size:13px;color:var(--stone);font-family:'DM Sans',sans-serif;font-weight:400;"></span></div></div></div>
-    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:16px;" id="search-providers"></div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:16px;" id="search-providers"></div>
   </div>
 </div></div>
 
@@ -889,6 +889,21 @@
     <div class="fg provider-only" style="display:none;"><label class="fl">Service Skills</label><input class="fi" id="su-skills" type="text" placeholder="Plumbing, Electrical, Cleaning"></div>
     <div class="fg provider-only" style="display:none;"><label class="fl">Hourly Rate</label><input class="fi" id="su-hourly-rate" type="number" placeholder="KES per hour"></div>
     <div class="fg provider-only" style="display:none;"><label class="fl">Service Location</label><select class="fi" id="su-location"><option value="" disabled selected>Select county</option><option>Baringo</option><option>Bomet</option><option>Bungoma</option><option>Busia</option><option>Elgeyo-Marakwet</option><option>Embu</option><option>Garissa</option><option>Homa Bay</option><option>Isiolo</option><option>Kajiado</option><option>Kakamega</option><option>Kericho</option><option>Kiambu</option><option>Kilifi</option><option>Kirinyaga</option><option>Kisii</option><option>Kisumu</option><option>Kitui</option><option>Kwale</option><option>Laikipia</option><option>Lamu</option><option>Machakos</option><option>Makueni</option><option>Mandera</option><option>Marsabit</option><option>Meru</option><option>Migori</option><option>Mombasa</option><option>Murang'a</option><option>Nairobi</option><option>Nakuru</option><option>Nandi</option><option>Narok</option><option>Nyamira</option><option>Nyandarua</option><option>Nyeri</option><option>Samburu</option><option>Siaya</option><option>Taita-Taveta</option><option>Tana River</option><option>Tharaka-Nithi</option><option>Trans-Nzoia</option><option>Turkana</option><option>Uasin Gishu</option><option>Vihiga</option><option>Wajir</option><option>West Pokot</option></select></div>
+    <!-- Agents and service providers can add their profile photo right here;
+         handleSignUp() uploads it straight after the account is created. It
+         replaces their initials on their public card once they're verified. -->
+    <div class="fg pro-only" style="display:none;"><label class="fl">Profile Photo <span style="font-weight:400;color:var(--stone);">(optional, shown on your public card)</span></label>
+      <div class="su-photo">
+        <div class="su-photo-preview" id="su-photo-preview" aria-hidden="true">📷</div>
+        <div class="su-photo-body">
+          <div class="su-photo-actions">
+            <label class="btn bg su-photo-btn">Choose photo<input type="file" id="su-photo" accept="image/jpeg,image/png,image/webp" onchange="previewSignupPhoto(this)" style="display:none;"></label>
+            <button type="button" class="su-photo-clear" id="su-photo-clear" style="display:none;" onclick="clearSignupPhoto()">Remove</button>
+          </div>
+          <div class="su-photo-hint">A clear headshot of you, no logos or group photos. JPG, PNG or WebP, up to 5 MB.</div>
+        </div>
+      </div>
+    </div>
     <div class="fg"><label class="fl">Password</label><div class="pw-wrap"><input class="fi" id="su-password" type="password" placeholder="••••••••" oninput="updatePasswordStrengthHint('su-password','su-password-hint')"><button type="button" class="pw-eye" onclick="togglePasswordVisibility('su-password',this)" aria-label="Show password">👁</button></div><div id="su-password-hint"></div></div>
     <label style="display:flex;align-items:flex-start;gap:8px;font-size:12.5px;color:var(--dark);margin-bottom:16px;cursor:pointer;"><input type="checkbox" id="su-terms-accept" style="margin-top:2px;"> I agree to the <a href="#" style="color:var(--gm);font-weight:600;" onclick="openTermsOfService();return false;">Terms of Service</a> and <a href="#" style="color:var(--gm);font-weight:600;" onclick="openPrivacyPolicy();return false;">Privacy Policy</a></label>
     <button class="btn bp" style="width:100%;justify-content:center;margin-bottom:10px;" onclick="handleSignUp()">Create Account</button>

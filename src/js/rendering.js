@@ -40,6 +40,18 @@ export function escapeInlineHandlerValue(value) {
 export function avatarHtml(name, url, sizeStyle = 'width:100%;height:100%;') {
   const src = safeAssetUrl(url);
   if (src) return `<img src="${escapeHtml(src)}" alt="" style="${sizeStyle}object-fit:cover;border-radius:50%;display:block;">`;
-  const initials = (String(name || '').trim().split(/\s+/).map(w => w[0]).join('').slice(0, 2) || 'U').toUpperCase();
-  return escapeHtml(initials);
+  return escapeHtml(initialsOf(name));
+}
+
+function initialsOf(name) {
+  return (String(name || '').trim().split(/\s+/).map(w => w[0]).join('').slice(0, 2) || 'U').toUpperCase();
+}
+
+// The same photo-or-initials choice for the tall photo tile on the agent and
+// provider cards (.pro-tile in main.css): the photo fills the tile edge to
+// edge instead of being cropped to a circle.
+export function photoTileHtml(name, url) {
+  const src = safeAssetUrl(url);
+  if (src) return `<img src="${escapeHtml(src)}" alt="" loading="lazy" decoding="async">`;
+  return escapeHtml(initialsOf(name));
 }
