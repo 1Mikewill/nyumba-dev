@@ -284,6 +284,58 @@ describe('GET /api/listings -- zoning filter (Land & Plots page)', () => {
   });
 });
 
+describe('POST /api/listings -- stay_vibe is derived from county, never accepted from the client', () => {
+  it('derives stay_vibe from county for a stay listing', async () => {
+    const { token } = await makeAuthedUser({ role: 'host' });
+    const res = await request(app).post('/api/listings').set('Authorization', `Bearer ${token}`)
+      .send({ title: 'Diani Beach House', type: 'stay', county: 'Kwale', town: 'Diani', price: 8000, nightly_rate: 8000 });
+    expect(res.status).toBe(201);
+    const row = await db('listings').where({ id: res.body.id }).first();
+    expect(row.stay_vibe).toBe('beachfront');
+  });
+
+  it('ignores a client-supplied stay_vibe and derives its own', async () => {
+    const { token } = await makeAuthedUser({ role: 'host' });
+    const res = await request(app).post('/api/listings').set('Authorization', `Bearer ${token}`)
+      .send({ title: 'Spoofed Vibe', type: 'stay', county: 'Kwale', town: 'Diani', price: 8000, stay_vibe: 'city' });
+    expect(res.status).toBe(201);
+    const row = await db('listings').where({ id: res.body.id }).first();
+    expect(row.stay_vibe).toBe('beachfront');
+  });
+
+  it('leaves stay_vibe null for a non-stay listing even in a vibe-mapped county', async () => {
+    const { token } = await makeAuthedUser({ role: 'agent' });
+    const res = await request(app).post('/api/listings').set('Authorization', `Bearer ${token}`)
+      .send({ title: 'Mombasa Apartment', type: 'rent', county: 'Mombasa', town: 'Nyali', price: 40000 });
+    expect(res.status).toBe(201);
+    const row = await db('listings').where({ id: res.body.id }).first();
+    expect(row.stay_vibe).toBeNull();
+  });
+});
+
+describe('GET /api/listings -- stay_vibe filter (Browse Stays mood pills)', () => {
+  it('stay_vibe filters to only listings with that exact derived vibe', async () => {
+    const { user } = await makeAuthedUser({ role: 'host' });
+    await makeListing(user.id, { type: 'stay', county: 'Mombasa', stay_vibe: 'beachfront' });
+    await makeListing(user.id, { type: 'stay', county: 'Narok', stay_vibe: 'safari' });
+
+    const res = await request(app).get('/api/listings?type=stay&stay_vibe=beachfront');
+    expect(res.status).toBe(200);
+    expect(res.body.data).toHaveLength(1);
+    expect(res.body.data[0].stay_vibe).toBe('beachfront');
+  });
+
+  it('with no stay_vibe filter, stays of every vibe come back', async () => {
+    const { user } = await makeAuthedUser({ role: 'host' });
+    await makeListing(user.id, { type: 'stay', county: 'Mombasa', stay_vibe: 'beachfront' });
+    await makeListing(user.id, { type: 'stay', county: 'Narok', stay_vibe: 'safari' });
+
+    const res = await request(app).get('/api/listings?type=stay');
+    expect(res.status).toBe(200);
+    expect(res.body.data).toHaveLength(2);
+  });
+});
+
 describe('GET /api/listings -- property_type, verified and off_plan filters (Properties page)', () => {
   it('property_type filters to only listings with that exact value', async () => {
     const { user } = await makeAuthedUser({ role: 'agent' });

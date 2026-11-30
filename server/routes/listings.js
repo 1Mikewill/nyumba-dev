@@ -8,6 +8,7 @@ import { db } from '../db.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { reportError } from '../errors.js';
 import { geocodePlace } from './geocode.js';
+import { deriveStayVibe } from '../stayVibe.js';
 
 const router = Router();
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -64,7 +65,7 @@ const uploadVerificationDoc = multer({
 // GET /api/listings
 router.get('/', async (req, res) => {
   try {
-    const { type, county, min_price, max_price, beds, zoning, property_type, verified, off_plan, q, featured, building_id, limit = 50, offset = 0 } = req.query;
+    const { type, county, min_price, max_price, beds, zoning, property_type, verified, off_plan, stay_vibe, q, featured, building_id, limit = 50, offset = 0 } = req.query;
     // Left join, not inner: property_id is null for every standalone listing
     // (the overwhelming majority today), and an inner join would silently
     // drop them from every search result. building_id is this filter's own
@@ -86,6 +87,7 @@ router.get('/', async (req, res) => {
     if (property_type) query = query.where('l.property_type', property_type);
     if (verified === 'true') query = query.where('l.verified', true);
     if (off_plan === 'true') query = query.where('l.off_plan', true);
+    if (stay_vibe)    query = query.where('l.stay_vibe', stay_vibe);
     if (featured)     query = query.where('l.featured', true);
     if (building_id)  query = query.where('l.property_id', building_id);
     if (q) {
@@ -173,6 +175,9 @@ router.post('/', requireAuth, requireRole('agent','landlord','host','admin'), as
       deposit_amount: type === 'rent' ? deposit_amount : null,
       property_type: property_type || null,
       off_plan: type === 'buy' ? !!off_plan : false,
+      // Derived from county server-side, never accepted from the client --
+      // see server/stayVibe.js for why this isn't a host-picked field.
+      stay_vibe: type === 'stay' ? deriveStayVibe(county) : null,
       property_id: property_id || null, unit_type: unit_type || null, unit_count: unit_count || null,
       lat: geo?.lat ?? null, lng: geo?.lng ?? null,
       agent_id: req.user.id, status: 'pending',
