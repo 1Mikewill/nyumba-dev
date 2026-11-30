@@ -25,12 +25,11 @@
 body{font-family:'DM Sans',sans-serif;background:var(--bg);color:var(--text);min-height:100vh;overflow-x:hidden;}
 ::-webkit-scrollbar{width:6px;}::-webkit-scrollbar-track{background:var(--bg);}::-webkit-scrollbar-thumb{background:var(--sl);border-radius:3px;}
 
-/* SPLASH — brief in-app 3D brand moment shown once per tab on the very
+/* SPLASH — brief in-app brand moment shown once per tab on the very
    first homepage load (WI-25). Markup + dismiss-timer live in index.html
    (see the inline script there for why the dismiss cap isn't in JS that
-   could fail to load). The static <img> is the base layer, visible from
-   first paint with no JS dependency at all; src/js/splash.js only ever
-   adds the crossfading 3D layer on top of it, never replaces it.
+   could fail to load). The static <img> (the OMARI mark) is the whole
+   splash, visible from first paint with no JS dependency at all.
 
    The 700ms cap itself is enforced TWICE, deliberately:
      - the `omari-splash-cap` animation below, which a real production
@@ -58,15 +57,9 @@ body{font-family:'DM Sans',sans-serif;background:var(--bg);color:var(--text);min
    deep link straight into some other page -- #splash still gets parsed a
    moment later (it's static markup), but never becomes visible at all. */
 html.omari-no-splash .splash{display:none;}
-.splash-img{width:168px;height:168px;object-fit:contain;position:relative;z-index:1;}
-.splash-mv{position:absolute;width:220px;height:220px;opacity:0;transition:opacity .25s ease;background-color:transparent;--progress-bar-height:0px;z-index:2;}
-.splash-mv-in{opacity:1;}
+.splash-img{width:168px;height:168px;object-fit:contain;}
 @media (prefers-reduced-motion: reduce){
-  /* Defense in depth on top of splash.js's own check (which skips ever
-     loading <model-viewer> under reduced motion): even if a .splash-mv
-     element exists, it never renders or animates, and the dismiss fade
-     itself is disabled too -- the static image simply disappears. */
-  .splash-mv{display:none!important;}
+  /* No dismiss fade under reduced motion -- the static image simply disappears. */
   .splash{transition:none;}
 }
 nav{position:fixed;top:0;left:0;right:0;z-index:300;background:var(--nav-bg);backdrop-filter:blur(18px);border-bottom:1px solid var(--bdr);padding:0 36px;height:64px;display:flex;align-items:center;justify-content:space-between;}

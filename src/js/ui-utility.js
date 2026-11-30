@@ -481,7 +481,7 @@ export function openAbout(){
       +'<div class="mh"><div class="mt">About OMARI</div><button class="mx" onclick="CM(\'m-about\')">✕</button></div>'
       +'<div class="mb">'
         +'<div style="display:flex;align-items:center;gap:14px;margin-bottom:20px;">'
-          +'<img src="/omari-globe.png" alt="OMARI" style="width:52px;height:52px;border-radius:12px;">'
+          +'<img src="/omari-mark.png" alt="OMARI" style="width:52px;height:52px;border-radius:12px;">'
           +'<div><div style="font-family:\'Playfair Display\',serif;font-size:20px;font-weight:700;">OMARI Platform Ltd</div>'
           +'<div style="font-size:13px;color:var(--stone);">Nairobi, Kenya · Est. 2024 · Reg. PVT-2024-KE-08812</div></div>'
         +'</div>'

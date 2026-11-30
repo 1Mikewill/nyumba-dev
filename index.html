@@ -80,10 +80,13 @@
   <meta name="theme-color" content="#0F0F0D">
   <meta name="description" id="meta-description" content="Kenya's premier real estate platform — buy, rent, stay, or invest across Kenya.">
   <title>OMARI - Kenya Real Estate</title>
-  <link rel="icon" href="/favicon.ico" sizes="any">
-  <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
-  <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16.png">
-  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+  <!-- ?v=2: the O+house icon set replaced the previous icons under the same
+       filenames, and browsers cache favicons far longer than normal assets.
+       Bump the version whenever these files change again. -->
+  <link rel="icon" href="/favicon.ico?v=2" sizes="any">
+  <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png?v=2">
+  <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16.png?v=2">
+  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=2">
   <link rel="manifest" href="/site.webmanifest">
   <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,600;0,700;1,400&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/src/css/main.css">
@@ -103,17 +106,17 @@
      first homepage load, after Android/Chrome's native PWA "Add to Home
      Screen" splash (driven by site.webmanifest, already dismissed by the
      time any of this app's JS runs) and before/while the real homepage
-     content underneath finishes mounting. The static image below is the
-     base layer and is visible immediately from first paint with zero JS --
-     src/js/splash.js only progressively enhances it with the live 3D
-     render when the device/network/motion-preference allow it.
+     content underneath finishes mounting. The static OMARI mark below is
+     the whole splash and is visible immediately from first paint with zero
+     JS. (The old 3D globe enhancement layered on top of it was retired
+     along with the globe brand mark.)
 
      Just the markup lives here, deliberately with no script alongside it.
      The dismiss timer is the very first script in <head> instead -- see
      the comment there for why (a measured ~650ms parser-stall regression
      from an earlier version that lived down here). WI-25. -->
 <div id="splash" class="splash">
-  <img class="splash-img" src="/omari-globe.png" width="168" height="168" alt="">
+  <img class="splash-img" src="/omari-mark.png" width="168" height="168" alt="">
 </div>
 <div class="toast" id="toast"></div>
 <nav>

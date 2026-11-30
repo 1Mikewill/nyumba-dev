@@ -141,7 +141,7 @@ omari/
 │   ├── css/
 │   │   └── main.css               # Global responsive styling and page/component styles
 │   └── js/
-│       ├── main.js                # Vite entry point; boots app.js and splash
+│       ├── main.js                # Vite entry point; boots app.js
 │       ├── maps-loader.js         # Lazy Google Maps script loader
 │       ├── app.js                 # Main SPA controller, DOM renderers, client state, and API integration
 │       ├── routing.js             # Pure URL/path conversion helpers used by the SPA and tests
@@ -168,7 +168,7 @@ omari/
 
 | Module | Inputs | Outputs / responsibility |
 | --- | --- | --- |
-| `src/js/main.js` | Browser environment | Boots `app.js` and the splash module. |
+| `src/js/main.js` | Browser environment | Boots `app.js`. |
 | `src/js/maps-loader.js` | Vite `VITE_GOOGLE_MAPS_KEY` | Loads Google Maps lazily when a map feature needs it. |
 | `src/js/app.js` | DOM, browser history/storage, route parameters, REST responses | Owns SPA navigation, authentication restoration, listing/booking interactions, client-side page metadata, and most UI rendering. |
 | `server/index.js` | Environment, incoming HTTP requests, compiled `dist/` in production | Builds the Express app, applies middleware, mounts APIs, provides health/SEO endpoints, and starts the server only when executed directly. |
