@@ -46,13 +46,16 @@ test.describe('Host role and Host Dashboard', () => {
     await page.locator('[data-ta-input="ab-county"]').fill('Nairobi');
     await page.locator('[data-ta-list="ab-county"]').getByText('Nairobi', { exact: true }).click();
     await page.fill('#ab-town', 'Westlands');
-    await page.locator('#m-add-building button:has-text("+ Add Unit Type")').click();
-    await page.locator('#m-add-building button:has-text("+ Add Unit Type")').click();
+    // A host's form is the stay form: room types priced per night.
+    await expect(page.locator('#ab-modal-title')).toHaveText('Add a Stay');
+    await expect(page.locator('#ab-stay-details')).toBeVisible();
+    await page.locator('#m-add-building button:has-text("+ Add Room Type")').click();
+    await page.locator('#m-add-building button:has-text("+ Add Room Type")').click();
     const cards = page.locator('#ab-unit-types > div');
-    await cards.nth(0).locator('input[placeholder="e.g. Bedsitter"]').fill('Standard Room');
-    await cards.nth(0).locator('input[placeholder="e.g. 8000"]').fill('6500');
-    await cards.nth(1).locator('input[placeholder="e.g. Bedsitter"]').fill('Executive Suite');
-    await cards.nth(1).locator('input[placeholder="e.g. 8000"]').fill('12000');
+    await cards.nth(0).locator('input[placeholder="e.g. Entire Villa, Deluxe Room"]').fill('Standard Room');
+    await cards.nth(0).locator('input[placeholder="e.g. 12000"]').fill('6500');
+    await cards.nth(1).locator('input[placeholder="e.g. Entire Villa, Deluxe Room"]').fill('Executive Suite');
+    await cards.nth(1).locator('input[placeholder="e.g. 12000"]').fill('12000');
     await page.locator('#ab-submit-btn').click();
 
     await expect(page.locator('#m-add-building')).not.toHaveClass(/op/, { timeout: 10000 });
@@ -85,9 +88,9 @@ test.describe('Host role and Host Dashboard', () => {
     await page.locator('[data-ta-input="ab-county"]').fill('Nairobi');
     await page.locator('[data-ta-list="ab-county"]').getByText('Nairobi', { exact: true }).click();
     await page.fill('#ab-town', 'Kilimani');
-    await page.locator('#m-add-building button:has-text("+ Add Unit Type")').click();
+    await page.locator('#m-add-building button:has-text("+ Add Room Type")').click();
     const card = page.locator('#ab-unit-types > div').first();
-    await card.locator('input[placeholder="e.g. 8000"]').fill('4000');
+    await card.locator('input[placeholder="e.g. 12000"]').fill('4000');
     await page.locator('#ab-submit-btn').click();
 
     await expect(page.locator('#m-add-building')).not.toHaveClass(/op/, { timeout: 10000 });

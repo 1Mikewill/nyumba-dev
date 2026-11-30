@@ -2975,6 +2975,7 @@ function openAddBuildingModal(){
   ['ab-title','ab-town','ab-desc'].forEach(function(id){ var el=document.getElementById(id); if(el) el.value=''; });
   var ptypeSel = document.getElementById('ab-ptype'); if(ptypeSel) ptypeSel.value = '';
   var countySel = document.getElementById('ab-county'); if(countySel){ countySel.value=''; countySel.dispatchEvent(new Event('change')); }
+  abResetStayDetails();
   var titleEl = document.getElementById('ab-modal-title'); if(titleEl) titleEl.textContent = 'Add a Property';
   // Reset the land-aware relabeling from any previous time this same modal
   // was left in Land/Plot mode -- abTypeChanged() below re-applies it if the
@@ -3000,7 +3001,7 @@ function openAddBuildingModal(){
     if(typeSel) typeSel.value='rent';
     if(typeWrap) typeWrap.style.display='';
   }
-  abRenderUnitTypes();
+  abTypeChanged();
   OM2('m-add-building');
 }
 window.openAddBuildingModal = openAddBuildingModal;
@@ -3015,6 +3016,12 @@ function openLandlordSavePropertyModal(){
   var titleEl = document.getElementById('ab-modal-title'); if(titleEl) titleEl.textContent = 'Save Property';
   var typeWrap = document.getElementById('ab-type-wrap'); if(typeWrap) typeWrap.style.display = 'none';
   var unitTypes = document.getElementById('ab-unit-types-section'); if(unitTypes) unitTypes.style.display = 'none';
+  // Saving privately only records the building itself -- the kind of
+  // listing, its type and its stay details are all chosen later, on
+  // "List on Platform".
+  var ptypeWrap = document.getElementById('ab-ptype-wrap'); if(ptypeWrap) ptypeWrap.style.display = 'none';
+  var stayDetails = document.getElementById('ab-stay-details'); if(stayDetails) stayDetails.style.display = 'none';
+  var typeHint = document.getElementById('ab-type-hint'); if(typeHint) typeHint.textContent = '';
   var submitBtn = document.getElementById('ab-submit-btn'); if(submitBtn) submitBtn.textContent = 'Save Property';
 }
 window.openLandlordSavePropertyModal = openLandlordSavePropertyModal;
@@ -3031,7 +3038,7 @@ function openAddUnitTypeModal(propertyId, title, county, town, submitPropertyFor
   AB_TARGET_PROPERTY_ID = propertyId; AB_TARGET_COUNTY = county; AB_TARGET_TOWN = town;
   AB_SAVE_LANDLORD_PROPERTY = false;
   AB_SUBMIT_PROPERTY_FOR_REVIEW = submitPropertyForReview === true;
-  var titleEl = document.getElementById('ab-modal-title'); if(titleEl) titleEl.textContent = AB_SUBMIT_PROPERTY_FOR_REVIEW ? 'List on Platform' : 'Add Unit Type';
+  var titleEl = document.getElementById('ab-modal-title'); if(titleEl) titleEl.textContent = AB_SUBMIT_PROPERTY_FOR_REVIEW ? 'List on Platform' : (window.currentUser.role==='host' ? 'Add Room Type' : 'Add Unit Type');
   var fields = document.getElementById('ab-building-fields'); if(fields) fields.style.display = 'none';
   var unitTypes = document.getElementById('ab-unit-types-section'); if(unitTypes) unitTypes.style.display = '';
   var addingTo = document.getElementById('ab-adding-to-label');
@@ -3049,8 +3056,11 @@ function openAddUnitTypeModal(propertyId, title, county, town, submitPropertyFor
   var typeWrap = document.getElementById('ab-type-wrap');
   if(typeSel) typeSel.value = (window.currentUser.role==='host') ? 'stay' : 'rent';
   if(typeWrap) typeWrap.style.display = AB_SUBMIT_PROPERTY_FOR_REVIEW && window.currentUser.role==='landlord' ? '' : 'none';
-  if(submitBtn && AB_SUBMIT_PROPERTY_FOR_REVIEW) submitBtn.textContent = 'Submit for Review';
-  abRenderUnitTypes();
+  abResetStayDetails();
+  abTypeChanged();
+  // abTypeChanged() names the button after the listing type; an existing
+  // building keeps its own wording unless it's being listed for review.
+  if(submitBtn) submitBtn.textContent = AB_SUBMIT_PROPERTY_FOR_REVIEW ? abSubmitLabel() : (abCurrentType()==='stay' ? 'Add Room Type(s)' : 'Add Unit Type(s)');
   OM2('m-add-building');
 }
 window.openAddUnitTypeModal = openAddUnitTypeModal;
@@ -3063,30 +3073,87 @@ window.openLandlordListPropertyModal = function(propertyId, title, county, town)
 };
 
 function abAddUnitType(){
-  AB_UNIT_TYPES.push({ id: AB_NEXT_ID++, unit_type:'', price:'', bedrooms:'', bathrooms:'1', size:'', features:'', deposit:'', unit_count:'', zoning:'', off_plan:false, photos:[] });
+  AB_UNIT_TYPES.push({ id: AB_NEXT_ID++, unit_type:'', price:'', bedrooms:'', bathrooms:'1', size:'', features:'', deposit:'', unit_count:'', zoning:'', off_plan:false, cleaning_fee:'', weekly_rate:'', monthly_rate:'', photos:[] });
   abRenderUnitTypes();
+  abStayDetailsChanged();
 }
 window.abAddUnitType = abAddUnitType;
 
-// Switching Listing Type to Land/Plot reshapes this same modal into a
-// dedicated land form rather than a separate one: the generic multi-unit
-// "Unit Types" card becomes a single land-details card (price/size/zoning/
-// features/photos map onto the exact same unitListingBody() fields a normal
-// unit type already sends, so submitBuilding() needs no separate land
-// branch), the "+ Add Unit Type" control disappears (a plot is never
-// multi-unit), and the modal's own language swaps to match. Switching away
-// reverts all of it.
+// ── Per-type layout ─────────────────────────────────────────────────────
+// One table drives every label the form shows for each kind of listing, so
+// rent, sale, land and stays each read as their own form instead of one
+// generic form with fields that don't apply. The property-type options are
+// the exact values the Properties page's type pills filter on
+// (PROP_FILTER_TYPES: Apartment/Villa/Townhouse); a stay gets stay-shaped
+// types instead, and land has none (its Land Use / Zoning is the filter).
+var AB_TYPE_LAYOUT = {
+  rent:  { title:'Add a Property',   eyebrow:'Property Details', nameLabel:'Property Name', namePh:'e.g. Greenview Apartments', ptypeLabel:'Property Type', ptypes:['Apartment','Villa','Townhouse','Maisonette','Bungalow','Penthouse','Commercial','Other'], unitsEyebrow:'Unit Types', addLabel:'+ Add Unit Type', submit:'Submit for Review', descPh:'Describe the property — amenities, security, parking…', hint:'Appears on Rent, filterable by type, county and Verified.' },
+  buy:   { title:'Add a Property',   eyebrow:'Property Details', nameLabel:'Property Name', namePh:'e.g. Greenview Apartments', ptypeLabel:'Property Type', ptypes:['Apartment','Villa','Townhouse','Maisonette','Bungalow','Penthouse','Commercial','Other'], unitsEyebrow:'Unit Types', addLabel:'+ Add Unit Type', submit:'Submit for Review', descPh:'Describe the property — amenities, security, parking…', hint:'Appears on Buy, filterable by type, county, Verified and Off-plan.' },
+  land:  { title:'Add Land Listing', eyebrow:'Land Details',     nameLabel:'Listing Title', namePh:'e.g. Quarter-acre plot in Juja', ptypeLabel:'', ptypes:null, unitsEyebrow:'Land Listing Details', addLabel:'', submit:'Submit Land for Review', descPh:'Describe the plot — access road, water, power, neighbourhood…', hint:'Appears on Land & Plots, filterable by land use (e.g. Agricultural).' },
+  stay:  { title:'Add a Stay',       eyebrow:'Stay Details',     nameLabel:'Stay Name',     namePh:'e.g. Palm Breeze Cottages', ptypeLabel:'Stay Type', ptypes:['Entire home','Apartment','Villa','Cottage','Room','Lodge / Camp','Other'], unitsEyebrow:'Room / Stay Types', addLabel:'+ Add Room Type', submit:'Submit Stay for Review', descPh:'Describe the stay — views, Wi-Fi, check-in, house rules…', hint:'Appears on BnB & Stays, filterable by category, price, destination and guest type.' },
+};
+function abCurrentType(){ return (document.getElementById('ab-type')||{}).value || 'rent'; }
+function abSubmitLabel(){ return (AB_TYPE_LAYOUT[abCurrentType()]||AB_TYPE_LAYOUT.rent).submit; }
+
+// The same county -> Stays category table as server/stayVibe.js (a test pins
+// the two together), used here only to pre-pick the form's Stay Category.
+var AB_COUNTY_VIBE = {
+  Mombasa:'beachfront', Kilifi:'beachfront', Kwale:'beachfront', Lamu:'beachfront',
+  Narok:'safari', Kajiado:'safari', 'Taita-Taveta':'safari',
+  Kisumu:'lake', Siaya:'lake', 'Homa Bay':'lake', Migori:'lake', Nakuru:'lake',
+  Nyeri:'mountain', Kirinyaga:'mountain', Embu:'mountain', Meru:'mountain',
+  Laikipia:'safari',
+  Nairobi:'city',
+};
+var AB_VIBE_PICKED = false; // true once the host chose a category themselves
+var AB_DESTINATIONS = null; // GET /api/stays/ext/destinations, fetched once
+
+function abResetStayDetails(){
+  AB_VIBE_PICKED = false;
+  var vibe = document.getElementById('ab-stay-vibe'); if(vibe) vibe.value = '';
+  var dur = document.getElementById('ab-stay-duration'); if(dur) dur.value = 'short';
+  var guest = document.getElementById('ab-stay-guest'); if(guest) guest.value = '';
+}
+
 function abTypeChanged(){
-  var isLand = (document.getElementById('ab-type')||{}).value === 'land';
+  var type = abCurrentType();
+  var L = AB_TYPE_LAYOUT[type] || AB_TYPE_LAYOUT.rent;
+  var isLand = type === 'land';
+  var isStay = type === 'stay';
   var titleEl = document.getElementById('ab-modal-title');
   // Not touched for Save Property / Add Unit Type(s) / List on Platform --
-  // those set their own fixed titles and land doesn't apply when adding to
-  // a building that already exists.
-  if(titleEl && !AB_TARGET_PROPERTY_ID && !AB_SAVE_LANDLORD_PROPERTY) titleEl.textContent = isLand ? 'Add Land Listing' : 'Add a Property';
-  var eyebrow = document.getElementById('ab-details-eyebrow'); if(eyebrow) eyebrow.textContent = isLand ? 'Land Details' : 'Property Details';
-  var titleLabel = document.getElementById('ab-title-label'); if(titleLabel) titleLabel.textContent = isLand ? 'Listing Title' : 'Property Name';
-  var unitsEyebrow = document.getElementById('ab-unittypes-eyebrow'); if(unitsEyebrow) unitsEyebrow.textContent = isLand ? 'Land Listing Details' : 'Unit Types';
-  var addBtn = document.getElementById('ab-addunit-btn'); if(addBtn) addBtn.style.display = isLand ? 'none' : '';
+  // those set their own fixed titles.
+  if(titleEl && !AB_TARGET_PROPERTY_ID && !AB_SAVE_LANDLORD_PROPERTY) titleEl.textContent = L.title;
+  var set = function(id, prop, v){ var el = document.getElementById(id); if(el) el[prop] = v; };
+  set('ab-details-eyebrow', 'textContent', L.eyebrow);
+  set('ab-title-label', 'textContent', L.nameLabel);
+  set('ab-title', 'placeholder', L.namePh);
+  set('ab-desc', 'placeholder', L.descPh);
+  set('ab-unittypes-eyebrow', 'textContent', L.unitsEyebrow);
+  set('ab-type-hint', 'textContent', AB_SAVE_LANDLORD_PROPERTY ? '' : L.hint);
+  var addBtn = document.getElementById('ab-addunit-btn');
+  if(addBtn){ addBtn.style.display = isLand ? 'none' : ''; if(L.addLabel) addBtn.textContent = L.addLabel; }
+  var emptyMsg = document.getElementById('ab-unit-types-empty');
+  if(emptyMsg) emptyMsg.textContent = isStay
+    ? 'Add one room type for a single stay, or several — e.g. "Deluxe Room" at KES 6,500 a night, "Entire Villa" at KES 18,000 — to group them under one stay.'
+    : 'Add one unit type for a single, standalone listing, or several — e.g. "Bedsitter" at KES 8,000, "Single Room" at KES 5,000 — to group them under one property.';
+  // Property / stay type: options swap with the listing type, and a value
+  // that doesn't belong to the new type is dropped rather than carried over
+  // (an "Apartment" plot used to save exactly that).
+  var ptypeWrap = document.getElementById('ab-ptype-wrap');
+  var ptype = document.getElementById('ab-ptype');
+  if(ptypeWrap) ptypeWrap.style.display = (L.ptypes && !AB_SAVE_LANDLORD_PROPERTY) ? '' : 'none';
+  if(ptype){
+    var keep = ptype.value;
+    var opts = L.ptypes || [];
+    ptype.innerHTML = '<option value="">Select type (optional)</option>' + opts.map(function(o){ return '<option>'+o+'</option>'; }).join('');
+    ptype.value = opts.indexOf(keep) !== -1 ? keep : '';
+  }
+  set('ab-ptype-label', 'textContent', L.ptypeLabel || 'Property Type');
+  var stayDetails = document.getElementById('ab-stay-details');
+  if(stayDetails) stayDetails.style.display = (isStay && !AB_SAVE_LANDLORD_PROPERTY) ? '' : 'none';
+  var submitBtn = document.getElementById('ab-submit-btn');
+  if(submitBtn && !AB_SAVE_LANDLORD_PROPERTY && (!AB_TARGET_PROPERTY_ID || AB_SUBMIT_PROPERTY_FOR_REVIEW)) submitBtn.textContent = L.submit;
   if(isLand){
     // A plot is always exactly one card -- collapse down to the first one
     // (keeping whatever was already typed into it) rather than letting a
@@ -3094,19 +3161,87 @@ function abTypeChanged(){
     if(AB_UNIT_TYPES.length > 1) AB_UNIT_TYPES = AB_UNIT_TYPES.slice(0, 1);
     if(AB_UNIT_TYPES.length === 0) abAddUnitType();
   }
+  if(isStay){ abSuggestVibe(); abLoadDestinations(); }
   abRenderUnitTypes();
+  abStayDetailsChanged();
 }
 window.abTypeChanged = abTypeChanged;
+
+function abSuggestVibe(){
+  if(AB_VIBE_PICKED) return;
+  var county = (document.getElementById('ab-county')||{}).value || AB_TARGET_COUNTY || '';
+  var vibe = document.getElementById('ab-stay-vibe');
+  if(vibe) vibe.value = AB_COUNTY_VIBE[county] || '';
+}
+function abCountyChanged(){
+  if(abCurrentType()==='stay') abSuggestVibe();
+  abStayDetailsChanged();
+}
+window.abCountyChanged = abCountyChanged;
+function abStayVibePicked(){ AB_VIBE_PICKED = true; abStayDetailsChanged(); }
+window.abStayVibePicked = abStayVibePicked;
+// Weekly / monthly rates only mean something for a stay booked by the week
+// or month, so they appear on each room card only for those durations.
+function abStayDurationChanged(){ abRenderUnitTypes(); abStayDetailsChanged(); }
+window.abStayDurationChanged = abStayDurationChanged;
+
+async function abLoadDestinations(){
+  if(AB_DESTINATIONS) return;
+  try{
+    var res = await fetch('/api/stays/ext/destinations');
+    AB_DESTINATIONS = res.ok ? await res.json() : [];
+  } catch(e){ AB_DESTINATIONS = []; }
+  abStayDetailsChanged();
+}
+function abDestinationFor(county, town){
+  var place = (town||'').toLowerCase();
+  return (AB_DESTINATIONS||[]).find(function(d){
+    return d.county === county && (!d.towns || !d.towns.length || d.towns.some(function(t){ return place.indexOf(t.toLowerCase()) !== -1; }));
+  }) || null;
+}
+
+// "Where guests will find it" -- every Stays filter this stay will match
+// once approved, worked out from the same fields the filters read.
+var AB_VIBE_LABELS = { beachfront:'🏖 Beachfront', safari:'🦁 Safari', mountain:'⛰ Mountain', city:'🏙 City', lake:'🌊 Lakeside' };
+var AB_GUEST_LABELS = { digital_nomad:'💻 Digital Nomad', corporate:'💼 Corporate', diaspora:'✈️ Diaspora', ngo_embassy:'🌍 NGO / Embassy' };
+function abStayDetailsChanged(){
+  var el = document.getElementById('ab-stay-preview');
+  if(!el || abCurrentType()!=='stay') return;
+  var county = (document.getElementById('ab-county')||{}).value || AB_TARGET_COUNTY || '';
+  var town = (document.getElementById('ab-town')||{}).value || AB_TARGET_TOWN || '';
+  var vibe = (document.getElementById('ab-stay-vibe')||{}).value || '';
+  var dur = (document.getElementById('ab-stay-duration')||{}).value || 'short';
+  var guest = (document.getElementById('ab-stay-guest')||{}).value || '';
+  var chips = ['All Stays'];
+  if(vibe) chips.push(AB_VIBE_LABELS[vibe]);
+  var priced = AB_UNIT_TYPES.filter(function(u){ return u.price !== '' && !isNaN(parseFloat(u.price)); });
+  var cheap = priced.filter(function(u){ return parseFloat(u.price) <= 10000; });
+  if(cheap.length) chips.push(cheap.length === priced.length ? '💚 Under 10K/night' : '💚 Under 10K/night ('+cheap.length+' of '+priced.length+' room types)');
+  var dest = county ? abDestinationFor(county, town) : null;
+  if(dest) chips.push('📍 '+dest.name);
+  var monthly = dur === 'monthly' || dur === 'extended';
+  if(monthly) chips.push('📅 Monthly Stays');
+  if(guest && monthly) chips.push(AB_GUEST_LABELS[guest]);
+  var note = (guest && !monthly)
+    ? '<div class="ab-findable-note">Guest-type chips live on the Monthly Stays tab, which lists 7–90 night stays. Choose Monthly or Extended to appear under '+AB_GUEST_LABELS[guest]+'.</div>'
+    : '';
+  el.innerHTML = '<div class="ab-findable-title">Once approved, guests will find this stay under</div>'
+    + '<div class="ab-findable-chips">'+chips.map(function(c){ return '<span>'+escapeHtml(c)+'</span>'; }).join('')+'</div>'
+    + note;
+}
+window.abStayDetailsChanged = abStayDetailsChanged;
 
 function abRemoveUnitType(id){
   AB_UNIT_TYPES = AB_UNIT_TYPES.filter(function(u){ return u.id!==id; });
   abRenderUnitTypes();
+  abStayDetailsChanged();
 }
 window.abRemoveUnitType = abRemoveUnitType;
 
 function abUpdateUnitType(id, field, value){
   var u = AB_UNIT_TYPES.find(function(x){ return x.id===id; });
   if(u) u[field] = value;
+  if(field === 'price') abStayDetailsChanged();
 }
 window.abUpdateUnitType = abUpdateUnitType;
 
@@ -3124,59 +3259,100 @@ window.abHandlePhotos = abHandlePhotos;
 // every keystroke, so a full re-render here never fights an in-progress edit.
 function abRenderUnitTypes(){
   var el = document.getElementById('ab-unit-types'); if(!el) return;
-  var isLand = (document.getElementById('ab-type')||{}).value === 'land';
+  var type = abCurrentType();
+  var isLand = type === 'land';
   var emptyMsg = document.getElementById('ab-unit-types-empty');
   if(emptyMsg) emptyMsg.style.display = (isLand || AB_UNIT_TYPES.length) ? 'none' : '';
+  var photoField = function(u, label){
+    return '<div class="fg"><label class="fl">'+label+'</label>'
+      +'<input type="file" accept="image/*" multiple style="display:none;" id="ab-photo-input-'+u.id+'" onchange="abHandlePhotos('+u.id+',this.files)">'
+      +'<button class="btn bg" style="font-size:12px;" onclick="document.getElementById(\'ab-photo-input-'+u.id+'\').click()">📷 Choose Photos</button>'
+      +'<span style="font-size:11.5px;color:var(--stone);margin-left:8px;" id="ab-photo-count-'+u.id+'">'+u.photos.length+' photo'+(u.photos.length===1?'':'s')+'</span>'
+    +'</div>';
+  };
+  var input = function(u, field, label, ph, attrs){
+    return '<div class="fg"><label class="fl">'+label+'</label><input class="fi"'+(attrs||'')+' placeholder="'+ph+'" value="'+escapeHtml(u[field])+'" oninput="abUpdateUnitType('+u.id+',\''+field+'\',this.value)"></div>';
+  };
+  var bedsBaths = function(u){
+    return '<div class="fr">'
+      +'<div class="fg"><label class="fl">Bedrooms</label><select class="fs" onchange="abUpdateUnitType('+u.id+',\'bedrooms\',this.value)">'
+        +'<option value=""'+(u.bedrooms===''?' selected':'')+'>Studio / Bedsit</option>'
+        +[1,2,3,4].map(function(n){ return '<option value="'+n+'"'+(String(u.bedrooms)===String(n)?' selected':'')+'>'+n+'</option>'; }).join('')
+      +'</select></div>'
+      +'<div class="fg"><label class="fl">Bathrooms</label><select class="fs" onchange="abUpdateUnitType('+u.id+',\'bathrooms\',this.value)">'
+        +['1','2','3','4+','N/A'].map(function(v){ return '<option'+(u.bathrooms===v?' selected':'')+'>'+v+'</option>'; }).join('')
+      +'</select></div>'
+    +'</div>';
+  };
+  var cardHead = function(u, label){
+    return '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">'
+      +'<div style="font-size:12.5px;font-weight:700;color:var(--dark);">'+label+'</div>'
+      +'<span class="ldp-card-act" onclick="abRemoveUnitType('+u.id+')">Remove</span>'
+    +'</div>';
+  };
   if(isLand){
     el.innerHTML = AB_UNIT_TYPES.map(function(u){
-      return '<div style="background:var(--sur2);border:1px solid var(--bdr);border-radius:var(--r);padding:14px;">'
-        +'<div class="fg"><label class="fl">Asking Price (KES)</label><input class="fi" type="number" placeholder="e.g. 2500000" value="'+escapeHtml(u.price)+'" oninput="abUpdateUnitType('+u.id+',\'price\',this.value)"></div>'
-        +'<div class="fg"><label class="fl">Plot Size (acres)</label><input class="fi" placeholder="e.g. 0.125" value="'+escapeHtml(u.size)+'" oninput="abUpdateUnitType('+u.id+',\'size\',this.value)"></div>'
+      return '<div class="ab-card">'
+        +input(u, 'price', 'Asking Price (KES)', 'e.g. 2500000', ' type="number"')
+        +input(u, 'size', 'Plot Size (acres)', 'e.g. 0.125')
+        // Exactly the Land & Plots page's own filter pills (filterLand()).
         +'<div class="fg"><label class="fl">Land Use / Zoning</label><select class="fs" onchange="abUpdateUnitType('+u.id+',\'zoning\',this.value)">'
           +'<option value=""'+(!u.zoning?' selected':'')+'>Select land use</option>'
           +['Residential','Commercial','Agricultural','Mixed-use','Industrial'].map(function(v){ return '<option'+(u.zoning===v?' selected':'')+'>'+v+'</option>'; }).join('')
         +'</select></div>'
-        +'<div class="fg"><label class="fl">Key Features (comma-separated)</label><input class="fi" placeholder="e.g. Ready Title Deed, Road Access, Electricity" value="'+escapeHtml(u.features)+'" oninput="abUpdateUnitType('+u.id+',\'features\',this.value)"></div>'
-        +'<div class="fg"><label class="fl">Photos (up to 10)</label>'
-          +'<input type="file" accept="image/*" multiple style="display:none;" id="ab-photo-input-'+u.id+'" onchange="abHandlePhotos('+u.id+',this.files)">'
-          +'<button class="btn bg" style="font-size:12px;" onclick="document.getElementById(\'ab-photo-input-'+u.id+'\').click()">📷 Choose Photos</button>'
-          +'<span style="font-size:11.5px;color:var(--stone);margin-left:8px;" id="ab-photo-count-'+u.id+'">'+u.photos.length+' photo'+(u.photos.length===1?'':'s')+'</span>'
-        +'</div>'
+        +input(u, 'features', 'Key Features (comma-separated)', 'e.g. Ready Title Deed, Road Access, Electricity')
+        +photoField(u, 'Photos (up to 10)')
       +'</div>';
     }).join('');
     return;
   }
+  if(type === 'stay'){
+    var dur = (document.getElementById('ab-stay-duration')||{}).value || 'short';
+    var longStay = dur === 'monthly' || dur === 'extended';
+    el.innerHTML = AB_UNIT_TYPES.map(function(u){
+      return '<div class="ab-card" style="margin-bottom:10px;">'
+        +cardHead(u, 'Room / Stay Type')
+        +'<div class="fr">'
+          +input(u, 'unit_type', 'Room / Accommodation Type', 'e.g. Entire Villa, Deluxe Room')
+          +input(u, 'price', 'Price per Night (KES)', 'e.g. 12000', ' type="number"')
+        +'</div>'
+        +bedsBaths(u)
+        +'<div class="fr">'
+          +input(u, 'size', 'Size', 'e.g. 120 m²')
+          +input(u, 'unit_count', 'Number of rooms / units', 'e.g. 5', ' type="number" min="1"')
+        +'</div>'
+        +(longStay
+          ? '<div class="fr">'
+              +input(u, 'weekly_rate', 'Weekly Rate (KES, optional)', 'e.g. 45000', ' type="number"')
+              +input(u, 'monthly_rate', 'Monthly Rate (KES, optional)', 'e.g. 150000', ' type="number"')
+            +'</div>'
+          : '')
+        +input(u, 'cleaning_fee', 'Cleaning Fee per Stay (KES, optional)', 'e.g. 1500', ' type="number"')
+        +input(u, 'features', 'Guest Amenities / Features (comma-separated)', 'e.g. Wi-Fi, Breakfast, Pool, Parking')
+        +photoField(u, 'Stay Photos (up to 10)')
+      +'</div>';
+    }).join('');
+    return;
+  }
+  var isRent = type === 'rent';
   el.innerHTML = AB_UNIT_TYPES.map(function(u){
-    return '<div style="background:var(--sur2);border:1px solid var(--bdr);border-radius:var(--r);padding:14px;margin-bottom:10px;">'
-      +'<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">'
-        +'<div style="font-size:12.5px;font-weight:700;color:var(--dark);">Unit Type</div>'
-        +'<span class="ldp-card-act" onclick="abRemoveUnitType('+u.id+')">Remove</span>'
-      +'</div>'
+    return '<div class="ab-card" style="margin-bottom:10px;">'
+      +cardHead(u, 'Unit Type')
       +'<div class="fr">'
-        +'<div class="fg"><label class="fl">Label</label><input class="fi" placeholder="e.g. Bedsitter" value="'+escapeHtml(u.unit_type)+'" oninput="abUpdateUnitType('+u.id+',\'unit_type\',this.value)"></div>'
-        +'<div class="fg"><label class="fl">Price (KES)</label><input class="fi" type="number" placeholder="e.g. 8000" value="'+escapeHtml(u.price)+'" oninput="abUpdateUnitType('+u.id+',\'price\',this.value)"></div>'
+        +input(u, 'unit_type', 'Label', 'e.g. Bedsitter')
+        +input(u, 'price', isRent ? 'Monthly Rent (KES)' : 'Price (KES)', 'e.g. 8000', ' type="number"')
       +'</div>'
+      +bedsBaths(u)
       +'<div class="fr">'
-        +'<div class="fg"><label class="fl">Bedrooms</label><select class="fs" onchange="abUpdateUnitType('+u.id+',\'bedrooms\',this.value)">'
-          +'<option value=""'+(u.bedrooms===''?' selected':'')+'>Studio / Bedsit</option>'
-          +[1,2,3,4].map(function(n){ return '<option value="'+n+'"'+(String(u.bedrooms)===String(n)?' selected':'')+'>'+n+'</option>'; }).join('')
-        +'</select></div>'
-        +'<div class="fg"><label class="fl">Bathrooms</label><select class="fs" onchange="abUpdateUnitType('+u.id+',\'bathrooms\',this.value)">'
-          +['1','2','3','4+','N/A'].map(function(v){ return '<option'+(u.bathrooms===v?' selected':'')+'>'+v+'</option>'; }).join('')
-        +'</select></div>'
+        +input(u, 'size', 'Size', 'e.g. 120 m²')
+        +input(u, 'unit_count', 'How many units', 'e.g. 5', ' type="number" min="1"')
       +'</div>'
-      +'<div class="fr">'
-        +'<div class="fg"><label class="fl">Size</label><input class="fi" placeholder="e.g. 120 m²" value="'+escapeHtml(u.size)+'" oninput="abUpdateUnitType('+u.id+',\'size\',this.value)"></div>'
-        +'<div class="fg"><label class="fl">How many units</label><input class="fi" type="number" min="1" placeholder="e.g. 5" value="'+escapeHtml(u.unit_count)+'" oninput="abUpdateUnitType('+u.id+',\'unit_count\',this.value)"></div>'
-      +'</div>'
-      +'<label style="display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--dark);margin-bottom:12px;cursor:pointer;"><input type="checkbox" '+(u.off_plan?'checked ':'')+'onchange="abUpdateUnitType('+u.id+',\'off_plan\',this.checked)"> This is an off-plan / pre-construction property</label>'
-      +'<div class="fg"><label class="fl">Key Features (comma-separated)</label><input class="fi" placeholder="e.g. Swimming Pool, Generator, DSQ" value="'+escapeHtml(u.features)+'" oninput="abUpdateUnitType('+u.id+',\'features\',this.value)"></div>'
-      +'<div class="fg"><label class="fl">Deposit (KES, rentals only — optional)</label><input class="fi" type="number" placeholder="leave blank to default to 2 months\' rent" value="'+escapeHtml(u.deposit)+'" oninput="abUpdateUnitType('+u.id+',\'deposit\',this.value)"></div>'
-      +'<div class="fg"><label class="fl">Photos (up to 10)</label>'
-        +'<input type="file" accept="image/*" multiple style="display:none;" id="ab-photo-input-'+u.id+'" onchange="abHandlePhotos('+u.id+',this.files)">'
-        +'<button class="btn bg" style="font-size:12px;" onclick="document.getElementById(\'ab-photo-input-'+u.id+'\').click()">📷 Choose Photos</button>'
-        +'<span style="font-size:11.5px;color:var(--stone);margin-left:8px;" id="ab-photo-count-'+u.id+'">'+u.photos.length+' photo'+(u.photos.length===1?'':'s')+'</span>'
-      +'</div>'
+      // Off-plan is a sale-only filter (Buy's Off-plan pill); a deposit only
+      // applies to a rental. Each shows only where it means something.
+      +(isRent ? '' : '<label style="display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--dark);margin-bottom:12px;cursor:pointer;"><input type="checkbox" '+(u.off_plan?'checked ':'')+'onchange="abUpdateUnitType('+u.id+',\'off_plan\',this.checked)"> This is an off-plan / pre-construction property</label>')
+      +input(u, 'features', 'Key Features (comma-separated)', 'e.g. Swimming Pool, Generator, DSQ')
+      +(isRent ? input(u, 'deposit', 'Deposit (KES — optional)', 'leave blank to default to 2 months\' rent', ' type="number"') : '')
+      +photoField(u, 'Photos (up to 10)')
     +'</div>';
   }).join('');
 }
@@ -3201,6 +3377,9 @@ async function submitBuilding(){
   var title, county, town, description;
   var type = (document.getElementById('ab-type')||{}).value || 'rent';
   var propertyType = (document.getElementById('ab-ptype')||{}).value || '';
+  var stayVibe = (document.getElementById('ab-stay-vibe')||{}).value || '';
+  var stayDuration = (document.getElementById('ab-stay-duration')||{}).value || 'short';
+  var stayGuest = (document.getElementById('ab-stay-guest')||{}).value || '';
   if(addingToExisting){
     county = AB_TARGET_COUNTY; town = AB_TARGET_TOWN;
   } else {
@@ -3210,14 +3389,14 @@ async function submitBuilding(){
     description = (document.getElementById('ab-desc')||{}).value.trim();
     if(!title || !county || !town){ T('Please fill in the property name, county and town'); return; }
   }
-  if(!saveLandlordProperty && !AB_UNIT_TYPES.length){ T('Add at least one unit type'); return; }
+  if(!saveLandlordProperty && !AB_UNIT_TYPES.length){ T(type==='stay' ? 'Add at least one room type' : 'Add at least one unit type'); return; }
   // Only a brand-new, single unit type becomes a standalone listing --
   // adding to an existing building always attaches to that building, no
   // matter how many unit types are added in this one submission.
   var isSingle = !addingToExisting && AB_UNIT_TYPES.length === 1;
   for(var i=0;!saveLandlordProperty && i<AB_UNIT_TYPES.length;i++){
-    if(!isSingle && !AB_UNIT_TYPES[i].unit_type.trim()){ T('Each unit type needs a label'); return; }
-    if(!AB_UNIT_TYPES[i].price){ T('Each unit type needs a price'); return; }
+    if(!isSingle && !AB_UNIT_TYPES[i].unit_type.trim()){ T(type==='stay' ? 'Each room type needs a name' : 'Each unit type needs a label'); return; }
+    if(!AB_UNIT_TYPES[i].price){ T(type==='stay' ? 'Each room type needs a price per night' : 'Each unit type needs a price'); return; }
   }
 
   function unitListingBody(unit, propertyId){
@@ -3230,8 +3409,16 @@ async function submitBuilding(){
       features: unit.features.trim() ? unit.features.split(',').map(function(f){return f.trim();}).filter(Boolean) : [],
       unit_count: unit.unit_count ? parseInt(unit.unit_count,10) : 1,
     };
-    if(propertyType) body.property_type = propertyType;
-    if(type==='stay') body.nightly_rate = parseFloat(unit.price);
+    if(propertyType && type!=='land') body.property_type = propertyType;
+    if(type==='stay'){
+      body.nightly_rate = parseFloat(unit.price);
+      if(unit.cleaning_fee) body.cleaning_fee = parseFloat(unit.cleaning_fee);
+      if(stayVibe) body.stay_vibe = stayVibe;
+      if(stayGuest) body.target_guest = stayGuest;
+      body.booking_duration = stayDuration;
+      if(stayDuration!=='short' && unit.weekly_rate) body.weekly_rate = parseFloat(unit.weekly_rate);
+      if(stayDuration!=='short' && unit.monthly_rate) body.monthly_rate = parseFloat(unit.monthly_rate);
+    }
     if(type==='rent' && unit.deposit) body.deposit_amount = parseFloat(unit.deposit);
     if(type==='land' && unit.zoning) body.zoning = unit.zoning;
     if(type==='buy' && unit.off_plan) body.off_plan = true;
@@ -3241,7 +3428,7 @@ async function submitBuilding(){
 
   var btn = document.getElementById('ab-submit-btn');
   var busyLabel = saveLandlordProperty ? 'Saving…' : addingToExisting ? 'Adding…' : 'Submitting…';
-  var doneLabel = saveLandlordProperty ? 'Save Property' : addingToExisting ? 'Add Unit Type(s)' : 'Submit for Review';
+  var doneLabel = saveLandlordProperty ? 'Save Property' : (addingToExisting && !AB_SUBMIT_PROPERTY_FOR_REVIEW) ? (type==='stay' ? 'Add Room Type(s)' : 'Add Unit Type(s)') : abSubmitLabel();
   if(btn){ btn.disabled = true; btn.textContent = busyLabel; }
   try{
     if(saveLandlordProperty){
@@ -3274,7 +3461,7 @@ async function submitBuilding(){
         if(!photoRes.ok) console.error('Photo upload failed for listing', listingData.id);
       }
       CM('m-add-building');
-      T('Listing submitted for review — you\'ll be notified once it\'s approved ✓');
+      T((type==='stay' ? 'Stay' : type==='land' ? 'Land listing' : 'Listing')+' submitted for review — you\'ll be notified once it\'s approved ✓');
     } else {
       var propertyId;
       if(addingToExisting){
@@ -3752,14 +3939,31 @@ window.getSavedListingsCount = function() { return SAVED_LISTING_IDS.size + wish
 
 // Filter chip toggle (called 47+ times on every filter bar)
 // Chips on #prop-filters mix location names in with property-type/status
-// labels -- property_type and verified are now real, backend-filterable
-// columns too (see GET /api/listings), so only "Off-plan" stays off this bar
-// entirely: off-plan only means anything for type='buy', and this bar is
-// shared with 'rent' mode via the Buy/Rent toggle.
+// labels -- property_type, verified and off_plan are all real,
+// backend-filterable columns (see GET /api/listings). Off-plan only means
+// anything for type='buy', and this bar is shared with 'rent' mode via the
+// Buy/Rent toggle, so its pill is shown in Buy mode only
+// (resetPropQuickFilters()).
 var PROP_FILTER_COUNTIES = ['Nairobi','Mombasa','Kisumu'];
 var PROP_FILTER_TYPES = ['Apartment','Villa','Townhouse'];
 var PROPERTY_TYPE_FILTER = null;
 var PROPERTY_VERIFIED_FILTER = false;
+var PROPERTY_OFFPLAN_FILTER = false;
+
+// Switching Buy <-> Rent reloads the grid unfiltered (setTgl() in
+// router.js), so the quick bar goes back to "All" with it instead of
+// showing a pill as active that no longer applies -- and Off-plan, a
+// sale-only filter, only shows in Buy mode.
+function resetPropQuickFilters(mode){
+  PROPERTY_TYPE_FILTER = null; PROPERTY_VERIFIED_FILTER = false; PROPERTY_OFFPLAN_FILTER = false;
+  var bar = document.getElementById('prop-filters');
+  if(bar){
+    bar.querySelectorAll('.fc').forEach(function(c, i){ c.classList.toggle('on', i===0); });
+  }
+  var off = document.getElementById('prop-filter-offplan');
+  if(off) off.style.display = mode==='rent' ? 'none' : '';
+}
+window.resetPropQuickFilters = resetPropQuickFilters;
 
 function setF(el){
   var bar=el.closest('.fb');
@@ -3772,10 +3976,11 @@ function setF(el){
     PROPERTY_COUNTY_FILTER = PROP_FILTER_COUNTIES.indexOf(label)!==-1 ? label : null;
     PROPERTY_TYPE_FILTER = PROP_FILTER_TYPES.indexOf(label)!==-1 ? label : null;
     PROPERTY_VERIFIED_FILTER = label === 'Verified ✓';
+    PROPERTY_OFFPLAN_FILTER = label === 'Off-plan' && mode === 'buy';
     var path = '/for-'+(mode==='buy'?'sale':'rent')+(PROPERTY_COUNTY_FILTER?'/'+slugifyCounty(PROPERTY_COUNTY_FILTER):'');
     if(window.location.pathname!==path) window.history.pushState({id:'properties',mode:mode,county:PROPERTY_COUNTY_FILTER}, '', path);
     updatePageMeta('properties', {mode:mode, county:PROPERTY_COUNTY_FILTER});
-    loadRealProperties(mode, PROPERTY_COUNTY_FILTER, {property_type:PROPERTY_TYPE_FILTER, verified:PROPERTY_VERIFIED_FILTER});
+    loadRealProperties(mode, PROPERTY_COUNTY_FILTER, {property_type:PROPERTY_TYPE_FILTER, verified:PROPERTY_VERIFIED_FILTER, off_plan:PROPERTY_OFFPLAN_FILTER});
   }
 }
 
@@ -4213,6 +4418,7 @@ window.updateRadius=updateRadius;
 window.filterStays=filterStays;
 window.setStaysTab=setStaysTab;
 window.openDestination=openDestination;
+window.clearStayDestination=clearStayDestination;
 // filterProviders/filterProvidersBySkill/filterTopPros/filterSvcs/bookProvider/
 // openJoinAsProvider/openEmergencyBooking were bound here before the WI-24
 // extraction; now bound once near the top of this file, alongside the rest
@@ -4298,15 +4504,13 @@ loadSavedListingIdsCache().then(refreshSavedHeartIcons);
 // OMARI STAYS — Tabs, Destinations, Dynamic Pricing, KRA, Corporate
 // ═══════════════════════════════════════════════════════════════════════════
 
-const DESTINATIONS = [
-  { id:'diani',    name:'Diani Beach',   county:'Kwale',   icon:'🏖️', avg_nightly:15000, activities:['Snorkelling','Kite surfing','Dolphin tours','Forest walks'], peak_months:['Dec','Jan','Jul','Aug'], drive:'5-6 hrs from Nairobi / fly to Ukunda' },
-  { id:'watamu',   name:'Watamu',        county:'Kilifi',  icon:'🐢', avg_nightly:9500,  activities:['Deep sea fishing','Turtle watching','Snorkelling','Cycling'], peak_months:['Dec','Jan','Feb','Aug'], drive:'4.5 hrs from Nairobi' },
-  { id:'lamu',     name:'Lamu Island',   county:'Lamu',    icon:'⛵', avg_nightly:12000, activities:['Dhow sailing','Old Town walks','Beach hopping'], peak_months:['Dec','Jan','Jun','Jul'], drive:'Fly from Wilson Airport ~1 hr' },
-  { id:'nanyuki',  name:'Nanyuki',       county:'Laikipia',icon:'🦁', avg_nightly:9500,  activities:['Game drives','Horse riding','Mt. Kenya trekking'], peak_months:['Jul','Aug','Jan','Feb'], drive:'3 hrs from Nairobi on A2' },
-  { id:'naivasha', name:'Naivasha',      county:'Nakuru',  icon:'🦛', avg_nightly:11000, activities:['Boat rides','Cycling in Hells Gate','Hippo spotting'], peak_months:['All year — peak Dec & Aug'], drive:'1.5 hrs from Nairobi on A104' },
-  { id:'nakuru',   name:'Nakuru',        county:'Nakuru',  icon:'🦩', avg_nightly:7000,  activities:['Nakuru NP game drives','Flamingo viewing','Elementaita walks'], peak_months:['Jun','Jul','Aug','Dec'], drive:'2 hrs from Nairobi on A104' },
-  { id:'kisumu',   name:'Kisumu',        county:'Kisumu',  icon:'🌅', avg_nightly:6500,  activities:['Lake Victoria boat trips','Impala Sanctuary','Ndere Island'], peak_months:['Dec','Jan','Jun','Jul'], drive:'6 hrs or fly via Wilson' },
-];
+// Destinations come from GET /api/stays/ext/destinations: the place
+// details are curated, but the stay count and "From KES …/night" are worked
+// out from live stay listings in each place (server/stayDestinations.js).
+// The figures used to be typed in here, and "Browse Stays" only showed a
+// "Loading…" toast that loaded nothing.
+let STAY_DESTINATIONS_CACHE = null;
+let ACTIVE_STAY_DESTINATION = null;
 
 function setStaysTab(tab) {
   document.querySelectorAll('.stays-tab').forEach(t => {
@@ -4320,6 +4524,9 @@ function setStaysTab(tab) {
     if (el) el.style.display = p === tab ? '' : 'none';
   });
   if (tab === 'destinations') renderDestinations();
+  // Leaving Browse drops a destination filter, so coming back shows every
+  // stay again rather than a stale, half-hidden filter.
+  if (tab !== 'browse' && ACTIVE_STAY_DESTINATION) clearStayDestination(true);
   if (tab === 'medium')       loadMediumStaysGrid('all');
   if (tab === 'corporate')    loadListingsGrid('g-corporate-stays', 'stay', null, null, 'corporate stays');
 }
@@ -4330,41 +4537,87 @@ function setStaysTab(tab) {
 // with the vibe pills is what made it look fake even though the underlying
 // field has always been real.
 function filterStays(el, cat) {
-  document.querySelectorAll('.stays-page .fb .fc, #stays .fb .fc').forEach(f => f.classList.remove('on'));
+  document.querySelectorAll('#stays-panel-browse .fb .fc').forEach(f => f.classList.remove('on'));
   el.classList.add('on');
-  var extra = (cat === 'budget') ? {max_price:10000} : (cat && cat !== 'all') ? {stay_vibe:cat} : null;
-  loadListingsGrid('g-stays', 'stay', null, extra, 'stays');
+  var extra = (cat === 'budget') ? {max_price:10000} : (cat && cat !== 'all') ? {stay_vibe:cat} : {};
+  // A destination picked on the Destinations tab stays applied while the
+  // category / price pills narrow it further, until its ✕ is clicked.
+  if (ACTIVE_STAY_DESTINATION) extra.destination = ACTIVE_STAY_DESTINATION.id;
+  loadListingsGrid('g-stays', 'stay', null, Object.keys(extra).length ? extra : null, 'stays');
 }
 
-function renderDestinations() {
+async function renderDestinations() {
   const el = document.getElementById('g-destinations');
   if (!el) return;
-  el.innerHTML = DESTINATIONS.map(d => `
-    <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;overflow:hidden;cursor:pointer;" onclick="openDestination('${d.id}')">
+  if (!STAY_DESTINATIONS_CACHE) {
+    el.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:40px;color:var(--stone);">Loading…</div>';
+    try {
+      const res = await fetch('/api/stays/ext/destinations');
+      STAY_DESTINATIONS_CACHE = res.ok ? await res.json() : null;
+    } catch (e) { STAY_DESTINATIONS_CACHE = null; }
+    if (!STAY_DESTINATIONS_CACHE) {
+      el.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:40px;color:var(--stone);">Unable to load destinations — check your connection.</div>';
+      return;
+    }
+  }
+  el.innerHTML = STAY_DESTINATIONS_CACHE.map(d => {
+    const count = Number(d.listings_count) || 0;
+    const price = (count && d.from_nightly != null)
+      ? `<div style="font-size:12px;color:var(--stone);">From</div><div style="font-weight:700;font-size:14px;">KES ${Number(d.from_nightly).toLocaleString()}<span style="font-size:11px;color:var(--stone);font-weight:400;">/night</span></div>`
+      : `<div style="font-size:12px;color:var(--stone);">No stays listed here yet</div>`;
+    return `
+    <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;overflow:hidden;cursor:pointer;" onclick="openDestination('${escapeHtml(d.id)}')">
       <div style="background:linear-gradient(135deg,#1B4332,#2A9D8F);padding:20px 20px 14px;color:#fff;">
-        <div style="font-size:32px;margin-bottom:6px;">${d.icon}</div>
-        <div style="font-size:15px;font-weight:700;">${d.name}</div>
-        <div style="font-size:12px;opacity:.85;">${d.county} County</div>
+        <div style="font-size:32px;margin-bottom:6px;">${escapeHtml(d.icon)}</div>
+        <div style="font-size:15px;font-weight:700;">${escapeHtml(d.name)}</div>
+        <div style="font-size:12px;opacity:.85;">${escapeHtml(d.county)} County</div>
       </div>
       <div style="padding:14px;">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
-          <div style="font-size:12px;color:var(--stone);">From</div>
-          <div style="font-weight:700;font-size:14px;">KES ${Number(d.avg_nightly).toLocaleString()}<span style="font-size:11px;color:var(--stone);font-weight:400;">/night</span></div>
-        </div>
-        <div style="font-size:11.5px;color:var(--stone);margin-bottom:8px;">🚗 ${d.drive}</div>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">${price}</div>
+        <div style="font-size:11.5px;color:var(--stone);margin-bottom:8px;">🚗 ${escapeHtml(d.drive)}</div>
         <div style="display:flex;flex-wrap:wrap;gap:4px;margin-bottom:12px;">
-          ${d.activities.slice(0,3).map(a=>`<span style="font-size:10.5px;background:var(--sur2);padding:3px 8px;border-radius:10px;color:var(--stone);">${a}</span>`).join('')}
+          ${(d.activities || []).slice(0,3).map(a=>`<span style="font-size:10.5px;background:var(--sur2);padding:3px 8px;border-radius:10px;color:var(--stone);">${escapeHtml(a)}</span>`).join('')}
         </div>
-        <div style="font-size:11px;color:var(--stone);margin-bottom:10px;">📅 Peak: ${d.peak_months.join(', ')}</div>
-        <button class="btn bp" style="width:100%;justify-content:center;font-size:12px;" onclick="event.stopPropagation();openDestination('${d.id}')">Browse Stays →</button>
+        <div style="font-size:11px;color:var(--stone);margin-bottom:10px;">📅 Peak: ${escapeHtml((d.peak_months || []).join(', '))}</div>
+        <button class="btn bp" style="width:100%;justify-content:center;font-size:12px;" onclick="event.stopPropagation();openDestination('${escapeHtml(d.id)}')">Browse ${count ? count+' ' : ''}Stay${count === 1 ? '' : 's'} →</button>
       </div>
-    </div>`).join('');
+    </div>`;
+  }).join('');
 }
 
+// "Browse Stays" on a destination: the Browse tab, filtered to stays in that
+// place, with a visible ✕ to clear it.
 function openDestination(destId) {
-  const d = DESTINATIONS.find(x => x.id === destId);
+  const d = (STAY_DESTINATIONS_CACHE || []).find(x => x.id === destId);
   if (!d) return;
-  T(`Loading ${d.name} stays… ${d.icon}`);
+  ACTIVE_STAY_DESTINATION = { id: d.id, name: d.name };
+  setStaysTab('browse');
+  const allPill = document.querySelector('#stays-panel-browse .fb .fc');
+  if (allPill) filterStays(allPill, 'all');
+  renderStayDestinationChip();
+}
+
+function clearStayDestination(silent) {
+  ACTIVE_STAY_DESTINATION = null;
+  renderStayDestinationChip();
+  if (silent) return;
+  const onPill = document.querySelector('#stays-panel-browse .fb .fc.on') || document.querySelector('#stays-panel-browse .fb .fc');
+  if (onPill) onPill.click();
+}
+
+function renderStayDestinationChip() {
+  const panel = document.getElementById('stays-panel-browse');
+  if (!panel) return;
+  let chip = document.getElementById('stay-destination-chip');
+  if (!ACTIVE_STAY_DESTINATION) { if (chip) chip.remove(); return; }
+  if (!chip) {
+    chip = document.createElement('div');
+    chip.id = 'stay-destination-chip';
+    chip.style.cssText = 'display:inline-flex;align-items:center;gap:8px;margin:-6px 0 16px;padding:6px 12px;border-radius:20px;background:var(--sur2);border:1px solid var(--bdr);font-size:12.5px;font-weight:600;color:var(--dark);';
+    panel.insertBefore(chip, document.getElementById('g-stays'));
+  }
+  chip.innerHTML = '📍 Stays in ' + escapeHtml(ACTIVE_STAY_DESTINATION.name)
+    + ' <button type="button" aria-label="Clear destination" onclick="clearStayDestination()" style="border:none;background:none;cursor:pointer;font-size:13px;color:var(--stone);padding:0 2px;">✕</button>';
 }
 
 function filterMediumStays(el, guest) {

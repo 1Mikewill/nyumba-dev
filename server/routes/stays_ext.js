@@ -7,6 +7,8 @@ import {
 } from '../commissionRates.js';
 import { reportError } from '../errors.js';
 import { getNotificationPreferences, setNotificationPreferences, HOST_PREFERENCE_KEYS } from '../notificationPreferences.js';
+import { upsertStayListingMeta } from '../stayListingMeta.js';
+import { STAY_DESTINATIONS, whereInDestination } from '../stayDestinations.js';
 
 const router = Router();
 
@@ -48,7 +50,13 @@ router.get('/listings', async (req, res) => {
       .limit(Number(limit))
       .offset(Number(offset));
 
-    if (category)          query = query.where('sl.stay_category', category);
+    // One category or a comma-separated list: the Monthly Stays tab covers
+    // both the 7-30 night ('medium') and 31-90 night ('long') buckets, since
+    // its own heading promises 7-90 day stays.
+    if (category) {
+      const cats = String(category).split(',').map(c => c.trim()).filter(Boolean);
+      query = cats.length > 1 ? query.whereIn('sl.stay_category', cats) : query.where('sl.stay_category', cats[0]);
+    }
     if (target_guest)      query = query.where('sl.target_guest', target_guest);
     if (verification_tier) query = query.where('sl.verification_tier', verification_tier);
     if (min_nights)        query = query.where('sl.min_nights', '<=', Number(min_nights));
@@ -76,10 +84,6 @@ router.post('/listings/:listing_id', requireAuth, requireRole('agent','landlord'
     const { weekly_rate, monthly_rate, target_guest,
             min_nights = 1, max_nights = 90, wifi_speed_mbps,
             no_cleaning_fee_monthly = true } = req.body;
-    // Derived from the host's own min/max-nights policy rather than a
-    // separate self-picked label -- the two could otherwise disagree (e.g.
-    // "short" picked while max_nights is still the 90-day default).
-    const stay_category = max_nights <= 6 ? 'short' : max_nights <= 30 ? 'medium' : 'long';
 
     const listing = await db('listings').where({ id: req.params.listing_id }).first();
     if (!listing) return res.status(404).json({ error: 'Listing not found' });
@@ -87,23 +91,14 @@ router.post('/listings/:listing_id', requireAuth, requireRole('agent','landlord'
       return res.status(403).json({ error: 'Not your listing' });
     }
 
-    const existing = await db('stays_listings').where({ listing_id: req.params.listing_id }).first();
-    const slug = (listing.title || 'stay').toLowerCase().replace(/[^a-z0-9]+/g, '-');
-    const direct_booking_link = `omari.co.ke/stay/${slug}-${req.params.listing_id}`;
-
-    if (existing) {
-      await db('stays_listings').where({ listing_id: req.params.listing_id }).update({
-        stay_category, weekly_rate, monthly_rate, target_guest,
-        min_nights, max_nights, wifi_speed_mbps, no_cleaning_fee_monthly,
-        direct_booking_link, updated_at: new Date(),
-      });
-    } else {
-      await db('stays_listings').insert({
-        listing_id: req.params.listing_id, stay_category, weekly_rate, monthly_rate,
-        target_guest, min_nights, max_nights, wifi_speed_mbps,
-        no_cleaning_fee_monthly, direct_booking_link,
-      });
-    }
+    // stay_category is derived from the host's own min/max-nights policy
+    // inside upsertStayListingMeta() rather than accepted as a separate
+    // self-picked label -- the two could otherwise disagree (e.g. "short"
+    // picked while max_nights is still the 90-day default).
+    const { direct_booking_link } = await upsertStayListingMeta(db, listing, {
+      weekly_rate, monthly_rate, target_guest, min_nights, max_nights,
+      wifi_speed_mbps, no_cleaning_fee_monthly,
+    });
 
     // Set listing type to 'stay'
     await db('listings').where({ id: req.params.listing_id }).update({ type: 'stay' });
@@ -194,94 +189,25 @@ router.post('/corporate', requireAuth, async (req, res) => {
 
 // ── DESTINATIONS ───────────────────────────────────────────────────────────
 
-// GET /api/stays/ext/destinations — curated destination data
+// GET /api/stays/ext/destinations — the Destinations tab, from real stays.
+// listings_count and from_nightly are computed from live stay listings in
+// each place (server/stayDestinations.js decides what "in" means); a place
+// with nothing listed yet says so, instead of showing an invented average
+// nightly price like the hard-coded figures this replaced.
 router.get('/destinations', async (_req, res) => {
-  res.json([
-    {
-      id: 'diani',
-      name: 'Diani Beach',
-      county: 'Kwale',
-      tagline: 'White sand, coral reefs & luxury beachfront stays',
-      icon: '🏖️',
-      avg_nightly: 15000,
-      peak_months: ['Dec', 'Jan', 'Jul', 'Aug'],
-      activities: ['Snorkelling', 'Kite surfing', 'Dolphin tours', 'Forest walks'],
-      domestic_drive: '5-6 hrs from Nairobi or fly to Ukunda',
-      listings_count: 0,
-    },
-    {
-      id: 'watamu',
-      name: 'Watamu',
-      county: 'Kilifi',
-      tagline: 'Marine park, turtles & laid-back coastal charm',
-      icon: '🐢',
-      avg_nightly: 9500,
-      peak_months: ['Dec', 'Jan', 'Feb', 'Aug'],
-      activities: ['Deep sea fishing', 'Turtle watching', 'Snorkelling', 'Cycling'],
-      domestic_drive: '4.5 hrs from Nairobi or bus via Mombasa',
-      listings_count: 0,
-    },
-    {
-      id: 'lamu',
-      name: 'Lamu Island',
-      county: 'Lamu',
-      tagline: 'UNESCO heritage town, dhow culture & car-free paradise',
-      icon: '⛵',
-      avg_nightly: 12000,
-      peak_months: ['Dec', 'Jan', 'Jun', 'Jul'],
-      activities: ['Dhow sailing', 'Old Town walks', 'Beach hopping', 'Swahili cuisine'],
-      domestic_drive: 'Fly from Wilson Airport (~1 hr)',
-      listings_count: 0,
-    },
-    {
-      id: 'nanyuki',
-      name: 'Nanyuki',
-      county: 'Laikipia',
-      tagline: 'Mt. Kenya foothills, wildlife conservancies & cool air',
-      icon: '🦁',
-      avg_nightly: 9500,
-      peak_months: ['Jul', 'Aug', 'Jan', 'Feb'],
-      activities: ['Game drives', 'Horse riding', 'Mt. Kenya trekking', 'Camel safaris'],
-      domestic_drive: '3 hrs from Nairobi on A2',
-      listings_count: 0,
-    },
-    {
-      id: 'naivasha',
-      name: 'Naivasha',
-      county: 'Nakuru',
-      tagline: 'Lake views, hippos & the perfect Nairobi weekend escape',
-      icon: '🦛',
-      avg_nightly: 11000,
-      peak_months: ['All year', 'Peak: Dec & Aug'],
-      activities: ['Boat rides', 'Cycling in Hells Gate', 'Hippo spotting', 'Horse riding'],
-      domestic_drive: '1.5 hrs from Nairobi on A104',
-      listings_count: 0,
-    },
-    {
-      id: 'nakuru',
-      name: 'Nakuru',
-      county: 'Nakuru',
-      tagline: 'Flamingos, rhinos & growing weekend getaway hub',
-      icon: '🦩',
-      avg_nightly: 7000,
-      peak_months: ['Jun', 'Jul', 'Aug', 'Dec'],
-      activities: ['Nakuru NP game drives', 'Lake Elementaita walks', 'Flamingo viewing'],
-      domestic_drive: '2 hrs from Nairobi on A104',
-      listings_count: 0,
-    },
-    {
-      id: 'kisumu',
-      name: 'Kisumu',
-      county: 'Kisumu',
-      tagline: 'Lake Victoria sunsets, fresh fish & rising tourism',
-      icon: '🌅',
-      avg_nightly: 6500,
-      peak_months: ['Dec', 'Jan', 'Jun', 'Jul'],
-      activities: ['Boat trips on Lake Victoria', 'Impala Sanctuary', 'Ndere Island', 'Fishing'],
-      domestic_drive: '6 hrs from Nairobi or fly via Wilson',
-      listings_count: 0,
-    },
-  ]);
+  try {
+    const result = await Promise.all(STAY_DESTINATIONS.map(async d => {
+      let q = db('listings as l').where('l.status', 'live').where('l.type', 'stay');
+      q = whereInDestination(q, d, 'l');
+      const row = await q.count('l.id as n').min('l.price as from_nightly').first();
+      return {
+        ...d,
+        listings_count: Number(row?.n || 0),
+        from_nightly: row?.from_nightly != null ? Number(row.from_nightly) : null,
+      };
+    }));
+    res.json(result);
+  } catch (err) { reportError(err, { route: 'GET /api/stays/ext/destinations' }); res.status(500).json({ error: err.message }); }
 });
 
 // ── KRA TAX REPORT ─────────────────────────────────────────────────────────
