@@ -94,7 +94,7 @@ import {
   restoreSession, updateNavAuthButton, handleSignOut, initGoogleSignIn,
   togglePasswordVisibility, updatePasswordStrengthHint, handleSignIn,
   handleForgotPassword, handleResetPassword, handleSignUp, toggleAgentFields,
-  signupAs, completeGoogleSignup, previewSignupPhoto, clearSignupPhoto,
+  signupAs, cancelGoogleSignup, handleGoogleCredential, previewSignupPhoto, clearSignupPhoto,
 } from './auth.js';
 
 // Same reasoning as the booking-payment.js/listings.js blocks above: these
@@ -110,7 +110,12 @@ window.handleResetPassword = handleResetPassword;
 window.handleSignOut = handleSignOut;
 window.toggleAgentFields = toggleAgentFields;
 window.signupAs = signupAs;
-window.completeGoogleSignup = completeGoogleSignup;
+window.cancelGoogleSignup = cancelGoogleSignup;
+// Google's own script calls this as its sign-in callback (initGoogleSignIn);
+// exposed so tests/e2e/google-signup-redirect.spec.js can drive the same path
+// without a real Google credential. It does nothing the server doesn't then
+// verify: POST /api/auth/google checks the credential with Google itself.
+window.handleGoogleCredential = handleGoogleCredential;
 window.previewSignupPhoto = previewSignupPhoto;
 window.clearSignupPhoto = clearSignupPhoto;
 

@@ -24,6 +24,60 @@ const hashToken = token => crypto.createHash('sha256').update(token).digest('hex
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+// ── Welcome email ─────────────────────────────────────────────────────────
+// Sent once, right after an account is created (POST /register and POST
+// /google/complete), with the next steps for the role they signed up as.
+// Never awaited and never allowed to fail the signup: sendMail() can wait
+// out a slow SMTP connection, and the account exists either way. Links use
+// ALLOWED_ORIGIN, the same base the password-reset email uses.
+const WELCOME_NEXT_STEPS = {
+  buyer: {
+    text: 'Search and save properties, message agents and hosts, and post a property request so agents can bring you matching listings.',
+    cta: 'Start browsing', path: '/',
+  },
+  agent: {
+    text: 'Next, get your agent profile verified so it appears under Top Agents, add a profile photo if you haven\'t yet, and list your first property.',
+    cta: 'Open your dashboard', path: '/agent-dashboard',
+  },
+  landlord: {
+    text: 'Add your properties, then track tenants, rent and maintenance from your landlord dashboard.',
+    cta: 'Open your dashboard', path: '/landlord-dashboard',
+  },
+  host: {
+    text: 'List your stay, then manage bookings, your calendar and guest messages from your host dashboard.',
+    cta: 'Open your dashboard', path: '/host-dashboard',
+  },
+  provider: {
+    text: 'Next, complete your provider profile, send your verification documents and set your availability. Once you\'re verified, customers can find and book you in the services marketplace.',
+    cta: 'Open your dashboard', path: '/provider-dashboard',
+  },
+};
+
+export function welcomeEmail(user) {
+  const steps = WELCOME_NEXT_STEPS[user.role] || WELCOME_NEXT_STEPS.buyer;
+  const firstName = String(user.name || '').trim().split(/\s+/)[0] || 'there';
+  const ctaUrl = `${process.env.ALLOWED_ORIGIN || 'http://localhost:5173'}${steps.path}`;
+  return {
+    to: user.email,
+    subject: `Welcome to OMARI, ${firstName}`,
+    text: `Hi ${firstName},\n\nWelcome to OMARI. Your account is ready.\n\n${steps.text}\n\n${steps.cta}: ${ctaUrl}\n\nThe OMARI team`,
+    html: renderEmailHtml({
+      preheader: 'Your OMARI account is ready.',
+      heading: 'Welcome to OMARI',
+      bodyHtml: `Hi ${escapeHtml(firstName)},<br><br>Your account is ready.<br><br>${escapeHtml(steps.text)}`,
+      ctaText: steps.cta,
+      ctaUrl,
+    }),
+  };
+}
+
+function sendWelcomeEmail(user) {
+  if (!user || !user.email) return;
+  Promise.resolve()
+    .then(() => sendMail(welcomeEmail(user)))
+    .catch(err => reportError(err, { route: 'welcome email', userId: user.id }));
+}
+
 router.post('/register', async (req, res) => {
   try {
     const { name, email, phone, password, role = 'buyer', license_number, agency_name, skills, hourly_rate, location, terms_accepted } = req.body;
@@ -119,6 +173,7 @@ router.post('/register', async (req, res) => {
       process.env.JWT_SECRET, { expiresIn: process.env.JWT_EXPIRES_IN || '7d' });
 
     delete user.token_version;
+    sendWelcomeEmail(user);
     res.status(201).json({ token, user });
   } catch (err) {
     if (err instanceof EmailDomainVerificationUnavailableError) {
@@ -291,7 +346,7 @@ router.post('/google', async (req, res) => {
 
 router.post('/google/complete', async (req, res) => {
   try {
-    const { pending_token, role, phone, license_number, agency_name, skills, hourly_rate, location, terms_accepted } = req.body;
+    const { pending_token, name: nameInput, role, phone, license_number, agency_name, skills, hourly_rate, location, terms_accepted } = req.body;
     if (!pending_token) return res.status(400).json({ error: 'pending_token is required' });
 
     let pendingPayload;
@@ -303,7 +358,10 @@ router.post('/google/complete', async (req, res) => {
     if (pendingPayload.purpose !== 'google_signup_pending') {
       return res.status(401).json({ error: 'Invalid sign-up token' });
     }
-    const { email, name } = pendingPayload;
+    // The email is always the verified Google one. The name starts as Google's
+    // too, but the signup form lets them correct it before finishing.
+    const { email } = pendingPayload;
+    const name = typeof nameInput === 'string' && nameInput.trim() ? nameInput.trim().slice(0, 120) : pendingPayload.name;
 
     const allowedRoles = ['buyer', 'agent', 'landlord', 'provider', 'host'];
     if (!allowedRoles.includes(role)) {
@@ -333,7 +391,7 @@ router.post('/google/complete', async (req, res) => {
 
     if (role === 'agent') {
       try {
-        await db('agents').insert({ user_id: id, license_number: license_number || null, agency_name: agency_name || null });
+        await db('agents').insert({ user_id: id, license_number: license_number || null, agency_name: agency_name || null, location: location || null });
       } catch (e) {
         console.error('Failed to create agent record:', e.message || e);
       }
@@ -365,6 +423,7 @@ router.post('/google/complete', async (req, res) => {
       process.env.JWT_SECRET, { expiresIn: process.env.JWT_EXPIRES_IN || '7d' });
 
     delete user.token_version;
+    sendWelcomeEmail(user);
     res.status(201).json({ token, user });
   } catch (err) {
     reportError(err, { route: 'POST /api/auth/google/complete', userId: req.user?.id });

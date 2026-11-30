@@ -301,6 +301,11 @@ nav{position:fixed;top:0;left:0;right:0;z-index:300;background:var(--nav-bg);bac
 .su-photo-actions{display:flex;align-items:center;gap:12px;margin-bottom:6px;}
 .su-photo-btn{cursor:pointer;font-size:12px;padding:7px 12px;}
 .su-photo-clear{background:none;border:none;color:var(--stone);font-size:12px;text-decoration:underline;cursor:pointer;padding:0;}
+/* Signup: "Signing up with Google as ..." banner (auth.js enterGoogleSignupMode). */
+.su-google{display:flex;flex-direction:column;gap:6px;padding:12px 14px;margin-bottom:16px;border:1px solid var(--bdr);border-radius:12px;background:var(--sur2);font-size:13px;color:var(--text);}
+.su-google strong{overflow-wrap:anywhere;}
+.su-google-cancel{align-self:flex-start;background:none;border:none;padding:0;color:var(--stone);font-size:12px;text-decoration:underline;cursor:pointer;}
+#su-email[readonly]{background:var(--sur2);color:var(--stone);cursor:not-allowed;}
 .su-photo-hint{font-size:11.5px;color:var(--stone);line-height:1.5;}
 
 /* Provider dashboard: Availability card (Availability & Skills). */
