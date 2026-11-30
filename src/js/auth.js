@@ -75,7 +75,7 @@ import {
   resetSavedListingIds, updateProfileDisplay,
 } from './ui-primitives.js';
 import { escapeHtml } from './rendering.js';
-import { dashboardPageForRole } from './routing.js';
+import { dashboardPageForRole, personaEntryAction } from './routing.js';
 import { openAccountPanel } from './account-panel.js';
 
 // ── Password-reset deep link ─────────────────────────────────────────────
@@ -492,11 +492,25 @@ export function toggleAgentFields(role){
   providerEls.forEach(function(e){ e.style.display = (role==='provider') ? 'block' : 'none'; });
 }
 
-// Lets a marketing entry point (the homepage "Who OMARI is for" cards, the
-// footer's Landlord Tools link, etc.) land a guest on signup with the right
-// role already selected, instead of everyone landing on the generic default
-// ("User") and having to know to change it themselves.
-export function signupAs(role){
+// Lets a marketing entry point (the homepage "Who OMARI is for" cards) land a
+// guest on signup with the right role already selected, instead of everyone
+// landing on the generic default ("User") and having to know to change it
+// themselves. A signed-in user goes to that role's dashboard only if it is
+// their own role; otherwise they're told they don't have access to it -- see
+// personaEntryAction() for why.
+//
+// Awaits the session restore first: on a fresh load with a saved token,
+// window.currentUser is still null until restoreSession() answers, and
+// deciding before then would send a signed-in agent to signup (and from
+// there, via SP()'s signed-in redirect, to their own dashboard) instead of
+// telling them they lack access.
+export async function signupAs(role){
+  if(window.sessionRestorePromise){
+    try { await window.sessionRestorePromise; } catch(e){ /* restore failed -- treat as signed out */ }
+  }
+  var entry = personaEntryAction(role, window.currentUser);
+  if(entry.action === 'deny'){ T(entry.message); return; }
+  if(entry.action === 'dashboard'){ window.SP(entry.page); return; }
   window.SP('signup');
   var sel=document.getElementById('su-role');
   if(sel){ sel.value=role; toggleAgentFields(role); }
