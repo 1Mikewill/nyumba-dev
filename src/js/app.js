@@ -16,6 +16,7 @@ import { renderLandlordDashboardPage } from './pages/landlord-dashboard.js';
 import { renderHostDashboardPage, loadAndRenderHostProperties, loadAndRenderHostFacilities, loadAndRenderHostLinkPicker, hdCloseNotifications, hdSetTopbarStats } from './pages/host-dashboard.js';
 import { renderAdminDashboardPage } from './pages/admin-dashboard.js';
 import { renderHomePage } from './pages/home.js';
+import { openBlogArticle, renderBlogPage, filterBlog, shareBlogArticle, captureArticleLinkFromUrl } from './blog.js';
 import { renderStaysPage } from './pages/stays.js';
 import { renderServicesPage } from './pages/services.js';
 // pageToPath/pathToRoute/ROLE_DASHBOARD_PAGES/applyListPropertyRoleGate moved
@@ -423,6 +424,11 @@ initGoogleSignIn();
   else setTimeout(openNotifTarget, 0); // same defer-past-module-init reasoning as bootstrapRouteFromUrl below
 })();
 
+// A shared article link (/?article=<id>, built by blog.js's shareBlogArticle)
+// opens that article over the blog page. No session needed, so unlike the
+// notification link above it doesn't wait on restoreSession().
+captureArticleLinkFromUrl();
+
 // Active county filter for the Properties (Buy/Rent) page -- read by setTgl()
 // when building both the URL and the real /api/listings query. Reassigned
 // (not just mutated), and read/written from both this file (setF/
@@ -648,6 +654,7 @@ function rg(ids,el){const e=document.getElementById(el);if(e){e.innerHTML=ids.ma
 
 function renderAll(){
   renderHomePage();
+  renderBlogPage();
   renderServicesPage();
   if(typeof PROPS==='undefined'||typeof AGENTS==='undefined')return;
   loadListingsGrid('g-home', 'buy', null, {limit:3}, 'listings');
@@ -2604,72 +2611,14 @@ function showDiag(lines) {
 }
 
 // ══════════════════════════════════════════════════════
-// BLOG ARTICLE MODAL
+// BLOG
 // ══════════════════════════════════════════════════════
-// WI-22: this held six articles, two of which were pure invented market
-// research published under OMARI's own name:
-//   b1 'Kenya property market grows 5.3% in 2025' -- sector growth, national
-//      GDP, '73% of urban dwellers renting', and a 'Key data' line of per-area
-//      YoY movements, none of it measured by anything.
-//   b4 'Ruiru vs Kitengela vs Juja - best ROI' -- per-town appreciation and
-//      rental-yield figures, invented the same way.
-// Both are gone rather than refreshed: OMARI has no market-data source, and a
-// new set of numbers would be the same defect with a later date on it.
-//
-// The four that remain are process guidance, which is genuinely useful and
-// needs no invented statistic to stand up. Where they previously opened on a
-// borrowed-sounding figure ('Over 4 million Kenyans abroad...', '73% of urban
-// Kenyans renting') that figure is gone; where they quote money, the text now
-// says plainly that OMARI does not track the number and points at whoever
-// actually sets it. The buy-vs-rent example is explicitly labelled
-// illustrative -- an illustration that says so is honest, a figure presented
-// as measured fact is not.
-//
-// The `date` field is gone too. Nothing was published on those dates; they
-// implied an editorial schedule that has never existed. openBlogArticle() no
-// longer prints a byline for the same reason -- it used to stamp every
-// article 'OMARI Research' regardless of which one it was.
-var BLOG_ARTICLES = {
-  b2:{cat:'Buying Guide',title:'Ardhi Sasa: how Kenya’s digital title deed system reduces fraud',read:'8 min read',body:'Ardhi Sasa is Kenya\'s digital land registry platform. It digitises land records and allows title deed searches, transfers, and verifications online.\n\nFor buyers:\n• Visit lands.go.ke and search the land reference number\n• Confirm the registered owner name matches the seller\n• Check for any encumbrances, cautions, or charges\n• Use a registered conveyancer for the actual transfer\n\nNot all counties are fully digitised yet, so an online check is necessary but not sufficient. Always verify AND do a physical site visit.'},
-  b3:{cat:'Investment',title:'KMRC mortgages: how qualifying for a subsidised home loan works',read:'6 min read',body:'The Kenya Mortgage Refinancing Company (KMRC) refinances participating lenders so they can offer home loans below their standard commercial rates. You borrow from a participating bank, not from KMRC directly.\n\nHow qualifying works:\n• The affordable-housing tier is income-capped, so your monthly income decides which tier you fall into\n• The property normally has to sit within an approved scheme\n• You apply through a participating primary lender\n• Diaspora Kenyans can access KMRC-backed products through local banks with full KYC documentation\n\nThe rates, income caps and maximum loan sizes are set by KMRC and the lender, and they change. OMARI does not track them, so ask a participating bank for their current terms before you budget around any number.'},
-  b5:{cat:'Buying Guide',title:'Renting vs buying in Kenya: how to think about it',read:'7 min read',body:'Whether renting or buying works out better in Kenya comes down to how long you will stay and how much deposit you have, far more than to any headline rate.\n\nA worked example — illustrative figures, not a quote: a KES 15M apartment renting at KES 70K/month. With a 20% deposit over 20 years, a mortgage priced around 13% would cost roughly KES 152K/month, more than double the rent. Early on, most of that payment is interest rather than equity.\n\nThe crossover comes several years in, once equity builds faster than the rent you would otherwise have paid.\n\n✅ Buying tends to win if you are staying 7+ years AND have 25%+ saved.\n❌ Renting tends to win if your horizon is shorter OR your deposit is under 20%.\n\nRun your own numbers with a real rate from your lender — the Mortgage Calculator on any listing does the arithmetic. Outside Nairobi, where prices are lower, the balance shifts noticeably.'},
-  b6:{cat:'Investment',title:'Diaspora guide: buying property in Kenya remotely',read:'12 min read',body:'Buying from abroad is routine, but the order of operations matters.\n\nKey requirements:\n1. KRA PIN — get one online via iTax\n2. KYC documents — passport, proof of address, bank statements\n3. Power of Attorney — lets someone you trust sign on your behalf\n4. Forex transfer — USD/GBP to KES via banks or M-Pesa GlobalPay\n5. Conveyancer — you MUST use a locally registered advocate\n\n⚠️ Watch out for: title fraud (verify on Ardhi Sasa), off-plan delays (demand bank guarantees), and inflated pricing quoted to overseas buyers.\n\nOMARI offers virtual tours, agent video calls, and verified listings for buyers who cannot view in person.'}
-};
-
-function openBlogArticle(id) {
-  var a = BLOG_ARTICLES[id]; if (!a) { window.SP('blog'); return; }
-  var existing = document.getElementById('m-blog');
-  if (!existing) {
-    existing = document.createElement('div');
-    existing.id = 'm-blog';
-    existing.className = 'mo';
-    existing.addEventListener('click', function(e) { if (e.target===existing) CM('m-blog'); });
-    document.body.appendChild(existing);
-  }
-  var bodyHtml = a.body.split('\n').map(function(p) {
-    return p.trim() ? '<p style="margin-bottom:12px;line-height:1.75;font-size:14px;color:var(--dark);">'+p+'</p>' : '';
-  }).join('');
-  existing.innerHTML = '<div class="md mdw" style="max-width:620px;">'
-    +'<div class="mh"><div>'
-      +'<div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:var(--gm);margin-bottom:4px;">'+a.cat+'</div>'
-      +'<div class="mt" style="font-size:17px;line-height:1.35;">'+a.title+'</div>'
-      // WI-22: this printed 'OMARI Research · <date> · <read>' on every article,
-      // stamping a byline and a publication date onto all six regardless of
-      // which one it was and regardless of the fact that nothing was published
-      // on those dates. Reading time is a property of the text itself, so it
-      // stays; the invented attribution does not.
-      +'<div style="font-size:12px;color:var(--stone);margin-top:5px;">'+a.read+'</div>'
-    +'</div><button class="mx" onclick="CM(\'m-blog\')">✕</button></div>'
-    +'<div class="mb">'+bodyHtml
-      +'<div style="border-top:1px solid var(--bdr);padding-top:16px;margin-top:8px;display:flex;gap:9px;">'
-        +'<button class="btn bgo" onclick="openShareModal(\'buy1\')">📤 Share Article</button>'
-        +'<button class="btn bg" onclick="SP(\'requests\');CM(\'m-blog\')">📝 Submit a Property Request</button>'
-        +'<button class="btn bg" onclick="CM(\'m-blog\')">← Back to Blog</button>'
-      +'</div>'
-    +'</div>'
-  +'</div>';
-  OM2('m-blog');
-}
+// The articles, the article reader, the homepage's single "Latest Insights"
+// card and the "All articles" page all live in src/js/blog.js now, rendered
+// from one BLOG_ARTICLES table. The WI-22 history that used to sit here (two
+// invented market-research pieces removed, fake bylines and dates dropped)
+// is summarised in that file's header and pinned by
+// tests/no-fabricated-market-content.test.js.
 
 
 // ══════════════════════════════════════════════════════════════
@@ -4188,6 +4137,8 @@ window.requestCallback=requestCallback;
 window.openViewingCalendar=openViewingCalendar;
 window.openCompare=openCompare;
 window.openBlogArticle=openBlogArticle;
+window.filterBlog=filterBlog;
+window.shareBlogArticle=shareBlogArticle;
 window.openPriceHistory=openPriceHistory;
 window.qCalc=qCalc;
 window.calcMortg=calcMortg;
