@@ -11,6 +11,7 @@ import { csvRow, sendCsv } from '../csv.js';
 import { getNotificationPreferences, setNotificationPreferences, LANDLORD_PREFERENCE_KEYS } from '../notificationPreferences.js';
 import { reportError } from '../errors.js';
 import { addRentBalances, rentPaymentReference } from '../rentPayments.js';
+import { sendMail } from '../mailer.js';
 
 const router = Router();
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -452,7 +453,7 @@ router.get('/documents', async (req, res) => {
   try {
     const rows = await db('documents').where({ landlord_id: req.user.id })
       .orderBy('created_at', 'desc')
-      .select('id', 'category', 'filename', 'file_size', 'tenant_id', 'listing_id', 'created_at');
+      .select('id', 'category', 'filename', 'file_size', 'tenant_id', 'listing_id', 'created_at', 'last_broadcast_at');
     res.json(rows);
   } catch (err) { reportError(err, { route: 'GET /api/landlord/documents', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
@@ -488,6 +489,57 @@ router.get('/documents/:id/file', async (req, res) => {
     if (!fs.existsSync(absPath)) return res.status(404).json({ error: 'File missing on server' });
     res.download(absPath, doc.filename);
   } catch (err) { reportError(err, { route: 'GET /api/landlord/documents/:id/file', userId: req.user.id }); res.status(500).json({ error: err.message }); }
+});
+
+// POST /api/landlord/documents/:id/send — email this document to active
+// tenants, either across every property (scope: 'all') or one listing
+// (scope: 'listing', listing_id required). Phase 1 is deliberately
+// fire-and-forget: no per-tenant delivery tracking, just the aggregate
+// counts the caller needs to show an honest result instead of a blind
+// "sent" toast. Tenants who never gave an email are skipped, not failed.
+router.post('/documents/:id/send', async (req, res) => {
+  try {
+    const doc = await db('documents').where({ id: req.params.id, landlord_id: req.user.id }).first();
+    if (!doc) return res.status(404).json({ error: 'Document not found' });
+    const absPath = path.join(ROOT, doc.file_path);
+    if (!fs.existsSync(absPath)) return res.status(404).json({ error: 'File missing on server' });
+
+    const { scope, listing_id } = req.body;
+    if (scope !== 'all' && scope !== 'listing') {
+      return res.status(400).json({ error: 'scope must be "all" or "listing"' });
+    }
+
+    let tenantsQuery = db('tenants').where({ landlord_id: req.user.id, status: 'active' });
+    if (scope === 'listing') {
+      const listingId = Number(listing_id);
+      if (!Number.isInteger(listingId)) return res.status(400).json({ error: 'listing_id is required for scope "listing"' });
+      const owns = await db('listings').where({ id: listingId, agent_id: req.user.id }).first();
+      if (!owns) return res.status(403).json({ error: 'Not your property' });
+      tenantsQuery = tenantsQuery.where({ listing_id: listingId });
+    }
+    const tenants = await tenantsQuery;
+    const landlord = await db('users').where({ id: req.user.id }).first();
+    const landlordName = landlord?.name || 'Your landlord';
+
+    let sent = 0, skipped = 0, failed = 0;
+    for (const tenant of tenants) {
+      if (!tenant.email) { skipped++; continue; }
+      try {
+        await sendMail({
+          to: tenant.email,
+          subject: `${landlordName} shared a document with you: ${doc.filename}`,
+          text: `${landlordName} has shared a document with you via OMARI: ${doc.filename}. It's attached to this email.`,
+          attachments: [{ filename: doc.filename, path: absPath }],
+        });
+        sent++;
+      } catch (sendErr) {
+        failed++;
+        reportError(sendErr, { route: 'POST /api/landlord/documents/:id/send', userId: req.user.id, detail: `tenant ${tenant.id}` });
+      }
+    }
+    await db('documents').where({ id: doc.id }).update({ last_broadcast_at: new Date() });
+    res.json({ sent, skipped, failed });
+  } catch (err) { reportError(err, { route: 'POST /api/landlord/documents/:id/send', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 router.delete('/documents/:id', async (req, res) => {

@@ -133,6 +133,7 @@ import {
   ldpMarkMaintDone, ldpLoadIncomeStatement, ldpExportIncomeStatementCsv,
   ldpDownloadDocument, ldpUploadDocumentFile, ldpStartVerificationUpload,
   ldpUploadVerificationFile, ldpDeleteDocument,
+  ldpToggleSendPicker, ldpSendDocumentToTenants,
   ldpOpenThread, ldpCloseMobileThread, ldpSendMsg,
   resetLandlordPortalCaches, getLandlordAIContext, refreshLandlordListings, ldpLoadBalance,
 ldpRefreshActivity, ldpToggleVacantOnly,
@@ -169,6 +170,8 @@ window.ldpLoadIncomeStatement = ldpLoadIncomeStatement;
 window.ldpExportIncomeStatementCsv = ldpExportIncomeStatementCsv;
 window.ldpDownloadDocument = ldpDownloadDocument;
 window.ldpUploadDocumentFile = ldpUploadDocumentFile;
+window.ldpToggleSendPicker = ldpToggleSendPicker;
+window.ldpSendDocumentToTenants = ldpSendDocumentToTenants;
 window.ldpStartVerificationUpload = ldpStartVerificationUpload;
 window.ldpUploadVerificationFile = ldpUploadVerificationFile;
 window.ldpDeleteDocument = ldpDeleteDocument;

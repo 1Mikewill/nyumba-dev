@@ -1374,22 +1374,70 @@ function ldpFileSize(bytes) {
   if (bytes < 1024 * 1024) return Math.round(bytes / 1024) + ' KB';
   return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
 }
+// Which document's send-to-tenants picker is currently expanded, if any --
+// at most one open at a time, same pattern as other single-expand UI in
+// this file.
+var LDP_SEND_DOC_ID = null;
+
 function ldpRenderDocs() {
   var el = document.getElementById('ldp-docs-list'); if (!el) return;
   var body = !LDP_DOCS.length
     ? '<div style="text-align:center;padding:40px;color:#8B8880;font-size:13px;">No documents uploaded yet.</div>'
     : LDP_DOCS.map(function(d) {
         var when = d.created_at ? new Date(d.created_at).toLocaleDateString('en-KE', { year: 'numeric', month: 'short', day: 'numeric' }) : '';
-        return '<div class="ldp-doc-item">'
+        var sentNote = d.last_broadcast_at ? ' · Sent '+new Date(d.last_broadcast_at).toLocaleDateString('en-KE', { year: 'numeric', month: 'short', day: 'numeric' }) : '';
+        var row = '<div class="ldp-doc-item">'
           +'<div class="ldp-doc-icon">'+(LDP_DOC_ICONS[d.category] || '📁')+'</div>'
-          +'<div style="flex:1;cursor:pointer;" onclick="ldpDownloadDocument('+d.id+',\''+d.filename.replace(/'/g,"\\'")+'\')"><div class="ldp-doc-name">'+d.filename+'</div><div class="ldp-doc-meta">'+d.category+' · '+when+' · '+ldpFileSize(d.file_size)+'</div></div>'
+          +'<div style="flex:1;cursor:pointer;" onclick="ldpDownloadDocument('+d.id+',\''+d.filename.replace(/'/g,"\\'")+'\')"><div class="ldp-doc-name">'+d.filename+'</div><div class="ldp-doc-meta">'+d.category+' · '+when+sentNote+' · '+ldpFileSize(d.file_size)+'</div></div>'
           +'<div class="ldp-doc-dl" onclick="ldpDownloadDocument('+d.id+',\''+d.filename.replace(/'/g,"\\'")+'\')">↓ Download</div>'
+          +'<button class="ldp-wa-btn" style="margin-left:8px;" onclick="ldpToggleSendPicker('+d.id+')">✉ Send</button>'
           +'<button class="ldp-wa-btn" style="margin-left:8px;" onclick="ldpDeleteDocument('+d.id+')">✕</button>'
         +'</div>';
+        if (LDP_SEND_DOC_ID === d.id) {
+          row += '<div style="padding:10px 12px;background:#FAF8F4;border-radius:8px;margin:0 0 10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;">'
+            +'<select class="fs" id="ldp-send-scope-'+d.id+'" style="flex:1;min-width:160px;">'
+              +'<option value="all">All my tenants</option>'
+              + LDP_PROPERTIES.map(function(p) { return '<option value="'+p.id+'">'+escapeHtml(p.title)+'</option>'; }).join('')
+            +'</select>'
+            +'<button class="ldp-btn-gold" onclick="ldpSendDocumentToTenants('+d.id+')">Send</button>'
+            +'<button class="ldp-wa-btn" onclick="ldpToggleSendPicker('+d.id+')">Cancel</button>'
+          +'</div>';
+        }
+        return row;
       }).join('');
   el.innerHTML = '<div class="ldp-card-hdr"><div class="ldp-card-title">All Documents</div>'
     +'<span class="ldp-card-act" onclick="document.getElementById(\'ldp-doc-file-input\').click()">＋ Upload</span></div>'
     +'<div class="ldp-card-body" style="padding-top:6px;padding-bottom:6px;">'+body+'</div>';
+}
+
+export function ldpToggleSendPicker(id) {
+  LDP_SEND_DOC_ID = (LDP_SEND_DOC_ID === id) ? null : id;
+  ldpRenderDocs();
+}
+
+export async function ldpSendDocumentToTenants(id) {
+  var sel = document.getElementById('ldp-send-scope-'+id);
+  if (!sel) return;
+  var v = sel.value;
+  var label = v === 'all' ? 'ALL your tenants' : ('the tenants of "'+sel.options[sel.selectedIndex].text+'"');
+  if (!confirm('Send this document to '+label+'? This emails everyone with an email on file right now.')) return;
+  var body = v === 'all' ? { scope: 'all' } : { scope: 'listing', listing_id: Number(v) };
+  try {
+    const res = await fetch('/api/landlord/documents/'+id+'/send', {
+      method: 'POST', headers: crmAuthHeaders(), body: JSON.stringify(body),
+    });
+    const data = await res.json();
+    if (!res.ok) { ldpToast(data.error || 'Send failed'); return; }
+    var parts = [];
+    if (data.sent) parts.push('Sent to '+data.sent+' tenant'+(data.sent===1?'':'s'));
+    if (data.skipped) parts.push(data.skipped+' skipped (no email on file)');
+    if (data.failed) parts.push(data.failed+' failed to send');
+    ldpToast(parts.length ? parts.join(' · ') : 'No active tenants matched');
+    LDP_SEND_DOC_ID = null;
+    const docsRes = await fetch('/api/landlord/documents', { headers: crmAuthHeaders() });
+    if (docsRes.ok) LDP_DOCS = await docsRes.json();
+    ldpRenderDocs();
+  } catch (err) { console.error(err); ldpToast('Unable to send — check your connection'); }
 }
 
 export async function ldpDownloadDocument(id, filename) {
