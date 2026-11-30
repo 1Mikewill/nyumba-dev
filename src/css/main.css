@@ -314,6 +314,48 @@ nav{position:fixed;top:0;left:0;right:0;z-index:300;background:var(--nav-bg);bac
 .pd-avail-toggle{margin-top:16px;}
 .pd-avail-msg{margin-top:16px;padding:14px 16px;border:1px solid #2A9D8F;border-radius:12px;color:#2A9D8F;background:rgba(42,157,143,.08);text-align:center;font-size:13px;}
 .pd-avail-msg-off{border-color:#C0392B;color:#C0392B;background:rgba(192,57,43,.07);}
+
+/* Provider dashboard: Portfolio view (work photos and video links). */
+.pd-pf-card{background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:20px;margin-bottom:20px;}
+.pd-pf-head{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-bottom:6px;}
+.pd-pf-title{font-size:14px;font-weight:700;color:var(--text);}
+.pd-pf-count{font-size:12px;color:var(--stone);}
+.pd-pf-sub{font-size:12.5px;color:var(--stone);line-height:1.55;margin-bottom:14px;}
+.pd-pf-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:10px;margin-bottom:14px;font-size:13px;color:var(--stone);}
+.pd-pf-photo{position:relative;aspect-ratio:1;border-radius:10px;overflow:hidden;background:var(--sur2);}
+.pd-pf-photo img{width:100%;height:100%;object-fit:cover;display:block;}
+.pd-pf-remove{position:absolute;top:6px;right:6px;width:26px;height:26px;border-radius:50%;border:none;background:rgba(15,15,13,.72);color:#fff;font-size:14px;line-height:26px;text-align:center;cursor:pointer;padding:0;}
+.pd-pf-remove:hover{background:#C0392B;}
+.pd-pf-empty{font-size:13px;color:var(--stone);}
+.pd-pf-add.pd-pf-full{opacity:.45;pointer-events:none;}
+.pd-pf-videos{display:flex;flex-direction:column;gap:8px;margin-bottom:14px;}
+.pd-pf-video{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--bdr);border-radius:10px;font-size:13px;min-width:0;}
+.pd-pf-video a{flex:1;min-width:0;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.pd-pf-platform{font-size:11px;font-weight:700;padding:3px 8px;border-radius:999px;background:var(--sur2);color:var(--stone);flex-shrink:0;}
+.pd-pf-remove-link{border:none;background:none;color:#C0392B;font-size:12px;cursor:pointer;flex-shrink:0;}
+.pd-pf-form{display:flex;gap:8px;flex-wrap:wrap;}
+.pd-pf-form .fi{flex:1 1 220px;margin:0;}
+
+/* Provider card "See my work" button, and the portfolio gallery it opens. */
+.pro-work{display:inline-flex;align-items:center;gap:6px;margin-top:8px;padding:5px 10px;border:1px solid var(--bdr);border-radius:999px;background:var(--sur2);color:var(--text);font:600 12px 'DM Sans',sans-serif;cursor:pointer;}
+.pro-work span{font-weight:400;color:var(--stone);}
+.pro-work:hover{border-color:var(--gold);}
+.pf-md{max-width:720px;}
+.pf-viewer{margin:0 0 12px;}
+.pf-main{width:100%;max-height:60vh;object-fit:contain;border-radius:12px;background:var(--sur2);display:block;}
+.pf-caption{font-size:12.5px;color:var(--stone);margin-top:8px;min-height:1em;}
+.pf-thumbs{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px;margin-bottom:16px;}
+.pf-thumb{flex:0 0 72px;height:72px;padding:0;border:2px solid transparent;border-radius:10px;overflow:hidden;cursor:pointer;background:var(--sur2);}
+.pf-thumb.on{border-color:var(--gold);}
+.pf-thumb img{width:100%;height:100%;object-fit:cover;display:block;}
+.pf-videos-title{font-size:13px;font-weight:700;margin-bottom:8px;}
+.pf-videos{display:flex;flex-direction:column;gap:8px;}
+.pf-video{display:flex;align-items:center;gap:12px;padding:12px;border:1px solid var(--bdr);border-radius:12px;color:var(--text);text-decoration:none;}
+.pf-video:hover{border-color:var(--gold);}
+.pf-video-play{width:34px;height:34px;border-radius:50%;background:var(--dark);color:#fff;display:flex;align-items:center;justify-content:center;font-size:12px;flex-shrink:0;}
+.pf-video-text{display:flex;flex-direction:column;gap:2px;font-size:13px;min-width:0;}
+.pf-video-text span{color:var(--stone);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.pf-empty{font-size:13px;color:var(--stone);padding:12px 0;}
 .bkc{background:var(--sur);border-radius:var(--rl);padding:20px;border:1px solid var(--bdr);margin-bottom:13px;}
 .bkt{display:flex;justify-content:space-between;align-items:center;margin-bottom:13px;}
 .bkid{font-weight:700;font-size:13px;color:var(--gm);letter-spacing:.03em;}

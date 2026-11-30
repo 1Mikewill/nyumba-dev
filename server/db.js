@@ -712,6 +712,22 @@ export async function initExtendedDB() {
     t.timestamps(true, true);
   });
 
+  // A provider's work portfolio: photos of past jobs (uploaded to Cloudinary
+  // and AI-moderated, like profile photos) and links to videos of their work
+  // on TikTok, YouTube or Instagram -- linked, never hosted. See
+  // server/routes/provider-portfolio.js. Shown publicly only for verified
+  // providers, the same as their card.
+  if (!await has('provider_portfolio')) await db.schema.createTable('provider_portfolio', t => {
+    t.increments('id');
+    t.integer('provider_id').notNullable().index();
+    t.string('kind').notNullable(); // 'photo' | 'video_link'
+    t.string('url', 600).notNullable();
+    t.string('public_id', 255); // Cloudinary id, photos only -- used to delete the stored copy
+    t.string('platform', 20); // 'tiktok' | 'youtube' | 'instagram', video links only
+    t.string('caption', 140);
+    t.timestamps(true, true);
+  });
+
   // Services bookings
   if (!await has('service_bookings')) await db.schema.createTable('service_bookings', t => {
     t.increments('id');

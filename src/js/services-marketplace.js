@@ -215,7 +215,7 @@
 // sees the previous person's search text or category filter still applied
 // the moment they open Services.
 
-import { avatarHtml, photoTileHtml } from './rendering.js';
+import { avatarHtml, photoTileHtml, safeAssetUrl, cloudinarySized } from './rendering.js';
 import {
   T, OM2, CM, navigate, normalizeKenyanPhone,
   setSvcTab, getPendingEmergencyBooking, setPendingEmergencyBooking,
@@ -339,6 +339,12 @@ export function renderProviders(providers, targetId) {
       : busy
         ? `<button class="btn bp" disabled title="${p.name} is on another job until it's complete">Booked</button>`
         : `<button class="btn bp" onclick='bookProvider(${JSON.stringify(raw).replace(/'/g,"&#39;")})'>Book Now</button>`;
+    // Their work portfolio (photos of past jobs, links to videos), opened in
+    // a gallery -- only shown once there's something in it.
+    const workSummary = portfolioSummary(Number(raw.portfolio_photos) || 0, Number(raw.portfolio_videos) || 0);
+    const workButton = workSummary && Number.isSafeInteger(providerId) && providerId > 0
+      ? `<button type="button" class="pro-work" onclick="openProviderPortfolio(${providerId})">📷 See my work <span>${workSummary}</span></button>`
+      : '';
     return `
     <div class="pro-card${unavailable || busy ? ' pro-card-unbookable' : ''}" data-provider-id="${Number.isSafeInteger(providerId) ? providerId : ''}">
       <div class="pro-head">
@@ -347,6 +353,7 @@ export function renderProviders(providers, targetId) {
           <div class="pro-name">${p.name}</div>
           <div class="pro-sub">${p.skills.join(', ')}${p.location ? ' · '+p.location : ''}</div>
           <div class="pro-meta">⭐ ${Number(p.rating||0).toFixed(1)} · ${p.jobs_completed||0} jobs</div>
+          ${workButton}
           ${p.top_pro ? '<div class="pro-badge">TOP PRO</div>' : ''}
           ${raw.avatar_url && raw.user_id ? `<span role="button" class="pro-report" onclick="reportProfilePhoto(${Number(raw.user_id)})">Report photo</span>` : ''}
         </div>
@@ -365,6 +372,84 @@ export function renderProviders(providers, targetId) {
     </div>`;
   }).join('');
 }
+
+// ── Work portfolio ──────────────────────────────────────────────────────
+// A provider's photos of past jobs and links to videos of their work on
+// TikTok, YouTube or Instagram (server/routes/provider-portfolio.js), opened
+// from the "See my work" button on their card. Photos are shown resized from
+// Cloudinary; videos open on the platform itself, so customers only spend
+// data on the ones they choose to watch.
+const PORTFOLIO_PLATFORMS = { tiktok: 'TikTok', youtube: 'YouTube', instagram: 'Instagram' };
+
+function portfolioSummary(photos, videos) {
+  const parts = [];
+  if (photos > 0) parts.push(`${photos} photo${photos === 1 ? '' : 's'}`);
+  if (videos > 0) parts.push(`${videos} video${videos === 1 ? '' : 's'}`);
+  return parts.join(' · ');
+}
+
+function renderPortfolioGallery(modal, data) {
+  const title = modal.querySelector('.mt');
+  if (title) title.textContent = data.name ? `${data.name}'s work` : 'Work portfolio';
+  const body = modal.querySelector('.mb');
+  const photos = (data.photos || []).map(ph => ({ ...ph, url: safeAssetUrl(ph.url) })).filter(ph => ph.url);
+  const videos = (data.videos || []).map(v => ({ ...v, url: safeAssetUrl(v.url) })).filter(v => /^https:\/\//i.test(v.url));
+  if (!photos.length && !videos.length) { body.innerHTML = '<div class="pf-empty">Nothing here yet.</div>'; return; }
+
+  const sized = (url, t) => escapeHtml(cloudinarySized(url, t));
+  body.innerHTML = `
+    ${photos.length ? `
+      <figure class="pf-viewer">
+        <img class="pf-main" alt="" src="${sized(photos[0].url, 'c_limit,w_1000,h_1000,q_auto,f_auto')}" data-full="${escapeHtml(photos[0].url)}" onerror="this.onerror=null;this.src=this.dataset.full">
+        <figcaption class="pf-caption">${escapeHtml(photos[0].caption || '')}</figcaption>
+      </figure>
+      ${photos.length > 1 ? `<div class="pf-thumbs">${photos.map((ph, i) => `
+        <button type="button" class="pf-thumb${i === 0 ? ' on' : ''}" data-index="${i}" aria-label="Photo ${i + 1} of ${photos.length}">
+          <img alt="" loading="lazy" src="${sized(ph.url, 'c_fill,w_160,h_160,q_auto,f_auto')}" data-full="${escapeHtml(ph.url)}" onerror="this.onerror=null;this.src=this.dataset.full">
+        </button>`).join('')}</div>` : ''}` : ''}
+    ${videos.length ? `
+      <div class="pf-videos-title">Videos</div>
+      <div class="pf-videos">${videos.map(v => `
+        <a class="pf-video" href="${escapeHtml(v.url)}" target="_blank" rel="noopener noreferrer nofollow">
+          <span class="pf-video-play">▶</span>
+          <span class="pf-video-text"><strong>Watch on ${escapeHtml(PORTFOLIO_PLATFORMS[v.platform] || 'the web')}</strong>${v.caption ? `<span>${escapeHtml(v.caption)}</span>` : ''}</span>
+        </a>`).join('')}</div>` : ''}`;
+
+  const main = body.querySelector('.pf-main');
+  const caption = body.querySelector('.pf-caption');
+  body.querySelectorAll('.pf-thumb').forEach(btn => btn.addEventListener('click', () => {
+    const ph = photos[Number(btn.dataset.index)];
+    if (!ph || !main) return;
+    main.dataset.full = ph.url;
+    main.onerror = function () { this.onerror = null; this.src = this.dataset.full; };
+    main.src = cloudinarySized(ph.url, 'c_limit,w_1000,h_1000,q_auto,f_auto');
+    if (caption) caption.textContent = ph.caption || '';
+    body.querySelectorAll('.pf-thumb').forEach(b => b.classList.toggle('on', b === btn));
+  }));
+}
+
+export async function openProviderPortfolio(providerId) {
+  const id = Number(providerId);
+  if (!Number.isSafeInteger(id) || id <= 0) return;
+  let modal = document.getElementById('m-portfolio');
+  if (!modal) {
+    modal = document.createElement('div');
+    modal.id = 'm-portfolio';
+    modal.className = 'mo';
+    modal.addEventListener('click', e => { if (e.target === modal) CM('m-portfolio'); });
+    document.body.appendChild(modal);
+  }
+  modal.innerHTML = '<div class="md pf-md"><div class="mh"><div class="mt">Work portfolio</div><button class="mx" onclick="CM(\'m-portfolio\')">✕</button></div><div class="mb"><div class="pf-empty">Loading…</div></div></div>';
+  OM2('m-portfolio');
+  try {
+    const res = await fetch(`/api/services/market/providers/${id}/portfolio`);
+    if (!res.ok) { modal.querySelector('.mb').innerHTML = '<div class="pf-empty">This portfolio isn\'t available.</div>'; return; }
+    renderPortfolioGallery(modal, await res.json());
+  } catch (err) {
+    modal.querySelector('.mb').innerHTML = '<div class="pf-empty">Could not load this portfolio. Check your connection.</div>';
+  }
+}
+window.openProviderPortfolio = openProviderPortfolio;
 
 // WI-9: completes the "Find Provider" flow -- writes the chosen real
 // provider back onto the maintenance record that started it, instead of

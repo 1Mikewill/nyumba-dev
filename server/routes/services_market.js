@@ -163,7 +163,12 @@ router.get('/providers', async (req, res) => {
       .orderByRaw('sp.available DESC, busy ASC, sp.rating DESC, sp.created_at DESC')
       .limit(Number(limit))
       .select('sp.*', 'u.email', 'u.avatar_url', // email is needed for the real contact links (WhatsApp/SMS/Email use sp.phone directly)
-        db.raw('EXISTS (SELECT 1 FROM service_bookings sb WHERE sb.provider_id = sp.id AND sb.status = ANY(?)) AS busy', [ACTIVE_JOB_STATUSES]));
+        db.raw('EXISTS (SELECT 1 FROM service_bookings sb WHERE sb.provider_id = sp.id AND sb.status = ANY(?)) AS busy', [ACTIVE_JOB_STATUSES]),
+        // Portfolio counts for the card's "work photos / videos" button
+        // (routes/provider-portfolio.js). Only verified providers are listed
+        // here, the same ones whose portfolios are public.
+        db.raw("(SELECT count(*) FROM provider_portfolio pp WHERE pp.provider_id = sp.id AND pp.kind = 'photo')::int AS portfolio_photos"),
+        db.raw("(SELECT count(*) FROM provider_portfolio pp WHERE pp.provider_id = sp.id AND pp.kind = 'video_link')::int AS portfolio_videos"));
     if (location) query = query.where('sp.location', location);
     if (top_pro)  query = query.where('sp.rating', '>=', TOP_PRO_MIN_RATING).andWhere('sp.jobs_completed', '>=', TOP_PRO_MIN_JOBS);
     if (q) query = query.whereLike('sp.name', `%${q}%`);

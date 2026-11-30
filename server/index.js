@@ -23,6 +23,7 @@ import messagesRoutes, { setMessagesSocketIO } from './routes/messages.js';
 import maintenanceRoutes from './routes/maintenance.js';
 import crmRoutes        from './routes/crm.js';
 import svcMktRoutes, { setBookingSocketIO } from './routes/services_market.js';
+import portfolioRoutes  from './routes/provider-portfolio.js';
 import opsRoutes, { setOpsSocketIO } from './routes/ops.js';
 import staysRoutes      from './routes/stays_ext.js';
 import geocodeRoutes    from './routes/geocode.js';
@@ -158,6 +159,7 @@ app.use('/api/payouts',     payoutsRoutes);
 app.use('/api/landlord/mpesa', landlordMpesaRoutes);
 app.use('/api/crm',         crmRoutes);
 app.use('/api/services/market', svcMktRoutes);
+app.use('/api/services/market', portfolioRoutes); // /providers/:id/portfolio... -- a provider's work photos and video links
 app.use('/api/stays/ext',   staysRoutes);
 app.use('/api/geocode',     geocodeRoutes);
 app.use('/api/landlord',    landlordRoutes);

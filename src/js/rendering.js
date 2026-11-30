@@ -22,6 +22,20 @@ export function safeAssetUrl(value) {
   return '';
 }
 
+// A resized copy of one of our Cloudinary uploads, asked for at delivery time
+// (e.g. 'c_fill,w_240,h_240,q_auto,f_auto') instead of downloading the full
+// stored photo. Anything that isn't a plain Cloudinary upload URL -- including
+// one that already carries a transformation -- comes back unchanged (after the
+// same safety check as safeAssetUrl), so it's safe to call on any photo URL.
+export function cloudinarySized(url, transform) {
+  const safe = safeAssetUrl(url);
+  const match = safe.match(/^(https:\/\/res\.cloudinary\.com\/[^/]+\/image\/upload\/)(.+)$/);
+  if (!match) return safe;
+  const first = match[2].split('/')[0];
+  if (first.split(',').every(part => /^[a-z]{1,3}_[^/]*$/.test(part))) return safe;
+  return match[1] + transform + '/' + match[2];
+}
+
 export function safeInteger(value) {
   const numeric = Number(value);
   return Number.isSafeInteger(numeric) && numeric >= 0 ? numeric : null;
