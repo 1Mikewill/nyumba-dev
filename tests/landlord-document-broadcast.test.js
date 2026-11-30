@@ -227,4 +227,23 @@ describe('POST /api/landlord/documents/:id/send', () => {
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ sent: 0, skipped: 1, failed: 1, devMode: 0 });
   });
+
+  it('counts a logged-only send (no SMTP configured) as devMode, never as sent, and leaves the Sent stamp off', async () => {
+    // server/mailer.js returns { devMode: true } instead of sending when no
+    // SMTP credentials are configured -- CI and most local runs. That run
+    // reached nobody, so it must not be reported or stamped as a delivery.
+    sendMail.mockResolvedValueOnce({ devMode: true });
+    const { landlord, token } = await makeLandlord();
+    const listing = await makeListing(landlord.id);
+    await addTenant(token, listing);
+
+    const docId = await uploadDoc(token);
+    const res = await request(app).post(`/api/landlord/documents/${docId}/send`)
+      .set('Authorization', `Bearer ${token}`).send({ scope: 'all' });
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ sent: 0, skipped: 0, failed: 0, devMode: 1 });
+    const doc = await db('documents').where({ id: docId }).first();
+    expect(doc.last_broadcast_at).toBeNull();
+  });
 });
