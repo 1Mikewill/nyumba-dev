@@ -14,13 +14,13 @@ test.describe('Find a Pro — location filter actually filters', () => {
     const nairobiReg = await request.post('/api/auth/register', {
       data: {
         name: `${marker} Nairobi Plumber`, email: `prov_nrb_${Date.now()}@example.com`, password: 'Omari9!Falcon2',
-        phone: '0700999111', role: 'provider', skills: ['plumbing'], location: 'Nairobi',
+        phone: '0700999111', role: 'provider', skills: ['plumbing'], location: 'Nairobi', terms_accepted: true,
       },
     }).then(r => r.json());
     const mombasaReg = await request.post('/api/auth/register', {
       data: {
         name: `${marker} Mombasa Plumber`, email: `prov_msa_${Date.now()}@example.com`, password: 'Omari9!Falcon2',
-        phone: '0700999222', role: 'provider', skills: ['plumbing'], location: 'Mombasa',
+        phone: '0700999222', role: 'provider', skills: ['plumbing'], location: 'Mombasa', terms_accepted: true,
       },
     }).then(r => r.json());
     await db('service_providers').whereIn('user_id', [nairobiReg.user.id, mombasaReg.user.id])

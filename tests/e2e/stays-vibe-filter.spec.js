@@ -15,7 +15,7 @@ test.describe('Browse Stays — mood pills actually filter', () => {
 
     const hostEmail = `stay_vibe_host_${Date.now()}@example.com`;
     const hostReg = await request.post('/api/auth/register', {
-      data: { name: `${marker} Host`, email: hostEmail, password: 'Omari9!Falcon2', phone: '0700777666', role: 'host' },
+      data: { name: `${marker} Host`, email: hostEmail, password: 'Omari9!Falcon2', phone: '0700777666', role: 'host', terms_accepted: true },
     }).then(r => r.json());
 
     const beach = await request.post('/api/listings', {
@@ -56,7 +56,7 @@ test.describe('Browse Stays — mood pills actually filter', () => {
 
     const hostEmail = `stay_budget_host_${Date.now()}@example.com`;
     const hostReg = await request.post('/api/auth/register', {
-      data: { name: `${marker} Host`, email: hostEmail, password: 'Omari9!Falcon2', phone: '0700777777', role: 'host' },
+      data: { name: `${marker} Host`, email: hostEmail, password: 'Omari9!Falcon2', phone: '0700777777', role: 'host', terms_accepted: true },
     }).then(r => r.json());
 
     const cheap = await request.post('/api/listings', {

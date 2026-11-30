@@ -16,7 +16,7 @@ test.describe('Properties — quick bar and advanced filters actually filter', (
 
     const agentEmail = `prop_filter_agent_${Date.now()}@example.com`;
     const agentReg = await request.post('/api/auth/register', {
-      data: { name: `${marker} Agent`, email: agentEmail, password: 'Omari9!Falcon2', phone: '0700777444', role: 'agent' },
+      data: { name: `${marker} Agent`, email: agentEmail, password: 'Omari9!Falcon2', phone: '0700777444', role: 'agent', terms_accepted: true },
     }).then(r => r.json());
 
     const apartment = await request.post('/api/listings', {
@@ -61,7 +61,7 @@ test.describe('Properties — quick bar and advanced filters actually filter', (
 
     const agentEmail = `adv_filter_agent_${Date.now()}@example.com`;
     const agentReg = await request.post('/api/auth/register', {
-      data: { name: `${marker} Agent`, email: agentEmail, password: 'Omari9!Falcon2', phone: '0700777555', role: 'agent' },
+      data: { name: `${marker} Agent`, email: agentEmail, password: 'Omari9!Falcon2', phone: '0700777555', role: 'agent', terms_accepted: true },
     }).then(r => r.json());
 
     const offPlanVilla = await request.post('/api/listings', {

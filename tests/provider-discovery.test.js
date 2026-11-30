@@ -89,7 +89,7 @@ describe('POST /api/auth/register -- provider location is stored as a clean coun
   it('stores the submitted county on the new provider record', async () => {
     const res = await request(app).post('/api/auth/register').send({
       name: 'New Provider', email: `new_provider_${Date.now()}@example.com`, password: 'Omari9!Falcon2',
-      role: 'provider', phone: '0700333444', location: 'Kisumu',
+      role: 'provider', phone: '0700333444', location: 'Kisumu', terms_accepted: true,
     });
     expect(res.status).toBe(201);
     const row = await db('service_providers').where({ user_id: res.body.user.id }).first();

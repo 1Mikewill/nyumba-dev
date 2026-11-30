@@ -13,10 +13,10 @@ test.describe('Find Agents — quick bar actually filters', () => {
     const db = knex({ client: 'pg', connection: process.env.DATABASE_URL });
 
     const nairobiAgent = await request.post('/api/auth/register', {
-      data: { name: `${marker} Nairobi Agent`, email: `agent_nrb_${Date.now()}@example.com`, password: 'Omari9!Falcon2', phone: '0700888111', role: 'agent' },
+      data: { name: `${marker} Nairobi Agent`, email: `agent_nrb_${Date.now()}@example.com`, password: 'Omari9!Falcon2', phone: '0700888111', role: 'agent', terms_accepted: true },
     }).then(r => r.json());
     const mombasaAgent = await request.post('/api/auth/register', {
-      data: { name: `${marker} Mombasa Agent`, email: `agent_msa_${Date.now()}@example.com`, password: 'Omari9!Falcon2', phone: '0700888222', role: 'agent' },
+      data: { name: `${marker} Mombasa Agent`, email: `agent_msa_${Date.now()}@example.com`, password: 'Omari9!Falcon2', phone: '0700888222', role: 'agent', terms_accepted: true },
     }).then(r => r.json());
     await db('agents').whereIn('user_id', [nairobiAgent.user.id, mombasaAgent.user.id]).update({ verified: true });
 
@@ -53,10 +53,10 @@ test.describe('Find Agents — quick bar actually filters', () => {
     const db = knex({ client: 'pg', connection: process.env.DATABASE_URL });
 
     const luxuryAgent = await request.post('/api/auth/register', {
-      data: { name: `${marker} Luxury Agent`, email: `agent_lux_${Date.now()}@example.com`, password: 'Omari9!Falcon2', phone: '0700888333', role: 'agent' },
+      data: { name: `${marker} Luxury Agent`, email: `agent_lux_${Date.now()}@example.com`, password: 'Omari9!Falcon2', phone: '0700888333', role: 'agent', terms_accepted: true },
     }).then(r => r.json());
     const budgetAgent = await request.post('/api/auth/register', {
-      data: { name: `${marker} Budget Agent`, email: `agent_bud_${Date.now()}@example.com`, password: 'Omari9!Falcon2', phone: '0700888444', role: 'agent' },
+      data: { name: `${marker} Budget Agent`, email: `agent_bud_${Date.now()}@example.com`, password: 'Omari9!Falcon2', phone: '0700888444', role: 'agent', terms_accepted: true },
     }).then(r => r.json());
     await db('agents').whereIn('user_id', [luxuryAgent.user.id, budgetAgent.user.id]).update({ verified: true });
 

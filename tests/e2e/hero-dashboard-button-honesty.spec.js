@@ -21,7 +21,7 @@ test.describe('Homepage hero dashboard button is honest about auth state', () =>
     test.setTimeout(60000);
     const email = `hero_dash_${Date.now()}@example.com`;
     const reg = await request.post('/api/auth/register', {
-      data: { name: 'Hero Dashboard Test', email, password: 'Omari9!Falcon2', phone: '0700444777', role: 'buyer' },
+      data: { name: 'Hero Dashboard Test', email, password: 'Omari9!Falcon2', phone: '0700444777', role: 'buyer', terms_accepted: true },
     }).then(r => r.json());
 
     await page.goto('/');

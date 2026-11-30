@@ -13,7 +13,7 @@ test.describe('Host Dashboard — stay configuration fields actually get saved',
     const marker = `Zhostcfg${Date.now()}`;
     const email = `host_cfg_test_${Date.now()}@example.com`;
     const reg = await request.post('/api/auth/register', {
-      data: { name: `${marker} Host`, email, password: 'Omari9!Falcon2', phone: '0700222333', role: 'host' },
+      data: { name: `${marker} Host`, email, password: 'Omari9!Falcon2', phone: '0700222333', role: 'host', terms_accepted: true },
     }).then(r => r.json());
 
     const listing = await request.post('/api/listings', {

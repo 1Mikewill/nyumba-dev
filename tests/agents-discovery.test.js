@@ -114,7 +114,7 @@ describe('POST /api/auth/register -- agent county is stored as the day-one boots
   it('stores the submitted county on the new agent record', async () => {
     const res = await request(app).post('/api/auth/register').send({
       name: 'New Agent', email: `new_agent_${Date.now()}@example.com`, password: 'Omari9!Falcon2',
-      role: 'agent', location: 'Kiambu',
+      role: 'agent', location: 'Kiambu', terms_accepted: true,
     });
     expect(res.status).toBe(201);
     const agentRow = await db('agents').where({ user_id: res.body.user.id }).first();
