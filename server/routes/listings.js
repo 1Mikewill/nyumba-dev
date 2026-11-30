@@ -148,7 +148,7 @@ router.post('/', requireAuth, requireRole('agent','landlord','host','admin'), as
   try {
     const { title, type, property_type, county, town, area, price, price_unit, bedrooms, bathrooms,
             size, description, features, zoning, nightly_rate, cleaning_fee, deposit_amount,
-            property_id, unit_type, unit_count, property_type, off_plan } = req.body;
+            property_id, unit_type, unit_count, off_plan } = req.body;
     if (!title || !type || !county || !town || !price) {
       return res.status(400).json({ error: 'title, type, county, town, price required' });
     }
@@ -173,7 +173,6 @@ router.post('/', requireAuth, requireRole('agent','landlord','host','admin'), as
       features: JSON.stringify(features || []),
       zoning, nightly_rate, cleaning_fee,
       deposit_amount: type === 'rent' ? deposit_amount : null,
-      property_type: property_type || null,
       off_plan: type === 'buy' ? !!off_plan : false,
       // Derived from county server-side, never accepted from the client --
       // see server/stayVibe.js for why this isn't a host-picked field.

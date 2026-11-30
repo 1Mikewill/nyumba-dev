@@ -123,7 +123,7 @@ test.describe('Landlord private save and platform listing flow', () => {
     test.setTimeout(60000);
     const email = `lp_land_${Date.now()}@example.com`;
     const reg = await request.post('/api/auth/register', {
-      data: { name: 'Land Listing Agent', email, password: 'Omari9!Falcon2', phone: '0700111222', role: 'agent' },
+      data: { name: 'Land Listing Agent', email, password: 'Omari9!Falcon2', terms_accepted: true, phone: '0700111222', role: 'agent' },
     }).then(r => r.json());
 
     await page.goto('/');
