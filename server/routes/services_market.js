@@ -98,6 +98,16 @@ function svcRef() {
 
 // ── PROVIDERS ──────────────────────────────────────────────────────────────
 
+// Starting thresholds for "Top Pro" -- benchmarked against Thumbtack's own
+// published criteria (real review volume + a real response/quality bar,
+// recalculated periodically, never a flag a pro sets for themselves).
+// sp.top_pro exists in the schema but nothing has ever set it true, so
+// trusting it returned zero providers forever; computed from real,
+// already-live rating/jobs_completed instead. Tune once there's enough real
+// data to know what "top" actually looks like on this platform.
+const TOP_PRO_MIN_RATING = 4.5;
+const TOP_PRO_MIN_JOBS = 10;
+
 // GET /api/services/market/providers
 router.get('/providers', async (req, res) => {
   try {
@@ -118,7 +128,7 @@ router.get('/providers', async (req, res) => {
       .limit(Number(limit))
       .select('sp.*', 'u.email', 'u.avatar_url'); // email is needed for the real contact links (WhatsApp/SMS/Email use sp.phone directly)
     if (location) query = query.where('sp.location', location);
-    if (top_pro)  query = query.where({ 'sp.top_pro': true });
+    if (top_pro)  query = query.where('sp.rating', '>=', TOP_PRO_MIN_RATING).andWhere('sp.jobs_completed', '>=', TOP_PRO_MIN_JOBS);
     if (q) query = query.whereLike('sp.name', `%${q}%`);
     // sp.skills is a json column -- Postgres has no LIKE operator for json, so
     // match against its text representation instead (a real, live 500 this
