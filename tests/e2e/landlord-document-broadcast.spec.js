@@ -9,6 +9,21 @@ import knex from 'knex';
 // path a landlord uses: upload, open the picker, pick a scope, confirm,
 // and see an honest sent/skipped result -- not just that the API works.
 
+// The server only really emails when SMTP credentials are configured
+// (server/mailer.js). Without them -- CI, and any local run with no SMTP in
+// .env -- sendMail() logs the message instead, and since 9b6b814 the send
+// route counts that as "logged only" rather than claiming a delivery that
+// never happened, and leaves the document's "Sent <date>" stamp unset. Both
+// outcomes are correct for their environment, so these specs assert the one
+// this environment can actually produce. Asserting "Sent to 1 tenant"
+// unconditionally made both tests fail on every CI run (runs #182 and
+// #190-#193): CI has never had SMTP credentials. This file and the spawned
+// backend read the same .env (dotenv in both), so they agree on the mode.
+const MAIL_CONFIGURED = !!(process.env.SMTP_USER && process.env.SMTP_PASS);
+const deliveredToast = n => MAIL_CONFIGURED
+  ? `Sent to ${n} tenant${n === 1 ? '' : 's'}`
+  : `${n} logged only — no real email is configured on this server`;
+
 test.describe('Landlord Documents -- send to tenants', () => {
   test('uploads a document and sends it to all tenants, reporting a real sent/skipped count', async ({ page, request }) => {
     test.setTimeout(60000);
@@ -52,9 +67,16 @@ test.describe('Landlord Documents -- send to tenants', () => {
     page.once('dialog', dialog => dialog.accept());
     await page.locator('#ldp-docs-list').getByRole('button', { name: 'Send', exact: true }).click();
 
-    await expect(page.locator('#toast')).toContainText('Sent to 1 tenant', { timeout: 10000 });
+    await expect(page.locator('#toast')).toContainText(deliveredToast(1), { timeout: 10000 });
     await expect(page.locator('#toast')).toContainText('1 skipped');
-    await expect(page.locator('#ldp-docs-list')).toContainText('Sent ', { timeout: 10000 });
+    if (!MAIL_CONFIGURED) await expect(page.locator('#toast')).not.toContainText('Sent to');
+
+    // The list re-renders once the send finishes (the picker closes). Only a
+    // real delivery may stamp the document "Sent <date>" -- a logged-only
+    // run reached nobody, so the stamp must stay off.
+    await expect(page.locator('#ldp-docs-list select')).toHaveCount(0, { timeout: 10000 });
+    if (MAIL_CONFIGURED) await expect(page.locator('#ldp-docs-list')).toContainText('· Sent ', { timeout: 10000 });
+    else await expect(page.locator('#ldp-docs-list')).not.toContainText('· Sent ');
 
     await db.destroy();
   });
@@ -102,7 +124,10 @@ test.describe('Landlord Documents -- send to tenants', () => {
     page.once('dialog', dialog => dialog.accept());
     await page.locator('#ldp-docs-list').getByRole('button', { name: 'Send', exact: true }).click();
 
-    await expect(page.locator('#toast')).toContainText('Sent to 1 tenant', { timeout: 10000 });
+    // One tenant on the picked listing, so exactly one delivery (or one
+    // logged-only send) and nothing skipped -- Tenant B on the other listing
+    // must not be counted at all.
+    await expect(page.locator('#toast')).toContainText(deliveredToast(1), { timeout: 10000 });
     await expect(page.locator('#toast')).not.toContainText('skipped');
 
     await db.destroy();
