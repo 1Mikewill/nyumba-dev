@@ -97,7 +97,7 @@ router.get('/', async (req, res) => {
     const total = await query.clone().count('l.id as count').first();
     const rows  = await query.clone()
       .orderBy('l.created_at', 'desc').limit(Number(limit)).offset(Number(offset))
-      .select('l.*', 'u.name as agent_name', 'u.phone as agent_phone', 'u.role as agent_role',
+      .select('l.*', 'u.name as agent_name', 'u.phone as agent_phone', 'u.role as agent_role', 'u.avatar_url as agent_avatar_url',
         'pr.title as building_title', 'pr.cover_photo as building_cover_photo');
     res.json({ total: total.count, data: rows });
   } catch (err) { reportError(err, { route: 'GET /api/listings', userId: req.user?.id }); res.status(500).json({ error: err.message }); }

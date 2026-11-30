@@ -11,6 +11,7 @@ import { csvRow, sendCsv } from '../csv.js';
 import { getNotificationPreferences, setNotificationPreferences, LANDLORD_PREFERENCE_KEYS } from '../notificationPreferences.js';
 import { reportError } from '../errors.js';
 import { addRentBalances, rentPaymentReference } from '../rentPayments.js';
+import { sendMail } from '../mailer.js';
 
 const router = Router();
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -452,7 +453,7 @@ router.get('/documents', async (req, res) => {
   try {
     const rows = await db('documents').where({ landlord_id: req.user.id })
       .orderBy('created_at', 'desc')
-      .select('id', 'category', 'filename', 'file_size', 'tenant_id', 'listing_id', 'created_at');
+      .select('id', 'category', 'filename', 'file_size', 'tenant_id', 'listing_id', 'created_at', 'last_broadcast_at');
     res.json(rows);
   } catch (err) { reportError(err, { route: 'GET /api/landlord/documents', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
@@ -488,6 +489,100 @@ router.get('/documents/:id/file', async (req, res) => {
     if (!fs.existsSync(absPath)) return res.status(404).json({ error: 'File missing on server' });
     res.download(absPath, doc.filename);
   } catch (err) { reportError(err, { route: 'GET /api/landlord/documents/:id/file', userId: req.user.id }); res.status(500).json({ error: err.message }); }
+});
+
+// POST /api/landlord/documents/:id/send — email this document to active
+// tenants, either across every property (scope: 'all') or one listing
+// (scope: 'listing', listing_id required). Phase 1 is deliberately
+// fire-and-forget: no per-tenant delivery tracking, just the aggregate
+// counts the caller needs to show an honest result instead of a blind
+// "sent" toast. Tenants who never gave an email are skipped, not failed.
+// Free-tier guardrail against runaway sends damaging OMARI's own sender
+// reputation (every broadcast email goes out from OMARI's address, not the
+// landlord's) -- see ops board WI-72 for the real premium-gate decision
+// this is deliberately standing in for, not built yet.
+const BROADCAST_RECIPIENT_CAP = 20;
+// Categories/documents meant for exactly one tenant (a lease, an ID copy,
+// a receipt) must never go out to everyone -- the UI never sets tenant_id
+// or these categories today, but the upload endpoint accepts both, so this
+// has to be enforced here, not assumed from how the UI currently behaves.
+const SINGLE_TENANT_DOC_CATEGORIES = new Set(['lease', 'id', 'receipt']);
+
+router.post('/documents/:id/send', async (req, res) => {
+  try {
+    const doc = await db('documents').where({ id: req.params.id, landlord_id: req.user.id }).first();
+    if (!doc) return res.status(404).json({ error: 'Document not found' });
+    if (doc.tenant_id || SINGLE_TENANT_DOC_CATEGORIES.has(doc.category)) {
+      return res.status(400).json({ error: 'This document is tied to one tenant and cannot be broadcast to everyone' });
+    }
+    const absPath = path.join(ROOT, doc.file_path);
+    if (!fs.existsSync(absPath)) return res.status(404).json({ error: 'File missing on server' });
+
+    const { scope, listing_id } = req.body;
+    if (scope !== 'all' && scope !== 'listing') {
+      return res.status(400).json({ error: 'scope must be "all" or "listing"' });
+    }
+
+    // A tenant on notice is still living in the unit -- a memo or a
+    // maintenance notice still applies to them, unlike one who's already
+    // ended their lease.
+    let tenantsQuery = db('tenants').where({ landlord_id: req.user.id }).whereIn('status', ['active', 'notice']);
+    if (scope === 'listing') {
+      const listingId = Number(listing_id);
+      if (!Number.isInteger(listingId)) return res.status(400).json({ error: 'listing_id is required for scope "listing"' });
+      const owns = await db('listings').where({ id: listingId, agent_id: req.user.id }).first();
+      if (!owns) return res.status(403).json({ error: 'Not your property' });
+      tenantsQuery = tenantsQuery.where({ listing_id: listingId });
+    }
+    const tenants = await tenantsQuery;
+    const landlord = await db('users').where({ id: req.user.id }).first();
+    const landlordName = landlord?.name || 'Your landlord';
+
+    // Resolve the real, deduped recipient list before sending anything --
+    // the cap has to apply to actual emails that would go out, and a
+    // tenant whose email happens to match another tenant's must not be
+    // billed against the cap or mailed twice.
+    const seenEmails = new Set();
+    const recipients = [];
+    let skipped = 0;
+    for (const tenant of tenants) {
+      const email = tenant.email ? tenant.email.trim().toLowerCase() : '';
+      if (!email || seenEmails.has(email)) { skipped++; continue; }
+      seenEmails.add(email);
+      recipients.push({ ...tenant, email });
+    }
+    if (recipients.length > BROADCAST_RECIPIENT_CAP) {
+      return res.status(400).json({
+        error: `This would reach ${recipients.length} tenants, but sends are capped at ${BROADCAST_RECIPIENT_CAP} for now. Contact support if you need a higher limit.`,
+      });
+    }
+
+    let sent = 0, devMode = 0, failed = 0;
+    for (const tenant of recipients) {
+      try {
+        const result = await sendMail({
+          to: tenant.email,
+          subject: `${landlordName} shared a document with you: ${doc.filename}`,
+          text: `${landlordName} has shared a document with you via OMARI: ${doc.filename}. It's attached to this email.`,
+          attachments: [{ filename: doc.filename, path: absPath }],
+          replyTo: landlord?.email || undefined,
+        });
+        if (result?.devMode) devMode++; else sent++;
+      } catch (sendErr) {
+        failed++;
+        reportError(sendErr, { route: 'POST /api/landlord/documents/:id/send', userId: req.user.id, detail: `tenant ${tenant.id}` });
+      }
+    }
+    // Only a real send should claim "Sent <date>" on the document -- a
+    // broadcast where every recipient was skipped or failed never actually
+    // reached anyone.
+    if (sent > 0) await db('documents').where({ id: doc.id }).update({ last_broadcast_at: new Date() });
+    await logLandlordActivity(db, req.user.id, 'document_broadcast', {
+      document_id: doc.id, filename: doc.filename, scope, listing_id: scope === 'listing' ? Number(listing_id) : null,
+      sent, skipped, failed, dev_mode: devMode,
+    });
+    res.json({ sent, skipped, failed, devMode });
+  } catch (err) { reportError(err, { route: 'POST /api/landlord/documents/:id/send', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 router.delete('/documents/:id', async (req, res) => {

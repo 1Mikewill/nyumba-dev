@@ -11,91 +11,22 @@ import { emitAdminDecision } from './realtime.js';
 
 const router = Router();
 
-// Emails every active, non-paused alert whose criteria match a listing that
-// just went live. `alerts.property_type` is deliberately NOT part of the
-// match: POST /api/listings never actually captures that field (the column
-// exists but nothing sets it, so it's always null on real listings) --
-// matching on it would mean anyone who picked a specific type in their alert
-// gets zero notifications, ever, which is worse than not filtering on it.
-// Matches on the fields that are reliably populated: transaction type,
-// price range, minimum bedrooms, and county.
-async function notifyMatchingAlerts(listing, siteOrigin) {
-  const alerts = await db('alerts as a')
-    .join('users as u', 'a.user_id', 'u.id')
-    .where('a.active', true)
-    .where(function () { this.where('a.paused', false).orWhereNull('a.paused'); })
-    .where('a.transaction_type', listing.type)
-    .where(function () { this.whereNull('a.min_price').orWhere('a.min_price', '<=', listing.price); })
-    .where(function () { this.whereNull('a.max_price').orWhere('a.max_price', '>=', listing.price); })
-    .where(function () { this.whereNull('a.min_bedrooms').orWhere('a.min_bedrooms', '<=', listing.bedrooms || 0); })
-    .where(function () { this.whereNull('a.location').orWhereRaw('a.location ILIKE ?', [listing.county]); })
-    .select('a.id', 'a.user_id', 'a.name', 'a.notify_via', 'a.min_price', 'a.max_price', 'a.location', 'u.email', 'u.name as user_name');
-
-  if (!alerts.length) return;
-
-  const modePath = listing.type === 'rent' ? 'for-rent' : 'for-sale';
-  const countyPath = listing.county ? `/${slugifyCounty(listing.county)}` : '';
-  const listingsUrl = `${siteOrigin}/${modePath}${countyPath}`;
-
-  for (const alert of alerts) {
-    // In-app is always on -- unlike email, there's no opt-out preference for
-    // it today, and surfacing a match in the bell icon costs the user
-    // nothing the way an unwanted email would.
-    await notifyUser(db, {
-      userId: alert.user_id, type: 'alert_match', link: 'alerts',
-      text: `New match for your alert "${alert.name}": ${listing.title}`,
-    }).catch(err => console.error(`Failed to create alert-match notification for alert ${alert.id}:`, err.message || err));
-
-    // A new LISTING going live against every already-saved ALERT, so the
-    // agent gets a real Pipeline lead here too instead of only the buyer
-    // ever finding out. createLeadForAgent already handles the safety rules
-    // (no lead without a phone on file, no duplicate open lead for the same
-    // agent+buyer, no self-lead) so this needs no extra guards of its own.
-    await createLeadForAgent(db, {
-      agentId: listing.agent_id, buyerId: alert.user_id, source: 'alert',
-      propertyType: listing.property_type, preferredLocation: alert.location || listing.county,
-      budgetMin: alert.min_price, budgetMax: alert.max_price,
-      matchedListingId: listing.id,
-      notes: `Saved an alert "${alert.name}" matching your new listing "${listing.title}".`,
-    }).catch(err => console.error(`Failed to create lead for agent ${listing.agent_id} from alert match:`, err.message || err));
-
-    // notify_via is a real Postgres json column -- the pg driver already
-    // hands it back as a parsed array, not a string (learned the hard way
-    // on admin_audit_log.details earlier this session; not repeating it here).
-    const channels = Array.isArray(alert.notify_via) ? alert.notify_via : ['email'];
-    if (!channels.includes('email')) continue; // only email is actually wired up today -- sms/whatsapp/push are UI-only
-    try {
-      const priceLabel = `KES ${Number(listing.price).toLocaleString()}`;
-      const locationLabel = `${listing.town || listing.area || ''}, ${listing.county}`;
-      await sendMail({
-        to: alert.email,
-        subject: `New match for your alert "${alert.name}"`,
-        text: `Hi ${alert.user_name || ''},\n\nA new listing just went live that matches your alert "${alert.name}":\n\n${listing.title}\n${priceLabel} · ${locationLabel}\n\nSee it here: ${listingsUrl}\n\nManage or pause this alert anytime from your dashboard.`,
-        html: renderEmailHtml({
-          preheader: `New match for "${alert.name}": ${listing.title}`,
-          heading: 'A new listing matches your alert',
-          bodyHtml: `Hi ${escapeHtml(alert.user_name || '')},<br><br>A new listing just went live that matches your alert "${escapeHtml(alert.name)}":<br><br>`
-            + `<strong>${escapeHtml(listing.title)}</strong><br>${escapeHtml(priceLabel)} &middot; ${escapeHtml(locationLabel)}<br><br>`
-            + `Manage or pause this alert anytime from your dashboard.`,
-          ctaText: 'View Listing',
-          ctaUrl: listingsUrl,
-        }),
-      });
-    } catch (err) {
-      console.error(`Failed to send alert-match email for alert ${alert.id}:`, err.message || err);
-    }
-  }
-}
-
-// WI-13 (Property Alerts removal): the Alerts feature's own matching
-// mechanism above (notifyMatchingAlerts) is the proven pattern -- this
-// mirrors it against `requests` instead of `alerts`, so a buyer who posted
-// an open Property Request gets the same notification a saved alert would
-// have produced, without the separate Alerts feature existing at all.
-// Same property_type exclusion as above, same reason (the column is never
-// actually set on real listings). requests has no per-channel preference
-// field the way alerts.notify_via does, so email is sent unconditionally
-// here, matching the doc's own "email at minimum" requirement.
+// WI-13 (Property Alerts removal): this mirrors the old Alerts feature's
+// matching mechanism against `requests` instead of `alerts` -- a buyer who
+// posted an open Property Request gets the same notification a saved alert
+// would have produced. WI-13 had already written this replacement but left
+// the old matcher (`notifyMatchingAlerts`, against the `alerts` table)
+// running side by side with it indefinitely -- still emailing real users
+// about a feature with no surviving UI. That old matcher is now removed
+// and every existing alert row has been migrated into an equivalent
+// `requests` row instead (see scripts/migrate-alerts-to-requests.js). The
+// `alerts` table itself is left in place, unused, for now -- dropping it
+// is a separate decision.
+// Same property_type exclusion as the old matcher had, same reason (the
+// column is never actually set on real listings). requests has no
+// per-channel preference field the way alerts.notify_via did, so email is
+// sent unconditionally here, matching the doc's own "email at minimum"
+// requirement.
 async function notifyMatchingRequests(listing, siteOrigin) {
   const requests = await db('requests as r')
     .join('users as u', 'r.user_id', 'u.id')
@@ -283,12 +214,11 @@ router.patch('/listings/:id/status', async (req, res) => {
         text: `Your listing "${listing.title}" was marked ${status}${status === 'rejected' ? ' — check it for details' : ''}.`,
       });
     }
-    // Fire-and-forget: alert emails shouldn't make the admin's approve-click
+    // Fire-and-forget: match emails shouldn't make the admin's approve-click
     // wait on N SMTP round trips. Only on a genuine pending/rejected -> live
     // transition, so re-saving an already-live listing never re-notifies.
     if (status === 'live' && !wasLive) {
       const siteOrigin = `${req.protocol}://${req.get('host')}`;
-      notifyMatchingAlerts({ ...listing, status }, siteOrigin).catch(err => console.error('notifyMatchingAlerts failed:', err.message || err));
       notifyMatchingRequests({ ...listing, status }, siteOrigin).catch(err => console.error('notifyMatchingRequests failed:', err.message || err));
     }
     res.json({ message: `Listing marked ${status}` });

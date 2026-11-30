@@ -68,11 +68,38 @@ describe('who can add a profile photo', () => {
     expect(res.status).toBe(403);
   });
 
-  it('blocks agents who are not verified yet', async () => {
+  it('blocks landlords and hosts', async () => {
+    for (const role of ['landlord', 'host']) {
+      const { token } = await makeAuthedUser({ role });
+      const res = await uploadAs(token);
+      expect(res.status).toBe(403);
+    }
+  });
+
+  // The signup form uploads a photo straight after registering, before any
+  // verification -- the photo only shows publicly where the profile does,
+  // and the public agent/provider lists only include verified profiles.
+  it('lets an agent upload right after signing up, before verification', async () => {
     const { user, token } = await makeAuthedUser({ role: 'agent' });
     await db('agents').insert({ user_id: user.id, verified: false });
     const res = await uploadAs(token);
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(200);
+    expect((await db('users').where({ id: user.id }).first()).avatar_url).toBe(res.body.avatar_url);
+  });
+
+  it('lets a service provider upload right after signing up, before verification', async () => {
+    const { user, token } = await makeAuthedUser({ role: 'provider' });
+    await db('service_providers').insert({ user_id: user.id, name: 'New Provider', phone: '0700111222', verified: false });
+    const res = await uploadAs(token);
+    expect(res.status).toBe(200);
+  });
+
+  it('still runs moderation on an unverified upload', async () => {
+    const { user, token } = await makeAuthedUser({ role: 'agent' });
+    cloud.__setNextUpload({ moderation: [{ status: 'rejected' }] });
+    const res = await uploadAs(token);
+    expect(res.status).toBe(422);
+    expect((await db('users').where({ id: user.id }).first()).avatar_url).toBeNull();
   });
 
   it('lets a verified agent upload, and records the upload', async () => {

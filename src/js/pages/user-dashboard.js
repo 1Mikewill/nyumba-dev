@@ -14,11 +14,11 @@ export function renderUserDashboardPage() {
       <div style="display:flex;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;gap:16px;margin-bottom:24px;">
         <div>
           <div class="st" style="margin-bottom:4px;">${escapeHtml(firstName)} <span>${escapeHtml(label)}</span></div>
-          <div class="ssub">Your buyer hub for saved properties, market alerts, and fast property matching.</div>
+          <div class="ssub">Your buyer hub for saved properties, property requests, and fast property matching.</div>
         </div>
         <div style="display:flex;gap:9px;flex-wrap:wrap;">
           <button class="btn bp" style="font-size:12.5px;" onclick="SP('properties');setTgl('buy')">Browse Properties</button>
-          <button class="btn bg" style="font-size:12.5px;" onclick="SP('alerts')">Manage Alerts</button>
+          <button class="btn bg" style="font-size:12.5px;" onclick="SP('requests')">My Requests</button>
           <button class="btn bgo" style="font-size:12.5px;" onclick="SP('wishlist')">Saved Properties</button>
           <div class="ldp-avatar" id="buyer-user-avatar" role="button" tabindex="0" title="My account" onclick="openAccountPanel()" style="cursor:pointer;">${avatarHtml(window.currentUser?.name || 'Buyer', window.currentUser?.avatar_url)}</div>
         </div>

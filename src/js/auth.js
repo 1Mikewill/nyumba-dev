@@ -75,7 +75,7 @@ import {
   resetSavedListingIds, updateProfileDisplay,
 } from './ui-primitives.js';
 import { escapeHtml } from './rendering.js';
-import { dashboardPageForRole } from './routing.js';
+import { dashboardPageForRole, personaEntryAction } from './routing.js';
 import { openAccountPanel } from './account-panel.js';
 
 // ── Password-reset deep link ─────────────────────────────────────────────
@@ -289,14 +289,14 @@ async function persistAuthSession(data, successMessage){
 }
 
 // Holds the server's proof that we already verified a brand-new Google
-// identity, for the span between that verification and the interstitial
-// (role + consent) screen actually submitting. Nothing sensitive lives here
-// -- the real proof is the signed pending_token itself, which the server
-// re-checks on /google/complete; this is just convenience state so the
-// interstitial doesn't need its own hidden form fields.
+// identity, for the span between that verification and the Sign Up form
+// (in its Google mode, see enterGoogleSignupMode) actually submitting.
+// Nothing sensitive lives here -- the real proof is the signed pending_token
+// itself, which the server re-checks on /google/complete; this is just
+// convenience state so the form doesn't need its own hidden fields.
 let GOOGLE_SIGNUP_PENDING = null;
 
-async function handleGoogleCredential(response){
+export async function handleGoogleCredential(response){
   try {
     const res = await fetch('/api/auth/google', {
       method: 'POST', headers: {'Content-Type':'application/json'},
@@ -311,40 +311,55 @@ async function handleGoogleCredential(response){
     // account is actually created.
     if(data.needs_setup){
       GOOGLE_SIGNUP_PENDING = { pending_token: data.pending_token, name: data.name, email: data.email };
-      var nameEl = document.getElementById('gsu-welcome-name');
-      if(nameEl) nameEl.textContent = data.name;
-      var roleSel = document.getElementById('gsu-role');
-      if(roleSel){ roleSel.value = 'buyer'; toggleAgentFields('buyer'); }
-      navigate('google-signup-setup');
+      navigate('signup');
+      enterGoogleSignupMode(GOOGLE_SIGNUP_PENDING);
+      T('No OMARI account uses ' + data.email + ' yet. Finish signing up below.');
       return;
     }
     await persistAuthSession(data, 'Signed in with Google ✓');
   } catch(err){ console.error(err); T('Unable to sign in with Google — check your connection'); }
 }
 
-export async function completeGoogleSignup(){
-  if(!GOOGLE_SIGNUP_PENDING){ T('Your Google sign-up session expired — please continue with Google again.'); navigate('signup'); return; }
-  var role=document.getElementById('gsu-role')?.value || 'buyer';
-  var phone=document.getElementById('gsu-phone')?.value.trim();
-  var license=document.getElementById('gsu-license')?.value.trim();
-  var agency=document.getElementById('gsu-agency')?.value.trim();
-  var skills=document.getElementById('gsu-skills')?.value.trim().split(',').map(function(s){ return s.trim(); }).filter(Boolean);
-  var hourly_rate=parseFloat(document.getElementById('gsu-hourly-rate')?.value||0);
-  var location=document.getElementById('gsu-location')?.value.trim();
-  var termsAccepted=document.getElementById('gsu-terms-accept')?.checked;
-  if(!termsAccepted){ T('Please accept the Terms of Service and Privacy Policy'); return; }
-  try {
-    var body={
-      pending_token: GOOGLE_SIGNUP_PENDING.pending_token,
-      role, phone, license_number:license, agency_name:agency, terms_accepted:true,
-    };
-    if(role==='provider'){ body.skills=skills; body.hourly_rate=hourly_rate; body.location=location; }
-    var res=await fetch('/api/auth/google/complete',{ method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body) });
-    var data=await res.json();
-    if(!res.ok){ T(data.error||'Could not finish creating your account'); return; }
-    GOOGLE_SIGNUP_PENDING = null;
-    await persistAuthSession(data, 'Account created ✓');
-  } catch(err){ console.error(err); T('Unable to create account — check your connection'); }
+// A Google identity with no OMARI account goes to the normal Sign Up form,
+// not a separate screen: their Google name and email are filled in (the
+// email locked, since that's the address Google verified), the password
+// field is hidden because Google stands in for it, and everything else --
+// role, phone, role-specific details, profile photo, terms -- is the same
+// form everyone else fills in. handleSignUp() then finishes through
+// POST /api/auth/google/complete with the signed pending_token.
+function enterGoogleSignupMode(pending){
+  var name = document.getElementById('su-name');
+  var email = document.getElementById('su-email');
+  if(name && !name.value.trim()) name.value = pending.name || '';
+  if(email){ email.value = pending.email || ''; email.readOnly = true; }
+  var banner = document.getElementById('su-google-banner');
+  var bannerEmail = document.getElementById('su-google-email');
+  if(bannerEmail) bannerEmail.textContent = pending.email || '';
+  if(banner) banner.style.display = '';
+  var entry = document.getElementById('su-google-entry');
+  if(entry) entry.style.display = 'none';
+  var passwordGroup = document.getElementById('su-password-group');
+  if(passwordGroup) passwordGroup.style.display = 'none';
+}
+
+function leaveGoogleSignupMode(){
+  var email = document.getElementById('su-email');
+  if(email) email.readOnly = false;
+  var banner = document.getElementById('su-google-banner');
+  if(banner) banner.style.display = 'none';
+  var entry = document.getElementById('su-google-entry');
+  if(entry) entry.style.display = '';
+  var passwordGroup = document.getElementById('su-password-group');
+  if(passwordGroup) passwordGroup.style.display = '';
+}
+
+// "Use email and password instead": drops the Google identity and gives the
+// form back its email and password fields.
+export function cancelGoogleSignup(){
+  GOOGLE_SIGNUP_PENDING = null;
+  var email = document.getElementById('su-email');
+  if(email) email.value = '';
+  leaveGoogleSignupMode();
 }
 
 export function initGoogleSignIn(retriesLeft){
@@ -488,15 +503,31 @@ export async function handleResetPassword(){
 export function toggleAgentFields(role){
   var agentEls=document.querySelectorAll('.agent-only');
   var providerEls=document.querySelectorAll('.provider-only');
+  var proEls=document.querySelectorAll('.pro-only'); // agents and providers both: the profile photo field
   agentEls.forEach(function(e){ e.style.display = (role==='agent') ? 'block' : 'none'; });
   providerEls.forEach(function(e){ e.style.display = (role==='provider') ? 'block' : 'none'; });
+  proEls.forEach(function(e){ e.style.display = (role==='agent'||role==='provider') ? 'block' : 'none'; });
 }
 
-// Lets a marketing entry point (the homepage "Who OMARI is for" cards, the
-// footer's Landlord Tools link, etc.) land a guest on signup with the right
-// role already selected, instead of everyone landing on the generic default
-// ("User") and having to know to change it themselves.
-export function signupAs(role){
+// Lets a marketing entry point (the homepage "Who OMARI is for" cards) land a
+// guest on signup with the right role already selected, instead of everyone
+// landing on the generic default ("User") and having to know to change it
+// themselves. A signed-in user goes to that role's dashboard only if it is
+// their own role; otherwise they're told they don't have access to it -- see
+// personaEntryAction() for why.
+//
+// Awaits the session restore first: on a fresh load with a saved token,
+// window.currentUser is still null until restoreSession() answers, and
+// deciding before then would send a signed-in agent to signup (and from
+// there, via SP()'s signed-in redirect, to their own dashboard) instead of
+// telling them they lack access.
+export async function signupAs(role){
+  if(window.sessionRestorePromise){
+    try { await window.sessionRestorePromise; } catch(e){ /* restore failed -- treat as signed out */ }
+  }
+  var entry = personaEntryAction(role, window.currentUser);
+  if(entry.action === 'deny'){ T(entry.message); return; }
+  if(entry.action === 'dashboard'){ window.SP(entry.page); return; }
   window.SP('signup');
   var sel=document.getElementById('su-role');
   if(sel){ sel.value=role; toggleAgentFields(role); }
@@ -515,7 +546,10 @@ export async function handleSignUp(){
   var agentCounty=document.getElementById('su-agent-county')?.value;
   var password=document.getElementById('su-password')?.value;
   var termsAccepted=document.getElementById('su-terms-accept')?.checked;
-  if(!name||!email||!password){ T('Name, email and password are required'); return; }
+  var google=GOOGLE_SIGNUP_PENDING; // set when they came here through "Continue with Google"
+  if(google){
+    if(!name){ T('Please enter your name'); return; }
+  } else if(!name||!email||!password){ T('Name, email and password are required'); return; }
   if(!termsAccepted){ T('Please accept the Terms of Service and Privacy Policy'); return; }
   try {
     var body={ name, email, phone, role, license_number:license, agency_name:agency, password, terms_accepted:true };
@@ -527,9 +561,88 @@ export async function handleSignUp(){
     if(role==='agent' && agentCounty){
       body.location=agentCounty;
     }
-    var res=await fetch('/api/auth/register',{ method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body) });
+    if(google){
+      // Google already verified the email; the server takes it from the
+      // signed pending_token, never from the form. No password either.
+      delete body.email; delete body.password;
+      body.pending_token = google.pending_token;
+    }
+    var res=await fetch(google ? '/api/auth/google/complete' : '/api/auth/register',{ method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body) });
     var data=await res.json();
-    if(!res.ok){ T(data.error||'Sign up failed'); return; }
+    if(!res.ok){
+      // An expired Google step can't be finished -- hand the form back so
+      // they can continue with Google again or use a password.
+      if(google && res.status===401) cancelGoogleSignup();
+      T(data.error||'Sign up failed');
+      return;
+    }
+    if(google){ GOOGLE_SIGNUP_PENDING = null; leaveGoogleSignupMode(); }
+    // The profile photo can only be uploaded once the account exists (the
+    // upload needs its token), so it goes up now, before the session is
+    // stored -- that way the dashboard opens already showing it. A refused
+    // or failed photo never undoes the signup; they can add one later from
+    // their account panel.
+    var photo = (role==='agent'||role==='provider') ? signupPhotoFile : null;
+    if(photo){
+      var uploaded = await uploadSignupPhoto(photo, data.token);
+      if(uploaded.url) data.user = Object.assign({}, data.user, { avatar_url: uploaded.url });
+      clearSignupPhoto();
+      await persistAuthSession(data, uploaded.url ? 'Account created ✓' : "Account created ✓ but your photo wasn't added: " + uploaded.error);
+      return;
+    }
     await persistAuthSession(data, 'Account created ✓');
   } catch(err){ console.error(err); T('Unable to create account — check your connection'); }
+}
+
+// ── Signup profile photo (agents and service providers) ──────────────────
+// Picked and previewed on the signup form, then uploaded through the normal
+// POST /api/avatars -- same checks and AI moderation as a photo added later
+// from the account panel -- the moment handleSignUp() has an account to
+// attach it to.
+var SIGNUP_PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+var SIGNUP_PHOTO_MAX_BYTES = 5 * 1024 * 1024; // the server's own limit (server/routes/avatars.js)
+var signupPhotoFile = null;
+var signupPhotoPreviewUrl = null;
+
+export function previewSignupPhoto(input){
+  var file = input && input.files && input.files[0];
+  if(!file) return;
+  if(SIGNUP_PHOTO_TYPES.indexOf(file.type) === -1){ T('Choose a JPG, PNG or WebP photo'); input.value=''; return; }
+  if(file.size > SIGNUP_PHOTO_MAX_BYTES){ T('That photo is over 5 MB. Choose a smaller one.'); input.value=''; return; }
+  signupPhotoFile = file;
+  if(signupPhotoPreviewUrl) URL.revokeObjectURL(signupPhotoPreviewUrl);
+  signupPhotoPreviewUrl = URL.createObjectURL(file);
+  var preview = document.getElementById('su-photo-preview');
+  if(preview){
+    var img = document.createElement('img');
+    img.src = signupPhotoPreviewUrl;
+    img.alt = 'Your profile photo';
+    preview.replaceChildren(img);
+  }
+  var clear = document.getElementById('su-photo-clear');
+  if(clear) clear.style.display = '';
+}
+
+export function clearSignupPhoto(){
+  signupPhotoFile = null;
+  if(signupPhotoPreviewUrl){ URL.revokeObjectURL(signupPhotoPreviewUrl); signupPhotoPreviewUrl = null; }
+  var input = document.getElementById('su-photo');
+  if(input) input.value = '';
+  var preview = document.getElementById('su-photo-preview');
+  if(preview) preview.textContent = '📷';
+  var clear = document.getElementById('su-photo-clear');
+  if(clear) clear.style.display = 'none';
+}
+
+async function uploadSignupPhoto(file, token){
+  try {
+    var body = new FormData();
+    body.append('photo', file);
+    var res = await fetch('/api/avatars', { method:'POST', headers:{ Authorization:'Bearer '+token }, body: body });
+    var out = await res.json().catch(function(){ return {}; });
+    if(!res.ok) return { error: out.error || 'it could not be uploaded.' };
+    return { url: out.avatar_url };
+  } catch(err){
+    return { error: 'it could not be uploaded. Check your connection.' };
+  }
 }

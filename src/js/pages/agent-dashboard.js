@@ -79,7 +79,7 @@ export function renderAgentDashboardPage() {
       <!-- SIDEBAR -->
       <aside class="ldp-sidebar">
         <div class="ldp-logo">
-          <img class="ldp-logo-mark" src="/omari-globe.png" alt="OMARI" style="object-fit:cover;">
+          <img class="ldp-logo-mark" src="/omari-mark.png" alt="OMARI" style="object-fit:cover;">
           <div>
             <div class="ldp-logo-text">OMARI</div>
             <div class="ldp-logo-sub">Agent CRM</div>

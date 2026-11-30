@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { slugifyCounty, unslugifyCounty, pageToPath, pathToRoute } from '../src/js/routing.js';
+import { slugifyCounty, unslugifyCounty, pageToPath, pathToRoute, personaEntryAction, ROLE_DASHBOARD_PAGES } from '../src/js/routing.js';
 
 describe('slugifyCounty / unslugifyCounty', () => {
   it('slugifies a multi-word county name', () => {
@@ -54,5 +54,56 @@ describe('pathToRoute', () => {
 
   it('is the inverse of pageToPath for simple page ids', () => {
     expect(pathToRoute(pageToPath('services'))).toEqual({ id: 'services' });
+  });
+});
+
+describe('personaEntryAction ("Get Started as <role>" cards)', () => {
+  it('sends a guest to signup', () => {
+    expect(personaEntryAction('host', null)).toEqual({ action: 'signup' });
+    expect(personaEntryAction('host', undefined)).toEqual({ action: 'signup' });
+  });
+
+  it('sends a signed-in user to their own dashboard when the card matches their role', () => {
+    expect(personaEntryAction('host', { role: 'host' })).toEqual({ action: 'dashboard', page: 'host-dashboard' });
+    expect(personaEntryAction('agent', { role: 'agent' })).toEqual({ action: 'dashboard', page: 'agent-dashboard' });
+    expect(personaEntryAction('landlord', { role: 'landlord' })).toEqual({ action: 'dashboard', page: 'landlord-dashboard' });
+    expect(personaEntryAction('provider', { role: 'provider' })).toEqual({ action: 'dashboard', page: 'provider-dashboard' });
+  });
+
+  it('denies access, naming both roles, when an agent clicks the host card', () => {
+    expect(personaEntryAction('host', { role: 'agent' })).toEqual({
+      action: 'deny',
+      message: "Your Agent account doesn't have access to the Host Dashboard.",
+    });
+  });
+
+  it('denies every mismatched role pairing rather than routing to any dashboard', () => {
+    const cardRoles = ['agent', 'landlord', 'host', 'provider'];
+    const userRoles = Object.values(ROLE_DASHBOARD_PAGES); // buyer, agent, landlord, provider, host, admin
+    for (const card of cardRoles) {
+      for (const role of userRoles) {
+        const result = personaEntryAction(card, { role });
+        if (role === card) {
+          expect(result.action).toBe('dashboard');
+        } else {
+          expect(result.action).toBe('deny');
+          expect(result.page).toBeUndefined();
+          expect(result.message).toMatch(/doesn't have access to the (Agent|Landlord|Host|Provider) Dashboard\.$/);
+        }
+      }
+    }
+  });
+
+  it('names buyers, admins and service providers correctly', () => {
+    expect(personaEntryAction('landlord', { role: 'buyer' }).message).toBe("Your Buyer account doesn't have access to the Landlord Dashboard.");
+    expect(personaEntryAction('host', { role: 'admin' }).message).toBe("Your Admin account doesn't have access to the Host Dashboard.");
+    expect(personaEntryAction('agent', { role: 'provider' }).message).toBe("Your Service Provider account doesn't have access to the Agent Dashboard.");
+  });
+
+  it('still denies, without inventing a role name, for an unrecognised role', () => {
+    expect(personaEntryAction('host', { role: 'mystery' })).toEqual({
+      action: 'deny',
+      message: "Your account doesn't have access to the Host Dashboard.",
+    });
   });
 });
