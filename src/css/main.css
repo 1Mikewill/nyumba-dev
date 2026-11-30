@@ -360,6 +360,16 @@ footer{background:var(--dark);color:var(--cream);padding:48px 36px 26px;margin-t
    this (Airbnb, Rightmove, Redfin) actually ships. */
 .hbg2{display:none;flex-direction:column;gap:5px;cursor:pointer;padding:15px;border:0;background:transparent;}
 .hbg2 span{width:21px;height:2px;background:var(--text);border-radius:2px;}
+/* Unread messages (src/js/message-badge.js): a red count on the nav's
+   Messages button and on the phone menu's Messages item, plus a red dot on
+   the phone menu button. [hidden] is restated because display below would
+   otherwise override it. */
+.msg-badge{position:absolute;top:-6px;right:-6px;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:#E63946;color:#fff;font-size:10.5px;font-weight:700;line-height:18px;text-align:center;box-shadow:0 0 0 2px var(--bg);}
+.msg-badge-inline{position:static;display:inline-block;margin-left:6px;vertical-align:middle;box-shadow:none;}
+.msg-badge[hidden]{display:none;}
+.hbg2{position:relative;}
+.hbg2-dot{position:absolute;top:10px;right:9px;width:9px;height:9px;border-radius:50%;background:#E63946;box-shadow:0 0 0 2px var(--bg);}
+.hbg2-dot[hidden]{display:none;}
 /* Deliberately its own class, not .btn.bg -- the mobile breakpoint below
    hides every .nr .bg button in favor of the hamburger menu, but the theme
    toggle should stay directly reachable on mobile too, not be buried inside
