@@ -129,19 +129,22 @@ export function renderHomePage() {
              without a full page reload -- exactly the bug already fixed
              once for a different duplicate dashboard shortcut (see app.js's
              own comment on the removed mobile menu dashboard link). -->
-        <button class="btn bgo" id="hero-dashboard-btn" onclick="SP('signin')">Sign In</button>
+        <button class="btn hero-dash-btn" id="hero-dashboard-btn" onclick="SP('signin')">Sign In</button>
       </div>
       <div class="hsc">
-        <!-- None starts ".on" -- HERO_MODE defaults to null (app.js), not
-             'buy', precisely so a general search (nobody touched these
-             tabs) stays unscoped across all four categories. A tab showing
-             selected when it isn't actually filtering anything would be its
-             own, different kind of misleading UI. -->
-        <div class="hstabs">
-          <div class="hstab" onclick="heroSetMode(this,'buy')">🏠 Buy</div>
-          <div class="hstab" onclick="heroSetMode(this,'rent')">🔑 Rent</div>
-          <div class="hstab" onclick="heroSetMode(this,'stays')">🌴 Stays</div>
-          <div class="hstab" onclick="heroSetMode(this,'land')">📐 Land</div>
+        <!-- Search scope, not navigation: these only decide which listing
+             types the search box below looks through (doSearch() reads
+             HERO_MODE). Built as one segmented switch, visually part of the
+             search, after the old separate tabs were read as a broken copy
+             of the hero buttons above them. "All" is selected by default and
+             means exactly that -- HERO_MODE null, an unscoped search -- so
+             the switch always shows the scope that's really in effect. -->
+        <div class="hstabs" role="group" aria-label="Search in">
+          <button type="button" class="hstab on" aria-pressed="true" onclick="heroSetMode(this,null)">All</button>
+          <button type="button" class="hstab" aria-pressed="false" onclick="heroSetMode(this,'buy')">🏠 Buy</button>
+          <button type="button" class="hstab" aria-pressed="false" onclick="heroSetMode(this,'rent')">🔑 Rent</button>
+          <button type="button" class="hstab" aria-pressed="false" onclick="heroSetMode(this,'stays')">🌴 Stays</button>
+          <button type="button" class="hstab" aria-pressed="false" onclick="heroSetMode(this,'land')">📐 Land</button>
         </div>
         <div class="hcounty">
           <span class="hcounty-label"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 22s7-7.2 7-12.6A7 7 0 0 0 5 9.4C5 14.8 12 22 12 22Z"/><circle cx="12" cy="9.4" r="2.4"/></svg>Popular counties</span>

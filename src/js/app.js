@@ -3878,10 +3878,28 @@ window.expandHeroCountySearch = expandHeroCountySearch;
 // tested "one search shows all four categories" behavior. null means
 // unscoped until heroSetMode() is actually called by a real click.
 let HERO_MODE = null;
+// The search box's hint follows the scope, so the switch visibly does
+// something even before anything is typed.
+var HERO_SEARCH_HINTS = {
+  all:   'Search by location, property type…',
+  buy:   'Search homes for sale by area, town or county…',
+  rent:  'Search rentals by area, town or county…',
+  stays: 'Search stays and BnBs by area or town…',
+  land:  'Search land and plots by county or town…',
+};
 function heroSetMode(el, mode){
-  HERO_MODE = mode;
-  document.querySelectorAll('.hstab').forEach(function(t){ t.classList.remove('on'); });
-  if(el) el.classList.add('on');
+  HERO_MODE = mode || null;
+  document.querySelectorAll('.hstab').forEach(function(t){
+    var on = t === el;
+    t.classList.toggle('on', on);
+    t.setAttribute('aria-pressed', on ? 'true' : 'false');
+  });
+  var input = document.getElementById('hs');
+  if(!input) return;
+  input.placeholder = HERO_SEARCH_HINTS[HERO_MODE || 'all'];
+  // Something already typed: show results for the new scope straight away
+  // instead of waiting for another press of Search.
+  if(input.value.trim() && typeof window.doSearch === 'function') window.doSearch();
 }
 function getHeroMode(){ return HERO_MODE; }
 window.getHeroMode = getHeroMode;
