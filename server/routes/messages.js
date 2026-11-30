@@ -2,7 +2,7 @@ import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
 import { db } from '../db.js';
 import { requireAuth } from '../middleware/auth.js';
-import { notifyUser } from '../notify.js';
+import { sendPushToUser } from '../webPush.js';
 import { shouldNotify } from '../notificationPreferences.js';
 import { reportError } from '../errors.js';
 
@@ -28,16 +28,25 @@ export async function publishMessageCreated({ id, sender_id, recipient_id, listi
     reportError(err, { route: 'message:new socket', userId: sender_id });
   }
 
+  // New messages don't go to the notifications bell any more -- they're
+  // counted on the Messages button instead (GET /unread-count below, kept
+  // live by the message:new event above). A phone push still goes out, so a
+  // message isn't missed while OMARI is closed, under the same per-user
+  // setting that used to gate the bell entry. Sent straight to the push
+  // service rather than through notifyUser(), which would also write the
+  // bell row this replaces.
   try {
-    const sender = await db('users').where({ id: sender_id }).first();
     if (await shouldNotify(db, recipient_id, 'new_tenant_message')) {
-      await notifyUser(db, {
-        userId: recipient_id, type: 'message', link: 'messages',
-        text: `${sender?.name || 'Someone'} sent you a message`,
-      });
+      const sender = await db('users').where({ id: sender_id }).first();
+      const origin = process.env.ALLOWED_ORIGIN || 'http://localhost:5173';
+      await sendPushToUser(recipient_id, {
+        title: 'OMARI',
+        body: `${sender?.name || 'Someone'} sent you a message`,
+        url: `${origin}/?notif=messages`,
+      }).catch(err => console.error(`Push notification failed for user ${recipient_id}:`, err.message || err));
     }
   } catch (err) {
-    reportError(err, { route: 'message:new notification', userId: sender_id });
+    reportError(err, { route: 'message:new push', userId: sender_id });
   }
 }
 
@@ -46,6 +55,16 @@ const sendMessageLimit = rateLimit({
   limit: 60,
   keyGenerator: req => String(req.user.id),
   message: { error: 'Too many messages. Please try again later.' },
+});
+
+// GET /api/messages/unread-count — how many messages are waiting for the
+// signed-in user, for the red count on the Messages button. A single count
+// query, so the nav can refresh it often without loading the whole inbox.
+router.get('/unread-count', requireAuth, async (req, res) => {
+  try {
+    const row = await db('messages').where({ recipient_id: req.user.id, read: false }).count('* as count').first();
+    res.json({ count: Number(row?.count) || 0 });
+  } catch (err) { reportError(err, { route: 'GET /api/messages/unread-count', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 // GET /api/messages — all messages involving the authenticated user

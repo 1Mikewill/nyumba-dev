@@ -1,5 +1,6 @@
 import { escapeHtml, safeInteger } from './rendering.js';
 import { crmAuthHeaders, T } from './ui-primitives.js';
+import { refreshMessageBadge } from './message-badge.js';
 
 let messageRows = [];
 let activeThreadKey = null;
@@ -167,7 +168,7 @@ async function loadMessages() {
         if (!readResponse.ok) throw new Error('Could not mark message as read (' + readResponse.status + ')');
         message.read = true;
       }));
-      if (unread.length) renderThreadList(getThreads());
+      if (unread.length) { renderThreadList(getThreads()); refreshMessageBadge(); }
     }
   } catch (error) {
     console.error('Failed to load OMARI messages:', error);
@@ -230,6 +231,7 @@ export async function openThread(key, userInitiated = true) {
       message.read = true;
     }));
     renderThreadList(getThreads());
+    if (unread.length) refreshMessageBadge();
   } catch (error) {
     console.error('Failed to mark OMARI message as read:', error);
   }

@@ -150,7 +150,7 @@
       </div>
     </div>
     <button class="btn bg" id="nav-bookings-btn" onclick="SP('bookings')">My Bookings</button>
-    <button class="btn bg" id="nav-messages-btn" style="font-size:12.5px;" onclick="SP('messages')">💬 Messages</button>
+    <button class="btn bg" id="nav-messages-btn" style="font-size:12.5px;position:relative;" onclick="SP('messages')">💬 Messages<span class="msg-badge" id="nav-messages-badge" hidden></span></button>
     <button class="btn bg" id="nav-enquiries-btn" style="font-size:12.5px;" onclick="SP('property-enquiries')">📨 Enquiries</button>
     <button class="btn bg" id="nav-agentcrm-btn" style="font-size:12.5px;" onclick="SP('agent-dashboard')">📋 Agent CRM</button>
     <button class="btn bg" id="nav-list-btn" style="font-size:12.5px;" onclick="SP('list-property')">+ List</button>
@@ -159,7 +159,7 @@
       🔔<span id="notif-badge" style="position:absolute;top:4px;right:4px;width:16px;height:16px;border-radius:50%;background:#E63946;color:#fff;font-size:9px;font-weight:700;display:none;align-items:center;justify-content:center;line-height:1;">0</span>
     </button>
     <button class="btn bp" id="nav-account-btn" onclick="SP('account')">👤 Account</button>
-    <button type="button" class="hbg2" aria-label="Menu" aria-controls="mm" aria-expanded="false" onclick="document.getElementById('mm').classList.toggle('op')"><span></span><span></span><span></span></button>
+    <button type="button" class="hbg2" aria-label="Menu" aria-controls="mm" aria-expanded="false" onclick="document.getElementById('mm').classList.toggle('op')"><span></span><span></span><span></span><i class="hbg2-dot" id="nav-menu-msg-dot" hidden></i></button>
   </div>
 </nav>
 <div class="mmn" id="mm">
@@ -176,6 +176,10 @@
            desktop's own Account button) -- opens the real profile panel
            (name/phone/photo, push notifications, sign out), not a page. -->
       <button type="button" class="mnl" id="nav-profile-btn-mobile" style="display:none" onclick="openAccountPanel();this.closest('#mm').classList.remove('op')">👤 Profile</button>
+      <!-- Signed-in only, like Profile: phones have no nav Messages button,
+           so this is where the red unread count lives there
+           (src/js/message-badge.js shows and hides it). -->
+      <button type="button" class="mnl" id="nav-messages-btn-mobile" style="display:none" onclick="SP('messages');this.closest('#mm').classList.remove('op')">💬 Messages <span class="msg-badge msg-badge-inline" id="nav-messages-badge-mobile" hidden></span></button>
       <button type="button" class="mnl" onclick="SP('properties');setTgl('buy');this.closest('#mm').classList.remove('op')">🏢 Properties</button>
       <button type="button" class="mnl" onclick="SP('map-search');this.closest('#mm').classList.remove('op')">🗺️ Map Search</button>
       <button type="button" class="mnl" onclick="SP('stays');this.closest('#mm').classList.remove('op')">🌴 Stays</button>

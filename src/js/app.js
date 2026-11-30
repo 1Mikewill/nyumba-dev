@@ -269,6 +269,7 @@ import {
   startListingConversation, openListingConversation, startProviderConversation,
   startRequestConversation, startAgentConversation, resetMessagesSession,
 } from './messages.js';
+import { watchMessageBadge } from './message-badge.js';
 
 // UI utility modals and widgets (WI-26 extraction out of this file -- see
 // ui-utility.js's own header comment for the full rationale, including the
@@ -1465,6 +1466,9 @@ window.resetSessionScopedCaches = resetSessionScopedCaches;
 // features just to satisfy one function's body, for no real cohesion gain.
 function updateProfileDisplay(){
   updateNavAuthButton();
+  // The Messages button's red unread count (message-badge.js) -- runs for
+  // sign-out too, so it clears.
+  watchMessageBadge();
   if(!window.currentUser) return;
   loadNotifications();
   const u = window.currentUser;
