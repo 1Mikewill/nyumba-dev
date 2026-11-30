@@ -193,7 +193,7 @@ export function renderHomePage() {
       <div class="cc cc-photo" onclick="SP('stays')"><img class="cc-photo-img" src="/category-stay.jpg" alt="" loading="lazy"><div class="cc-photo-body"><div class="cn">BnB &amp; Stays</div><div class="cct"><span data-platform-stat="stay">—</span> listings</div></div></div>
       <div class="cc cc-photo" onclick="SP('land')"><img class="cc-photo-img" src="/category-land.jpg" alt="" loading="lazy"><div class="cc-photo-body"><div class="cn">Land &amp; Plots</div><div class="cct"><span data-platform-stat="land">—</span> listings</div></div></div>
       <div class="cc" onclick="SP('map-search')"><div class="ci">🗺️</div><div class="cn">Map Search</div><div class="cct">Search by location</div></div>
-      <div class="cc" onclick="SP('alerts')"><div class="ci">🔔</div><div class="cn">Property Alerts</div><div class="cct">Get notified first</div></div>
+      <div class="cc" onclick="SP('requests')"><div class="ci">🔔</div><div class="cn">Property Requests</div><div class="cct">Tell agents what you need</div></div>
       <div class="cc" onclick="SP('list-property')"><div class="ci">➕</div><div class="cn">List a Property</div><div class="cct">From KES 3,500/mo</div></div>
       <div class="cc" onclick="SP('blog')"><div class="ci">📰</div><div class="cn">Real Estate Blog</div><div class="cct">Buying &amp; investment guides</div></div>
       <div class="cc" onclick="openAIChat()"><div class="ci">🤖</div><div class="cn">AI Property Assistant</div><div class="cct">Ask a question, get matched</div></div>
