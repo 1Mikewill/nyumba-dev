@@ -71,7 +71,7 @@ describe('POST /api/landlord/documents/:id/send', () => {
       .set('Authorization', `Bearer ${token}`).send({ scope: 'all' });
 
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ sent: 2, skipped: 1, failed: 0 });
+    expect(res.body).toEqual({ sent: 2, skipped: 1, failed: 0, devMode: 0 });
     expect(sendMail).toHaveBeenCalledTimes(2);
     const doc = await db('documents').where({ id: docId }).first();
     expect(doc.last_broadcast_at).toBeTruthy();
@@ -89,7 +89,95 @@ describe('POST /api/landlord/documents/:id/send', () => {
       .set('Authorization', `Bearer ${token}`).send({ scope: 'listing', listing_id: listingA });
 
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ sent: 1, skipped: 0, failed: 0 });
+    expect(res.body).toEqual({ sent: 1, skipped: 0, failed: 0, devMode: 0 });
+  });
+
+  it('includes a tenant on notice, not just active, since they still live in the unit', async () => {
+    const { landlord, token } = await makeLandlord();
+    const listing = await makeListing(landlord.id);
+    await addTenant(token, listing);
+    const noticeId = await addTenant(token, listing, { email: 'onnotice@example.com' });
+    await db('tenants').where({ id: noticeId }).update({ status: 'notice' });
+
+    const docId = await uploadDoc(token);
+    const res = await request(app).post(`/api/landlord/documents/${docId}/send`)
+      .set('Authorization', `Bearer ${token}`).send({ scope: 'all' });
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ sent: 2, skipped: 0, failed: 0, devMode: 0 });
+  });
+
+  it('dedupes two tenant rows that share the same email, counting the extra as skipped', async () => {
+    const { landlord, token } = await makeLandlord();
+    const listingA = await makeListing(landlord.id);
+    const listingB = await makeListing(landlord.id);
+    await addTenant(token, listingA, { email: 'SHARED@Example.com' });
+    await addTenant(token, listingB, { email: 'shared@example.com' }); // same address, different case
+
+    const docId = await uploadDoc(token);
+    const res = await request(app).post(`/api/landlord/documents/${docId}/send`)
+      .set('Authorization', `Bearer ${token}`).send({ scope: 'all' });
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ sent: 1, skipped: 1, failed: 0, devMode: 0 });
+    expect(sendMail).toHaveBeenCalledTimes(1);
+  });
+
+  it('refuses to send once the deduped recipient count exceeds the 20-recipient cap', async () => {
+    const { landlord, token } = await makeLandlord();
+    const listing = await makeListing(landlord.id);
+    for (let i = 0; i < 21; i++) await addTenant(token, listing);
+
+    const docId = await uploadDoc(token);
+    const res = await request(app).post(`/api/landlord/documents/${docId}/send`)
+      .set('Authorization', `Bearer ${token}`).send({ scope: 'all' });
+
+    expect(res.status).toBe(400);
+    expect(res.body.error).toMatch(/21 tenants.*capped at 20/);
+    expect(sendMail).not.toHaveBeenCalled();
+    const doc = await db('documents').where({ id: docId }).first();
+    expect(doc.last_broadcast_at).toBeNull();
+  });
+
+  it('never updates last_broadcast_at when every tenant was skipped and nothing was actually sent', async () => {
+    const { landlord, token } = await makeLandlord();
+    const listing = await makeListing(landlord.id);
+    await addTenant(token, listing, { email: null });
+
+    const docId = await uploadDoc(token);
+    const res = await request(app).post(`/api/landlord/documents/${docId}/send`)
+      .set('Authorization', `Bearer ${token}`).send({ scope: 'all' });
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ sent: 0, skipped: 1, failed: 0, devMode: 0 });
+    const doc = await db('documents').where({ id: docId }).first();
+    expect(doc.last_broadcast_at).toBeNull();
+  });
+
+  it('refuses to broadcast a document tied to a single tenant', async () => {
+    const { landlord, token } = await makeLandlord();
+    const listing = await makeListing(landlord.id);
+    const tenantId = await addTenant(token, listing);
+    const docId = await uploadDoc(token);
+    await db('documents').where({ id: docId }).update({ tenant_id: tenantId });
+
+    const res = await request(app).post(`/api/landlord/documents/${docId}/send`)
+      .set('Authorization', `Bearer ${token}`).send({ scope: 'all' });
+
+    expect(res.status).toBe(400);
+    expect(sendMail).not.toHaveBeenCalled();
+  });
+
+  it.each(['lease', 'id', 'receipt'])('refuses to broadcast a %s-category document even with no tenant_id set', async (category) => {
+    const { token } = await makeLandlord();
+    const docId = await uploadDoc(token);
+    await db('documents').where({ id: docId }).update({ category });
+
+    const res = await request(app).post(`/api/landlord/documents/${docId}/send`)
+      .set('Authorization', `Bearer ${token}`).send({ scope: 'all' });
+
+    expect(res.status).toBe(400);
+    expect(sendMail).not.toHaveBeenCalled();
   });
 
   it('rejects a listing_id that is not actually this landlord\'s', async () => {
@@ -137,6 +225,6 @@ describe('POST /api/landlord/documents/:id/send', () => {
       .set('Authorization', `Bearer ${token}`).send({ scope: 'all' });
 
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ sent: 0, skipped: 1, failed: 1 });
+    expect(res.body).toEqual({ sent: 0, skipped: 1, failed: 1, devMode: 0 });
   });
 });

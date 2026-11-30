@@ -1386,10 +1386,18 @@ function ldpRenderDocs() {
     : LDP_DOCS.map(function(d) {
         var when = d.created_at ? new Date(d.created_at).toLocaleDateString('en-KE', { year: 'numeric', month: 'short', day: 'numeric' }) : '';
         var sentNote = d.last_broadcast_at ? ' · Sent '+new Date(d.last_broadcast_at).toLocaleDateString('en-KE', { year: 'numeric', month: 'short', day: 'numeric' }) : '';
+        // d.filename is a user-controlled original upload name, stored and
+        // displayed as-is. Escaped twice for two different contexts: once
+        // for safe display as text, once for safe use as the single-quoted
+        // JS string argument inside an onclick -- which itself sits inside
+        // a double-quoted HTML attribute, so the JS-escaped form still
+        // needs HTML-attribute escaping on top, not just a quote swap.
+        var safeName = escapeHtml(d.filename);
+        var jsName = escapeHtml(d.filename.replace(/\\/g, '\\\\').replace(/'/g, "\\'"));
         var row = '<div class="ldp-doc-item">'
           +'<div class="ldp-doc-icon">'+(LDP_DOC_ICONS[d.category] || '📁')+'</div>'
-          +'<div style="flex:1;cursor:pointer;" onclick="ldpDownloadDocument('+d.id+',\''+d.filename.replace(/'/g,"\\'")+'\')"><div class="ldp-doc-name">'+d.filename+'</div><div class="ldp-doc-meta">'+d.category+' · '+when+sentNote+' · '+ldpFileSize(d.file_size)+'</div></div>'
-          +'<div class="ldp-doc-dl" onclick="ldpDownloadDocument('+d.id+',\''+d.filename.replace(/'/g,"\\'")+'\')">↓ Download</div>'
+          +'<div style="flex:1;cursor:pointer;" onclick="ldpDownloadDocument('+d.id+',\''+jsName+'\')"><div class="ldp-doc-name">'+safeName+'</div><div class="ldp-doc-meta">'+escapeHtml(d.category)+' · '+when+sentNote+' · '+ldpFileSize(d.file_size)+'</div></div>'
+          +'<div class="ldp-doc-dl" onclick="ldpDownloadDocument('+d.id+',\''+jsName+'\')">↓ Download</div>'
           +'<button class="ldp-wa-btn" style="margin-left:8px;" onclick="ldpToggleSendPicker('+d.id+')">✉ Send</button>'
           +'<button class="ldp-wa-btn" style="margin-left:8px;" onclick="ldpDeleteDocument('+d.id+')">✕</button>'
         +'</div>';
@@ -1399,7 +1407,7 @@ function ldpRenderDocs() {
               +'<option value="all">All my tenants</option>'
               + LDP_PROPERTIES.map(function(p) { return '<option value="'+p.id+'">'+escapeHtml(p.title)+'</option>'; }).join('')
             +'</select>'
-            +'<button class="ldp-btn-gold" onclick="ldpSendDocumentToTenants('+d.id+')">Send</button>'
+            +'<button class="ldp-btn-gold" id="ldp-send-btn-'+d.id+'" onclick="ldpSendDocumentToTenants('+d.id+')">Send</button>'
             +'<button class="ldp-wa-btn" onclick="ldpToggleSendPicker('+d.id+')">Cancel</button>'
           +'</div>';
         }
@@ -1422,22 +1430,35 @@ export async function ldpSendDocumentToTenants(id) {
   var label = v === 'all' ? 'ALL your tenants' : ('the tenants of "'+sel.options[sel.selectedIndex].text+'"');
   if (!confirm('Send this document to '+label+'? This emails everyone with an email on file right now.')) return;
   var body = v === 'all' ? { scope: 'all' } : { scope: 'listing', listing_id: Number(v) };
+  // Locks the button for the duration of the request -- a slow mail server
+  // means this can take a while, and a double-click/double-tap must not
+  // trigger a second, duplicate broadcast of the same document.
+  var btn = document.getElementById('ldp-send-btn-'+id);
+  if (btn) { btn.disabled = true; btn.textContent = 'Sending…'; }
   try {
     const res = await fetch('/api/landlord/documents/'+id+'/send', {
       method: 'POST', headers: crmAuthHeaders(), body: JSON.stringify(body),
     });
     const data = await res.json();
-    if (!res.ok) { ldpToast(data.error || 'Send failed'); return; }
+    if (!res.ok) {
+      ldpToast(data.error || 'Send failed');
+      if (btn) { btn.disabled = false; btn.textContent = 'Send'; }
+      return;
+    }
     var parts = [];
     if (data.sent) parts.push('Sent to '+data.sent+' tenant'+(data.sent===1?'':'s'));
-    if (data.skipped) parts.push(data.skipped+' skipped (no email on file)');
+    if (data.skipped) parts.push(data.skipped+' skipped (no email on file or duplicate)');
     if (data.failed) parts.push(data.failed+' failed to send');
-    ldpToast(parts.length ? parts.join(' · ') : 'No active tenants matched');
+    if (data.devMode) parts.push(data.devMode+' logged only — no real email is configured on this server');
+    ldpToast(parts.length ? parts.join(' · ') : 'No tenants matched');
     LDP_SEND_DOC_ID = null;
     const docsRes = await fetch('/api/landlord/documents', { headers: crmAuthHeaders() });
     if (docsRes.ok) LDP_DOCS = await docsRes.json();
     ldpRenderDocs();
-  } catch (err) { console.error(err); ldpToast('Unable to send — check your connection'); }
+  } catch (err) {
+    console.error(err); ldpToast('Unable to send — check your connection');
+    if (btn) { btn.disabled = false; btn.textContent = 'Send'; }
+  }
 }
 
 export async function ldpDownloadDocument(id, filename) {
