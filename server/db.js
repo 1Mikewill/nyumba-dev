@@ -170,6 +170,18 @@ export async function initDB() {
     });
   }
 
+  // What seasonal deals took off a stay (shared/stay-pricing.js), frozen on
+  // the booking with the deals' names, so the guest's receipt and the host's
+  // bookings list can say where the discount came from even after the deal
+  // itself is edited or deleted. subtotal_amount is already the discounted
+  // stay price; this is the saving on top of it.
+  if (await has('bookings') && !await db.schema.hasColumn('bookings', 'discount_amount')) {
+    await db.schema.alterTable('bookings', t => {
+      t.decimal('discount_amount', 14, 2);
+      t.string('deal_summary', 200);
+    });
+  }
+
   // WI-15: POST /api/bookings had no check at all for an existing/overlapping
   // 'stay' booking on the same listing -- proven live, 10/10 concurrent
   // trials both succeeded and created duplicate bookings for identical dates.
@@ -867,6 +879,41 @@ export async function initExtendedDB() {
     // every place that reports a commission can never drift apart (M6).
     t.decimal('direct_booking_rate', 5, 3).defaultTo(DEFAULT_STAY_COMMISSION_RATE);
     t.timestamps(true, true);
+  });
+
+  // A host's seasonal deals (shared/stay-pricing.js): a named discount for
+  // every night between starts_on and ends_on, inclusive -- a percentage off
+  // the nightly rate, or a lower nightly price. listing_id null means every
+  // stay the host lists (percentage deals only: one fixed price can't fit
+  // listings at different rates). Shown publicly with the old price struck
+  // through, and applied night by night when a stay is booked.
+  if (!await has('stay_deals')) await db.schema.createTable('stay_deals', t => {
+    t.increments('id');
+    t.integer('host_id').notNullable().references('id').inTable('users').onDelete('CASCADE');
+    t.integer('listing_id').references('id').inTable('listings').onDelete('CASCADE');
+    t.string('name', 60).notNullable();
+    t.date('starts_on').notNullable();
+    t.date('ends_on').notNullable();
+    t.string('discount_type', 10).notNullable(); // percent | price
+    t.integer('percent_off');
+    t.decimal('deal_price', 12, 2);
+    t.timestamps(true, true);
+    t.index(['listing_id', 'ends_on']);
+    t.index(['host_id', 'ends_on']);
+  });
+
+  // Links to videos a host posted of a stay on YouTube, TikTok, Instagram or
+  // Facebook, shown on the listing as links that open on that platform --
+  // never uploads or an embedded player, same reasoning as the provider
+  // portfolio (server/routes/provider-portfolio.js).
+  if (!await has('listing_videos')) await db.schema.createTable('listing_videos', t => {
+    t.increments('id');
+    t.integer('listing_id').notNullable().references('id').inTable('listings').onDelete('CASCADE');
+    t.string('url', 600).notNullable();
+    t.string('platform', 20).notNullable();
+    t.string('caption', 120);
+    t.timestamps(true, true);
+    t.unique(['listing_id', 'url']);
   });
 
   // How much a host's guests pay to book (shared/stay-pricing.js). One row per

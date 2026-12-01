@@ -447,7 +447,7 @@ describe('host booking settings', () => {
     const ctx = await bookStay({ depositPercent: 50 });
     const res = await request(app).get(`/api/stays/ext/booking-terms/${ctx.listingId}`);
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ deposit_percent: 50, service_fee_rate: 0.04, full_payment_within_days: 7 });
+    expect(res.body).toEqual({ deposit_percent: 50, service_fee_rate: 0.04, full_payment_within_days: 7, deals: [] });
     expect((await request(app).get('/api/stays/ext/booking-terms/999999')).status).toBe(404);
   });
 });

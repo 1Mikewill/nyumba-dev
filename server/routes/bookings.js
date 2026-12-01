@@ -7,7 +7,9 @@ import { reportError } from '../errors.js';
 import { notifyUser } from '../notify.js';
 import { shouldNotify } from '../notificationPreferences.js';
 import { DEFAULT_STAY_COMMISSION_RATE } from '../commissionRates.js';
-import { stayPriceBreakdown, daysBetween, nairobiDateString } from '../../shared/stay-pricing.js';
+import { stayPriceBreakdown, stayLodging, daysBetween, nairobiDateString } from '../../shared/stay-pricing.js';
+import { isYmd, addDays } from '../../shared/plans.js';
+import { dealsForListing } from '../stayExtras.js';
 import { hostDepositPercent } from '../stayPayments.js';
 
 const router = Router();
@@ -160,8 +162,18 @@ router.post('/', requireAuth, async (req, res) => {
       const commissionRate = staysRow?.direct_booking_rate != null
         ? Number(staysRow.direct_booking_rate)
         : DEFAULT_STAY_COMMISSION_RATE;
+      // The host's seasonal deals price the nights one by one: a deal that
+      // covers only some of the stay discounts only those nights.
+      const checkInYmd = String(check_in).slice(0, 10);
+      const deals = isYmd(checkInYmd)
+        ? await dealsForListing(db, stayListing, checkInYmd, addDays(checkInYmd, nights - 1))
+        : [];
+      const lodging = stayLodging({ baseRate: nightlyRate, checkIn: checkInYmd, nights, deals });
+      insert.discount_amount = lodging.discount;
+      insert.deal_summary = lodging.deals.map(d => d.name).join(', ').slice(0, 200) || null;
       const price = stayPriceBreakdown({
         nightlyRate, nights, cleaningFee, facilitiesTotal, commissionRate,
+        lodgingTotal: lodging.lodging,
         depositPercent: await hostDepositPercent(db, stayListing.agent_id),
         daysUntilCheckIn: daysBetween(nairobiDateString(), check_in),
       });
@@ -265,6 +277,8 @@ router.post('/', requireAuth, async (req, res) => {
       upfront_amount: num(created.upfront_amount),
       balance_amount: num(created.balance_amount),
       deposit_percent: created.deposit_percent ?? null,
+      discount_amount: num(created.discount_amount),
+      deal_summary: created.deal_summary ?? null,
     });
   } catch (err) {
     reportError(err, { route: 'POST /api/bookings', userId: req.user.id });

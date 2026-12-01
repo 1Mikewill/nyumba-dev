@@ -192,6 +192,15 @@ nav{position:fixed;top:0;left:0;right:0;z-index:300;background:var(--nav-bg);bac
 .plc{font-size:12px;color:var(--stone);margin-bottom:11px;}
 .pp{font-size:18px;font-weight:700;color:var(--text);margin-bottom:11px;letter-spacing:-.03em;}
 .pp span{font-size:12px;font-weight:400;color:var(--stone);}
+/* Seasonal deals and host videos on stay cards (stay-deals.js). */
+.pp-was{font-size:13px;font-weight:500;color:var(--stone);margin-right:4px;}
+.pdeal{position:absolute;top:10px;left:48px;max-width:calc(100% - 150px);background:#E76F51;color:#fff;font-size:10px;font-weight:700;padding:5px 10px;border-radius:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:0 2px 6px rgba(0,0,0,.15);}
+.pvid{position:absolute;bottom:40px;left:10px;background:rgba(15,15,13,.72);color:#fff;font-size:10.5px;font-weight:700;padding:4px 9px;border-radius:6px;cursor:pointer;backdrop-filter:blur(8px);}
+.pdeal-note{font-size:11.5px;color:#B5462B;font-weight:600;margin:-6px 0 9px;line-height:1.4;}
+.rv-deal{margin-top:8px;font-size:12.5px;color:#B5462B;font-weight:600;}
+.rv-videos{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 14px;}
+.rv-video{display:inline-flex;align-items:center;gap:4px;background:var(--sur2);border:1px solid var(--bdr);border-radius:20px;padding:6px 12px;font-size:12px;font-weight:600;color:var(--text);text-decoration:none;}
+.rv-video:hover{border-color:var(--gold);}
 .ps{display:flex;gap:13px;padding:9px 0;border-top:1px solid var(--bdr);border-bottom:1px solid var(--bdr);margin-bottom:11px;}
 .psp{font-size:12px;color:var(--stone);font-weight:500;}
 .pf{display:flex;align-items:center;justify-content:space-between;}
@@ -424,6 +433,7 @@ nav{position:fixed;top:0;left:0;right:0;z-index:300;background:var(--nav-bg);bac
 .bks-dep-box .cr strong{color:var(--text);font-size:13.5px;}
 .bks-dep-box .cr:first-child{color:var(--text);font-weight:600;}
 .bks-dep-note{font-size:11.5px;color:var(--stone);line-height:1.45;margin-top:6px;}
+.bks-deal-row span{color:#B5462B !important;font-weight:600;}
 .ctn{font-size:10.5px;color:var(--stone);margin-top:4px;}
 .mpw{text-align:center;padding:8px 0;}
 .mpal{font-size:40px;margin-bottom:10px;}
@@ -1248,6 +1258,14 @@ body.host-mode #ft { display: none !important; }
 .hd-bal-row strong { font-size: 15px; color: var(--dark); }
 .hd-bk-line { font-size: 11px; color: var(--stone); margin-top: 2px; white-space: nowrap; }
 button.ldp-card-act { background: none; border: none; padding: 0; font: inherit; font-size: 11.5px; }
+.hd-form { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }
+.hd-form .fl { margin-top: 4px; }
+.hd-form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.hd-promo-list { display: flex; flex-direction: column; gap: 8px; }
+.hd-promo-item { display: flex; align-items: center; gap: 10px; padding: 10px 12px; background: var(--sur2); border-radius: 10px; }
+.hd-promo-title { font-weight: 600; font-size: 13px; color: var(--dark); display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.hd-promo-sub { font-size: 11.5px; color: var(--stone); margin-top: 2px; }
+.hd-promo-empty { font-size: 12.5px; color: var(--stone); padding: 6px 2px; }
 @media (max-width: 900px) { .hd-pay-grid { grid-template-columns: 1fr; } }
 
 /* Agent and landlord plans (plan-billing.js). */

@@ -7,9 +7,14 @@ import {
 } from '../commissionRates.js';
 import {
   STAY_DEPOSIT_PERCENT_OPTIONS, MIN_STAY_DEPOSIT_PERCENT, STAY_FULL_PAYMENT_WITHIN_DAYS, isStayDepositPercent,
+  nairobiDateString,
 } from '../../shared/stay-pricing.js';
 import { hostDepositPercent, setHostDepositPercent } from '../stayPayments.js';
 import { notifyUser } from '../notify.js';
+import { attachStayExtras, dealsForListing, validateDeal, MAX_LISTING_VIDEOS } from '../stayExtras.js';
+import { parseVideoLinkFor, STAY_VIDEO_HOSTS } from '../videoLinks.js';
+import { addDays } from '../../shared/plans.js';
+import { ymdOf } from '../billing.js';
 import { reportError } from '../errors.js';
 import { getNotificationPreferences, setNotificationPreferences, HOST_PREFERENCE_KEYS } from '../notificationPreferences.js';
 
@@ -71,6 +76,7 @@ router.get('/listings', async (req, res) => {
       query,
     ]);
 
+    await attachStayExtras(db, rows);
     res.json({ total: Number(total?.n || 0), data: rows });
   } catch (err) { reportError(err, { route: 'GET /api/stays/ext/listings', userId: req.user?.id }); res.status(500).json({ error: err.message }); }
 });
@@ -480,6 +486,7 @@ router.get('/host-dashboard/bookings', requireAuth, async (req, res) => {
           'b.status', 'b.payment_status', 'b.total_amount', 'b.created_at',
           'b.subtotal_amount', 'b.service_fee_amount', 'b.commission_amount', 'b.deposit_percent',
           'b.upfront_amount', 'b.balance_amount', 'b.balance_status', 'b.balance_paid_at',
+          'b.discount_amount', 'b.deal_summary',
           'l.title as listing_title', 'u.name as guest_name', 'u.phone as guest_phone')
       : [];
     res.json(bookings);
@@ -495,10 +502,14 @@ router.get('/booking-terms/:listing_id', async (req, res) => {
   try {
     const listing = await db('listings').where({ id: req.params.listing_id }).first('id', 'agent_id');
     if (!listing) return res.status(404).json({ error: 'Listing not found' });
+    // Every seasonal deal on this stay from today on, so the preview can
+    // price a stay night by night the way POST /api/bookings does.
+    const today = nairobiDateString();
     res.json({
       deposit_percent: await hostDepositPercent(db, listing.agent_id),
       service_fee_rate: STAY_GUEST_SERVICE_FEE_RATE,
       full_payment_within_days: STAY_FULL_PAYMENT_WITHIN_DAYS,
+      deals: await dealsForListing(db, listing, today, addDays(today, 730)),
     });
   } catch (err) { reportError(err, { route: 'GET /api/stays/ext/booking-terms/:listing_id', userId: req.user?.id }); res.status(500).json({ error: err.message }); }
 });
@@ -583,6 +594,106 @@ router.patch('/host-dashboard/bookings/:id/balance-received', requireAuth, async
     if (!err.status) reportError(err, { route: 'PATCH /api/stays/ext/host-dashboard/bookings/:id/balance-received', userId: req.user.id });
     res.status(err.status || 500).json({ error: err.message });
   }
+});
+
+// ── Seasonal deals (server/stayExtras.js) ──────────────────────────────────
+// A host's own deals: a name, the first and last nights, and either a
+// percentage off or a lower nightly price, for one stay listing or (for a
+// percentage) all of them. Deals whose last night has passed drop off the
+// list; deleting one never changes a booking already made with it.
+async function hostStayListing(hostId, listingId) {
+  const listing = await db('listings').where({ id: listingId, agent_id: hostId, type: 'stay' }).first();
+  return listing || null;
+}
+
+router.get('/host-dashboard/deals', requireAuth, async (req, res) => {
+  try {
+    const rows = await db('stay_deals as d')
+      .leftJoin('listings as l', 'd.listing_id', 'l.id')
+      .where('d.host_id', req.user.id)
+      .where('d.ends_on', '>=', nairobiDateString())
+      .orderBy('d.starts_on', 'asc')
+      .select('d.*', 'l.title as listing_title', db.raw('coalesce(l.nightly_rate, l.price) as base_rate'));
+    res.json(rows.map(r => ({
+      id: r.id, name: r.name, listing_id: r.listing_id, listing_title: r.listing_title || null,
+      starts_on: ymdOf(r.starts_on), ends_on: ymdOf(r.ends_on), discount_type: r.discount_type,
+      percent_off: r.percent_off != null ? Number(r.percent_off) : null,
+      deal_price: r.deal_price != null ? Number(r.deal_price) : null,
+      base_rate: r.base_rate != null ? Number(r.base_rate) : null,
+    })));
+  } catch (err) { reportError(err, { route: 'GET /api/stays/ext/host-dashboard/deals', userId: req.user.id }); res.status(500).json({ error: err.message }); }
+});
+
+router.post('/host-dashboard/deals', requireAuth, async (req, res) => {
+  try {
+    const listingId = req.body?.listing_id == null || req.body.listing_id === '' ? null : Number(req.body.listing_id);
+    let listing = null;
+    if (listingId !== null) {
+      listing = Number.isInteger(listingId) ? await hostStayListing(req.user.id, listingId) : null;
+      if (!listing) return res.status(404).json({ error: 'Stay listing not found' });
+    } else {
+      const any = await db('listings').where({ agent_id: req.user.id, type: 'stay' }).first('id');
+      if (!any) return res.status(400).json({ error: 'List a stay before adding a deal' });
+    }
+    const checked = validateDeal(req.body, listing);
+    if (checked.error) return res.status(400).json({ error: checked.error });
+    const [{ id }] = await db('stay_deals').insert({ host_id: req.user.id, listing_id: listingId, ...checked.deal }).returning('id');
+    res.status(201).json({ id, ...checked.deal, listing_id: listingId });
+  } catch (err) { reportError(err, { route: 'POST /api/stays/ext/host-dashboard/deals', userId: req.user.id }); res.status(500).json({ error: err.message }); }
+});
+
+router.delete('/host-dashboard/deals/:id', requireAuth, async (req, res) => {
+  try {
+    const removed = await db('stay_deals').where({ id: Number(req.params.id) || 0, host_id: req.user.id }).delete();
+    if (!removed) return res.status(404).json({ error: 'Deal not found' });
+    res.json({ message: 'Deal removed' });
+  } catch (err) { reportError(err, { route: 'DELETE /api/stays/ext/host-dashboard/deals/:id', userId: req.user.id }); res.status(500).json({ error: err.message }); }
+});
+
+// ── Video links (server/videoLinks.js) ──────────────────────────────────────
+// Links to a host's own videos of a stay on YouTube, TikTok, Instagram or
+// Facebook, up to MAX_LISTING_VIDEOS per listing.
+router.get('/host-dashboard/videos', requireAuth, async (req, res) => {
+  try {
+    const rows = await db('listing_videos as v')
+      .join('listings as l', 'v.listing_id', 'l.id')
+      .where('l.agent_id', req.user.id)
+      .orderBy('v.created_at', 'asc')
+      .select('v.id', 'v.listing_id', 'v.url', 'v.platform', 'v.caption', 'l.title as listing_title');
+    res.json(rows);
+  } catch (err) { reportError(err, { route: 'GET /api/stays/ext/host-dashboard/videos', userId: req.user.id }); res.status(500).json({ error: err.message }); }
+});
+
+router.post('/host-dashboard/videos', requireAuth, async (req, res) => {
+  try {
+    const listing = await hostStayListing(req.user.id, Number(req.body?.listing_id) || 0);
+    if (!listing) return res.status(404).json({ error: 'Stay listing not found' });
+    const link = parseVideoLinkFor(STAY_VIDEO_HOSTS, req.body?.url);
+    if (!link) return res.status(400).json({ error: 'Paste a link to one of your videos on YouTube, TikTok, Instagram or Facebook.' });
+    const caption = typeof req.body?.caption === 'string' ? req.body.caption.trim().slice(0, 120) : '';
+    const [{ count }] = await db('listing_videos').where({ listing_id: listing.id }).count('* as count');
+    if (Number(count) >= MAX_LISTING_VIDEOS) {
+      return res.status(400).json({ error: `This listing already has ${MAX_LISTING_VIDEOS} videos. Remove one to add another.` });
+    }
+    const inserted = await db('listing_videos')
+      .insert({ listing_id: listing.id, url: link.url, platform: link.platform, caption: caption || null })
+      .onConflict(['listing_id', 'url']).ignore()
+      .returning('id');
+    if (!inserted.length) return res.status(409).json({ error: 'That video is already on this listing.' });
+    res.status(201).json({ id: inserted[0].id, listing_id: listing.id, ...link, caption });
+  } catch (err) { reportError(err, { route: 'POST /api/stays/ext/host-dashboard/videos', userId: req.user.id }); res.status(500).json({ error: err.message }); }
+});
+
+router.delete('/host-dashboard/videos/:id', requireAuth, async (req, res) => {
+  try {
+    const video = await db('listing_videos as v')
+      .join('listings as l', 'v.listing_id', 'l.id')
+      .where({ 'v.id': Number(req.params.id) || 0, 'l.agent_id': req.user.id })
+      .first('v.id');
+    if (!video) return res.status(404).json({ error: 'Video not found' });
+    await db('listing_videos').where({ id: video.id }).delete();
+    res.json({ message: 'Video removed' });
+  } catch (err) { reportError(err, { route: 'DELETE /api/stays/ext/host-dashboard/videos/:id', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 // GET/PUT /api/stays/ext/host-dashboard/notification-preferences — WI-42.

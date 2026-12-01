@@ -75,6 +75,7 @@ export function hostStayPaymentSummary(row) {
     else if (s.balancePaidHow === 'app') lines.push('Balance paid in the app');
     else if (s.balancePaidHow === 'host') lines.push('Balance paid to you');
   }
+  if (Number(row?.discount_amount) > 0) lines.push((row.deal_summary || 'Deal') + ': guest saved ' + kes(row.discount_amount));
   if (earnings !== null && s.stage !== 'cancelled') lines.push('You earn ' + kes(earnings));
   return { pill, lines, canMarkBalanceReceived: s.stage === 'balance_due', state: s };
 }

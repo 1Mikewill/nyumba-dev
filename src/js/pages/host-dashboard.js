@@ -24,6 +24,8 @@ import {
   STAY_DEPOSIT_PERCENT_OPTIONS, DEFAULT_STAY_DEPOSIT_PERCENT, MIN_STAY_DEPOSIT_PERCENT, STAY_FULL_PAYMENT_WITHIN_DAYS,
 } from '../../../shared/stay-pricing.js';
 import { hostStayPaymentSummary, kes } from '../stay-payment-state.js';
+import { dealDates, dealOffer, videoPlatformLabel } from '../stay-deals.js';
+import { nairobiDateString } from '../../../shared/stay-pricing.js';
 import { kraYearRange } from './stays.js';
 
 const COMMISSION_PCT = formatRatePct(DEFAULT_STAY_COMMISSION_RATE);
@@ -81,6 +83,9 @@ export function renderHostDashboardPage() {
               </div>
               <div class="ldp-nav-item" onclick="hdNav(this,'hd-facilities')">
                 <span class="ldp-nav-icon">🤝</span> Facilities
+              </div>
+              <div class="ldp-nav-item" onclick="hdNav(this,'hd-promote')">
+                <span class="ldp-nav-icon">🏷️</span> Deals &amp; Videos
               </div>
             </div>
           </div>
@@ -228,6 +233,47 @@ export function renderHostDashboardPage() {
             <div id="host-facilities-full"></div>
           </div>
 
+          <!-- ── VIEW: DEALS & VIDEOS ── -->
+          <div class="ldp-view" id="hd-promote">
+            <div class="hd-pay-grid">
+              <div class="hd-card">
+                <div class="hd-card-title">🏷️ Seasonal deals</div>
+                <div class="hd-card-sub">Run a holiday or off-season deal. Guests see your normal price struck through, and the deal price is charged for every booked night it covers.</div>
+                <div class="hd-form">
+                  <label class="fl" for="hd-deal-listing">Which stay</label>
+                  <select class="fi" id="hd-deal-listing"></select>
+                  <label class="fl" for="hd-deal-name">Deal name</label>
+                  <input class="fi" id="hd-deal-name" maxlength="60" placeholder="e.g. Christmas Special">
+                  <div class="hd-form-row">
+                    <div><label class="fl" for="hd-deal-start">First night</label><input class="fi" type="date" id="hd-deal-start"></div>
+                    <div><label class="fl" for="hd-deal-end">Last night</label><input class="fi" type="date" id="hd-deal-end"></div>
+                  </div>
+                  <div class="hd-form-row">
+                    <div><label class="fl" for="hd-deal-type">Discount</label>
+                      <select class="fi" id="hd-deal-type" onchange="hdDealTypeChanged()"><option value="percent">Percentage off</option><option value="price">New nightly price</option></select></div>
+                    <div><label class="fl" for="hd-deal-value" id="hd-deal-value-label">Percentage off</label><input class="fi" type="number" min="1" id="hd-deal-value" placeholder="e.g. 20"></div>
+                  </div>
+                  <button class="btn bp" style="width:100%;justify-content:center;" id="hd-deal-add" onclick="hdAddDeal()">Add deal</button>
+                </div>
+                <div id="hd-deals-list" class="hd-promo-list"></div>
+              </div>
+              <div class="hd-card">
+                <div class="hd-card-title">▶️ Videos</div>
+                <div class="hd-card-sub">Add links to your videos of a stay on YouTube, TikTok, Instagram or Facebook. They show on the listing and open on that platform, up to 6 per stay.</div>
+                <div class="hd-form">
+                  <label class="fl" for="hd-video-listing">Which stay</label>
+                  <select class="fi" id="hd-video-listing"></select>
+                  <label class="fl" for="hd-video-url">Video link</label>
+                  <input class="fi" id="hd-video-url" placeholder="https://www.youtube.com/watch?v=…">
+                  <label class="fl" for="hd-video-caption">Caption (optional)</label>
+                  <input class="fi" id="hd-video-caption" maxlength="120" placeholder="e.g. Sunset from the balcony">
+                  <button class="btn bp" style="width:100%;justify-content:center;" id="hd-video-add" onclick="hdAddVideo()">Add video</button>
+                </div>
+                <div id="hd-videos-list" class="hd-promo-list"></div>
+              </div>
+            </div>
+          </div>
+
           <!-- ── VIEW: PAYMENTS & DEPOSITS ── -->
           <div class="ldp-view" id="hd-payments">
             <div class="hd-pay-grid">
@@ -355,6 +401,7 @@ function hdNav(navEl, viewId) {
   const target = document.getElementById(viewId);
   if (target) target.classList.add('active');
   if (viewId === 'hd-payments') loadAndRenderHostPayments();
+  if (viewId === 'hd-promote') loadAndRenderHostPromote();
 
   const titles = {
     'hd-dashboard': ['Host Dashboard', hdDashboardSubtitle()],
@@ -362,6 +409,7 @@ function hdNav(navEl, viewId) {
     'hd-bookings': ['Bookings', 'Every booking request across your room types, newest first.'],
     'hd-facilities': ['Facilities', 'Bookable extras guests can add to their stay.'],
     'hd-payments': ['Payments & Deposits', 'Choose how guests pay to book, and withdraw what you have earned.'],
+    'hd-promote': ['Deals & Videos', 'Run seasonal deals and show guests videos of your stays.'],
     'hd-pricing': ['Pricing & Reports', 'Compare your rates, review verification tiers, and export KRA tax reports.'],
   };
   const info = document.getElementById('hd-topbar-info');
@@ -640,6 +688,157 @@ export async function hdMarkBalanceReceived(bookingId) {
   }
 }
 window.hdMarkBalanceReceived = hdMarkBalanceReceived;
+
+// ── Deals & Videos ────────────────────────────────────────────────────────
+// Seasonal deals (/api/stays/ext/host-dashboard/deals) and video links
+// (/api/stays/ext/host-dashboard/videos) for the host's stay listings. The
+// server checks everything; these forms only collect it.
+
+async function hdStayListings() {
+  const res = await fetch('/api/listings/mine', { headers: hdAuthHeaders() });
+  const rows = res.ok ? await res.json() : [];
+  return rows.filter(l => l.type === 'stay');
+}
+
+function hdFillListingSelect(id, listings, withAll) {
+  const sel = document.getElementById(id);
+  if (!sel) return;
+  const keep = sel.value;
+  sel.innerHTML = (withAll ? '<option value="">All my stays</option>' : '')
+    + listings.map(l => '<option value="' + Number(l.id) + '">' + escapeHtml(l.title) + ' · KES ' + Number(l.nightly_rate || l.price).toLocaleString() + '/night</option>').join('');
+  if (keep && [...sel.options].some(o => o.value === keep)) sel.value = keep;
+}
+
+function hdRenderDeals(deals) {
+  const el = document.getElementById('hd-deals-list');
+  if (!el) return;
+  if (!deals.length) { el.innerHTML = '<div class="hd-promo-empty">No deals running or coming up.</div>'; return; }
+  const today = nairobiDateString();
+  el.innerHTML = deals.map(d => {
+    const live = d.starts_on <= today && d.ends_on >= today;
+    return '<div class="hd-promo-item" data-deal-id="' + Number(d.id) + '">'
+      + '<div style="flex:1;min-width:0;">'
+        + '<div class="hd-promo-title">' + escapeHtml(d.name) + ' <span class="ldp-pill ' + (live ? 'high' : 'mid') + '"><span class="ldp-dot2"></span>' + (live ? 'Live now' : 'Upcoming') + '</span></div>'
+        + '<div class="hd-promo-sub">' + escapeHtml(dealOffer(d)) + ' · ' + escapeHtml(dealDates(d)) + ' · ' + escapeHtml(d.listing_title || 'All my stays') + '</div>'
+      + '</div>'
+      + '<button type="button" class="ldp-card-act" onclick="hdDeleteDeal(' + Number(d.id) + ')">Remove</button>'
+    + '</div>';
+  }).join('');
+}
+
+function hdRenderVideos(videos) {
+  const el = document.getElementById('hd-videos-list');
+  if (!el) return;
+  if (!videos.length) { el.innerHTML = '<div class="hd-promo-empty">No videos yet.</div>'; return; }
+  el.innerHTML = videos.map(v => '<div class="hd-promo-item" data-video-id="' + Number(v.id) + '">'
+    + '<div style="flex:1;min-width:0;">'
+      + '<div class="hd-promo-title">▶ ' + escapeHtml(videoPlatformLabel(v.platform)) + (v.caption ? ' · ' + escapeHtml(v.caption) : '') + '</div>'
+      + '<div class="hd-promo-sub">' + escapeHtml(v.listing_title) + '</div>'
+    + '</div>'
+    + '<button type="button" class="ldp-card-act" onclick="hdDeleteVideo(' + Number(v.id) + ')">Remove</button>'
+  + '</div>').join('');
+}
+
+export async function loadAndRenderHostPromote() {
+  try {
+    const [listings, dealsRes, videosRes] = await Promise.all([
+      hdStayListings(),
+      fetch('/api/stays/ext/host-dashboard/deals', { headers: hdAuthHeaders() }),
+      fetch('/api/stays/ext/host-dashboard/videos', { headers: hdAuthHeaders() }),
+    ]);
+    hdFillListingSelect('hd-deal-listing', listings, true);
+    hdFillListingSelect('hd-video-listing', listings, false);
+    hdRenderDeals(dealsRes.ok ? await dealsRes.json() : []);
+    hdRenderVideos(videosRes.ok ? await videosRes.json() : []);
+  } catch (err) {
+    console.error('Failed to load deals and videos:', err);
+  }
+}
+window.loadAndRenderHostPromote = loadAndRenderHostPromote;
+
+export function hdDealTypeChanged() {
+  const type = document.getElementById('hd-deal-type')?.value;
+  const label = document.getElementById('hd-deal-value-label');
+  const input = document.getElementById('hd-deal-value');
+  if (label) label.textContent = type === 'price' ? 'Deal price per night (KES)' : 'Percentage off';
+  if (input) input.placeholder = type === 'price' ? 'e.g. 6400' : 'e.g. 20';
+}
+window.hdDealTypeChanged = hdDealTypeChanged;
+
+export async function hdAddDeal() {
+  const type = document.getElementById('hd-deal-type')?.value || 'percent';
+  const value = document.getElementById('hd-deal-value')?.value;
+  const body = {
+    listing_id: document.getElementById('hd-deal-listing')?.value || null,
+    name: document.getElementById('hd-deal-name')?.value || '',
+    starts_on: document.getElementById('hd-deal-start')?.value || '',
+    ends_on: document.getElementById('hd-deal-end')?.value || '',
+    discount_type: type,
+    [type === 'price' ? 'deal_price' : 'percent_off']: value === '' ? null : Number(value),
+  };
+  try {
+    const res = await fetch('/api/stays/ext/host-dashboard/deals', { method: 'POST', headers: hdAuthHeaders(), body: JSON.stringify(body) });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) { T(data.error || 'Unable to add the deal'); return; }
+    T('Deal added — guests will see it on your listing');
+    ['hd-deal-name', 'hd-deal-start', 'hd-deal-end', 'hd-deal-value'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
+    loadAndRenderHostPromote();
+  } catch (err) {
+    console.error('Failed to add deal:', err);
+    T('Unable to reach the server — check your connection');
+  }
+}
+window.hdAddDeal = hdAddDeal;
+
+export async function hdDeleteDeal(id) {
+  if (!confirm('Remove this deal? Bookings already made with it keep their price.')) return;
+  try {
+    const res = await fetch('/api/stays/ext/host-dashboard/deals/' + encodeURIComponent(id), { method: 'DELETE', headers: hdAuthHeaders() });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) { T(data.error || 'Unable to remove the deal'); return; }
+    T('Deal removed');
+    loadAndRenderHostPromote();
+  } catch (err) {
+    console.error('Failed to remove deal:', err);
+    T('Unable to reach the server — check your connection');
+  }
+}
+window.hdDeleteDeal = hdDeleteDeal;
+
+export async function hdAddVideo() {
+  const body = {
+    listing_id: document.getElementById('hd-video-listing')?.value || null,
+    url: document.getElementById('hd-video-url')?.value || '',
+    caption: document.getElementById('hd-video-caption')?.value || '',
+  };
+  try {
+    const res = await fetch('/api/stays/ext/host-dashboard/videos', { method: 'POST', headers: hdAuthHeaders(), body: JSON.stringify(body) });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) { T(data.error || 'Unable to add the video'); return; }
+    T('Video added to your listing');
+    ['hd-video-url', 'hd-video-caption'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
+    loadAndRenderHostPromote();
+  } catch (err) {
+    console.error('Failed to add video:', err);
+    T('Unable to reach the server — check your connection');
+  }
+}
+window.hdAddVideo = hdAddVideo;
+
+export async function hdDeleteVideo(id) {
+  if (!confirm('Remove this video from your listing?')) return;
+  try {
+    const res = await fetch('/api/stays/ext/host-dashboard/videos/' + encodeURIComponent(id), { method: 'DELETE', headers: hdAuthHeaders() });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) { T(data.error || 'Unable to remove the video'); return; }
+    T('Video removed');
+    loadAndRenderHostPromote();
+  } catch (err) {
+    console.error('Failed to remove video:', err);
+    T('Unable to reach the server — check your connection');
+  }
+}
+window.hdDeleteVideo = hdDeleteVideo;
 
 // Fetches every facility the host owns across every property/stay listing
 // (GET /api/facilities/mine already attaches each one's parent title) and

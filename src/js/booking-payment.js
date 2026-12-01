@@ -57,7 +57,7 @@
 
 import { OM2, CM, T, navigate, crmAuthHeaders } from './ui-primitives.js';
 import { escapeHtml } from './rendering.js';
-import { stayPriceBreakdown, daysBetween, nairobiDateString } from '../../shared/stay-pricing.js';
+import { stayPriceBreakdown, stayLodging, daysBetween, nairobiDateString } from '../../shared/stay-pricing.js';
 import { formatRatePct, STAY_GUEST_SERVICE_FEE_RATE } from '../../shared/commission-rates.js';
 import { stayPaymentState, guestStayMoneyFields, kes } from './stay-payment-state.js';
 
@@ -267,14 +267,21 @@ export function calcBookStay(){
   // the booking with, so this preview is what the guest will be charged.
   var terms=b.terms||{};
   var feeRate=terms.service_fee_rate!=null ? Number(terms.service_fee_rate) : STAY_GUEST_SERVICE_FEE_RATE;
+  // The host's seasonal deals price the nights one by one, exactly as
+  // POST /api/bookings does (shared/stay-pricing.js's stayLodging()).
+  var lodging=stayLodging({ baseRate:nl, checkIn:i.value, nights:nights, deals:Array.isArray(terms.deals)?terms.deals:[] });
   var price=stayPriceBreakdown({
-    nightlyRate:nl, nights:nights, cleaningFee:cl, facilitiesTotal:facTotal,
+    nightlyRate:nl, nights:nights, cleaningFee:cl, facilitiesTotal:facTotal, lodgingTotal:lodging.lodging,
     serviceFeeRate:feeRate, depositPercent:terms.deposit_percent,
     daysUntilCheckIn:daysBetween(nairobiDateString(), i.value),
   });
   var set=function(id,v){ var el=document.getElementById(id); if(el) el.textContent=v; };
   set('bks-l1','KES '+nl.toLocaleString()+' × '+nights+' night'+(nights>1?'s':''));
-  set('bks-l1v',kes(price.lodging));
+  set('bks-l1v',kes(lodging.fullLodging));
+  var dealRow=document.getElementById('bks-deal-row');
+  if(dealRow) dealRow.style.display = lodging.discount>0 ? '' : 'none';
+  set('bks-deal-label', lodging.deals.map(function(d){ return d.name; }).join(' + ') || 'Deal');
+  set('bks-deal', '−'+kes(lodging.discount));
   set('bks-cl',kes(cl));
   set('bks-sf-label','Service fee ('+formatRatePct(feeRate)+')');
   set('bks-sf',kes(price.serviceFee));
