@@ -383,6 +383,17 @@ nav{position:fixed;top:0;left:0;right:0;z-index:300;background:var(--nav-bg);bac
 .bkv{font-size:13px;font-weight:600;color:var(--text);}
 .bka{display:flex;gap:7px;flex-wrap:wrap;}
 .fl{font-size:12.5px;font-weight:600;color:var(--text);margin-bottom:7px;display:block;}
+/* Add a Property / Add a Stay / Add Land Listing modal (#m-add-building) */
+.ab-eyebrow{font-size:13px;font-weight:700;color:var(--stone);text-transform:uppercase;letter-spacing:.05em;margin:4px 0 14px;}
+.ab-card{background:var(--sur2);border:1px solid var(--bdr);border-radius:var(--r);padding:14px;}
+.ab-hint{font-size:11.5px;color:var(--stone);margin-top:6px;line-height:1.5;}
+#ab-stay-details{margin-bottom:6px;}
+.ab-findable{background:var(--sur);border:1px dashed var(--bdr);border-radius:var(--r);padding:10px 12px;}
+.ab-findable-title{font-size:11.5px;font-weight:600;color:var(--stone);margin-bottom:7px;}
+.ab-findable-chips{display:flex;flex-wrap:wrap;gap:6px;}
+.ab-findable-chips span{font-size:11.5px;font-weight:600;color:var(--dark);background:var(--sur2);border:1px solid var(--bdr);border-radius:20px;padding:3px 10px;}
+.ab-findable-note{font-size:11.5px;color:var(--stone);margin-top:8px;line-height:1.5;}
+:root[data-theme="dark"] .ab-findable-chips span{color:var(--text);}
 .fi,.fs,.ft{width:100%;padding:11px 14px;border:1px solid var(--bdr);border-radius:var(--r);font-family:'DM Sans',sans-serif;font-size:13px;color:var(--text);background:var(--sur);outline:none;transition:border-color .2s;}
 .fi:focus,.ft:focus,.fs:focus{border-color:var(--gold);}
 .ft{resize:vertical;min-height:100px;line-height:1.6;}

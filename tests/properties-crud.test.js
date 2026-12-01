@@ -284,7 +284,12 @@ describe('GET /api/listings -- zoning filter (Land & Plots page)', () => {
   });
 });
 
-describe('POST /api/listings -- stay_vibe is derived from county, never accepted from the client', () => {
+// The Add a Stay form now shows the host which Stays category their listing
+// will appear under (pre-picked from the county by this same derivation) and
+// lets them correct it, so a valid category sent by the client is honoured
+// and an unknown one is rejected (tests/listing-form-filters.test.js). With
+// none sent, the county derivation below still applies unchanged.
+describe('POST /api/listings -- stay_vibe defaults to the county derivation, and only a valid category can override it', () => {
   it('derives stay_vibe from county for a stay listing', async () => {
     const { token } = await makeAuthedUser({ role: 'host' });
     const res = await request(app).post('/api/listings').set('Authorization', `Bearer ${token}`)
@@ -294,13 +299,20 @@ describe('POST /api/listings -- stay_vibe is derived from county, never accepted
     expect(row.stay_vibe).toBe('beachfront');
   });
 
-  it('ignores a client-supplied stay_vibe and derives its own', async () => {
+  it('honours a valid host-picked stay_vibe over the county default', async () => {
     const { token } = await makeAuthedUser({ role: 'host' });
     const res = await request(app).post('/api/listings').set('Authorization', `Bearer ${token}`)
-      .send({ title: 'Spoofed Vibe', type: 'stay', county: 'Kwale', town: 'Diani', price: 8000, stay_vibe: 'city' });
+      .send({ title: 'Shimba Hills Lodge', type: 'stay', county: 'Kwale', town: 'Kwale Town', price: 8000, stay_vibe: 'mountain' });
     expect(res.status).toBe(201);
     const row = await db('listings').where({ id: res.body.id }).first();
-    expect(row.stay_vibe).toBe('beachfront');
+    expect(row.stay_vibe).toBe('mountain');
+  });
+
+  it('rejects a stay_vibe no Stays filter pill uses, instead of storing it', async () => {
+    const { token } = await makeAuthedUser({ role: 'host' });
+    const res = await request(app).post('/api/listings').set('Authorization', `Bearer ${token}`)
+      .send({ title: 'Spoofed Vibe', type: 'stay', county: 'Kwale', town: 'Diani', price: 8000, stay_vibe: 'luxury-paradise' });
+    expect(res.status).toBe(400);
   });
 
   it('leaves stay_vibe null for a non-stay listing even in a vibe-mapped county', async () => {

@@ -531,6 +531,9 @@
     <div class="fc" onclick="setF(this)">Mombasa</div>
     <div class="fc" onclick="setF(this)">Kisumu</div>
     <div class="fc" onclick="setF(this)">Verified ✓</div>
+    <!-- Buy mode only (setTgl() hides it on Rent): off-plan is a sale-only
+         field, set by the Add a Property form's off-plan box. -->
+    <div class="fc" id="prop-filter-offplan" onclick="setF(this)">Off-plan</div>
   </div>
   <div class="pg" id="g-props"></div>
 </div></div>
@@ -1247,21 +1250,44 @@
          same modal, same unit-type card machinery, just skipping building
          creation since the building (and its type) already exists. -->
     <div id="ab-adding-to-label" style="display:none;font-size:13.5px;color:var(--stone);background:var(--sur2);border-radius:var(--r);padding:10px 14px;margin-bottom:16px;"><span id="ab-adding-to-text">Adding unit types to</span> <b id="ab-adding-to-name" style="color:var(--dark);"></b></div>
-    <div class="fg" id="ab-type-wrap"><label class="fl">Listing Type</label><select class="fs" id="ab-type" onchange="abTypeChanged()"><option value="rent">For Rent</option><option value="buy">For Sale</option><option value="land">Land / Plot</option><option value="stay">BnB & Stay</option></select></div>
+    <!-- The listing type comes first, so everything below it is only ever
+         the fields that kind of listing needs: unit types for a rental or
+         sale, one plot card for land, room types plus stay search details
+         for a BnB. Each option maps onto the filters buyers, renters and
+         guests actually browse with (abTypeChanged() in app.js). -->
+    <div class="fg" id="ab-type-wrap"><label class="fl">What are you listing?</label><select class="fs" id="ab-type" onchange="abTypeChanged()"><option value="rent">For Rent</option><option value="buy">For Sale</option><option value="land">Land / Plot</option><option value="stay">BnB &amp; Stay</option></select><div class="ab-hint" id="ab-type-hint"></div></div>
     <div id="ab-building-fields">
-    <div style="font-size:13px;font-weight:700;color:var(--stone);text-transform:uppercase;letter-spacing:.05em;margin-bottom:14px;" id="ab-details-eyebrow">Property Details</div>
-    <div class="fg"><label class="fl">Property Type <span style="font-weight:400;color:var(--stone);">(optional)</span></label><select class="fs" id="ab-ptype"><option value="">Select type (optional)</option><option>Apartment</option><option>Villa</option><option>Townhouse</option><option>Maisonette</option><option>Bungalow</option><option>Penthouse</option></select></div>
+    <div class="ab-eyebrow" id="ab-details-eyebrow">Property Details</div>
+    <div class="fg" id="ab-ptype-wrap"><label class="fl"><span id="ab-ptype-label">Property Type</span> <span style="font-weight:400;color:var(--stone);">(optional)</span></label><select class="fs" id="ab-ptype" onchange="abStayDetailsChanged()"><option value="">Select type (optional)</option></select></div>
     <div class="fg"><label class="fl" id="ab-title-label">Property Name</label><input class="fi" id="ab-title" placeholder="e.g. Greenview Apartments"></div>
     <div class="fr">
-      <div class="fg"><label class="fl">County</label><select class="fs" id="ab-county"><option value="" disabled selected>Select county</option><option>Baringo</option><option>Bomet</option><option>Bungoma</option><option>Busia</option><option>Elgeyo-Marakwet</option><option>Embu</option><option>Garissa</option><option>Homa Bay</option><option>Isiolo</option><option>Kajiado</option><option>Kakamega</option><option>Kericho</option><option>Kiambu</option><option>Kilifi</option><option>Kirinyaga</option><option>Kisii</option><option>Kisumu</option><option>Kitui</option><option>Kwale</option><option>Laikipia</option><option>Lamu</option><option>Machakos</option><option>Makueni</option><option>Mandera</option><option>Marsabit</option><option>Meru</option><option>Migori</option><option>Mombasa</option><option>Murang'a</option><option>Nairobi</option><option>Nakuru</option><option>Nandi</option><option>Narok</option><option>Nyamira</option><option>Nyandarua</option><option>Nyeri</option><option>Samburu</option><option>Siaya</option><option>Taita-Taveta</option><option>Tana River</option><option>Tharaka-Nithi</option><option>Trans-Nzoia</option><option>Turkana</option><option>Uasin Gishu</option><option>Vihiga</option><option>Wajir</option><option>West Pokot</option></select></div>
-      <div class="fg"><label class="fl">Town / Area</label><input class="fi" id="ab-town" placeholder="e.g. Kilimani"></div>
+      <div class="fg"><label class="fl">County</label><select class="fs" id="ab-county" onchange="abCountyChanged()"><option value="" disabled selected>Select county</option><option>Baringo</option><option>Bomet</option><option>Bungoma</option><option>Busia</option><option>Elgeyo-Marakwet</option><option>Embu</option><option>Garissa</option><option>Homa Bay</option><option>Isiolo</option><option>Kajiado</option><option>Kakamega</option><option>Kericho</option><option>Kiambu</option><option>Kilifi</option><option>Kirinyaga</option><option>Kisii</option><option>Kisumu</option><option>Kitui</option><option>Kwale</option><option>Laikipia</option><option>Lamu</option><option>Machakos</option><option>Makueni</option><option>Mandera</option><option>Marsabit</option><option>Meru</option><option>Migori</option><option>Mombasa</option><option>Murang'a</option><option>Nairobi</option><option>Nakuru</option><option>Nandi</option><option>Narok</option><option>Nyamira</option><option>Nyandarua</option><option>Nyeri</option><option>Samburu</option><option>Siaya</option><option>Taita-Taveta</option><option>Tana River</option><option>Tharaka-Nithi</option><option>Trans-Nzoia</option><option>Turkana</option><option>Uasin Gishu</option><option>Vihiga</option><option>Wajir</option><option>West Pokot</option></select></div>
+      <div class="fg"><label class="fl">Town / Area</label><input class="fi" id="ab-town" placeholder="e.g. Kilimani" oninput="abStayDetailsChanged()"></div>
     </div>
     <div class="fg"><label class="fl">Description</label><textarea class="ft" id="ab-desc" placeholder="Describe the property — amenities, security, parking…"></textarea></div>
     </div>
 
+    <!-- BnB & Stay only: the three things the Stays page filters on beyond
+         price and place. Stay Category is pre-picked from the county
+         (server/stayVibe.js) and can be corrected; Booking Duration and Best
+         Suited For decide whether the stay appears on the Monthly Stays tab
+         and under which guest chip. The preview underneath spells out every
+         filter the stay will match once approved. -->
+    <div id="ab-stay-details" style="display:none;">
+      <div class="ab-eyebrow">Stay Search Details</div>
+      <div class="ab-card">
+        <div class="fr">
+          <div class="fg"><label class="fl">Stay Category</label><select class="fs" id="ab-stay-vibe" onchange="abStayVibePicked()"><option value="">No category</option><option value="beachfront">🏖 Beachfront</option><option value="safari">🦁 Safari</option><option value="mountain">⛰ Mountain</option><option value="city">🏙 City</option><option value="lake">🌊 Lakeside</option></select></div>
+          <div class="fg"><label class="fl">Booking Duration</label><select class="fs" id="ab-stay-duration" onchange="abStayDurationChanged()"><option value="short">Short stay (1–6 nights)</option><option value="monthly">Monthly (7–30 nights)</option><option value="extended">Extended (31–90 nights)</option></select></div>
+        </div>
+        <div class="fg" style="margin-bottom:10px;"><label class="fl">Best Suited For</label><select class="fs" id="ab-stay-guest" onchange="abStayDetailsChanged()"><option value="">Any guest</option><option value="digital_nomad">💻 Digital Nomad</option><option value="corporate">💼 Corporate</option><option value="diaspora">✈️ Diaspora</option><option value="ngo_embassy">🌍 NGO / Embassy</option></select></div>
+        <div class="ab-findable" id="ab-stay-preview"></div>
+      </div>
+    </div>
+
     <div id="ab-unit-types-section">
     <div style="display:flex;justify-content:space-between;align-items:center;margin:20px 0 12px;">
-      <div style="font-size:13px;font-weight:700;color:var(--stone);text-transform:uppercase;letter-spacing:.05em;" id="ab-unittypes-eyebrow">Unit Types</div>
+      <div class="ab-eyebrow" style="margin:0;" id="ab-unittypes-eyebrow">Unit Types</div>
       <button class="btn bg" style="font-size:12px;" id="ab-addunit-btn" onclick="abAddUnitType()">+ Add Unit Type</button>
     </div>
     <div id="ab-unit-types"></div>
