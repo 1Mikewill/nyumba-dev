@@ -18,7 +18,7 @@ test.describe('Landlord Portal: real notification bell, preferences, and activit
     const db = knex({ client: 'pg', connection: process.env.DATABASE_URL });
     const email = `ldp_notif_${Date.now()}@example.com`;
     const reg = await request.post('/api/auth/register', {
-      data: { name: 'Notif Test Landlord', email, password: 'Omari9!Falcon2', phone: '0700222111', role: 'landlord' },
+      data: { name: 'Notif Test Landlord', email, password: 'Omari9!Falcon2', terms_accepted: true, phone: '0700222111', role: 'landlord' },
     }).then(r => r.json());
 
     await db('notifications').insert({
@@ -56,7 +56,7 @@ test.describe('Landlord Portal: real notification bell, preferences, and activit
     const db = knex({ client: 'pg', connection: process.env.DATABASE_URL });
     const email = `ldp_prefs_${Date.now()}@example.com`;
     const reg = await request.post('/api/auth/register', {
-      data: { name: 'Prefs Test Landlord', email, password: 'Omari9!Falcon2', phone: '0700222222', role: 'landlord' },
+      data: { name: 'Prefs Test Landlord', email, password: 'Omari9!Falcon2', terms_accepted: true, phone: '0700222222', role: 'landlord' },
     }).then(r => r.json());
 
     await page.goto('/');
@@ -100,7 +100,7 @@ test.describe('Landlord Portal: real notification bell, preferences, and activit
     const db = knex({ client: 'pg', connection: process.env.DATABASE_URL });
     const email = `ldp_activity_${Date.now()}@example.com`;
     const reg = await request.post('/api/auth/register', {
-      data: { name: 'Activity Test Landlord', email, password: 'Omari9!Falcon2', phone: '0700222333', role: 'landlord' },
+      data: { name: 'Activity Test Landlord', email, password: 'Omari9!Falcon2', terms_accepted: true, phone: '0700222333', role: 'landlord' },
     }).then(r => r.json());
     const [{ id: listingId }] = await db('listings').insert({
       title: 'Activity E2E Listing', type: 'rent', county: 'Nairobi', town: 'Kilimani',

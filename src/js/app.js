@@ -1,5 +1,5 @@
 /* global google */
-import { avatarHtml } from './rendering.js';
+import { avatarHtml, photoTileHtml } from './rendering.js';
 import './account-panel.js'; // exposes window.openAccountPanel and saveAccountProfile for the dashboard avatars
 import './search.js'; // exposes window.doSearch/window.runGlobalSearch for the hero search bar
 // Page router (WI-28, the eighth and last Phase 4 split): SP, the nav
@@ -94,7 +94,7 @@ import {
   restoreSession, updateNavAuthButton, handleSignOut, initGoogleSignIn,
   togglePasswordVisibility, updatePasswordStrengthHint, handleSignIn,
   handleForgotPassword, handleResetPassword, handleSignUp, toggleAgentFields,
-  signupAs,
+  signupAs, cancelGoogleSignup, handleGoogleCredential, previewSignupPhoto, clearSignupPhoto,
 } from './auth.js';
 
 // Same reasoning as the booking-payment.js/listings.js blocks above: these
@@ -110,6 +110,14 @@ window.handleResetPassword = handleResetPassword;
 window.handleSignOut = handleSignOut;
 window.toggleAgentFields = toggleAgentFields;
 window.signupAs = signupAs;
+window.cancelGoogleSignup = cancelGoogleSignup;
+// Google's own script calls this as its sign-in callback (initGoogleSignIn);
+// exposed so tests/e2e/google-signup-redirect.spec.js can drive the same path
+// without a real Google credential. It does nothing the server doesn't then
+// verify: POST /api/auth/google checks the credential with Google itself.
+window.handleGoogleCredential = handleGoogleCredential;
+window.previewSignupPhoto = previewSignupPhoto;
+window.clearSignupPhoto = clearSignupPhoto;
 
 // Landlord Portal (WI-22 extraction out of this file -- see landlord.js's
 // own header comment for the full rationale, including why closeLandlordPortal()
@@ -132,6 +140,7 @@ import {
   ldpMarkMaintDone, ldpLoadIncomeStatement, ldpExportIncomeStatementCsv,
   ldpDownloadDocument, ldpUploadDocumentFile, ldpStartVerificationUpload,
   ldpUploadVerificationFile, ldpDeleteDocument,
+  ldpToggleSendPicker, ldpSendDocumentToTenants,
   ldpOpenThread, ldpCloseMobileThread, ldpSendMsg,
   resetLandlordPortalCaches, getLandlordAIContext, refreshLandlordListings, ldpLoadBalance,
 ldpRefreshActivity, ldpToggleVacantOnly,
@@ -168,6 +177,8 @@ window.ldpLoadIncomeStatement = ldpLoadIncomeStatement;
 window.ldpExportIncomeStatementCsv = ldpExportIncomeStatementCsv;
 window.ldpDownloadDocument = ldpDownloadDocument;
 window.ldpUploadDocumentFile = ldpUploadDocumentFile;
+window.ldpToggleSendPicker = ldpToggleSendPicker;
+window.ldpSendDocumentToTenants = ldpSendDocumentToTenants;
 window.ldpStartVerificationUpload = ldpStartVerificationUpload;
 window.ldpUploadVerificationFile = ldpUploadVerificationFile;
 window.ldpDeleteDocument = ldpDeleteDocument;
@@ -240,7 +251,7 @@ window.runCMAReport = runCMAReport;
 // connection (also used by this file's own Ops Board code further down) was
 // kept a single connection rather than split into two.
 import {
-  renderProviders, filterProviders, filterProvidersBySkill, filterTopPros, filterSvcs,
+  renderProviders, filterProviders, filterProvidersBySkill, filterProvidersByLocation, filterTopPros, filterSvcs,
   selectSvcCategory, openServicesCategory,
   bookProvider as _bookProvider, initServiceRequestAutocomplete, useCurrentLocationForRequest,
   submitServiceRequest as _submitServiceRequest, payForServiceRequest, openJoinAsProvider,
@@ -258,6 +269,7 @@ import {
   startListingConversation, openListingConversation, startProviderConversation,
   startRequestConversation, startAgentConversation, resetMessagesSession,
 } from './messages.js';
+import { watchMessageBadge } from './message-badge.js';
 
 // UI utility modals and widgets (WI-26 extraction out of this file -- see
 // ui-utility.js's own header comment for the full rationale, including the
@@ -281,6 +293,7 @@ import {
 // which always resolve against the global scope.
 window.filterProviders = filterProviders;
 window.filterProvidersBySkill = filterProvidersBySkill;
+window.filterProvidersByLocation = filterProvidersByLocation;
 window.filterTopPros = filterTopPros;
 window.filterSvcs = filterSvcs;
 window.selectSvcCategory = selectSvcCategory;
@@ -750,22 +763,38 @@ function renderAgentCard(agent, compact){
     ? agent.specialties
     : (typeof agent.specialties === 'string' ? (() => { try { return JSON.parse(agent.specialties); } catch { return []; } })() : []);
   specialties = specialties.map(escapeHtml);
-  const initials = (rawName.split(' ').map(s => s[0]).join('').slice(0, 2) || 'AG').toUpperCase();
   // Never shown as text on the public card -- only used inside the real
   // tel:/wa.me links behind Contact Agent, which need a deliberate tap. The
   // number itself is never readable or copyable without going through them.
   const photoReport = agent.avatar_url && agent.user_id
     ? `<div style="margin-top:4px;"><span role="button" style="font-size:11px;color:var(--stone);text-decoration:underline;cursor:pointer;" onclick="event.stopPropagation();reportProfilePhoto(${Number(agent.user_id)})">Report photo</span></div>`
     : '';
-  // "Tour" never made sense on an agent card (there's no single property to
-  // tour); removed in favor of Contact Agent + Share as a paired row on the
-  // compact (home dashboard) card. The full card elsewhere keeps its own
-  // existing full-width Contact Agent button below.
+  // Card layout follows the agents design: a tall photo tile (the agent's own
+  // profile photo, or their initials until they add one), name and agency
+  // beside it, then the stats row and actions. The phone number is
+  // deliberately still never printed (see above).
+  //
+  // "Tour" starts an in-app conversation asking this agent for a viewing
+  // tour, prefilled and ready to send. (A card-level Tour button used to sit
+  // here and was removed because an agent card has no single property to
+  // tour; asking the agent which properties they can show is the honest
+  // version of that button.)
   const contactBtn = `onclick="OAgent(${JSON.stringify(agent).replace(/\"/g,'&quot;')})"`;
-  const actionButtons = compact
-    ? `<div style="display:flex;gap:6px;padding:6px 14px 12px;margin-top:-4px;"><button class="btn bp" style="flex:1;justify-content:center;font-size:11px;padding:5px 0;" ${contactBtn}>Contact Agent</button><button class="btn bg" style="flex:1;justify-content:center;font-size:11px;padding:5px 0;" onclick="event.stopPropagation();openShareModal('${name}')">📤 Share</button></div>`
-    : `<button class="btn bp" style="width:100%;justify-content:center;font-size:12px;padding:8px;margin-top:10px;" ${contactBtn}>Contact Agent</button>`;
-  return `<div class="agc"><div class="agcv" style="background:linear-gradient(135deg,#C8A84B,#0F0F0D);"></div><div class="agb"><div style="width:58px;height:58px;border-radius:50%;background:var(--dark);display:flex;align-items:center;justify-content:center;font-size:19px;font-weight:700;color:#fff;border:3px solid var(--sur);position:absolute;top:-29px;left:16px;">${avatarHtml(rawName, agent.avatar_url)}</div><div class="agi"><div class="agn2">${name}</div><div class="agt">${title} · ${location}</div>${photoReport}<div class="agm"><div class="agmi"><strong>${sales}</strong> Sales</div>${rating ? `<div class="agmi"><strong>⭐ ${rating}</strong></div>` : `<div class="agmi" style="color:var(--stone);">Not yet rated</div>`}<div class="agmi"><strong>${experience}</strong></div></div>${specialties.length ? `<div class="agtgs">${specialties.slice(0,4).map(t=>`<span class="atg">${t}</span>`).join('')}</div>` : ''}${actionButtons}</div></div></div>`;
+  const agentUserId = Number(agent.user_id || agent.agent_user_id);
+  const tourDraft = `Hi ${rawName}, I'd like to book a viewing tour. Which properties can you show me?`;
+  const tourBtn = Number.isSafeInteger(agentUserId) && agentUserId > 0
+    ? `<button class="btn bg" onclick="event.stopPropagation();startAgentConversation(${agentUserId},${escapeInlineHandlerValue(rawName)},${escapeInlineHandlerValue(tourDraft)})">🏠 Tour</button>`
+    : '';
+  const shareBtn = `<button class="btn bg" onclick="event.stopPropagation();openShareModal(${escapeInlineHandlerValue(rawName)})">📤 Share</button>`;
+  const tags = !compact && specialties.length ? `<div class="agtgs">${specialties.slice(0,4).map(t=>`<span class="atg">${t}</span>`).join('')}</div>` : '';
+  return `<div class="agc pro-card">`
+    + `<div class="pro-head"><div class="pro-tile pro-tile-agent">${photoTileHtml(rawName, agent.avatar_url)}</div>`
+    + `<div class="pro-info"><div class="pro-name pro-name-agent">${name}</div><div class="pro-sub">${title} · ${location}</div>${photoReport}</div></div>`
+    + `<div class="pro-stats"><span><strong>${sales}</strong> Sales</span>${rating ? `<span><strong>⭐ ${rating}</strong></span>` : `<span>Not yet rated</span>`}<span><strong>${experience}</strong></span></div>`
+    + tags
+    + `<button class="btn bp pro-cta" ${contactBtn}>Contact Agent</button>`
+    + `<div class="pro-actions">${tourBtn}${shareBtn}</div>`
+    + `</div>`;
 }
 // Reused by the global search results page (search.js) for its Agents
 // section -- same window-crossing pattern as window.realPropCard above.
@@ -775,11 +804,14 @@ window.renderAgentCard = renderAgentCard;
 // actual agents instead of the six fictional ones in the AGENTS demo object.
 let REAL_AGENTS_CACHE = [];
 
-async function renderAgents(){
+async function renderAgents(extra){
   const el = document.getElementById('g-agents');
   if(!el) return;
   try {
-    const res = await fetch('/api/agents?limit=24');
+    var qs = 'limit=24';
+    if(extra && extra.location) qs += '&location='+encodeURIComponent(extra.location);
+    if(extra && extra.tier)     qs += '&tier='+encodeURIComponent(extra.tier);
+    const res = await fetch('/api/agents?'+qs);
     if(res.ok){
       const agents = await res.json();
       if(Array.isArray(agents) && agents.length){
@@ -1305,9 +1337,8 @@ function OAgent(agent){
   const experience = ag.years_experience || ag.exp || 'Verified';
   // Never shown as text in this modal either -- only used below to build the
   // real wa.me link, same strict rule as renderAgentCard().
-  const initials = (rawName.split(' ').map(s => s[0]).join('').slice(0, 2) || 'AG').toUpperCase();
   document.getElementById('ag-t').textContent='Contact '+rawName;
-  document.getElementById('ag-inf').innerHTML=`<div style="width:48px;height:48px;border-radius:50%;background:var(--dark);display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:700;color:#fff;">${initials}</div><div><div style="font-weight:600;font-size:15px;">${name}</div><div style="font-size:12px;color:var(--stone);">${title}${location ? ' · '+location : ''}</div><div style="font-size:11px;color:var(--stone);margin-top:1px;">⭐ ${rating} · ${sales} sales · ${experience}</div></div>`;
+  document.getElementById('ag-inf').innerHTML=`<div style="width:48px;height:48px;border-radius:50%;background:var(--dark);display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:700;color:#fff;overflow:hidden;flex-shrink:0;">${avatarHtml(rawName, ag.avatar_url)}</div><div><div style="font-weight:600;font-size:15px;">${name}</div><div style="font-size:12px;color:var(--stone);">${title}${location ? ' · '+location : ''}</div><div style="font-size:11px;color:var(--stone);margin-top:1px;">⭐ ${rating} · ${sales} sales · ${experience}</div></div>`;
 
   // Real contact actions only -- a demo/placeholder agent with no real
   // user_id or phone correctly loses both buttons rather than showing a
@@ -1435,6 +1466,9 @@ window.resetSessionScopedCaches = resetSessionScopedCaches;
 // features just to satisfy one function's body, for no real cohesion gain.
 function updateProfileDisplay(){
   updateNavAuthButton();
+  // The Messages button's red unread count (message-badge.js) -- runs for
+  // sign-out too, so it clears.
+  watchMessageBadge();
   if(!window.currentUser) return;
   loadNotifications();
   const u = window.currentUser;
@@ -2629,7 +2663,7 @@ function openBlogArticle(id) {
     +'<div class="mb">'+bodyHtml
       +'<div style="border-top:1px solid var(--bdr);padding-top:16px;margin-top:8px;display:flex;gap:9px;">'
         +'<button class="btn bgo" onclick="openShareModal(\'buy1\')">📤 Share Article</button>'
-        +'<button class="btn bg" onclick="SP(\'alerts\');CM(\'m-blog\')">🔔 Set Property Alert</button>'
+        +'<button class="btn bg" onclick="SP(\'requests\');CM(\'m-blog\')">📝 Submit a Property Request</button>'
         +'<button class="btn bg" onclick="CM(\'m-blog\')">← Back to Blog</button>'
       +'</div>'
     +'</div>'
@@ -2939,8 +2973,17 @@ function openAddBuildingModal(){
   AB_TARGET_PROPERTY_ID = null; AB_TARGET_COUNTY = null; AB_TARGET_TOWN = null;
   AB_SAVE_LANDLORD_PROPERTY = false; AB_SUBMIT_PROPERTY_FOR_REVIEW = false;
   ['ab-title','ab-town','ab-desc'].forEach(function(id){ var el=document.getElementById(id); if(el) el.value=''; });
+  var ptypeSel = document.getElementById('ab-ptype'); if(ptypeSel) ptypeSel.value = '';
   var countySel = document.getElementById('ab-county'); if(countySel){ countySel.value=''; countySel.dispatchEvent(new Event('change')); }
   var titleEl = document.getElementById('ab-modal-title'); if(titleEl) titleEl.textContent = 'Add a Property';
+  // Reset the land-aware relabeling from any previous time this same modal
+  // was left in Land/Plot mode -- abTypeChanged() below re-applies it if the
+  // type this open actually defaults to is land (never is today, but keeps
+  // this correct if that default ever changes).
+  var eyebrow = document.getElementById('ab-details-eyebrow'); if(eyebrow) eyebrow.textContent = 'Property Details';
+  var titleLabel = document.getElementById('ab-title-label'); if(titleLabel) titleLabel.textContent = 'Property Name';
+  var unitsEyebrow = document.getElementById('ab-unittypes-eyebrow'); if(unitsEyebrow) unitsEyebrow.textContent = 'Unit Types';
+  var addBtn = document.getElementById('ab-addunit-btn'); if(addBtn) addBtn.style.display = '';
   var fields = document.getElementById('ab-building-fields'); if(fields) fields.style.display = '';
   var unitTypes = document.getElementById('ab-unit-types-section'); if(unitTypes) unitTypes.style.display = '';
   var addingTo = document.getElementById('ab-adding-to-label'); if(addingTo) addingTo.style.display = 'none';
@@ -3020,10 +3063,40 @@ window.openLandlordListPropertyModal = function(propertyId, title, county, town)
 };
 
 function abAddUnitType(){
-  AB_UNIT_TYPES.push({ id: AB_NEXT_ID++, unit_type:'', price:'', bedrooms:'', bathrooms:'1', size:'', features:'', deposit:'', unit_count:'', photos:[] });
+  AB_UNIT_TYPES.push({ id: AB_NEXT_ID++, unit_type:'', price:'', bedrooms:'', bathrooms:'1', size:'', features:'', deposit:'', unit_count:'', zoning:'', off_plan:false, photos:[] });
   abRenderUnitTypes();
 }
 window.abAddUnitType = abAddUnitType;
+
+// Switching Listing Type to Land/Plot reshapes this same modal into a
+// dedicated land form rather than a separate one: the generic multi-unit
+// "Unit Types" card becomes a single land-details card (price/size/zoning/
+// features/photos map onto the exact same unitListingBody() fields a normal
+// unit type already sends, so submitBuilding() needs no separate land
+// branch), the "+ Add Unit Type" control disappears (a plot is never
+// multi-unit), and the modal's own language swaps to match. Switching away
+// reverts all of it.
+function abTypeChanged(){
+  var isLand = (document.getElementById('ab-type')||{}).value === 'land';
+  var titleEl = document.getElementById('ab-modal-title');
+  // Not touched for Save Property / Add Unit Type(s) / List on Platform --
+  // those set their own fixed titles and land doesn't apply when adding to
+  // a building that already exists.
+  if(titleEl && !AB_TARGET_PROPERTY_ID && !AB_SAVE_LANDLORD_PROPERTY) titleEl.textContent = isLand ? 'Add Land Listing' : 'Add a Property';
+  var eyebrow = document.getElementById('ab-details-eyebrow'); if(eyebrow) eyebrow.textContent = isLand ? 'Land Details' : 'Property Details';
+  var titleLabel = document.getElementById('ab-title-label'); if(titleLabel) titleLabel.textContent = isLand ? 'Listing Title' : 'Property Name';
+  var unitsEyebrow = document.getElementById('ab-unittypes-eyebrow'); if(unitsEyebrow) unitsEyebrow.textContent = isLand ? 'Land Listing Details' : 'Unit Types';
+  var addBtn = document.getElementById('ab-addunit-btn'); if(addBtn) addBtn.style.display = isLand ? 'none' : '';
+  if(isLand){
+    // A plot is always exactly one card -- collapse down to the first one
+    // (keeping whatever was already typed into it) rather than letting a
+    // leftover multi-unit selection accidentally submit as a building.
+    if(AB_UNIT_TYPES.length > 1) AB_UNIT_TYPES = AB_UNIT_TYPES.slice(0, 1);
+    if(AB_UNIT_TYPES.length === 0) abAddUnitType();
+  }
+  abRenderUnitTypes();
+}
+window.abTypeChanged = abTypeChanged;
 
 function abRemoveUnitType(id){
   AB_UNIT_TYPES = AB_UNIT_TYPES.filter(function(u){ return u.id!==id; });
@@ -3051,8 +3124,28 @@ window.abHandlePhotos = abHandlePhotos;
 // every keystroke, so a full re-render here never fights an in-progress edit.
 function abRenderUnitTypes(){
   var el = document.getElementById('ab-unit-types'); if(!el) return;
+  var isLand = (document.getElementById('ab-type')||{}).value === 'land';
   var emptyMsg = document.getElementById('ab-unit-types-empty');
-  if(emptyMsg) emptyMsg.style.display = AB_UNIT_TYPES.length ? 'none' : '';
+  if(emptyMsg) emptyMsg.style.display = (isLand || AB_UNIT_TYPES.length) ? 'none' : '';
+  if(isLand){
+    el.innerHTML = AB_UNIT_TYPES.map(function(u){
+      return '<div style="background:var(--sur2);border:1px solid var(--bdr);border-radius:var(--r);padding:14px;">'
+        +'<div class="fg"><label class="fl">Asking Price (KES)</label><input class="fi" type="number" placeholder="e.g. 2500000" value="'+escapeHtml(u.price)+'" oninput="abUpdateUnitType('+u.id+',\'price\',this.value)"></div>'
+        +'<div class="fg"><label class="fl">Plot Size (acres)</label><input class="fi" placeholder="e.g. 0.125" value="'+escapeHtml(u.size)+'" oninput="abUpdateUnitType('+u.id+',\'size\',this.value)"></div>'
+        +'<div class="fg"><label class="fl">Land Use / Zoning</label><select class="fs" onchange="abUpdateUnitType('+u.id+',\'zoning\',this.value)">'
+          +'<option value=""'+(!u.zoning?' selected':'')+'>Select land use</option>'
+          +['Residential','Commercial','Agricultural','Mixed-use','Industrial'].map(function(v){ return '<option'+(u.zoning===v?' selected':'')+'>'+v+'</option>'; }).join('')
+        +'</select></div>'
+        +'<div class="fg"><label class="fl">Key Features (comma-separated)</label><input class="fi" placeholder="e.g. Ready Title Deed, Road Access, Electricity" value="'+escapeHtml(u.features)+'" oninput="abUpdateUnitType('+u.id+',\'features\',this.value)"></div>'
+        +'<div class="fg"><label class="fl">Photos (up to 10)</label>'
+          +'<input type="file" accept="image/*" multiple style="display:none;" id="ab-photo-input-'+u.id+'" onchange="abHandlePhotos('+u.id+',this.files)">'
+          +'<button class="btn bg" style="font-size:12px;" onclick="document.getElementById(\'ab-photo-input-'+u.id+'\').click()">📷 Choose Photos</button>'
+          +'<span style="font-size:11.5px;color:var(--stone);margin-left:8px;" id="ab-photo-count-'+u.id+'">'+u.photos.length+' photo'+(u.photos.length===1?'':'s')+'</span>'
+        +'</div>'
+      +'</div>';
+    }).join('');
+    return;
+  }
   el.innerHTML = AB_UNIT_TYPES.map(function(u){
     return '<div style="background:var(--sur2);border:1px solid var(--bdr);border-radius:var(--r);padding:14px;margin-bottom:10px;">'
       +'<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">'
@@ -3076,6 +3169,7 @@ function abRenderUnitTypes(){
         +'<div class="fg"><label class="fl">Size</label><input class="fi" placeholder="e.g. 120 m²" value="'+escapeHtml(u.size)+'" oninput="abUpdateUnitType('+u.id+',\'size\',this.value)"></div>'
         +'<div class="fg"><label class="fl">How many units</label><input class="fi" type="number" min="1" placeholder="e.g. 5" value="'+escapeHtml(u.unit_count)+'" oninput="abUpdateUnitType('+u.id+',\'unit_count\',this.value)"></div>'
       +'</div>'
+      +'<label style="display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--dark);margin-bottom:12px;cursor:pointer;"><input type="checkbox" '+(u.off_plan?'checked ':'')+'onchange="abUpdateUnitType('+u.id+',\'off_plan\',this.checked)"> This is an off-plan / pre-construction property</label>'
       +'<div class="fg"><label class="fl">Key Features (comma-separated)</label><input class="fi" placeholder="e.g. Swimming Pool, Generator, DSQ" value="'+escapeHtml(u.features)+'" oninput="abUpdateUnitType('+u.id+',\'features\',this.value)"></div>'
       +'<div class="fg"><label class="fl">Deposit (KES, rentals only — optional)</label><input class="fi" type="number" placeholder="leave blank to default to 2 months\' rent" value="'+escapeHtml(u.deposit)+'" oninput="abUpdateUnitType('+u.id+',\'deposit\',this.value)"></div>'
       +'<div class="fg"><label class="fl">Photos (up to 10)</label>'
@@ -3106,6 +3200,7 @@ async function submitBuilding(){
   var saveLandlordProperty = AB_SAVE_LANDLORD_PROPERTY;
   var title, county, town, description;
   var type = (document.getElementById('ab-type')||{}).value || 'rent';
+  var propertyType = (document.getElementById('ab-ptype')||{}).value || '';
   if(addingToExisting){
     county = AB_TARGET_COUNTY; town = AB_TARGET_TOWN;
   } else {
@@ -3135,8 +3230,11 @@ async function submitBuilding(){
       features: unit.features.trim() ? unit.features.split(',').map(function(f){return f.trim();}).filter(Boolean) : [],
       unit_count: unit.unit_count ? parseInt(unit.unit_count,10) : 1,
     };
+    if(propertyType) body.property_type = propertyType;
     if(type==='stay') body.nightly_rate = parseFloat(unit.price);
     if(type==='rent' && unit.deposit) body.deposit_amount = parseFloat(unit.deposit);
+    if(type==='land' && unit.zoning) body.zoning = unit.zoning;
+    if(type==='buy' && unit.off_plan) body.off_plan = true;
     if(propertyId){ body.property_id = propertyId; body.unit_type = unit.unit_type.trim(); }
     return body;
   }
@@ -3654,10 +3752,14 @@ window.getSavedListingsCount = function() { return SAVED_LISTING_IDS.size + wish
 
 // Filter chip toggle (called 47+ times on every filter bar)
 // Chips on #prop-filters mix location names in with property-type/status
-// labels; only the ones that are real county names can be honestly wired to
-// the real county= filter today -- the rest stay visual-only rather than
-// pretend to filter something the backend doesn't support yet.
+// labels -- property_type and verified are now real, backend-filterable
+// columns too (see GET /api/listings), so only "Off-plan" stays off this bar
+// entirely: off-plan only means anything for type='buy', and this bar is
+// shared with 'rent' mode via the Buy/Rent toggle.
 var PROP_FILTER_COUNTIES = ['Nairobi','Mombasa','Kisumu'];
+var PROP_FILTER_TYPES = ['Apartment','Villa','Townhouse'];
+var PROPERTY_TYPE_FILTER = null;
+var PROPERTY_VERIFIED_FILTER = false;
 
 function setF(el){
   var bar=el.closest('.fb');
@@ -3668,12 +3770,43 @@ function setF(el){
     var label = el.textContent.trim();
     var mode = document.getElementById('tg-buy').classList.contains('on') ? 'buy' : 'rent';
     PROPERTY_COUNTY_FILTER = PROP_FILTER_COUNTIES.indexOf(label)!==-1 ? label : null;
+    PROPERTY_TYPE_FILTER = PROP_FILTER_TYPES.indexOf(label)!==-1 ? label : null;
+    PROPERTY_VERIFIED_FILTER = label === 'Verified ✓';
     var path = '/for-'+(mode==='buy'?'sale':'rent')+(PROPERTY_COUNTY_FILTER?'/'+slugifyCounty(PROPERTY_COUNTY_FILTER):'');
     if(window.location.pathname!==path) window.history.pushState({id:'properties',mode:mode,county:PROPERTY_COUNTY_FILTER}, '', path);
     updatePageMeta('properties', {mode:mode, county:PROPERTY_COUNTY_FILTER});
-    loadRealProperties(mode, PROPERTY_COUNTY_FILTER);
+    loadRealProperties(mode, PROPERTY_COUNTY_FILTER, {property_type:PROPERTY_TYPE_FILTER, verified:PROPERTY_VERIFIED_FILTER});
   }
 }
+
+// Land's own filter bar, not generic setF() -- unlike Properties' quick bar,
+// every pill here is a real listings.zoning value (Land Use/Zoning on the Add
+// Land Listing form), so this can filter #g-land directly instead of just
+// toggling .on and doing nothing.
+function filterLand(el, zoning) {
+  var bar = el.closest('.fb');
+  if (bar) bar.querySelectorAll('.fc').forEach(function(c){ c.classList.remove('on'); });
+  el.classList.add('on');
+  loadListingsGrid('g-land', 'land', null, zoning ? {zoning:zoning} : null, 'land parcels');
+}
+window.filterLand = filterLand;
+
+// Agents' own filter bar, not generic setF() -- location is a real, derived
+// GET /api/agents filter (an agent's own live listings, not a self-declared
+// tag -- see server/routes/agents.js), and "Luxury" is a real price-tier
+// filter now too. "Top Rated" was deliberately dropped: the list is already
+// always sorted by rating by default, so it never represented a real choice.
+var AGENT_FILTER_COUNTIES = ['Nairobi','Mombasa','Kisumu','Nakuru'];
+function filterAgents(el){
+  var bar = el.closest('.fb');
+  if (bar) bar.querySelectorAll('.fc').forEach(function(c){ c.classList.remove('on'); });
+  el.classList.add('on');
+  var label = el.textContent.trim();
+  var extra = AGENT_FILTER_COUNTIES.indexOf(label)!==-1 ? {location:label}
+    : label === 'Luxury' ? {tier:'luxury'} : null;
+  renderAgents(extra);
+}
+window.filterAgents = filterAgents;
 
 // ── Browse by county directory (all 47 Kenya counties) ─────────────────────
 const COUNTY_DIRECTORY = [
@@ -3771,10 +3904,28 @@ window.expandHeroCountySearch = expandHeroCountySearch;
 // tested "one search shows all four categories" behavior. null means
 // unscoped until heroSetMode() is actually called by a real click.
 let HERO_MODE = null;
+// The search box's hint follows the scope, so the switch visibly does
+// something even before anything is typed.
+var HERO_SEARCH_HINTS = {
+  all:   'Search by location, property type…',
+  buy:   'Search homes for sale by area, town or county…',
+  rent:  'Search rentals by area, town or county…',
+  stays: 'Search stays and BnBs by area or town…',
+  land:  'Search land and plots by county or town…',
+};
 function heroSetMode(el, mode){
-  HERO_MODE = mode;
-  document.querySelectorAll('.hstab').forEach(function(t){ t.classList.remove('on'); });
-  if(el) el.classList.add('on');
+  HERO_MODE = mode || null;
+  document.querySelectorAll('.hstab').forEach(function(t){
+    var on = t === el;
+    t.classList.toggle('on', on);
+    t.setAttribute('aria-pressed', on ? 'true' : 'false');
+  });
+  var input = document.getElementById('hs');
+  if(!input) return;
+  input.placeholder = HERO_SEARCH_HINTS[HERO_MODE || 'all'];
+  // Something already typed: show results for the new scope straight away
+  // instead of waiting for another press of Search.
+  if(input.value.trim() && typeof window.doSearch === 'function') window.doSearch();
 }
 function getHeroMode(){ return HERO_MODE; }
 window.getHeroMode = getHeroMode;
@@ -3800,21 +3951,23 @@ function applyAdv(){
   var maxp = (document.getElementById('adv-maxp')||{}).value;
   var bedsSel = (document.getElementById('adv-beds')||{}).value;
   var beds = (bedsSel && bedsSel!=='Any') ? bedsSel.replace('+','') : null;
+  var propType = (document.getElementById('adv-type')||{}).value || null;
+  var offPlan = (document.getElementById('adv-offplan')||{}).checked || false;
   var path = '/for-'+(mode==='buy'?'sale':'rent')+(PROPERTY_COUNTY_FILTER?'/'+slugifyCounty(PROPERTY_COUNTY_FILTER):'');
   if(window.location.pathname!==path) window.history.pushState({id:'properties',mode:mode,county:PROPERTY_COUNTY_FILTER}, '', path);
   updatePageMeta('properties', {mode:mode, county:PROPERTY_COUNTY_FILTER});
   T('Filters applied ✓');
   var w=document.getElementById('adv-wrap');
   if(w) w.style.display='none';
-  loadRealProperties(mode, PROPERTY_COUNTY_FILTER, {min_price:minp, max_price:maxp, beds:beds});
+  loadRealProperties(mode, PROPERTY_COUNTY_FILTER, {min_price:minp, max_price:maxp, beds:beds, property_type:propType, off_plan:offPlan});
 }
 
 // Clear advanced filters
 function clearAdv(){
-  ['adv-minp','adv-maxp','adv-avail'].forEach(function(id){
+  ['adv-minp','adv-maxp'].forEach(function(id){
     var e=document.getElementById(id);if(e)e.value='';
   });
-  ['adv-type','adv-beds','adv-loc','adv-src','adv-am','adv-near'].forEach(function(id){
+  ['adv-type','adv-beds','adv-loc'].forEach(function(id){
     var e=document.getElementById(id);if(e){
       e.selectedIndex=0;
       // selectedIndex doesn't fire 'change' on its own -- adv-loc's typeahead
@@ -3824,6 +3977,7 @@ function clearAdv(){
       e.dispatchEvent(new Event('change'));
     }
   });
+  var offPlanEl = document.getElementById('adv-offplan'); if(offPlanEl) offPlanEl.checked = false;
   T('Filters cleared');
   PROPERTY_COUNTY_FILTER = null;
   var mode = document.getElementById('tg-buy').classList.contains('on') ? 'buy' : 'rent';
@@ -4170,11 +4324,16 @@ function setStaysTab(tab) {
   if (tab === 'corporate')    loadListingsGrid('g-corporate-stays', 'stay', null, null, 'corporate stays');
 }
 
+// 'all'/'budget' aren't real stay_vibe values -- 'budget' ("Under 10K/night")
+// is its own real, separate filter (nightly_rate, kept equal to price for
+// every stay listing at creation time), not a vibe at all; bundling it in
+// with the vibe pills is what made it look fake even though the underlying
+// field has always been real.
 function filterStays(el, cat) {
   document.querySelectorAll('.stays-page .fb .fc, #stays .fb .fc').forEach(f => f.classList.remove('on'));
   el.classList.add('on');
-  // Visual only -- no DB field backs these mood categories against real
-  // type='stay' listings, so unlike Buy/Rent this must NOT touch #g-stays.
+  var extra = (cat === 'budget') ? {max_price:10000} : (cat && cat !== 'all') ? {stay_vibe:cat} : null;
+  loadListingsGrid('g-stays', 'stay', null, extra, 'stays');
 }
 
 function renderDestinations() {

@@ -26,7 +26,7 @@ test.describe('real service booking lifecycle', () => {
     const providerName = `Real Flow Provider ${stamp}`;
     const providerReg = await request.post('/api/auth/register', {
       data: {
-        name: providerName, email: `real_flow_provider_${stamp}@example.com`, password: 'Omari9!Falcon2', phone: '0700222333', role: 'provider',
+        name: providerName, email: `real_flow_provider_${stamp}@example.com`, password: 'Omari9!Falcon2', terms_accepted: true, phone: '0700222333', role: 'provider',
         skills: ['plumbing'], hourly_rate: 1000, location: 'Nairobi',
       },
     }).then(r => r.json());
@@ -34,7 +34,7 @@ test.describe('real service booking lifecycle', () => {
     const { id: providerId } = await db('service_providers').where({ user_id: providerReg.user.id }).first();
 
     const customerReg = await request.post('/api/auth/register', {
-      data: { name: 'Real Flow Customer', email: `real_flow_customer_${stamp}@example.com`, password: 'Omari9!Falcon2', phone: '0700222444', role: 'buyer' },
+      data: { name: 'Real Flow Customer', email: `real_flow_customer_${stamp}@example.com`, password: 'Omari9!Falcon2', terms_accepted: true, phone: '0700222444', role: 'buyer' },
     }).then(r => r.json());
 
     // ── Customer: request the service via the real UI, not a direct API call ──

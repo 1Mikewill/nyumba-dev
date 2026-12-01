@@ -34,7 +34,7 @@ describe('POST /api/auth/register -- email format validation', () => {
     'user+tag@example.com',
   ])('accepts a well-formed email like %s', async (email) => {
     const res = await request(app).post('/api/auth/register')
-      .send({ name: 'Test User', email, password: 'Omari9!Falcon2' });
+      .send({ name: 'Test User', email, password: 'Omari9!Falcon2', terms_accepted: true });
     expect(res.status).toBe(201);
     expect(res.body.user.email).toBe(email);
   });
@@ -59,7 +59,7 @@ describe('POST /api/auth/register -- role validation', () => {
     'accepts role=%s', async (role) => {
       const email = `role_test_${role}@example.com`;
       const res = await request(app).post('/api/auth/register')
-        .send({ name: 'Role Test', email, password: 'Omari9!Falcon2', role, phone: '0700111222' });
+        .send({ name: 'Role Test', email, password: 'Omari9!Falcon2', role, phone: '0700111222', terms_accepted: true });
       expect(res.status).toBe(201);
       expect(res.body.user.role).toBe(role);
     },
@@ -95,7 +95,7 @@ describe('POST /api/auth/register -- credible-email checks', () => {
 
   it('accepts a well-formed email when DNS confirms its mail service', async () => {
     const res = await request(app).post('/api/auth/register')
-      .send({ name: 'Test User', email: 'someone@gmail.com', password: 'Omari9!Falcon2' });
+      .send({ name: 'Test User', email: 'someone@gmail.com', password: 'Omari9!Falcon2', terms_accepted: true });
     expect(res.status).toBe(201);
   });
 
@@ -122,7 +122,7 @@ describe('POST /api/auth/register -- password length', () => {
 
   it('accepts an 8-character password', async () => {
     const res = await request(app).post('/api/auth/register')
-      .send({ name: 'Test User', email: 'okpw@example.com', password: 'Nairobi1' });
+      .send({ name: 'Test User', email: 'okpw@example.com', password: 'Nairobi1', terms_accepted: true });
     expect(res.status).toBe(201);
   });
 
@@ -146,7 +146,7 @@ describe('POST /api/auth/register -- password length', () => {
 describe('POST /api/auth/register -- phone format validation', () => {
   it('registers fine with no phone at all (optional for non-provider roles)', async () => {
     const res = await request(app).post('/api/auth/register')
-      .send({ name: 'Test User', email: 'nophone@example.com', password: 'Omari9!Falcon2' });
+      .send({ name: 'Test User', email: 'nophone@example.com', password: 'Omari9!Falcon2', terms_accepted: true });
     expect(res.status).toBe(201);
   });
 
@@ -161,7 +161,7 @@ describe('POST /api/auth/register -- phone format validation', () => {
 
   it('accepts a well-formed local-format phone and stores it', async () => {
     const res = await request(app).post('/api/auth/register')
-      .send({ name: 'Test User', email: 'goodphone@example.com', phone: '0712345678', password: 'Omari9!Falcon2' });
+      .send({ name: 'Test User', email: 'goodphone@example.com', phone: '0712345678', password: 'Omari9!Falcon2', terms_accepted: true });
     expect(res.status).toBe(201);
     expect(res.body.user.phone).toBe('0712345678');
   });
@@ -173,6 +173,34 @@ describe('POST /api/auth/register -- phone format validation', () => {
     });
     expect(res.status).toBe(400);
     expect(res.body.error).toMatch(/valid Kenyan phone/);
+  });
+});
+
+describe('POST /api/auth/register -- terms acceptance', () => {
+  it('rejects registration without terms_accepted and creates no user', async () => {
+    const res = await request(app).post('/api/auth/register')
+      .send({ name: 'Test User', email: 'noterms@example.com', password: 'Omari9!Falcon2' });
+    expect(res.status).toBe(400);
+    expect(res.body.error).toMatch(/accept the Terms/i);
+    const row = await db('users').where({ email: 'noterms@example.com' }).first();
+    expect(row).toBeUndefined();
+  });
+
+  it('rejects registration when terms_accepted is explicitly false', async () => {
+    const res = await request(app).post('/api/auth/register')
+      .send({ name: 'Test User', email: 'falseterms@example.com', password: 'Omari9!Falcon2', terms_accepted: false });
+    expect(res.status).toBe(400);
+    expect(res.body.error).toMatch(/accept the Terms/i);
+    const row = await db('users').where({ email: 'falseterms@example.com' }).first();
+    expect(row).toBeUndefined();
+  });
+
+  it('accepts registration with terms_accepted: true and records a terms_accepted_at timestamp', async () => {
+    const res = await request(app).post('/api/auth/register')
+      .send({ name: 'Test User', email: 'yesterms@example.com', password: 'Omari9!Falcon2', terms_accepted: true });
+    expect(res.status).toBe(201);
+    const row = await db('users').where({ email: 'yesterms@example.com' }).first();
+    expect(row.terms_accepted_at).toBeTruthy();
   });
 });
 

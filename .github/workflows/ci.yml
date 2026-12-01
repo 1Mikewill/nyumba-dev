@@ -80,6 +80,14 @@ jobs:
       # test.skip() guard, kept in place as a fallback if this secret is
       # ever unset rather than relied on being present.
       VITE_GOOGLE_MAPS_KEY: ${{ secrets.VITE_GOOGLE_MAPS_KEY }}
+      # A Client ID isn't secret (it ships in the client-side sign-in button
+      # itself), so a placeholder is fine here -- tests/auth-google.test.js
+      # mocks the whole OAuth2Client class, so the real value is never used
+      # for actual verification. It only needs to be a truthy string so
+      # server/routes/auth.js's googleClient is non-null and POST
+      # /api/auth/google doesn't short-circuit to its "not configured" 503
+      # before ever reaching the mock.
+      GOOGLE_CLIENT_ID: ci-test-google-client-id
 
     steps:
       - uses: actions/checkout@v7

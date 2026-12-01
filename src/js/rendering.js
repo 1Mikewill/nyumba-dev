@@ -22,6 +22,20 @@ export function safeAssetUrl(value) {
   return '';
 }
 
+// A resized copy of one of our Cloudinary uploads, asked for at delivery time
+// (e.g. 'c_fill,w_240,h_240,q_auto,f_auto') instead of downloading the full
+// stored photo. Anything that isn't a plain Cloudinary upload URL -- including
+// one that already carries a transformation -- comes back unchanged (after the
+// same safety check as safeAssetUrl), so it's safe to call on any photo URL.
+export function cloudinarySized(url, transform) {
+  const safe = safeAssetUrl(url);
+  const match = safe.match(/^(https:\/\/res\.cloudinary\.com\/[^/]+\/image\/upload\/)(.+)$/);
+  if (!match) return safe;
+  const first = match[2].split('/')[0];
+  if (first.split(',').every(part => /^[a-z]{1,3}_[^/]*$/.test(part))) return safe;
+  return match[1] + transform + '/' + match[2];
+}
+
 export function safeInteger(value) {
   const numeric = Number(value);
   return Number.isSafeInteger(numeric) && numeric >= 0 ? numeric : null;
@@ -40,6 +54,18 @@ export function escapeInlineHandlerValue(value) {
 export function avatarHtml(name, url, sizeStyle = 'width:100%;height:100%;') {
   const src = safeAssetUrl(url);
   if (src) return `<img src="${escapeHtml(src)}" alt="" style="${sizeStyle}object-fit:cover;border-radius:50%;display:block;">`;
-  const initials = (String(name || '').trim().split(/\s+/).map(w => w[0]).join('').slice(0, 2) || 'U').toUpperCase();
-  return escapeHtml(initials);
+  return escapeHtml(initialsOf(name));
+}
+
+function initialsOf(name) {
+  return (String(name || '').trim().split(/\s+/).map(w => w[0]).join('').slice(0, 2) || 'U').toUpperCase();
+}
+
+// The same photo-or-initials choice for the tall photo tile on the agent and
+// provider cards (.pro-tile in main.css): the photo fills the tile edge to
+// edge instead of being cropped to a circle.
+export function photoTileHtml(name, url) {
+  const src = safeAssetUrl(url);
+  if (src) return `<img src="${escapeHtml(src)}" alt="" loading="lazy" decoding="async">`;
+  return escapeHtml(initialsOf(name));
 }

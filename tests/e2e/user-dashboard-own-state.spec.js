@@ -41,7 +41,7 @@ test.describe('buyer dashboard surfaces the signed-in user\'s own state', () => 
     const buyer = await request.post('/api/auth/register', {
       data: {
         name: 'Dashboard Spec Buyer', email: `dash_buyer_${stamp}@example.com`,
-        password: 'Omari9!Falcon2', phone: '0700333222', role: 'buyer',
+        password: 'Omari9!Falcon2', terms_accepted: true, phone: '0700333222', role: 'buyer',
       },
     }).then(r => r.json());
 
@@ -92,7 +92,7 @@ test.describe('buyer dashboard surfaces the signed-in user\'s own state', () => 
     const buyer = await request.post('/api/auth/register', {
       data: {
         name: 'Dashboard Empty Buyer', email: `dash_empty_${stamp}@example.com`,
-        password: 'Omari9!Falcon2', phone: '0700333444', role: 'buyer',
+        password: 'Omari9!Falcon2', terms_accepted: true, phone: '0700333444', role: 'buyer',
       },
     }).then(r => r.json());
 
@@ -139,7 +139,7 @@ test.describe('buyer dashboard renders real listing data, not placeholders', () 
     const buyer = await request.post('/api/auth/register', {
       data: {
         name: 'Photo Spec Buyer', email: `photo_buyer_${stamp}@example.com`,
-        password: 'Omari9!Falcon2', phone: '0700444222', role: 'buyer',
+        password: 'Omari9!Falcon2', terms_accepted: true, phone: '0700444222', role: 'buyer',
       },
     }).then(r => r.json());
 
@@ -178,7 +178,7 @@ test.describe('buyer dashboard renders real listing data, not placeholders', () 
     const buyer = await request.post('/api/auth/register', {
       data: {
         name: 'RV Spec Buyer', email: `rv_buyer_${stamp}@example.com`,
-        password: 'Omari9!Falcon2', phone: '0700555222', role: 'buyer',
+        password: 'Omari9!Falcon2', terms_accepted: true, phone: '0700555222', role: 'buyer',
       },
     }).then(r => r.json());
 

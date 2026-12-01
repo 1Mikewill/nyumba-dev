@@ -37,7 +37,7 @@ router.get('/listings', async (req, res) => {
       // returns -- a real listing's actual ✓ Verified badge would never have
       // shown correctly for anything fetched through this endpoint.
       .select(
-        'l.*', 'u.name as agent_name', 'u.phone as agent_phone', 'u.role as agent_role',
+        'l.*', 'u.name as agent_name', 'u.phone as agent_phone', 'u.role as agent_role', 'u.avatar_url as agent_avatar_url',
         'sl.stay_category', 'sl.weekly_rate', 'sl.monthly_rate',
         'sl.target_guest', 'sl.min_nights', 'sl.max_nights',
         'sl.wifi_speed_mbps', 'sl.no_cleaning_fee_monthly',
@@ -73,9 +73,13 @@ router.get('/listings', async (req, res) => {
 // POST /api/stays/ext/listings/:listing_id — add stay metadata to a listing
 router.post('/listings/:listing_id', requireAuth, requireRole('agent','landlord','host','admin'), async (req, res) => {
   try {
-    const { stay_category = 'short', weekly_rate, monthly_rate, target_guest,
+    const { weekly_rate, monthly_rate, target_guest,
             min_nights = 1, max_nights = 90, wifi_speed_mbps,
             no_cleaning_fee_monthly = true } = req.body;
+    // Derived from the host's own min/max-nights policy rather than a
+    // separate self-picked label -- the two could otherwise disagree (e.g.
+    // "short" picked while max_nights is still the 90-day default).
+    const stay_category = max_nights <= 6 ? 'short' : max_nights <= 30 ? 'medium' : 'long';
 
     const listing = await db('listings').where({ id: req.params.listing_id }).first();
     if (!listing) return res.status(404).json({ error: 'Listing not found' });

@@ -8,6 +8,7 @@ import { db } from '../db.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { reportError } from '../errors.js';
 import { geocodePlace } from './geocode.js';
+import { deriveStayVibe } from '../stayVibe.js';
 
 const router = Router();
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -64,7 +65,7 @@ const uploadVerificationDoc = multer({
 // GET /api/listings
 router.get('/', async (req, res) => {
   try {
-    const { type, county, min_price, max_price, beds, q, featured, building_id, limit = 50, offset = 0 } = req.query;
+    const { type, county, min_price, max_price, beds, zoning, property_type, verified, off_plan, stay_vibe, q, featured, building_id, limit = 50, offset = 0 } = req.query;
     // Left join, not inner: property_id is null for every standalone listing
     // (the overwhelming majority today), and an inner join would silently
     // drop them from every search result. building_id is this filter's own
@@ -82,6 +83,11 @@ router.get('/', async (req, res) => {
     if (min_price)    query = query.where('l.price', '>=', Number(min_price));
     if (max_price)    query = query.where('l.price', '<=', Number(max_price));
     if (beds)         query = query.where('l.bedrooms', '>=', Number(beds));
+    if (zoning)       query = query.where('l.zoning', zoning);
+    if (property_type) query = query.where('l.property_type', property_type);
+    if (verified === 'true') query = query.where('l.verified', true);
+    if (off_plan === 'true') query = query.where('l.off_plan', true);
+    if (stay_vibe)    query = query.where('l.stay_vibe', stay_vibe);
     if (featured)     query = query.where('l.featured', true);
     if (building_id)  query = query.where('l.property_id', building_id);
     if (q) {
@@ -91,7 +97,7 @@ router.get('/', async (req, res) => {
     const total = await query.clone().count('l.id as count').first();
     const rows  = await query.clone()
       .orderBy('l.created_at', 'desc').limit(Number(limit)).offset(Number(offset))
-      .select('l.*', 'u.name as agent_name', 'u.phone as agent_phone', 'u.role as agent_role',
+      .select('l.*', 'u.name as agent_name', 'u.phone as agent_phone', 'u.role as agent_role', 'u.avatar_url as agent_avatar_url',
         'pr.title as building_title', 'pr.cover_photo as building_cover_photo');
     res.json({ total: total.count, data: rows });
   } catch (err) { reportError(err, { route: 'GET /api/listings', userId: req.user?.id }); res.status(500).json({ error: err.message }); }
@@ -140,9 +146,9 @@ router.get('/:id', async (req, res) => {
 // real listings under their building, same as a landlord's units)
 router.post('/', requireAuth, requireRole('agent','landlord','host','admin'), async (req, res) => {
   try {
-    const { title, type, county, town, area, price, price_unit, bedrooms, bathrooms,
+    const { title, type, property_type, county, town, area, price, price_unit, bedrooms, bathrooms,
             size, description, features, zoning, nightly_rate, cleaning_fee, deposit_amount,
-            property_id, unit_type, unit_count } = req.body;
+            property_id, unit_type, unit_count, off_plan } = req.body;
     if (!title || !type || !county || !town || !price) {
       return res.status(400).json({ error: 'title, type, county, town, price required' });
     }
@@ -162,11 +168,15 @@ router.post('/', requireAuth, requireRole('agent','landlord','host','admin'), as
     let geo = null;
     try { geo = await geocodePlace([area, town, county].filter(Boolean).join(', ')); } catch (e) { /* leave lat/lng null */ }
     const [{ id }] = await db('listings').insert({
-      slug, title, type, county, town, area, price, price_unit,
+      slug, title, type, property_type: property_type || null, county, town, area, price, price_unit,
       bedrooms, bathrooms, size, description,
       features: JSON.stringify(features || []),
       zoning, nightly_rate, cleaning_fee,
       deposit_amount: type === 'rent' ? deposit_amount : null,
+      off_plan: type === 'buy' ? !!off_plan : false,
+      // Derived from county server-side, never accepted from the client --
+      // see server/stayVibe.js for why this isn't a host-picked field.
+      stay_vibe: type === 'stay' ? deriveStayVibe(county) : null,
       property_id: property_id || null, unit_type: unit_type || null, unit_count: unit_count || null,
       lat: geo?.lat ?? null, lng: geo?.lng ?? null,
       agent_id: req.user.id, status: 'pending',

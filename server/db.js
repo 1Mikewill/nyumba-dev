@@ -28,6 +28,13 @@ export async function initDB() {
   if (await has('users') && !await db.schema.hasColumn('users', 'provider')) {
     await db.schema.alterTable('users', t => { t.string('provider').defaultTo('local'); });
   }
+  // Records when a user actually accepted the Terms of Service / Privacy
+  // Policy, instead of just implying it in page text. Null for accounts
+  // created before this was enforced -- this is a going-forward record, not
+  // a retroactive claim about consent nobody actually gave.
+  if (await has('users') && !await db.schema.hasColumn('users', 'terms_accepted_at')) {
+    await db.schema.alterTable('users', t => { t.timestamp('terms_accepted_at'); });
+  }
   // token_version enables real JWT revocation -- bumping it (e.g. on password
   // reset) invalidates every token issued before that point immediately,
   // rather than waiting out the full 7-day expiry.
@@ -178,6 +185,21 @@ export async function initDB() {
     await db.schema.alterTable('listings', t => {
       t.integer('property_id'); t.string('unit_type'); t.integer('unit_count');
     });
+  }
+
+  // Lets a for-sale listing be marked as off-plan / pre-construction -- the
+  // Properties page's "Listing Source" filter used to offer this as a choice
+  // with nothing behind it (no column, nothing on the creation form ever set
+  // it), so it could never match a real listing.
+  if (await has('listings') && !await db.schema.hasColumn('listings', 'off_plan')) {
+    await db.schema.alterTable('listings', t => { t.boolean('off_plan').notNullable().defaultTo(false); });
+  }
+
+  // Browse Stays' mood pills (Beachfront/Safari/Mountain/City/Lakeside) used
+  // to be purely decorative -- no column backed them. Derived automatically
+  // from county at creation time (server/stayVibe.js), never host-picked.
+  if (await has('listings') && !await db.schema.hasColumn('listings', 'stay_vibe')) {
+    await db.schema.alterTable('listings', t => { t.string('stay_vibe'); });
   }
 
   // A host's bookable extras (Sawela Resort's Spa, Go-Karting, a Conference
@@ -690,6 +712,22 @@ export async function initExtendedDB() {
     t.timestamps(true, true);
   });
 
+  // A provider's work portfolio: photos of past jobs (uploaded to Cloudinary
+  // and AI-moderated, like profile photos) and links to videos of their work
+  // on TikTok, YouTube or Instagram -- linked, never hosted. See
+  // server/routes/provider-portfolio.js. Shown publicly only for verified
+  // providers, the same as their card.
+  if (!await has('provider_portfolio')) await db.schema.createTable('provider_portfolio', t => {
+    t.increments('id');
+    t.integer('provider_id').notNullable().index();
+    t.string('kind').notNullable(); // 'photo' | 'video_link'
+    t.string('url', 600).notNullable();
+    t.string('public_id', 255); // Cloudinary id, photos only -- used to delete the stored copy
+    t.string('platform', 20); // 'tiktok' | 'youtube' | 'instagram', video links only
+    t.string('caption', 140);
+    t.timestamps(true, true);
+  });
+
   // Services bookings
   if (!await has('service_bookings')) await db.schema.createTable('service_bookings', t => {
     t.increments('id');
@@ -950,6 +988,13 @@ export async function initExtendedDB() {
     t.integer('file_size');
     t.timestamps(true, true);
   });
+
+  // Set each time a document is emailed to tenants (POST /documents/:id/send)
+  // -- just enough for the landlord portal to show "Sent <date>", not a
+  // full per-tenant delivery-audit trail.
+  if (await has('documents') && !await db.schema.hasColumn('documents', 'last_broadcast_at')) {
+    await db.schema.alterTable('documents', t => { t.timestamp('last_broadcast_at'); });
+  }
 
   // Notification preferences -- one row per user, created lazily on first
   // save. Originally landlord-only (WI-34, hence the table's original name),

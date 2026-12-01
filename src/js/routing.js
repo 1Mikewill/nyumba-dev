@@ -105,3 +105,31 @@ export var ROLE_DASHBOARD_LABELS = {
 export function dashboardLabelForRole(role){
   return ROLE_DASHBOARD_LABELS[role] || 'Buyer Dashboard';
 }
+
+// Account type per role, for messages that name the signed-in user's role.
+// Same role set as ROLE_DASHBOARD_PAGES.
+export var ROLE_ACCOUNT_NAMES = {
+  buyer: 'Buyer', agent: 'Agent', landlord: 'Landlord',
+  host: 'Host', provider: 'Service Provider', admin: 'Admin',
+};
+
+// What a marketing "Get Started as <role>" entry point (the homepage's
+// "Who OMARI is for" cards) does for whoever clicks it:
+//   - a guest goes to signup with that role preselected;
+//   - someone already signed in with that role goes to their own dashboard;
+//   - anyone signed in with a different role is told they don't have access
+//     to that dashboard and stays where they are.
+// The third case used to fall through to signup, which SP() bounces a
+// signed-in user away from to their OWN dashboard -- so an agent clicking
+// "Get Started as a Host" landed in the Agent CRM, which read as the button
+// being broken rather than as "this isn't your role".
+export function personaEntryAction(targetRole, currentUser){
+  if(!currentUser) return { action: 'signup' };
+  if(currentUser.role === targetRole) return { action: 'dashboard', page: dashboardPageForRole(targetRole) };
+  var dashboard = ROLE_DASHBOARD_LABELS[targetRole] || 'that dashboard';
+  var account = ROLE_ACCOUNT_NAMES[currentUser.role];
+  return {
+    action: 'deny',
+    message: (account ? 'Your ' + account + ' account' : 'Your account') + " doesn't have access to the " + dashboard + '.',
+  };
+}

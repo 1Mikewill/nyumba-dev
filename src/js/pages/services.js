@@ -14,6 +14,20 @@
 
 import { skillsByCategory } from '../service-skills.js';
 
+// Providers tab's location filter -- matches sp.location exactly (GET
+// /api/services/market/providers already supports this param; it just had
+// no UI control anywhere). Kept as a plain list here rather than a shared
+// module, same as every other county dropdown in this codebase (ab-county,
+// adv-loc, su-agent-county) -- none of them share one either.
+const COUNTY_NAMES = [
+  'Baringo','Bomet','Bungoma','Busia','Elgeyo-Marakwet','Embu','Garissa','Homa Bay','Isiolo',
+  'Kajiado','Kakamega','Kericho','Kiambu','Kilifi','Kirinyaga','Kisii','Kisumu','Kitui','Kwale',
+  'Laikipia','Lamu','Machakos','Makueni','Mandera','Marsabit','Meru','Migori','Mombasa',
+  "Murang'a",'Nairobi','Nakuru','Nandi','Narok','Nyamira','Nyandarua','Nyeri','Samburu','Siaya',
+  'Taita-Taveta','Tana River','Tharaka-Nithi','Trans-Nzoia','Turkana','Uasin Gishu','Vihiga',
+  'Wajir','West Pokot',
+];
+
 // Providers tab's skill dropdown, grouped into <optgroup>s -- this used to
 // be a hand-typed flat list of the same 27 values service-skills.js now
 // owns, which meant two independently-maintained copies that could already
@@ -111,11 +125,15 @@ export function renderServicesPage() {
       <select class="fi" id="prov-skill-filter" style="font-size:13px;" onchange="filterProvidersBySkill(this.value)">
         ${provSkillOptionsHtml()}
       </select>
+      <select class="fi" id="prov-location-filter" style="font-size:13px;" onchange="filterProvidersByLocation(this.value)">
+        <option value="">Any Location</option>
+        ${COUNTY_NAMES.map(c => `<option>${c}</option>`).join('')}
+      </select>
       <label style="display:flex;align-items:center;gap:6px;font-size:12.5px;cursor:pointer;">
         <input type="checkbox" id="top-pro-only" onchange="filterTopPros(this.checked)"> Top Pro only
       </label>
     </div>
-    <div id="g-provs" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:16px;"></div>
+    <div id="g-provs" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:16px;"></div>
   </div>
 
   <!-- MY BOOKINGS TAB -->

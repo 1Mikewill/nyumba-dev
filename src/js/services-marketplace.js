@@ -215,7 +215,7 @@
 // sees the previous person's search text or category filter still applied
 // the moment they open Services.
 
-import { avatarHtml } from './rendering.js';
+import { avatarHtml, photoTileHtml, safeAssetUrl, cloudinarySized } from './rendering.js';
 import {
   T, OM2, CM, navigate, normalizeKenyanPhone,
   setSvcTab, getPendingEmergencyBooking, setPendingEmergencyBooking,
@@ -232,12 +232,12 @@ import { startProviderConversation } from './messages.js';
 // SERVICES MARKETPLACE — Providers, Bookings, Emergency
 // ══════════════════════════════════════════════════════════════
 
-// PROV_FILTERS tracks the current search/skill/top-pro state so the three
+// PROV_FILTERS tracks the current search/skill/location/top-pro state so the
 // filter controls compose (e.g. "top pro" + a skill) instead of each one
 // clobbering the others, then re-queries the real backend -- this directory
 // used to filter a static MOCK_PROVIDERS array client-side; GET
 // /api/services/market/providers already supports all of these server-side.
-let PROV_FILTERS = { q: '', skill: '', top_pro: false };
+let PROV_FILTERS = { q: '', skill: '', location: '', top_pro: false };
 
 // The "Book a Service" tab's category-chip filter. See this file's header
 // comment for why the old early-in-app.js declaration workaround (needed to
@@ -269,6 +269,7 @@ export async function loadProviders() {
     const qs = new URLSearchParams();
     if (PROV_FILTERS.q) qs.set('q', PROV_FILTERS.q);
     if (PROV_FILTERS.skill) qs.set('skill', PROV_FILTERS.skill);
+    if (PROV_FILTERS.location) qs.set('location', PROV_FILTERS.location);
     if (PROV_FILTERS.top_pro) qs.set('top_pro', 'true');
     const res = await fetch('/api/services/market/providers?' + qs.toString());
     const providers = res.ok ? await res.json() : [];
@@ -324,34 +325,131 @@ export function renderProviders(providers, targetId) {
     };
     const messageButton = Number.isSafeInteger(providerId) && providerId > 0
       && Number.isSafeInteger(providerUserId) && providerUserId > 0
-      ? `<button class="btn bg" style="flex:1;justify-content:center;font-size:12px;" onclick='startProviderConversation(${providerId},${providerUserId},${JSON.stringify(encodeURIComponent(raw.name || '').replace(/'/g, '%27'))})'>Message</button>`
+      ? `<button class="btn bg" onclick='startProviderConversation(${providerId},${providerUserId},${JSON.stringify(encodeURIComponent(raw.name || '').replace(/'/g, '%27'))})'>Message</button>`
+      : '';
+    // Why this provider can or can't be booked right now -- the server
+    // refuses the booking in the same two cases (services_market.js).
+    const unavailable = raw.available === false;
+    const busy = !unavailable && !!raw.busy;
+    const status = unavailable ? { cls: 'pro-pill-off', label: 'Not available' }
+      : busy ? { cls: 'pro-pill-busy', label: 'Booked' }
+      : { cls: 'pro-pill-on', label: 'Available' };
+    const bookButton = unavailable
+      ? `<button class="btn bp" disabled title="${p.name} isn't taking new jobs right now">Not available</button>`
+      : busy
+        ? `<button class="btn bp" disabled title="${p.name} is on another job until it's complete">Booked</button>`
+        : `<button class="btn bp" onclick='bookProvider(${JSON.stringify(raw).replace(/'/g,"&#39;")})'>Book Now</button>`;
+    // Their work portfolio (photos of past jobs, links to videos), opened in
+    // a gallery -- only shown once there's something in it.
+    const workSummary = portfolioSummary(Number(raw.portfolio_photos) || 0, Number(raw.portfolio_videos) || 0);
+    const workButton = workSummary && Number.isSafeInteger(providerId) && providerId > 0
+      ? `<button type="button" class="pro-work" onclick="openProviderPortfolio(${providerId})">📷 See my work <span>${workSummary}</span></button>`
       : '';
     return `
-    <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:16px;">
-      <div style="display:flex;align-items:center;gap:12px;margin-bottom:12px;">
-        <div style="width:48px;height:48px;border-radius:50%;background:#2A9D8F;display:flex;align-items:center;justify-content:center;font-size:16px;font-weight:700;color:#fff;flex-shrink:0;">${avatarHtml(raw.name, raw.avatar_url)}</div>
-        <div style="flex:1;">
-          <div style="font-size:13.5px;font-weight:700;">${p.name}</div>
-          <div style="font-size:12px;color:var(--stone);">${p.skills.join(', ')}${p.location ? ' · '+p.location : ''}</div>
-          <div style="font-size:12px;">⭐ ${Number(p.rating||0).toFixed(1)} · ${p.jobs_completed||0} jobs</div>
-          ${raw.avatar_url && raw.user_id ? `<div style="margin-top:4px;"><span role="button" style="font-size:11px;color:var(--stone);text-decoration:underline;cursor:pointer;" onclick="reportProfilePhoto(${Number(raw.user_id)})">Report photo</span></div>` : ''}
+    <div class="pro-card${unavailable || busy ? ' pro-card-unbookable' : ''}" data-provider-id="${Number.isSafeInteger(providerId) ? providerId : ''}">
+      <div class="pro-head">
+        <div class="pro-tile pro-tile-provider">${photoTileHtml(raw.name, raw.avatar_url)}</div>
+        <div class="pro-info">
+          <div class="pro-name">${p.name}</div>
+          <div class="pro-sub">${p.skills.join(', ')}${p.location ? ' · '+p.location : ''}</div>
+          <div class="pro-meta">⭐ ${Number(p.rating||0).toFixed(1)} · ${p.jobs_completed||0} jobs</div>
+          ${workButton}
+          ${p.top_pro ? '<div class="pro-badge">TOP PRO</div>' : ''}
+          ${raw.avatar_url && raw.user_id ? `<span role="button" class="pro-report" onclick="reportProfilePhoto(${Number(raw.user_id)})">Report photo</span>` : ''}
         </div>
-        ${p.top_pro ? '<div style="font-size:10px;background:#C8A84B;color:#fff;padding:3px 8px;border-radius:8px;font-weight:700;align-self:flex-start;">TOP PRO</div>' : ''}
       </div>
-      ${p.bio ? `<div style="font-size:12px;color:var(--stone);margin-bottom:12px;line-height:1.5;">${p.bio}</div>` : ''}
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;font-size:12.5px;">
-        <span style="color:var(--stone);">From KES ${Number(p.hourly_rate||0).toLocaleString()}/hr</span>
-        <span style="color:${p.available?'#2A9D8F':'#E63946'};font-weight:600;">${p.available?'✓ Available':'Busy'}</span>
+      ${p.bio ? `<div class="pro-bio">${p.bio}</div>` : ''}
+      <div class="pro-row">
+        <span class="pro-rate">From KES ${Number(p.hourly_rate||0).toLocaleString()}/hr</span>
+        <span class="pro-pill ${status.cls}">${status.label}</span>
       </div>
-      <div style="display:flex;gap:7px;">
+      <div class="pro-actions">
         ${messageButton}
-        <button class="btn bg" style="flex:1;justify-content:center;font-size:12px;" onclick='contactProvider(${JSON.stringify(raw).replace(/'/g,"&#39;")})'>📱 Contact</button>
-        <button class="btn bp" style="flex:1;justify-content:center;font-size:12px;" onclick='bookProvider(${JSON.stringify(raw).replace(/'/g,"&#39;")})'>Book Now</button>
+        <button class="btn bg" onclick='contactProvider(${JSON.stringify(raw).replace(/'/g,"&#39;")})'>📱 Contact</button>
+        ${bookButton}
       </div>
       ${_assigningMaintenance ? `<button class="btn bg" style="width:100%;justify-content:center;font-size:12px;margin-top:7px;background:var(--gold);color:#0F0E0A;border:none;" onclick="assignProviderToMaintenance(${Number(raw.id)},'${p.name.replace(/'/g,"\\'")}')">✓ Assign to "${escapeHtml(_assigningMaintenance.title).replace(/'/g,"\\'")}"</button>` : ''}
     </div>`;
   }).join('');
 }
+
+// ── Work portfolio ──────────────────────────────────────────────────────
+// A provider's photos of past jobs and links to videos of their work on
+// TikTok, YouTube or Instagram (server/routes/provider-portfolio.js), opened
+// from the "See my work" button on their card. Photos are shown resized from
+// Cloudinary; videos open on the platform itself, so customers only spend
+// data on the ones they choose to watch.
+const PORTFOLIO_PLATFORMS = { tiktok: 'TikTok', youtube: 'YouTube', instagram: 'Instagram' };
+
+function portfolioSummary(photos, videos) {
+  const parts = [];
+  if (photos > 0) parts.push(`${photos} photo${photos === 1 ? '' : 's'}`);
+  if (videos > 0) parts.push(`${videos} video${videos === 1 ? '' : 's'}`);
+  return parts.join(' · ');
+}
+
+function renderPortfolioGallery(modal, data) {
+  const title = modal.querySelector('.mt');
+  if (title) title.textContent = data.name ? `${data.name}'s work` : 'Work portfolio';
+  const body = modal.querySelector('.mb');
+  const photos = (data.photos || []).map(ph => ({ ...ph, url: safeAssetUrl(ph.url) })).filter(ph => ph.url);
+  const videos = (data.videos || []).map(v => ({ ...v, url: safeAssetUrl(v.url) })).filter(v => /^https:\/\//i.test(v.url));
+  if (!photos.length && !videos.length) { body.innerHTML = '<div class="pf-empty">Nothing here yet.</div>'; return; }
+
+  const sized = (url, t) => escapeHtml(cloudinarySized(url, t));
+  body.innerHTML = `
+    ${photos.length ? `
+      <figure class="pf-viewer">
+        <img class="pf-main" alt="" src="${sized(photos[0].url, 'c_limit,w_1000,h_1000,q_auto,f_auto')}" data-full="${escapeHtml(photos[0].url)}" onerror="this.onerror=null;this.src=this.dataset.full">
+        <figcaption class="pf-caption">${escapeHtml(photos[0].caption || '')}</figcaption>
+      </figure>
+      ${photos.length > 1 ? `<div class="pf-thumbs">${photos.map((ph, i) => `
+        <button type="button" class="pf-thumb${i === 0 ? ' on' : ''}" data-index="${i}" aria-label="Photo ${i + 1} of ${photos.length}">
+          <img alt="" loading="lazy" src="${sized(ph.url, 'c_fill,w_160,h_160,q_auto,f_auto')}" data-full="${escapeHtml(ph.url)}" onerror="this.onerror=null;this.src=this.dataset.full">
+        </button>`).join('')}</div>` : ''}` : ''}
+    ${videos.length ? `
+      <div class="pf-videos-title">Videos</div>
+      <div class="pf-videos">${videos.map(v => `
+        <a class="pf-video" href="${escapeHtml(v.url)}" target="_blank" rel="noopener noreferrer nofollow">
+          <span class="pf-video-play">▶</span>
+          <span class="pf-video-text"><strong>Watch on ${escapeHtml(PORTFOLIO_PLATFORMS[v.platform] || 'the web')}</strong>${v.caption ? `<span>${escapeHtml(v.caption)}</span>` : ''}</span>
+        </a>`).join('')}</div>` : ''}`;
+
+  const main = body.querySelector('.pf-main');
+  const caption = body.querySelector('.pf-caption');
+  body.querySelectorAll('.pf-thumb').forEach(btn => btn.addEventListener('click', () => {
+    const ph = photos[Number(btn.dataset.index)];
+    if (!ph || !main) return;
+    main.dataset.full = ph.url;
+    main.onerror = function () { this.onerror = null; this.src = this.dataset.full; };
+    main.src = cloudinarySized(ph.url, 'c_limit,w_1000,h_1000,q_auto,f_auto');
+    if (caption) caption.textContent = ph.caption || '';
+    body.querySelectorAll('.pf-thumb').forEach(b => b.classList.toggle('on', b === btn));
+  }));
+}
+
+export async function openProviderPortfolio(providerId) {
+  const id = Number(providerId);
+  if (!Number.isSafeInteger(id) || id <= 0) return;
+  let modal = document.getElementById('m-portfolio');
+  if (!modal) {
+    modal = document.createElement('div');
+    modal.id = 'm-portfolio';
+    modal.className = 'mo';
+    modal.addEventListener('click', e => { if (e.target === modal) CM('m-portfolio'); });
+    document.body.appendChild(modal);
+  }
+  modal.innerHTML = '<div class="md pf-md"><div class="mh"><div class="mt">Work portfolio</div><button class="mx" onclick="CM(\'m-portfolio\')">✕</button></div><div class="mb"><div class="pf-empty">Loading…</div></div></div>';
+  OM2('m-portfolio');
+  try {
+    const res = await fetch(`/api/services/market/providers/${id}/portfolio`);
+    if (!res.ok) { modal.querySelector('.mb').innerHTML = '<div class="pf-empty">This portfolio isn\'t available.</div>'; return; }
+    renderPortfolioGallery(modal, await res.json());
+  } catch (err) {
+    modal.querySelector('.mb').innerHTML = '<div class="pf-empty">Could not load this portfolio. Check your connection.</div>';
+  }
+}
+window.openProviderPortfolio = openProviderPortfolio;
 
 // WI-9: completes the "Find Provider" flow -- writes the chosen real
 // provider back onto the maintenance record that started it, instead of
@@ -391,6 +489,10 @@ export function filterProviders(q) {
 }
 export function filterProvidersBySkill(skill) {
   PROV_FILTERS.skill = skill;
+  loadProviders();
+}
+export function filterProvidersByLocation(location) {
+  PROV_FILTERS.location = location;
   loadProviders();
 }
 export function filterTopPros(checked) {
@@ -456,9 +558,8 @@ export function contactProvider(p){
   const name = escapeHtml(rawName);
   const skills = Array.isArray(p.skills) ? p.skills.map(escapeHtml).join(', ') : escapeHtml(p.skills || '');
   const location = escapeHtml(p.location || '');
-  const initials = (rawName.split(' ').map(s => s[0]).join('').slice(0, 2) || 'PR').toUpperCase();
   document.getElementById('pc-t').textContent = 'Contact ' + rawName;
-  document.getElementById('pc-inf').innerHTML = `<div style="width:48px;height:48px;border-radius:50%;background:#2A9D8F;display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:700;color:#fff;">${initials}</div><div><div style="font-weight:600;font-size:15px;">${name}</div><div style="font-size:12px;color:var(--stone);">${skills}${location ? ' · '+location : ''}</div></div>`;
+  document.getElementById('pc-inf').innerHTML = `<div style="width:48px;height:48px;border-radius:50%;background:#2A9D8F;display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:700;color:#fff;overflow:hidden;flex-shrink:0;">${avatarHtml(rawName, p.avatar_url)}</div><div><div style="font-weight:600;font-size:15px;">${name}</div><div style="font-size:12px;color:var(--stone);">${skills}${location ? ' · '+location : ''}</div></div>`;
 
   const digits = normalizeKenyanPhone(p.phone);
   const msg = encodeURIComponent(`Hi ${rawName}, I found your profile on OMARI and I'd like to enquire about your services.`);
@@ -515,13 +616,17 @@ async function loadServiceItemPickerForProvider(providerId) {
 
 export function bookProvider(p) {
   if (!p) return;
+  // Same two refusals the server makes (POST /bookings) -- caught here so a
+  // stale card can't open the request form for someone who can't take it.
+  if (p.available === false) { T(`${p.name || 'This provider'} isn't taking new jobs right now`); return; }
+  if (p.busy) { T(`${p.name || 'This provider'} is on another job and can be booked once it's complete`); return; }
   if (!window.currentUser) { T('Please sign in to request a service'); navigate('signin'); return; }
   _rqProvider = p;
   _rqBookingId = null;
   _rqQuotedAmount = null;
   _rqPickupCoords = null;
 
-  document.getElementById('svcrq-avatar').textContent = (p.name || '?').split(' ').map(w => w[0]).slice(0, 2).join('').toUpperCase();
+  document.getElementById('svcrq-avatar').innerHTML = avatarHtml(p.name || '?', p.avatar_url);
   document.getElementById('svcrq-provider-name').textContent = p.name;
   document.getElementById('svcrq-provider-meta').textContent = (p.location ? p.location + ' · ' : '') + 'From KES ' + Number(p.hourly_rate || 0).toLocaleString() + '/hr';
 
@@ -1246,8 +1351,7 @@ export function applyTrackStatus(data) {
   }
   if (data.provider) {
     var card = document.getElementById('track-provider-card');
-    var initials = (data.provider.name || '?').split(' ').map(function(w) { return w[0]; }).join('').slice(0, 2).toUpperCase();
-    card.innerHTML = '<div class="tpc-av">' + escapeHtml(initials) + '</div>'
+    card.innerHTML = '<div class="tpc-av" style="overflow:hidden;">' + avatarHtml(data.provider.name || '?', data.provider.avatar_url) + '</div>'
       + '<div><div class="tpc-name">' + escapeHtml(data.provider.name || '') + '</div><div class="tpc-meta">⭐ ' + (data.provider.rating ? Number(data.provider.rating).toFixed(1) : '—') + ' · ' + escapeHtml(data.provider.phone || '') + '</div></div>'
       + '<div class="tpc-eta" id="tpc-eta"><strong>—</strong>ETA</div>';
     card.style.display = 'flex';

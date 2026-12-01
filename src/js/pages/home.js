@@ -103,6 +103,7 @@
 //           shipped was out of scope for this pass).
 
 import { skillsByCategory } from '../service-skills.js';
+import { initHomeCardPhotos } from '../home-card-photos.js';
 
 export function renderHomePage() {
   const root = document.getElementById('home');
@@ -120,19 +121,31 @@ export function renderHomePage() {
         <button class="btn bgo" onclick="SP('properties');setTgl('buy')">Browse Properties →</button>
         <button class="btn bgo" onclick="SP('stays')">🌴 BnB & Stays</button>
         <button class="btn bgo" onclick="SP('agents')">Find an Agent</button>
-        <button class="btn bgo" onclick="openDashboardForUser()">My Dashboard</button>
+        <!-- Default assumes signed-out (safe guess before restoreSession's
+             async check resolves) -- updateNavAuthButton() (auth.js) corrects
+             this the moment real auth state is known, the same established
+             mechanism nav-account-btn already uses. Not a one-time check
+             here: this template only ever runs once at boot, so a plain
+             condition would go stale the instant someone signs in/out
+             without a full page reload -- exactly the bug already fixed
+             once for a different duplicate dashboard shortcut (see app.js's
+             own comment on the removed mobile menu dashboard link). -->
+        <button class="btn hero-dash-btn" id="hero-dashboard-btn" onclick="SP('signin')">Sign In</button>
       </div>
       <div class="hsc">
-        <!-- None starts ".on" -- HERO_MODE defaults to null (app.js), not
-             'buy', precisely so a general search (nobody touched these
-             tabs) stays unscoped across all four categories. A tab showing
-             selected when it isn't actually filtering anything would be its
-             own, different kind of misleading UI. -->
-        <div class="hstabs">
-          <div class="hstab" onclick="heroSetMode(this,'buy')">🏠 Buy</div>
-          <div class="hstab" onclick="heroSetMode(this,'rent')">🔑 Rent</div>
-          <div class="hstab" onclick="heroSetMode(this,'stays')">🌴 Stays</div>
-          <div class="hstab" onclick="heroSetMode(this,'land')">📐 Land</div>
+        <!-- Search scope, not navigation: these only decide which listing
+             types the search box below looks through (doSearch() reads
+             HERO_MODE). Built as one segmented switch, visually part of the
+             search, after the old separate tabs were read as a broken copy
+             of the hero buttons above them. "All" is selected by default and
+             means exactly that -- HERO_MODE null, an unscoped search -- so
+             the switch always shows the scope that's really in effect. -->
+        <div class="hstabs" role="group" aria-label="Search in">
+          <button type="button" class="hstab on" aria-pressed="true" onclick="heroSetMode(this,null)">All</button>
+          <button type="button" class="hstab" aria-pressed="false" onclick="heroSetMode(this,'buy')">🏠 Buy</button>
+          <button type="button" class="hstab" aria-pressed="false" onclick="heroSetMode(this,'rent')">🔑 Rent</button>
+          <button type="button" class="hstab" aria-pressed="false" onclick="heroSetMode(this,'stays')">🌴 Stays</button>
+          <button type="button" class="hstab" aria-pressed="false" onclick="heroSetMode(this,'land')">📐 Land</button>
         </div>
         <div class="hcounty">
           <span class="hcounty-label"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 22s7-7.2 7-12.6A7 7 0 0 0 5 9.4C5 14.8 12 22 12 22Z"/><circle cx="12" cy="9.4" r="2.4"/></svg>Popular counties</span>
@@ -179,12 +192,12 @@ export function renderHomePage() {
   <div class="sec">
     <div class="shdr"><div><div class="st">Browse by <span>category</span></div><div class="ssub">Everything you need in one platform</div></div></div>
     <div class="cg">
-      <div class="cc cc-photo" onclick="SP('properties');setTgl('buy')"><img class="cc-photo-img" src="/category-buy.jpg" alt="" loading="lazy"><div class="cc-photo-body"><div class="cn">Buy Property</div><div class="cct"><span data-platform-stat="buy">—</span> listings</div></div></div>
-      <div class="cc cc-photo" onclick="SP('properties');setTgl('rent')"><img class="cc-photo-img" src="/category-rent.jpg" alt="" loading="lazy"><div class="cc-photo-body"><div class="cn">Rent Property</div><div class="cct"><span data-platform-stat="rent">—</span> listings</div></div></div>
-      <div class="cc cc-photo" onclick="SP('stays')"><img class="cc-photo-img" src="/category-stay.jpg" alt="" loading="lazy"><div class="cc-photo-body"><div class="cn">BnB &amp; Stays</div><div class="cct"><span data-platform-stat="stay">—</span> listings</div></div></div>
-      <div class="cc cc-photo" onclick="SP('land')"><img class="cc-photo-img" src="/category-land.jpg" alt="" loading="lazy"><div class="cc-photo-body"><div class="cn">Land &amp; Plots</div><div class="cct"><span data-platform-stat="land">—</span> listings</div></div></div>
+      <div class="cc cc-photo" data-card-photos="buy" onclick="SP('properties');setTgl('buy')"><img class="cc-photo-img" src="/category-buy.jpg" alt="" loading="lazy"><div class="cc-photo-body"><div class="cn">Buy Property</div><div class="cct"><span data-platform-stat="buy">—</span> listings</div></div></div>
+      <div class="cc cc-photo" data-card-photos="rent" onclick="SP('properties');setTgl('rent')"><img class="cc-photo-img" src="/category-rent.jpg" alt="" loading="lazy"><div class="cc-photo-body"><div class="cn">Rent Property</div><div class="cct"><span data-platform-stat="rent">—</span> listings</div></div></div>
+      <div class="cc cc-photo" data-card-photos="stay" onclick="SP('stays')"><img class="cc-photo-img" src="/category-stay.jpg" alt="" loading="lazy"><div class="cc-photo-body"><div class="cn">BnB &amp; Stays</div><div class="cct"><span data-platform-stat="stay">—</span> listings</div></div></div>
+      <div class="cc cc-photo" data-card-photos="land" onclick="SP('land')"><img class="cc-photo-img" src="/category-land.jpg" alt="" loading="lazy"><div class="cc-photo-body"><div class="cn">Land &amp; Plots</div><div class="cct"><span data-platform-stat="land">—</span> listings</div></div></div>
       <div class="cc" onclick="SP('map-search')"><div class="ci">🗺️</div><div class="cn">Map Search</div><div class="cct">Search by location</div></div>
-      <div class="cc" onclick="SP('alerts')"><div class="ci">🔔</div><div class="cn">Property Alerts</div><div class="cct">Get notified first</div></div>
+      <div class="cc" onclick="SP('requests')"><div class="ci">🔔</div><div class="cn">Property Requests</div><div class="cct">Tell agents what you need</div></div>
       <div class="cc" onclick="SP('list-property')"><div class="ci">➕</div><div class="cn">List a Property</div><div class="cct">From KES 3,500/mo</div></div>
       <div class="cc" onclick="SP('blog')"><div class="ci">📰</div><div class="cn">Real Estate Blog</div><div class="cct">Buying &amp; investment guides</div></div>
       <div class="cc" onclick="openAIChat()"><div class="ci">🤖</div><div class="cn">AI Property Assistant</div><div class="cct">Ask a question, get matched</div></div>
@@ -201,7 +214,7 @@ export function renderHomePage() {
           'Events & Home Life': 'Catering, moving, tutoring &amp; more',
           'Tech & Vehicles': 'IT support &amp; vehicle mechanics',
         };
-        return skillsByCategory().map(g => `<div class="cc" onclick="openServicesCategory('${g.category}')"><div class="ci">${g.skills[0].icon}</div><div class="cn">${g.category}</div><div class="cct">${blurbs[g.category] || ''}</div></div>`).join('');
+        return skillsByCategory().map(g => `<div class="cc" data-service-category="${g.category.replace(/&/g, '&amp;')}" onclick="openServicesCategory('${g.category}')"><div class="ci">${g.skills[0].icon}</div><div class="cn">${g.category}</div><div class="cct">${blurbs[g.category] || ''}</div></div>`).join('');
       })()}
     </div>
 
@@ -268,7 +281,7 @@ export function renderHomePage() {
         <div class="cn">Buyer &amp; Renter</div>
         <ul class="pcb">
           <li>Search &amp; save properties</li>
-          <li>Price-drop alerts</li>
+          <li>Post property requests</li>
           <li>Message agents &amp; hosts</li>
         </ul>
         <button class="btn bg" onclick="SP('properties')">Browse Properties →</button>
@@ -322,4 +335,8 @@ export function renderHomePage() {
   // a general promo-banner system. Needs its own code edit next season.
   const seasonEl = document.getElementById('hseason-banner');
   if (seasonEl && new Date().getMonth() === 11) seasonEl.style.display = '';
+
+  // Real listing/provider photos on the category and service cards -- see
+  // home-card-photos.js. Fetches nothing until the cards are near the viewport.
+  initHomeCardPhotos();
 }
