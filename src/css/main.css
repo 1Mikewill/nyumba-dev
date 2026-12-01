@@ -565,6 +565,30 @@ footer{background:var(--dark);color:var(--cream);padding:48px 36px 26px;margin-t
 .blog-cat{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--gm);margin-bottom:4px;}
 .blog-title{font-weight:600;font-size:13.5px;color:var(--text);line-height:1.4;margin-bottom:5px;}
 .blog-meta{font-size:11px;color:var(--stone);}
+.blog-card:focus-visible{outline:2px solid var(--gold);outline-offset:3px;}
+.blog-sum{font-size:12px;color:var(--stone);line-height:1.55;margin-bottom:6px;}
+/* Homepage "Latest Insights": one article, laid out wide (blog.js latestInsightCardHtml). */
+.home-insight{display:block;}
+.blog-feature{display:grid;grid-template-columns:minmax(200px,32%) 1fr;}
+.blog-feature .blog-img{height:auto;min-height:190px;font-size:46px;}
+.blog-feature .blog-body{padding:22px 26px;display:flex;flex-direction:column;justify-content:center;}
+.blog-feature .blog-title{font-family:'Playfair Display',serif;font-size:20px;line-height:1.3;margin-bottom:8px;}
+.blog-feature .blog-sum{font-size:13.5px;margin-bottom:10px;max-width:62ch;}
+.blog-more{margin-top:12px;font-size:12.5px;font-weight:700;color:var(--gm);}
+/* Article reader (blog.js openBlogArticle). Uses --text, not --dark, so the
+   copy stays readable in the dark theme. */
+.ba-kicker{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:var(--gm);margin-bottom:4px;}
+.ba-title{font-size:19px;line-height:1.35;}
+.ba-checked{font-size:12px;color:var(--stone);margin-top:6px;}
+.blog-article{color:var(--text);font-size:14px;line-height:1.75;}
+.blog-article .ba-p{margin:0 0 12px;}
+.blog-article .ba-h{font-family:'Playfair Display',serif;font-size:16px;font-weight:700;margin:22px 0 8px;color:var(--text);}
+.blog-article .ba-ul,.blog-article .ba-ol{margin:0 0 14px;padding-left:20px;}
+.blog-article li{margin-bottom:7px;}
+.blog-article .ba-note{margin:4px 0 16px;padding:12px 14px;border-left:3px solid var(--gold);background:var(--sur2);border-radius:8px;font-size:13.5px;}
+.blog-article a{color:var(--gm);text-decoration:underline;text-underline-offset:2px;word-break:break-word;}
+.blog-article strong{font-weight:700;}
+.ba-actions{border-top:1px solid var(--bdr);padding-top:16px;margin-top:10px;display:flex;gap:9px;flex-wrap:wrap;}
 .wa-btn{display:inline-flex;align-items:center;gap:5px;background:#25D366;color:#fff;font-size:11px;font-weight:600;padding:5px 11px;border-radius:7px;border:none;cursor:pointer;font-family:'DM Sans',sans-serif;transition:all .2s;white-space:nowrap;}
 .wa-btn:hover{background:#1ebe5a;}
 .listing-src{display:inline-flex;align-items:center;gap:4px;font-size:10px;font-weight:600;padding:2px 8px;border-radius:20px;margin-bottom:6px;}
@@ -1527,7 +1551,7 @@ body.host-mode #ft { display: none !important; }
 }
 
 @media(max-width:900px){.adv-grid{grid-template-columns:1fr 1fr;}.trend-grid,.blog-grid,.list-steps{grid-template-columns:1fr 1fr;}.diaspora-banner{flex-direction:column;gap:14px;}}
-@media(max-width:560px){.adv-grid,.trend-grid,.blog-grid,.list-steps{grid-template-columns:1fr;}.alert-card{flex-direction:column;align-items:flex-start;}.alert-act{flex-wrap:wrap;}}
+@media(max-width:560px){.adv-grid,.trend-grid,.blog-grid,.list-steps{grid-template-columns:1fr;}.blog-feature{grid-template-columns:1fr;}.blog-feature .blog-img{min-height:120px;}.blog-feature .blog-body{padding:16px 18px;}.blog-feature .blog-title{font-size:17px;}.alert-card{flex-direction:column;align-items:flex-start;}.alert-act{flex-wrap:wrap;}}
 .cpbar{display:flex;gap:8px;margin-bottom:20px;align-items:center;flex-wrap:wrap;}
 .cptag{background:var(--sur2);border:1px solid var(--bdr);border-radius:8px;padding:6px 12px;font-size:12px;font-weight:600;color:var(--text);display:flex;align-items:center;gap:6px;}
 .cptag button{background:none;border:none;cursor:pointer;font-size:14px;color:var(--stone);padding:0;line-height:1;}

@@ -747,64 +747,17 @@
 
 <!-- BLOG -->
 <!--
-  WI-22. Three separate problems lived in this page:
-
-    * Every card was a toast that opened nothing. The articles were real and
-      reachable via openBlogArticle() from elsewhere in the app, but not from
-      the blog page itself.
-    * Each card carried an invented byline and publication date naming
-      editorial desks that do not exist, for dates on which nothing was
-      published.
-    * Two of the six articles were fabricated market research quoting per-area
-      appreciation and yield figures OMARI has never measured. Those two are
-      gone (see BLOG_ARTICLES in src/js/app.js); their cards go with them,
-      along with the now-empty category filters they belonged to.
-
-  The four that remain are process guidance, and each card now opens the
-  article it names.
+  The "All articles" page. Its filter chips and cards are rendered by
+  renderBlogPage() in src/js/blog.js from the same BLOG_ARTICLES table the
+  homepage's single "Latest Insights" card and the article reader use, so a
+  title or reading time can no longer drift between copies (WI-22 found the
+  homepage cards opening the wrong articles for exactly that reason).
 -->
 <div id="blog" class="page"><div class="sec">
   <div class="st" style="margin-bottom:4px;">Real Estate <span>Insights</span></div>
-  <div class="ssub" style="margin-bottom:28px;">Practical guides to buying, financing and verifying property in Kenya</div>
-  <div class="fb" style="margin-bottom:28px;">
-    <div class="fc on" onclick="setF(this)">All</div>
-    <div class="fc" onclick="setF(this)">Buying Guides</div>
-    <div class="fc" onclick="setF(this)">Investment</div>
-  </div>
-  <div class="blog-grid">
-    <div class="blog-card" onclick="openBlogArticle('b2')">
-      <div class="blog-img bi2">📋</div>
-      <div class="blog-body">
-        <div class="blog-cat">Buying Guide</div>
-        <div class="blog-title">Ardhi Sasa: how Kenya&rsquo;s digital title deed system reduces fraud</div>
-        <div class="blog-meta">8 min read</div>
-      </div>
-    </div>
-    <div class="blog-card" onclick="openBlogArticle('b3')">
-      <div class="blog-img bi3">💰</div>
-      <div class="blog-body">
-        <div class="blog-cat">Investment</div>
-        <div class="blog-title">KMRC mortgages: how qualifying for a subsidised home loan works</div>
-        <div class="blog-meta">6 min read</div>
-      </div>
-    </div>
-    <div class="blog-card" onclick="openBlogArticle('b5')">
-      <div class="blog-img bi2">🏠</div>
-      <div class="blog-body">
-        <div class="blog-cat">Buying Guide</div>
-        <div class="blog-title">Renting vs buying in Kenya: how to think about it</div>
-        <div class="blog-meta">7 min read</div>
-      </div>
-    </div>
-    <div class="blog-card" onclick="openBlogArticle('b6')">
-      <div class="blog-img bi3">🌍</div>
-      <div class="blog-body">
-        <div class="blog-cat">Investment</div>
-        <div class="blog-title">Diaspora guide: buying property in Kenya remotely</div>
-        <div class="blog-meta">12 min read</div>
-      </div>
-    </div>
-  </div>
+  <div class="ssub" style="margin-bottom:28px;">Practical guides to buying, financing and verifying property in Kenya, with the facts checked against their sources</div>
+  <div class="fb" id="blog-filters" role="group" aria-label="Filter articles" style="margin-bottom:28px;"></div>
+  <div class="blog-grid" id="blog-grid"></div>
 </div></div>
 
 <!-- ACCOUNT / PROFILE -->
