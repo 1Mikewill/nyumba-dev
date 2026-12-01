@@ -196,11 +196,11 @@ export function renderHomePage() {
       <div class="cc cc-photo" data-card-photos="rent" onclick="SP('properties');setTgl('rent')"><img class="cc-photo-img" src="/category-rent.jpg" alt="" loading="lazy"><div class="cc-photo-body"><div class="cn">Rent Property</div><div class="cct"><span data-platform-stat="rent">—</span> listings</div></div></div>
       <div class="cc cc-photo" data-card-photos="stay" onclick="SP('stays')"><img class="cc-photo-img" src="/category-stay.jpg" alt="" loading="lazy"><div class="cc-photo-body"><div class="cn">BnB &amp; Stays</div><div class="cct"><span data-platform-stat="stay">—</span> listings</div></div></div>
       <div class="cc cc-photo" data-card-photos="land" onclick="SP('land')"><img class="cc-photo-img" src="/category-land.jpg" alt="" loading="lazy"><div class="cc-photo-body"><div class="cn">Land &amp; Plots</div><div class="cct"><span data-platform-stat="land">—</span> listings</div></div></div>
-      <div class="cc" onclick="SP('map-search')"><div class="ci">🗺️</div><div class="cn">Map Search</div><div class="cct">Search by location</div></div>
-      <div class="cc" onclick="SP('requests')"><div class="ci">🔔</div><div class="cn">Property Requests</div><div class="cct">Tell agents what you need</div></div>
-      <div class="cc" onclick="SP('list-property')"><div class="ci">➕</div><div class="cn">List a Property</div><div class="cct">From KES 3,500/mo</div></div>
-      <div class="cc" onclick="SP('blog')"><div class="ci">📰</div><div class="cn">Real Estate Blog</div><div class="cct">Buying &amp; investment guides</div></div>
-      <div class="cc" onclick="openAIChat()"><div class="ci">🤖</div><div class="cn">AI Property Assistant</div><div class="cct">Ask a question, get matched</div></div>
+      <div class="cc cc-photo" onclick="SP('map-search')"><img class="cc-photo-img" src="/category-map-search.jpg" alt="" loading="lazy"><div class="cc-photo-body"><div class="cn">Map Search</div><div class="cct">Search by location</div></div></div>
+      <div class="cc cc-photo" onclick="SP('requests')"><img class="cc-photo-img" src="/category-requests.jpg" alt="" loading="lazy"><div class="cc-photo-body"><div class="cn">Property Requests</div><div class="cct">Tell agents what you need</div></div></div>
+      <div class="cc cc-photo" onclick="SP('list-property')"><img class="cc-photo-img" src="/category-list-property.jpg" alt="" loading="lazy"><div class="cc-photo-body"><div class="cn">List a Property</div><div class="cct">From KES 3,500/mo</div></div></div>
+      <div class="cc cc-photo" onclick="SP('blog')"><img class="cc-photo-img" src="/category-blog.jpg" alt="" loading="lazy"><div class="cc-photo-body"><div class="cn">Real Estate Blog</div><div class="cct">Buying &amp; investment guides</div></div></div>
+      <div class="cc cc-photo" onclick="openAIChat()"><img class="cc-photo-img" src="/category-ai-assistant.jpg" alt="" loading="lazy"><div class="cc-photo-body"><div class="cn">AI Property Assistant</div><div class="cct">Ask a question, get matched</div></div></div>
     </div>
 
     <div class="shdr" style="margin-top:38px; margin-bottom:16px;"><div><div class="st">Our <span>Home Services</span></div><div class="ssub">Trusted service providers for every property need.</div></div><button class="btn bg" onclick="SP('services')">Browse services →</button></div>
