@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import fs from 'fs';
 import path from 'path';
+import { fileURLToPath } from 'url';
 import {
   whatsappLink, smsLink, tenantPhoneDigits, channelSummary, sendOutcome, bulkOutcome,
   shortAgo, tenantBalance, lastReminderFor, tenantThreadList, tenantMessageTemplates,
@@ -137,7 +138,7 @@ describe('templates', () => {
 });
 
 describe('portal wiring', () => {
-  const root = path.join(path.dirname(new URL(import.meta.url).pathname), '..');
+  const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
   const markup = fs.readFileSync(path.join(root, 'src/js/pages/landlord-dashboard.js'), 'utf8');
   const app = fs.readFileSync(path.join(root, 'src/js/app.js'), 'utf8');
   const landlord = fs.readFileSync(path.join(root, 'src/js/landlord.js'), 'utf8');
