@@ -283,6 +283,7 @@ export async function loadListingsGrid(gridId, mode, county, extra, emptyNoun){
       if(extra.verified)  qs += '&verified=true';
       if(extra.off_plan)  qs += '&off_plan=true';
       if(extra.stay_vibe) qs += '&stay_vibe='+encodeURIComponent(extra.stay_vibe);
+      if(extra.destination) qs += '&destination='+encodeURIComponent(extra.destination);
     }
     var res = await fetch('/api/listings?'+qs);
     var data = res.ok ? await res.json() : {data:[]};
@@ -322,7 +323,10 @@ export async function loadMediumStaysGrid(guest){
   if(!grid) return;
   grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:40px;color:var(--stone);">Loading…</div>';
   try{
-    var qs = 'category=medium&limit=50';
+    // 'medium' is 7-30 nights and 'long' is 31-90: this tab's own heading
+    // promises 7-90 day stays, so it lists both, and a stay listed as
+    // Extended on the Add a Stay form shows up here too.
+    var qs = 'category=medium,long&limit=50';
     if(guest && guest!=='all') qs += '&target_guest='+encodeURIComponent(guest);
     var res = await fetch('/api/stays/ext/listings?'+qs);
     var data = res.ok ? await res.json() : {data:[]};
@@ -333,9 +337,9 @@ export async function loadMediumStaysGrid(guest){
     grid.innerHTML = groups.length
       ? groups.map(function(g){ return g.kind==='standalone' ? renderPropertyCard(g.row) : renderBuildingCard(g); }).join('')
       // Guest-type chips (Digital Nomad/Corporate/Diaspora/NGO) filter on
-      // target_guest, a real field nothing has been tagged with yet -- an
-      // honest empty state here, not a bug, until listings actually get
-      // tagged (see WI-37).
+      // target_guest, which the Add a Stay form's "Best Suited For" now
+      // sets (WI-37) -- an empty state here just means nothing approved has
+      // that tag yet.
       : '<div style="grid-column:1/-1;text-align:center;padding:40px;color:var(--stone);">No medium-term stays found'+(guest && guest!=='all' ? ' for this guest type yet' : ' yet')+'.</div>';
     applyCurrency();
   } catch(err){

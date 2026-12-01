@@ -38,7 +38,10 @@ function renderReceipts(receipts) {
       <div><strong>${escapeHtml(receipt.receipt_number)}</strong> · KES ${Number(receipt.amount).toLocaleString()}</div>
       <div>${escapeHtml(receipt.landlord_name || 'Unknown landlord')} · Paybill ${escapeHtml(receipt.shortcode)}</div>
       <div>Reference: ${escapeHtml(receipt.bill_ref_raw || 'None')} · Sender: ${escapeHtml(receipt.phone_masked || 'Unavailable')}</div>
-      <button class="btn bg" onclick="adminVerifyPaybillReceipt(${Number(receipt.id)})">Verify against landlord statement</button>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;">
+        <button class="btn bg" onclick="adminVerifyPaybillReceipt(${Number(receipt.id)})">Verify against landlord statement</button>
+        <button class="btn bgo" onclick="adminRejectPaybillReceipt(${Number(receipt.id)})">Reject</button>
+      </div>
     </article>`).join('');
 }
 
@@ -107,11 +110,51 @@ export function adminVerifyPaybillAccount(landlordId) {
   );
 }
 
-export function adminVerifyPaybillReceipt(receiptId) {
-  return submitEvidence(
-    `/api/landlord/mpesa/admin/receipts/${Number(receiptId)}/verify`,
-    'Verify this receipt against the landlord statement?'
-  );
+export async function adminVerifyPaybillReceipt(receiptId) {
+  // Unlike account-level verification, a receipt is one specific amount --
+  // typing it in and having the server check it against what's actually
+  // stored is the real check; an evidence note alone never verified
+  // anything, it just recorded a claim that someone looked.
+  const amountText = window.prompt('Enter the exact amount shown for this payment on the landlord\'s Safaricom statement (KES):', '');
+  if (amountText === null) return;
+  const confirmedAmount = Number(amountText.replace(/[^0-9.]/g, ''));
+  if (!Number.isFinite(confirmedAmount) || confirmedAmount <= 0) {
+    adminPaybillMessage('Enter a valid amount.', true);
+    return;
+  }
+  const evidence = window.prompt('Enter the statement date and how the match was confirmed:', '');
+  if (evidence === null) return;
+  if (evidence.trim().length < 8) {
+    adminPaybillMessage('Evidence note must contain at least 8 characters.', true);
+    return;
+  }
+  try {
+    await adminPaybillRequest(`/api/landlord/mpesa/admin/receipts/${Number(receiptId)}/verify`, {
+      method: 'POST', body: JSON.stringify({ confirmed_amount: confirmedAmount, evidence }),
+    });
+    await loadAdminPaybill();
+  } catch (err) {
+    console.error('Paybill receipt verification failed:', err);
+    adminPaybillMessage(err.message || 'Could not verify Paybill receipt.', true);
+  }
+}
+
+export async function adminRejectPaybillReceipt(receiptId) {
+  const evidence = window.prompt('Why is this receipt being rejected?', '');
+  if (evidence === null) return;
+  if (evidence.trim().length < 8) {
+    adminPaybillMessage('Reason must contain at least 8 characters.', true);
+    return;
+  }
+  try {
+    await adminPaybillRequest(`/api/landlord/mpesa/admin/receipts/${Number(receiptId)}/reject`, {
+      method: 'POST', body: JSON.stringify({ evidence }),
+    });
+    await loadAdminPaybill();
+  } catch (err) {
+    console.error('Paybill receipt rejection failed:', err);
+    adminPaybillMessage(err.message || 'Could not reject Paybill receipt.', true);
+  }
 }
 
 export async function adminAssignPaybillReceipt(receiptId, selectId) {

@@ -8,7 +8,9 @@ import { db } from '../db.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { reportError } from '../errors.js';
 import { geocodePlace } from './geocode.js';
-import { deriveStayVibe } from '../stayVibe.js';
+import { deriveStayVibe, STAY_VIBES } from '../stayVibe.js';
+import { findDestination, whereInDestination } from '../stayDestinations.js';
+import { TARGET_GUESTS, BOOKING_DURATIONS, upsertStayListingMeta } from '../stayListingMeta.js';
 
 const router = Router();
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -65,7 +67,7 @@ const uploadVerificationDoc = multer({
 // GET /api/listings
 router.get('/', async (req, res) => {
   try {
-    const { type, county, min_price, max_price, beds, zoning, property_type, verified, off_plan, stay_vibe, q, featured, building_id, limit = 50, offset = 0 } = req.query;
+    const { type, county, min_price, max_price, beds, zoning, property_type, verified, off_plan, stay_vibe, destination, q, featured, building_id, limit = 50, offset = 0 } = req.query;
     // Left join, not inner: property_id is null for every standalone listing
     // (the overwhelming majority today), and an inner join would silently
     // drop them from every search result. building_id is this filter's own
@@ -88,6 +90,14 @@ router.get('/', async (req, res) => {
     if (verified === 'true') query = query.where('l.verified', true);
     if (off_plan === 'true') query = query.where('l.off_plan', true);
     if (stay_vibe)    query = query.where('l.stay_vibe', stay_vibe);
+    // The Stays page's Destinations tab ("Browse Stays" on a destination
+    // card) -- matched on the listing's own county and town, see
+    // server/stayDestinations.js. An unknown id matches nothing rather than
+    // silently returning every listing.
+    if (destination) {
+      const dest = findDestination(String(destination));
+      query = dest ? whereInDestination(query, dest, 'l') : query.whereRaw('false');
+    }
     if (featured)     query = query.where('l.featured', true);
     if (building_id)  query = query.where('l.property_id', building_id);
     if (q) {
@@ -148,9 +158,25 @@ router.post('/', requireAuth, requireRole('agent','landlord','host','admin'), as
   try {
     const { title, type, property_type, county, town, area, price, price_unit, bedrooms, bathrooms,
             size, description, features, zoning, nightly_rate, cleaning_fee, deposit_amount,
-            property_id, unit_type, unit_count, off_plan } = req.body;
+            property_id, unit_type, unit_count, off_plan,
+            stay_vibe, target_guest, booking_duration, weekly_rate, monthly_rate } = req.body;
     if (!title || !type || !county || !town || !price) {
       return res.status(400).json({ error: 'title, type, county, town, price required' });
+    }
+    // Stay search details from the Add a Stay form. Each is checked against
+    // the exact codes the Stays page filters on, so a listing can never be
+    // stored under a category, guest type or duration no filter will ever
+    // match.
+    if (type === 'stay') {
+      if (stay_vibe && !STAY_VIBES.includes(stay_vibe)) {
+        return res.status(400).json({ error: `stay_vibe must be one of: ${STAY_VIBES.join(', ')}` });
+      }
+      if (target_guest && !TARGET_GUESTS.includes(target_guest)) {
+        return res.status(400).json({ error: `target_guest must be one of: ${TARGET_GUESTS.join(', ')}` });
+      }
+      if (booking_duration && !BOOKING_DURATIONS[booking_duration]) {
+        return res.status(400).json({ error: `booking_duration must be one of: ${Object.keys(BOOKING_DURATIONS).join(', ')}` });
+      }
     }
     // Grouping this listing as one unit type under a building (see
     // server/routes/properties.js) is opt-in and ownership-checked the same
@@ -174,13 +200,27 @@ router.post('/', requireAuth, requireRole('agent','landlord','host','admin'), as
       zoning, nightly_rate, cleaning_fee,
       deposit_amount: type === 'rent' ? deposit_amount : null,
       off_plan: type === 'buy' ? !!off_plan : false,
-      // Derived from county server-side, never accepted from the client --
-      // see server/stayVibe.js for why this isn't a host-picked field.
-      stay_vibe: type === 'stay' ? deriveStayVibe(county) : null,
+      // Derived from county unless the host picked a category on the Add a
+      // Stay form (validated above) -- see server/stayVibe.js.
+      stay_vibe: type === 'stay' ? (stay_vibe || deriveStayVibe(county)) : null,
       property_id: property_id || null, unit_type: unit_type || null, unit_count: unit_count || null,
       lat: geo?.lat ?? null, lng: geo?.lng ?? null,
       agent_id: req.user.id, status: 'pending',
     }).returning('id');
+    // A stay with search details gets its stays_listings row in the same
+    // request, so it shows up under the Monthly Stays tab and its guest-type
+    // chips once approved -- before this, nothing ever tagged a listing with
+    // a guest type, and those chips could only ever come back empty (WI-37).
+    const hasStayMeta = booking_duration || target_guest || weekly_rate || monthly_rate;
+    if (type === 'stay' && hasStayMeta) {
+      const nights = BOOKING_DURATIONS[booking_duration || 'short'];
+      await upsertStayListingMeta(db, { id, title }, {
+        target_guest: target_guest || null,
+        weekly_rate: weekly_rate || null,
+        monthly_rate: monthly_rate || null,
+        min_nights: nights.min_nights, max_nights: nights.max_nights,
+      });
+    }
     res.status(201).json({ id, slug, message: 'Listing submitted for review' });
   } catch (err) { reportError(err, { route: 'POST /api/listings', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });

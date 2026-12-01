@@ -135,6 +135,9 @@ test.describe('Landlord private save and platform listing flow', () => {
     await expect(page.locator('#m-add-building')).toHaveClass(/op/);
     await page.selectOption('#ab-ptype', 'Apartment');
     await page.selectOption('#ab-type', 'land');
+    // Land has no property type -- its Land Use / Zoning is the filter -- so
+    // the picker hides and a type chosen for a building doesn't ride along.
+    await expect(page.locator('#ab-ptype-wrap')).toBeHidden();
 
     // The modal relabels itself for land rather than staying generic.
     await expect(page.locator('#ab-modal-title')).toHaveText('Add Land Listing');
@@ -142,6 +145,7 @@ test.describe('Landlord private save and platform listing flow', () => {
     await expect(page.locator('#ab-title-label')).toHaveText('Listing Title');
     await expect(page.locator('#ab-unittypes-eyebrow')).toHaveText('Land Listing Details');
     await expect(page.locator('#ab-addunit-btn')).toBeHidden();
+    await expect(page.locator('#ab-submit-btn')).toHaveText('Submit Land for Review');
 
     await page.fill('#ab-title', 'Galana Plot E2E');
     await page.locator('[data-ta-input="ab-county"]').click();
@@ -163,7 +167,9 @@ test.describe('Landlord private save and platform listing flow', () => {
     expect(plot).toBeTruthy();
     expect(plot.property_id).toBeFalsy();
     expect(plot.type).toBe('land');
-    expect(plot.property_type).toBe('Apartment');
+    // An "Apartment" plot used to be saved exactly like that; the land form
+    // now drops a property type that only means something for buildings.
+    expect(plot.property_type).toBeFalsy();
     expect(Number(plot.price)).toBe(2500000);
     expect(plot.size).toBe('0.125');
     expect(plot.zoning).toBe('Agricultural');

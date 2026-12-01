@@ -1,6 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import fs from 'fs';
 import path from 'path';
+import {
+  BLOG_ARTICLES, FEATURED_ARTICLE_ID, blogGridHtml, latestInsightCardHtml,
+} from '../src/js/blog.js';
 
 // WI-22 Phase 5. OMARI published market research under its own name that
 // nothing in the platform measured:
@@ -30,6 +33,10 @@ const stripComments = src => src
 const indexMarkup = () => stripComments(read('index.html'));
 const homeMarkup = () => stripComments(read('src/js/pages/home.js'));
 const appSrc = () => read('src/js/app.js');
+// The articles moved out of app.js into their own module, which now renders
+// the blog page and the homepage card too.
+const blogSrc = () => read('src/js/blog.js');
+const articlesBlock = () => blogSrc().match(/var BLOG_ARTICLES = \{[\s\S]*?\n\};/)[0];
 
 describe('the fabricated Market Trends page is gone (WI-22)', () => {
   it('no longer ships a market page', () => {
@@ -73,8 +80,7 @@ describe('the fabricated Market Trends page is gone (WI-22)', () => {
 
 describe('fabricated market-research articles are gone (WI-22)', () => {
   it('removes the two invented research pieces', () => {
-    const src = appSrc();
-    const block = src.match(/var BLOG_ARTICLES = \{[\s\S]*?\n\};/)[0];
+    const block = articlesBlock();
     expect(block).not.toMatch(/\bb1:\{/);
     expect(block).not.toMatch(/\bb4:\{/);
     expect(block).not.toContain('5.3%');
@@ -83,7 +89,7 @@ describe('fabricated market-research articles are gone (WI-22)', () => {
   });
 
   it('keeps the legitimate process guidance', () => {
-    const block = appSrc().match(/var BLOG_ARTICLES = \{[\s\S]*?\n\};/)[0];
+    const block = articlesBlock();
     // Ardhi Sasa, KMRC, rent-vs-buy and the diaspora guide all survive.
     for (const id of ['b2:{', 'b3:{', 'b5:{', 'b6:{']) expect(block).toContain(id);
     expect(block).toContain('Ardhi Sasa');
@@ -91,7 +97,7 @@ describe('fabricated market-research articles are gone (WI-22)', () => {
   });
 
   it('strips the borrowed statistics the surviving articles opened on', () => {
-    const block = appSrc().match(/var BLOG_ARTICLES = \{[\s\S]*?\n\};/)[0];
+    const block = articlesBlock();
     // The diaspora guide led on "Over 4 million Kenyans abroad send KES 650B+",
     // a figure nothing measures; rent-vs-buy repeated b1's invented "73%".
     expect(block).not.toMatch(/4 million/);
@@ -100,23 +106,23 @@ describe('fabricated market-research articles are gone (WI-22)', () => {
   });
 
   it('labels the buy-vs-rent worked example as illustrative, not a quote', () => {
-    const block = appSrc().match(/var BLOG_ARTICLES = \{[\s\S]*?\n\};/)[0];
+    const block = articlesBlock();
     // An illustration that says so is honest; the same numbers presented as
     // measured fact are not.
     expect(block).toMatch(/illustrative figures, not a quote/);
   });
 
   it('no longer stamps every article with an invented byline and date', () => {
-    const src = appSrc();
-    expect(src).not.toContain("'OMARI Research · '");
-    const block = src.match(/var BLOG_ARTICLES = \{[\s\S]*?\n\};/)[0];
+    expect(appSrc()).not.toContain("'OMARI Research · '");
+    expect(blogSrc()).not.toContain('OMARI Research');
+    const block = articlesBlock();
     expect(block).not.toMatch(/date:\s*'/);
   });
 
   it('leaves no link pointing at a removed article', () => {
     // openBlogArticle() falls back to the blog page for an unknown id, so a
     // stale link fails quietly rather than loudly -- worth pinning.
-    for (const file of ['index.html', 'src/js/pages/home.js', 'src/js/app.js']) {
+    for (const file of ['index.html', 'src/js/pages/home.js', 'src/js/app.js', 'src/js/blog.js']) {
       const src = stripComments(read(file));
       expect(src).not.toMatch(/openBlogArticle\(\s*['"]b1['"]/);
       expect(src).not.toMatch(/openBlogArticle\(\s*['"]b4['"]/);
@@ -126,9 +132,14 @@ describe('fabricated market-research articles are gone (WI-22)', () => {
 
 describe('blog cards open the article they name (WI-22)', () => {
   it('the blog page opens real articles instead of a fake toast', () => {
-    const markup = indexMarkup();
-    expect(markup).not.toContain("T('Opening article…')");
-    expect(markup).toMatch(/openBlogArticle\('b2'\)/);
+    expect(indexMarkup()).not.toContain("T('Opening article…')");
+    // The cards are rendered from BLOG_ARTICLES now; every article gets one,
+    // and each card opens its own article.
+    const grid = blogGridHtml('all');
+    for (const id of Object.keys(BLOG_ARTICLES)) {
+      expect(grid).toContain(`openBlogArticle('${id}')`);
+    }
+    expect(grid).not.toContain("T('Opening article…')");
   });
 
   it('the blog page drops the invented editorial bylines', () => {
@@ -138,18 +149,18 @@ describe('blog cards open the article they name (WI-22)', () => {
     }
   });
 
-  it('the homepage preview cards are no longer off by one', () => {
-    // Each card used to open a different article than its own title: the
-    // "Ardhi Sasa" card called b3 (KMRC), the "Diaspora guide" card called b4.
-    const markup = homeMarkup();
-    const cards = [...markup.matchAll(
-      /openBlogArticle\('(b\d)'\)[\s\S]*?blog-title">([^<]+)</g
-    )];
-    expect(cards.length).toBeGreaterThanOrEqual(3);
-    const titleFor = { b2: /Ardhi Sasa/, b3: /KMRC/, b5: /Renting vs buying/, b6: /Diaspora/ };
-    for (const [, id, title] of cards) {
-      expect(title).toMatch(titleFor[id]);
-    }
+  it('the homepage shows one insight, and it opens the article it names', () => {
+    // The three hard-coded preview cards used to open the wrong articles (the
+    // "Ardhi Sasa" card called b3, the "Diaspora guide" card called b4). The
+    // strip now shows a single card rendered from BLOG_ARTICLES, so the title
+    // and the article it opens come from the same record.
+    expect(homeMarkup()).not.toMatch(/class="blog-card"/);
+    expect(homeMarkup()).toContain('latestInsightCardHtml()');
+    const card = latestInsightCardHtml();
+    const opens = [...card.matchAll(/openBlogArticle\('(b\d)'\)/g)].map(m => m[1]);
+    expect(new Set(opens)).toEqual(new Set([FEATURED_ARTICLE_ID]));
+    const title = card.match(/blog-title">([^<]+)</)[1];
+    expect(title).toBe(BLOG_ARTICLES[FEATURED_ARTICLE_ID].title);
   });
 
   it('the homepage no longer previews invented research or fake bylines', () => {

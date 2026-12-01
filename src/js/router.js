@@ -234,7 +234,9 @@ function SP(id,btn){
     setTimeout(function(){
       var bt = document.getElementById('stab-browse');
       if(bt && !bt.classList.contains('active')) { /* already set */ }
-      // Init stays grid
+      // Init stays grid -- unfiltered, so a destination picked on an earlier
+      // visit is dropped rather than left showing as active.
+      if (typeof window.clearStayDestination === 'function') window.clearStayDestination(true);
       loadListingsGrid('g-stays', 'stay', null, null, 'stays');
     }, 50);
   }
@@ -295,6 +297,7 @@ function SP(id,btn){
 function setTgl(m){
   document.getElementById('tg-buy').classList.toggle('on',m==='buy');
   document.getElementById('tg-rent').classList.toggle('on',m==='rent');
+  if(typeof window.resetPropQuickFilters === 'function') window.resetPropQuickFilters(m);
   var county = getPropertyCountyFilter();
   var titleBase = m==='buy' ? 'Buy' : 'Rent';
   document.getElementById('prop-title').innerHTML = county ? titleBase+' Properties in <span>'+county+'</span>' : titleBase+' <span>Properties</span>';
