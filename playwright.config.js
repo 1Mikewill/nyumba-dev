@@ -30,6 +30,23 @@ if (!process.env.CI && !process.env.TEST_DATABASE_URL) {
 // the same test database.
 if (!process.env.CI) process.env.DATABASE_URL = process.env.TEST_DATABASE_URL;
 
+// Same split-brain class as DATABASE_URL above, different symptom: a dev
+// machine's own .env can carry real SMTP credentials (for trying the
+// feature by hand), which every mail-related spec file's own `const
+// MAIL_CONFIGURED = !!(process.env.SMTP_USER && process.env.SMTP_PASS)`
+// (its own process.env, via its own `import 'dotenv/config'`, independent
+// of the webServer.env below) would then also see as true -- while a fix
+// that only blanks the SPAWNED BACKEND's copy makes the server actually
+// send real email, several real, unpredictable seconds slower than any
+// fixed UI-assertion timeout can reliably cover (confirmed: ~7s to >10s for
+// the same call), AND leaves the spec expecting "emailed" text the
+// now-real send may not even produce in time. Blanking it here, before any
+// spec file's own dotenv/config import resolves, makes both sides agree:
+// MAIL_CONFIGURED is false everywhere, the same fast, deterministic
+// logged-only path every e2e run (including CI, which never has real SMTP
+// secrets) already relies on.
+if (!process.env.CI) { process.env.SMTP_USER = ''; process.env.SMTP_PASS = ''; }
+
 export default defineConfig({
   testDir: './tests/e2e',
   globalSetup: './tests/e2e/global-setup.js',
@@ -88,6 +105,12 @@ export default defineConfig({
         API_RATE_LIMIT_MAX: process.env.API_RATE_LIMIT_MAX || '100000',
         AUTH_RATE_LIMIT_MAX: process.env.AUTH_RATE_LIMIT_MAX || '100000',
         MPESA_RATE_LIMIT_MAX: process.env.MPESA_RATE_LIMIT_MAX || '100000',
+        TENANT_MESSAGE_RATE_LIMIT_MAX: process.env.TENANT_MESSAGE_RATE_LIMIT_MAX || '100000',
+        // Already blanked above, before any spec file's own dotenv/config
+        // import -- just forwarding the now-correct value, same as
+        // DATABASE_URL below.
+        SMTP_USER: process.env.SMTP_USER,
+        SMTP_PASS: process.env.SMTP_PASS,
         DATABASE_URL: process.env.DATABASE_URL,
       },
     },

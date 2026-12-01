@@ -79,7 +79,10 @@ test.describe('Landlord Portal -- tenant messages and rent reminders', () => {
     await expect(page.locator('#ldp-msg-input')).toHaveValue(/^Hi Jane, we need to arrange a maintenance visit at Riverside Court · 3A\./);
     await page.locator('#ldp-msg-send').click();
     const body = page.locator('#ldp-msg-body');
-    await expect(body).toContainText('we need to arrange a maintenance visit');
+    // MAIL_CONFIGURED means a real SMTP send, not the instant logged-only
+    // path -- same reason landlord-document-broadcast.spec.js extends its
+    // own first post-send wait.
+    await expect(body).toContainText('we need to arrange a maintenance visit', { timeout: 10000 });
     if (MAIL_CONFIGURED) {
       await expect(page.locator('#toast')).toContainText('Emailed Jane');
       await expect(body).toContainText('Emailed');
@@ -96,7 +99,7 @@ test.describe('Landlord Portal -- tenant messages and rent reminders', () => {
     await expect(page.locator('#ldp-msg-input')).toHaveValue(/January 2026: KES 25,000, overdue since 1 Jan 2026/);
     await expect(page.locator('#ldp-msg-mode')).toContainText('Rent reminder for KES 25,000');
     await page.locator('#ldp-msg-send').click();
-    await expect(body.locator('.ldp-bubble-tag', { hasText: 'Rent reminder' })).toHaveCount(1);
+    await expect(body.locator('.ldp-bubble-tag', { hasText: 'Rent reminder' })).toHaveCount(1, { timeout: 10000 });
     await expect(page.locator('#ldp-msg-mode')).toBeEmpty();
 
     // Peter has no email: OMARI can't send for him, WhatsApp can.
@@ -141,7 +144,7 @@ test.describe('Landlord Portal -- tenant messages and rent reminders', () => {
     page.once('dialog', dialog => dialog.accept());
     await page.locator('#ldp-msg-send').click();
     const result = page.locator('#ldp-bc-result');
-    await expect(result).toContainText('Sent to 1 tenant');
+    await expect(result).toContainText('Sent to 1 tenant', { timeout: 10000 });
     await expect(result).toContainText(MAIL_CONFIGURED ? '1 emailed' : '1 logged only');
     await expect(result).toContainText('Peter Otieno');
     await result.getByRole('button', { name: 'WhatsApp' }).click();
@@ -155,11 +158,11 @@ test.describe('Landlord Portal -- tenant messages and rent reminders', () => {
     page.once('dialog', dialog => dialog.accept());
     await page.locator('#ldp-rent-remind-all').click();
     const remindResult = page.locator('#ldp-rent-remind-result');
-    await expect(remindResult).toContainText('Reminded 1 tenant');
+    await expect(remindResult).toContainText('Reminded 1 tenant', { timeout: 10000 });
     await expect(remindResult).toContainText('Peter Otieno has no email on file');
     const reminders = await db('tenant_messages').where({ tenant_id: janeId, kind: 'rent_reminder' });
     expect(reminders).toHaveLength(1);
-    if (MAIL_CONFIGURED) await expect(page.locator('#ldp-rent-full')).toContainText('Reminded just now');
+    if (MAIL_CONFIGURED) await expect(page.locator('#ldp-rent-full')).toContainText('Reminded just now', { timeout: 10000 });
     else await expect(page.locator('#ldp-rent-full')).not.toContainText('Reminded just now');
 
     // Peter's "Remind by WhatsApp or SMS" opens his thread with the reminder ready.
