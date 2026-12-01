@@ -3,6 +3,7 @@ import jwt from 'jsonwebtoken';
 import { db } from '../db.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { reportError } from '../errors.js';
+import { nairobiDateString } from '../../shared/stay-pricing.js';
 
 const router = Router();
 
@@ -15,10 +16,20 @@ const LUXURY_PRICE_THRESHOLD = 20000000; // KES
 router.get('/', async (req, res) => {
   try {
     const { location, tier, q, limit = 20 } = req.query;
+    // Pro placement (shared/plans.js): agents paying for Agent Pro are
+    // listed first and carry is_pro for a badge. Only real payments count --
+    // during the launch free period and trials everyone has Pro features,
+    // but nobody has bought placement, so the order is unchanged.
+    const today = nairobiDateString();
     let query = db('agents')
       .join('users', 'agents.user_id', 'users.id')
-      .select('agents.*', 'users.name', 'users.email', 'users.phone', 'users.avatar_url')
+      .leftJoin('subscriptions as sub', function () {
+        this.on('sub.user_id', '=', 'agents.user_id').andOn('sub.plan', '=', db.raw('?', ['agent_pro']));
+      })
+      .select('agents.*', 'users.name', 'users.email', 'users.phone', 'users.avatar_url',
+        db.raw('coalesce(sub.paid_through >= ?::date, false) as is_pro', [today]))
       .where('agents.verified', true)
+      .orderByRaw('coalesce(sub.paid_through >= ?::date, false) desc', [today])
       // created_at as a tiebreaker (same fix as WI-59's identical bug on
       // GET /api/services/market/providers): with no secondary sort, a tie
       // at rating 0 -- which every never-reviewed agent starts at --

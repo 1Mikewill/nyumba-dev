@@ -4,6 +4,7 @@ import path from 'path';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
 import { db } from '../db.js';
+import { planForUser } from '../billing.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { LANDLORD_MONTHLY_PREMIUM_KES } from './mpesa.js';
 import { logLandlordActivity } from '../landlordActivity.js';
@@ -106,6 +107,17 @@ router.post('/tenants', async (req, res) => {
     }
     const listing = await db('listings').where({ id: listing_id, agent_id: req.user.id }).first();
     if (!listing) return res.status(404).json({ error: 'Listing not found' });
+    // Landlord plan (shared/plans.js): once the free period and the trial are
+    // over, a landlord with more than one unit who hasn't paid can keep
+    // running the tenants they already have, but can't add new ones until
+    // the plan is paid. A one-unit landlord is free for good.
+    const plan = await planForUser(db, req.user);
+    if (plan && !plan.active) {
+      return res.status(402).json({
+        code: 'landlord_plan_due',
+        error: `Your landlord plan is due: ${plan.units} units at KES ${plan.price_month.toLocaleString()} a month. Pay from Settings to add tenants.`,
+      });
+    }
     const [{ id }] = await db('tenants').insert({
       landlord_id: req.user.id, listing_id, name, phone, email, unit_label,
       monthly_rent, lease_start, lease_end,

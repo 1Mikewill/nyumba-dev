@@ -7,6 +7,7 @@ import { getMpesaToken, MPESA_BASE } from '../mpesaAuth.js';
 import { notifyUser } from '../notify.js';
 import { shouldNotify } from '../notificationPreferences.js';
 import { requireAuth } from '../middleware/auth.js';
+import { planForUser, periodFrom } from '../billing.js';
 
 const router = Router();
 
@@ -258,6 +259,9 @@ const AMOUNT_SOURCES = {
   // instead; that's the only customer-facing STK charge in that path, ever.
   service_bookings: { table: 'service_bookings', amountCol: r => r.service_item_id ? r.quoted_amount : r.deposit_amount, isPaid: r => r.payment_status === 'paid' },
   rent_payments:    { table: 'rent_payments',    amountCol: 'amount',        isPaid: r => r.status === 'paid' },
+  // An agent's or landlord's own plan payment (server/routes/billing.js),
+  // OMARI's own revenue. The row's amount was fixed by the server.
+  subscription_payments: { table: 'subscription_payments', amountCol: 'amount', isPaid: r => r.status === 'paid' },
 };
 
 // Who's legitimately allowed to see or act on the payment behind a given
@@ -289,6 +293,10 @@ async function userOwnsSource(user, sourceTable, sourceId) {
   if (sourceTable === 'landlord_subscription_charges') {
     const row = await db('landlord_subscription_charges').where({ id: sourceId }).first();
     return !!row && row.landlord_id === user.id;
+  }
+  if (sourceTable === 'subscription_payments') {
+    const row = await db('subscription_payments').where({ id: sourceId }).first();
+    return !!row && row.user_id === user.id;
   }
   return false;
 }
@@ -388,6 +396,41 @@ async function applyPaymentSuccess(trx, existing, receipt) {
         text: `Rent payment received${tenant?.name ? ' from ' + tenant.name : ''} — KES ${Number(existing.amount).toLocaleString()}.`,
       });
     }
+  } else if (sourceTable === 'subscription_payments') {
+    const payment = await trx('subscription_payments').where({ id: sourceId }).forUpdate().first();
+    if (!payment || payment.status === 'paid') return;
+    // The subscription row is locked too, so two payments confirming at once
+    // each extend from the other's end instead of buying the same period.
+    await trx('subscriptions')
+      .insert({ user_id: payment.user_id, plan: payment.plan })
+      .onConflict('user_id').ignore();
+    await trx('subscriptions').where({ user_id: payment.user_id }).forUpdate().first();
+    const user = await trx('users').where({ id: payment.user_id }).first('id', 'role');
+    // The period is worked out now, from what's covered at this moment, so a
+    // payment made during the free period or a trial starts after it ends and
+    // two payments always buy two periods.
+    const state = await planForUser(trx, { id: user.id, role: payment.plan === 'landlord' ? 'landlord' : 'agent' });
+    const period = periodFrom(state, payment.billing_interval);
+    await trx('subscriptions').where({ user_id: payment.user_id }).update({
+      plan: payment.plan, paid_through: period.end, billing_interval: payment.billing_interval, updated_at: new Date(),
+    });
+    await trx('subscription_payments').where({ id: sourceId }).update({
+      status: 'paid', mpesa_ref: receipt || null, paid_at: new Date(),
+      period_start: period.start, period_end: period.end, updated_at: new Date(),
+    });
+    const amount = Number(existing.amount);
+    await postLedgerTransaction(trx, {
+      type: 'subscription_payment', sourceTable: 'subscription_payments', sourceId, amount,
+      entries: [
+        { ownerType: 'mpesa_suspense', ownerId: null, direction: 'debit', amount },
+        { ownerType: 'platform', ownerId: null, direction: 'credit', amount },
+      ],
+    });
+    const name = payment.plan === 'landlord' ? 'Your landlord plan' : 'Agent Pro';
+    return notifyUser(trx, {
+      userId: payment.user_id, type: 'plan_payment', link: 'my-dashboard',
+      text: `Payment received — ${name} is paid up to ${period.end}.`,
+    });
   } else if (sourceTable === 'landlord_subscription_charges') {
     await trx('landlord_subscription_charges').where({ id: sourceId })
       .update({ status: 'paid', mpesa_ref: receipt || null, updated_at: new Date() });
@@ -465,6 +508,8 @@ router.post('/stk', requireAuth, async (req, res) => {
       }
     } else if (!authorized && source_table === 'rent_payments') {
       authorized = row.landlord_id === req.user.id;
+    } else if (!authorized && source_table === 'subscription_payments') {
+      authorized = row.user_id === req.user.id;
     }
     if (!authorized) {
       return res.status(403).json({ error: 'Not authorized to initiate payment for this record' });
@@ -732,6 +777,8 @@ router.post('/query', requireAuth, async (req, res) => {
           await trx('rent_payments').where({ id: sourceId }).update({ status: 'pending' });
         } else if (sourceTable === 'landlord_subscription_charges') {
           await trx('landlord_subscription_charges').where({ id: sourceId }).update({ status: 'failed' });
+        } else if (sourceTable === 'subscription_payments') {
+          await trx('subscription_payments').where({ id: sourceId, status: 'pending' }).update({ status: 'failed', updated_at: new Date() });
         }
       }
     });

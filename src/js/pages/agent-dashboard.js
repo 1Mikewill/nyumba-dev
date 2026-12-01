@@ -139,6 +139,9 @@ export function renderAgentDashboardPage() {
               <div class="ldp-nav-item" onclick="setCRMTab('listings',this)">
                 <span class="ldp-nav-icon">🏠</span> My Listings
               </div>
+              <div class="ldp-nav-item" id="agp-nav-plan" onclick="setCRMTab('plan',this)">
+                <span class="ldp-nav-icon">💳</span> Plan &amp; Billing
+              </div>
               <div class="ldp-nav-item" onclick="closeAgentPortal();SP('list-property')">
                 <span class="ldp-nav-icon">➕</span> List a Property
               </div>
@@ -189,6 +192,23 @@ export function renderAgentDashboardPage() {
 
         <!-- SCROLLABLE CONTENT -->
         <div class="ldp-content" id="crm-content-area">
+
+          <!-- Launch free period / trial / payment-due notice (plan-billing.js). -->
+          <div id="agp-plan-strip"></div>
+
+          <div id="crm-panel-plan" style="display:none;">
+            <div id="agp-plan-card"></div>
+            <div class="plan-features">
+              <div class="plan-features-col">
+                <div class="plan-features-title">Free for every agent</div>
+                <ul><li>Unlimited listings</li><li>Enquiries and messages</li><li>Your public profile</li><li>3 Property Request replies a month</li></ul>
+              </div>
+              <div class="plan-features-col">
+                <div class="plan-features-title">Agent Pro</div>
+                <ul><li>Unlimited Property Request replies</li><li>CRM pipeline</li><li>Viewing scheduler and reminders</li><li>Listing stats</li><li>Pro placement in Find an Agent</li></ul>
+              </div>
+            </div>
+          </div>
 
           <div id="crm-panel-pipeline">
             <div style="font-size:12px;color:var(--stone);margin-bottom:16px;">Tap → Next on a lead card to advance it through each stage. Swipe to see every stage — OMARI suggests the next action at each one.</div>

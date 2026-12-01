@@ -1249,6 +1249,28 @@ body.host-mode #ft { display: none !important; }
 .hd-bk-line { font-size: 11px; color: var(--stone); margin-top: 2px; white-space: nowrap; }
 button.ldp-card-act { background: none; border: none; padding: 0; font: inherit; font-size: 11.5px; }
 @media (max-width: 900px) { .hd-pay-grid { grid-template-columns: 1fr; } }
+
+/* Agent and landlord plans (plan-billing.js). */
+.plan-card { border-radius: 14px; padding: 18px 20px; border: 1px solid var(--bdr); background: var(--sur); }
+.plan-card.plan-free { border-color: rgba(42,157,143,.35); background: linear-gradient(135deg, rgba(42,157,143,.07), rgba(212,175,55,.06)); }
+.plan-card.plan-due { border-color: #E9C46A; background: rgba(233,196,106,.10); }
+.plan-badge { display: inline-block; font-size: 10px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; padding: 3px 9px; border-radius: 20px; background: var(--gold); color: var(--text); margin-bottom: 8px; }
+.plan-free .plan-badge { background: #2A9D8F; color: #fff; }
+.plan-due .plan-badge { background: #E9C46A; color: #3a2c00; }
+.plan-title { font-weight: 700; font-size: 15px; color: var(--dark); margin-bottom: 4px; }
+.plan-detail { font-size: 12.5px; color: var(--stone); line-height: 1.55; }
+.plan-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+.plan-actions .btn { font-size: 12.5px; }
+.plan-strip { border-radius: 10px; padding: 10px 14px; font-size: 12.5px; color: var(--text); margin-bottom: 16px; line-height: 1.5; }
+.plan-strip.plan-free { background: rgba(42,157,143,.1); border: 1px solid rgba(42,157,143,.3); }
+.plan-strip.plan-due { background: rgba(233,196,106,.14); border: 1px solid #E9C46A; }
+.plan-strip-link { background: none; border: none; padding: 0; font: inherit; font-weight: 600; color: var(--gm); cursor: pointer; }
+.plan-strip-link:hover { text-decoration: underline; }
+.plan-features { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 16px; }
+.plan-features-col { background: var(--sur2); border-radius: 12px; padding: 14px 16px; }
+.plan-features-title { font-weight: 700; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--stone); margin-bottom: 6px; }
+.plan-features ul { margin: 0; padding-left: 18px; font-size: 12.5px; line-height: 1.7; color: var(--text); }
+@media (max-width: 700px) { .plan-features { grid-template-columns: 1fr; } }
 .ldp-card-body { padding: 18px 20px; }
 
 /* ── tabs ── */

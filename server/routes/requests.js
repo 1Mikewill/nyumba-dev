@@ -3,6 +3,8 @@ import { db } from '../db.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { reportError } from '../errors.js';
 import { notifyUser } from '../notify.js';
+import { planForUser, requestRepliesThisMonth } from '../billing.js';
+import { FREE_AGENT_REQUEST_REPLIES_PER_MONTH } from '../../shared/plans.js';
 
 const router = Router();
 
@@ -28,15 +30,50 @@ router.get('/', requireAuth, async (req, res) => {
 });
 
 // Claiming is atomic so two agents cannot both take the same open request.
+//
+// Claiming is how an agent replies to a Property Request (it reveals the
+// requester's number and opens a conversation), and replies are what Agent
+// Pro sells: a free agent gets 3 a month (shared/plans.js). Every claim is
+// logged in agent_request_claims, so releasing and reclaiming doesn't reset
+// the count, and reclaiming a request already counted is free. The count and
+// the claim run in one transaction under a per-agent advisory lock, so two
+// claims at once can't both squeeze under the limit.
 router.post('/:id/claim', requireAuth, requireRole('agent'), async (req, res) => {
   try {
-    const updated = await db('requests')
-      .where({ id: req.params.id, status: 'open' })
-      .whereNull('claimed_by_agent_id')
-      .update({ claimed_by_agent_id: req.user.id, claimed_at: new Date(), updated_at: new Date() });
+    const requestId = Number(req.params.id);
+    if (!Number.isInteger(requestId) || requestId <= 0) return res.status(404).json({ error: 'Request not found' });
+    const state = await planForUser(db, req.user);
+    const limited = !!state && !state.active;
+    let blocked = false;
+    let updated = 0;
+    await db.transaction(async trx => {
+      if (limited) {
+        await trx.raw('SELECT pg_advisory_xact_lock(?, ?)', [726101, req.user.id]);
+        const counted = await trx('agent_request_claims').where({ agent_id: req.user.id, request_id: requestId }).first('id');
+        if (!counted && await requestRepliesThisMonth(trx, req.user.id) >= FREE_AGENT_REQUEST_REPLIES_PER_MONTH) {
+          blocked = true;
+          return;
+        }
+      }
+      updated = await trx('requests')
+        .where({ id: requestId, status: 'open' })
+        .whereNull('claimed_by_agent_id')
+        .update({ claimed_by_agent_id: req.user.id, claimed_at: new Date(), updated_at: new Date() });
+      if (updated) {
+        await trx('agent_request_claims')
+          .insert({ agent_id: req.user.id, request_id: requestId })
+          .onConflict(['agent_id', 'request_id']).ignore();
+      }
+    });
+    if (blocked) {
+      return res.status(402).json({
+        code: 'agent_pro_required',
+        error: `Free agents can reply to ${FREE_AGENT_REQUEST_REPLIES_PER_MONTH} Property Requests a month. Upgrade to Agent Pro for unlimited replies.`,
+      });
+    }
     if (updated) return res.json({ message: 'Request claimed' });
 
-    const row = await db('requests').where({ id: req.params.id }).first();
+    const row = await db('requests').where({ id: requestId }).first();
     if (!row) return res.status(404).json({ error: 'Request not found' });
     if (row.status !== 'open') return res.status(409).json({ error: 'This request is no longer open' });
     if (Number(row.claimed_by_agent_id) === Number(req.user.id)) {

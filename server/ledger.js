@@ -20,6 +20,9 @@ export const HOLD_POLICY = {
   service_payment:     'job_completed',
   rent_payment:        'net_t_plus_1',
   landlord_subscription:'immediate',
+  // An agent's or landlord's plan payment (shared/plans.js): OMARI's own
+  // revenue the moment it's paid, with nothing to wait for.
+  subscription_payment: 'immediate',
   commission:           'immediate',
   payout:               'immediate',
   refund:               'immediate',

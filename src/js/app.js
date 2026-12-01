@@ -2696,6 +2696,7 @@ var NOTIF_ICONS = {
   booking_balance_paid:         {ic:'ni-book',  icon:'💳'},
   booking_balance_received:     {ic:'ni-book',  icon:'💳'},
   booking_balance_overpaid:     {ic:'ni-alert', icon:'💳'},
+  plan_payment:                 {ic:'ni-match', icon:'✅'},
   property_request:             {ic:'ni-match', icon:'🏘️'},
 };
 
