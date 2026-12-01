@@ -90,19 +90,6 @@ export function renderStaysPage() {
     </div>
   </div>
 
-  <!-- Commission banner -->
-  <div style="background:linear-gradient(135deg,#1B4332,#2A9D8F);color:#fff;border-radius:14px;padding:16px 20px;margin-bottom:24px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;">
-    <div>
-      <div style="font-weight:700;font-size:15px;margin-bottom:3px;">Keep ${formatRatePct(1 - DEFAULT_STAY_COMMISSION_RATE)} of every booking</div>
-      <div style="font-size:12.5px;opacity:.85;">${commissionPct} commission · M-Pesa payouts · KRA-ready tax reports</div>
-    </div>
-    <div style="display:flex;gap:20px;flex-wrap:wrap;">
-      <div style="text-align:center;"><div style="font-size:22px;font-weight:700;">${commissionPct}</div><div style="font-size:10px;opacity:.8;text-transform:uppercase;">Commission</div></div>
-      <div style="text-align:center;"><div style="font-size:22px;font-weight:700;">At check-in</div><div style="font-size:10px;opacity:.8;text-transform:uppercase;">M-Pesa Payout</div></div>
-      <div style="text-align:center;"><div style="font-size:22px;font-weight:700;">KES</div><div style="font-size:10px;opacity:.8;text-transform:uppercase;">Native Currency</div></div>
-    </div>
-  </div>
-
   <!-- Tabs -->
   <div class="hscroll-fade stays-tab-row" style="display:flex;gap:4px;background:var(--sur2);border-radius:10px;padding:4px;margin-bottom:24px;overflow-x:auto;">
     <button class="stays-tab active" id="stab-browse" onclick="setStaysTab('browse')" style="flex:0 0 auto;min-width:90px;padding:8px 14px;border:none;background:var(--sur);border-radius:7px;font-size:12.5px;font-weight:600;cursor:pointer;color:var(--dark);transition:all .2s;white-space:nowrap;">🔍 Browse Stays</button>
@@ -212,6 +199,23 @@ export function renderStaysPage() {
        handles both cases (routes to the real dashboard when signed in,
        falls back to account/sign-in otherwise). -->
   <div id="stays-panel-host" style="display:none;">
+    <!-- Commission banner -- the "why host with us" pitch (commission rate,
+         payout timing, currency), moved here from an unconditional spot at
+         the top of this whole page (every tab, including Browse), where it
+         showed business-model numbers to guests just trying to book a stay
+         and pushed real search results down. This tab is exactly who the
+         pitch is for -- someone not a host yet, deciding whether to be. -->
+    <div style="background:linear-gradient(135deg,#1B4332,#2A9D8F);color:#fff;border-radius:14px;padding:16px 20px;margin-bottom:24px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;max-width:480px;margin-left:auto;margin-right:auto;">
+      <div>
+        <div style="font-weight:700;font-size:15px;margin-bottom:3px;">Keep ${formatRatePct(1 - DEFAULT_STAY_COMMISSION_RATE)} of every booking</div>
+        <div style="font-size:12.5px;opacity:.85;">${commissionPct} commission · M-Pesa payouts · KRA-ready tax reports</div>
+      </div>
+      <div style="display:flex;gap:20px;flex-wrap:wrap;">
+        <div style="text-align:center;"><div style="font-size:22px;font-weight:700;">${commissionPct}</div><div style="font-size:10px;opacity:.8;text-transform:uppercase;">Commission</div></div>
+        <div style="text-align:center;"><div style="font-size:22px;font-weight:700;">At check-in</div><div style="font-size:10px;opacity:.8;text-transform:uppercase;">M-Pesa Payout</div></div>
+        <div style="text-align:center;"><div style="font-size:22px;font-weight:700;">KES</div><div style="font-size:10px;opacity:.8;text-transform:uppercase;">Native Currency</div></div>
+      </div>
+    </div>
     <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:36px 28px;text-align:center;max-width:480px;margin:0 auto;">
       <div style="font-size:32px;margin-bottom:10px;">🏠</div>
       <div style="font-size:16px;font-weight:700;color:var(--dark);margin-bottom:8px;">Manage your hosting from one place</div>

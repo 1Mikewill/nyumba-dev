@@ -1016,6 +1016,13 @@ export async function initExtendedDB() {
     t.timestamps(true, true);
   });
 
+  // Set each time a document is emailed to tenants (POST /documents/:id/send)
+  // -- just enough for the landlord portal to show "Sent <date>", not a
+  // full per-tenant delivery-audit trail.
+  if (await has('documents') && !await db.schema.hasColumn('documents', 'last_broadcast_at')) {
+    await db.schema.alterTable('documents', t => { t.timestamp('last_broadcast_at'); });
+  }
+
   // Notification preferences -- one row per user, created lazily on first
   // save. Originally landlord-only (WI-34, hence the table's original name),
   // extended to hosts too (WI-42, new_booking_received below) once it became

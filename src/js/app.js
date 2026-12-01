@@ -133,6 +133,7 @@ import {
   ldpMarkMaintDone, ldpLoadIncomeStatement, ldpExportIncomeStatementCsv,
   ldpDownloadDocument, ldpUploadDocumentFile, ldpStartVerificationUpload,
   ldpUploadVerificationFile, ldpDeleteDocument,
+  ldpToggleSendPicker, ldpSendDocumentToTenants,
   ldpOpenThread, ldpCloseMobileThread, ldpSendMsg,
   resetLandlordPortalCaches, getLandlordAIContext, refreshLandlordListings, ldpLoadBalance,
 ldpRefreshActivity, ldpToggleVacantOnly,
@@ -169,6 +170,8 @@ window.ldpLoadIncomeStatement = ldpLoadIncomeStatement;
 window.ldpExportIncomeStatementCsv = ldpExportIncomeStatementCsv;
 window.ldpDownloadDocument = ldpDownloadDocument;
 window.ldpUploadDocumentFile = ldpUploadDocumentFile;
+window.ldpToggleSendPicker = ldpToggleSendPicker;
+window.ldpSendDocumentToTenants = ldpSendDocumentToTenants;
 window.ldpStartVerificationUpload = ldpStartVerificationUpload;
 window.ldpUploadVerificationFile = ldpUploadVerificationFile;
 window.ldpDeleteDocument = ldpDeleteDocument;
@@ -2634,7 +2637,7 @@ function openBlogArticle(id) {
     +'<div class="mb">'+bodyHtml
       +'<div style="border-top:1px solid var(--bdr);padding-top:16px;margin-top:8px;display:flex;gap:9px;">'
         +'<button class="btn bgo" onclick="openShareModal(\'buy1\')">📤 Share Article</button>'
-        +'<button class="btn bg" onclick="SP(\'alerts\');CM(\'m-blog\')">🔔 Set Property Alert</button>'
+        +'<button class="btn bg" onclick="SP(\'requests\');CM(\'m-blog\')">📝 Submit a Property Request</button>'
         +'<button class="btn bg" onclick="CM(\'m-blog\')">← Back to Blog</button>'
       +'</div>'
     +'</div>'
