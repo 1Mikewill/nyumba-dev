@@ -30,7 +30,7 @@ import { loadAdminProviders, adminProvidersSearch, adminProvidersFilterVerified,
 import { loadAdminServiceDisputes, adminServiceDisputesPage, adminSetServiceDisputeStatus, adminRejectServiceDispute, adminSetServiceDisputeTab, adminDownloadServiceDisputeEvidence } from '../admin-service-disputes.js';
 import { loadAdminBookings, adminBookingsSearch, adminBookingsFilterStatus, adminBookingsFilterPayment, adminBookingsPage } from '../admin-bookings.js';
 import { loadAdminMpesa, adminMpesaSearch, adminMpesaFilterStatus, adminMpesaPage } from '../admin-mpesa.js';
-import { loadAdminPaybill, adminVerifyPaybillAccount, adminVerifyPaybillReceipt, adminAssignPaybillReceipt } from '../admin-paybill.js';
+import { loadAdminPaybill, adminVerifyPaybillAccount, adminVerifyPaybillReceipt, adminRejectPaybillReceipt, adminAssignPaybillReceipt } from '../admin-paybill.js';
 import { loadAdminAudit, adminAuditFilterAction, adminAuditPage } from '../admin-audit.js';
 import { loadAdminUsers, adminUsersSearch, adminUsersFilterRole, adminUsersFilterSuspended, adminUsersPage, adminToggleUserSuspend, adminToggleLandlordSubscription, adminChangeUserRole } from '../admin-users.js';
 
@@ -225,6 +225,7 @@ window.adminRunLedgerReconcile = adminRunLedgerReconcile;
 window.loadAdminPaybill = loadAdminPaybill;
 window.adminVerifyPaybillAccount = adminVerifyPaybillAccount;
 window.adminVerifyPaybillReceipt = adminVerifyPaybillReceipt;
+window.adminRejectPaybillReceipt = adminRejectPaybillReceipt;
 window.adminAssignPaybillReceipt = adminAssignPaybillReceipt;
 
 export function renderAdminDashboardPage() {
