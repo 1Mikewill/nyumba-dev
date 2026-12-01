@@ -165,7 +165,10 @@ const CHANNEL_LABELS = {
     logged: { label: 'Email logged only, not sent (no email service on this server)', tone: 'warn' },
     failed: { label: 'Email failed to send', tone: 'bad' },
   },
-  app: { delivered: { label: 'In their OMARI inbox', tone: 'ok' } },
+  app: {
+    delivered: { label: 'In their OMARI inbox', tone: 'ok' },
+    failed: { label: 'Could not deliver to their OMARI inbox', tone: 'bad' },
+  },
   whatsapp: { opened: { label: 'Opened in WhatsApp', tone: 'muted' } },
   sms: { opened: { label: 'Opened in SMS', tone: 'muted' } },
 };
@@ -191,6 +194,7 @@ export function sendOutcome(channels, tenantName) {
   if (c.email === 'logged') parts.push('Logged only: no real email is configured on this server');
   if (c.email === 'failed') parts.push('The email to ' + who + ' failed to send');
   if (c.app === 'delivered') parts.push('Delivered to ' + who + "'s OMARI inbox");
+  if (c.app === 'failed') parts.push("Could not deliver to " + who + "'s OMARI inbox");
   if (c.whatsapp === 'opened') parts.push('Saved. Finish sending it in WhatsApp');
   if (c.sms === 'opened') parts.push('Saved. Finish sending it in your SMS app');
   return parts.join(' · ') || 'Saved';

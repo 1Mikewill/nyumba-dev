@@ -374,15 +374,24 @@ export async function deliverToTenant({
 
   let appMessageId = null;
   if (linkedUser) {
-    const [{ id }] = await dbOrTrx('messages').insert({
-      sender_id: landlord.id, recipient_id: linkedUser.id, listing_id: tenant.listing_id, body,
-    }).returning('id');
-    appMessageId = id;
-    channels.app = 'delivered';
-    await publishMessageCreated({
-      id, sender_id: landlord.id, recipient_id: linkedUser.id, listing_id: tenant.listing_id,
-      provider_id: null, request_id: null,
-    });
+    try {
+      const [{ id }] = await dbOrTrx('messages').insert({
+        sender_id: landlord.id, recipient_id: linkedUser.id, listing_id: tenant.listing_id, body,
+      }).returning('id');
+      appMessageId = id;
+      channels.app = 'delivered';
+      await publishMessageCreated({
+        id, sender_id: landlord.id, recipient_id: linkedUser.id, listing_id: tenant.listing_id,
+        provider_id: null, request_id: null,
+      });
+    } catch (err) {
+      // Same reason as the email branch above -- a failure here must not
+      // throw the whole send, or an already-sent email (channels.email
+      // above) would get silently lost with no tenant_messages row at all,
+      // and a landlord retry would email the tenant a duplicate.
+      channels.app = 'failed';
+      reportError(err, { route: 'tenant message in-app delivery', userId: landlord.id, detail: `tenant ${tenant.id}` });
+    }
   }
 
   const [row] = await dbOrTrx('tenant_messages').insert({

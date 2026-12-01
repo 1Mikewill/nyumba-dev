@@ -2117,7 +2117,11 @@ function ldpRenderComposeMode() {
   e.mode.innerHTML = '<div class="ldp-msg-mode">🔔 Rent reminder for <strong>KES ' + Number(p.amount_due || 0).toLocaleString() + '</strong>'
       + (months ? ' (' + months + ')' : '') + '. Edit the text below if you need to. <button class="ldp-link-btn" onclick="ldpCancelReminder()">Cancel</button></div>'
     + (ldpReminderCooling()
-      ? '<div class="ldp-msg-mode warn">Already reminded by email in the last 24 hours. You can send this one by WhatsApp or SMS now, or by email after ' + escapeHtml(ldpMsgTime(p.cooldown_until)) + '.</div>'
+      // The cooldown fires on either a sent email or an in-app delivery
+      // (server/tenantMessaging.js's reachedTenant()), but the preview
+      // endpoint doesn't say which -- naming "email" specifically here
+      // would be a guess the portal can't actually back up.
+      ? '<div class="ldp-msg-mode warn">Already reminded in the last 24 hours. You can send this one by WhatsApp or SMS now, or wait until after ' + escapeHtml(ldpMsgTime(p.cooldown_until)) + ' to remind again this way.</div>'
       : '')
     + (!p.paybill
       ? '<div class="ldp-msg-mode muted">Reminders include your Paybill and each month\'s account number once your Paybill is connected and registered under Rent Collection.</div>'

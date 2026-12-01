@@ -78,7 +78,17 @@ async function appConversationRows(landlordId, tenants, links, knownAppIds) {
     })
     .orderBy('created_at', 'desc')
     .limit(500);
-  const tenantFor = new Map(pairs.map(pair => [`${pair.listingId}:${pair.userId}`, pair.tenantId]));
+  // messages rows have no tenant_id of their own -- a reply is only ever
+  // identified by listing + the other person's user id, so two tenant
+  // records on the same listing that resolve to the same linked account
+  // (e.g. a duplicate entry, or one person on two leases) are genuinely
+  // ambiguous: there is no way to know which tenant record a given reply
+  // was "for". Sorting by tenant id first makes the Map's last-write-wins
+  // behavior land on the most-recently-added tenant record deterministically,
+  // instead of depending on whatever order `tenants` happened to arrive in.
+  const tenantFor = new Map(
+    [...pairs].sort((a, b) => a.tenantId - b.tenantId).map(pair => [`${pair.listingId}:${pair.userId}`, pair.tenantId])
+  );
   return rows
     .filter(row => !knownAppIds.has(row.id))
     .map(row => {
