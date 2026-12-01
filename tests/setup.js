@@ -58,6 +58,10 @@ if (actualDatabaseName !== testDatabaseName) {
 // real throttling behavior can still set a low value before this runs.
 process.env.API_RATE_LIMIT_MAX = process.env.API_RATE_LIMIT_MAX || '100000';
 process.env.AUTH_RATE_LIMIT_MAX = process.env.AUTH_RATE_LIMIT_MAX || '100000';
+// Same reason, for the per-landlord tenant-message limiter
+// (server/routes/tenant-messages.js): user ids restart at 1 after every
+// truncateAll(), so every test's landlord shares one limiter key.
+process.env.TENANT_MESSAGE_RATE_LIMIT_MAX = process.env.TENANT_MESSAGE_RATE_LIMIT_MAX || '100000';
 process.env.MPESA_RATE_LIMIT_MAX = process.env.MPESA_RATE_LIMIT_MAX || '100000';
 
 // server/passwordStrength.js is the only server-side code that calls the

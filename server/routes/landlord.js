@@ -12,6 +12,7 @@ import { getNotificationPreferences, setNotificationPreferences, LANDLORD_PREFER
 import { reportError } from '../errors.js';
 import { addRentBalances, rentPaymentReference } from '../rentPayments.js';
 import { sendMail } from '../mailer.js';
+import { cleanTenantEmail, dateOnly, nairobiDate } from '../tenantMessaging.js';
 
 const router = Router();
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -100,14 +101,18 @@ router.get('/tenants', async (req, res) => {
 
 router.post('/tenants', async (req, res) => {
   try {
-    const { listing_id, name, phone, email, unit_label, monthly_rent, lease_start, lease_end } = req.body;
+    const { listing_id, name, phone, unit_label, monthly_rent, lease_start, lease_end } = req.body;
     if (!listing_id || !name || !phone || !monthly_rent) {
       return res.status(400).json({ error: 'listing_id, name, phone and monthly_rent are required' });
     }
+    // Messages and rent reminders are emailed to this address
+    // (server/tenantMessaging.js), so it's checked and normalized here.
+    const email = cleanTenantEmail(req.body.email);
+    if (!email.ok) return res.status(400).json({ error: 'Enter a valid email address, or leave it blank' });
     const listing = await db('listings').where({ id: listing_id, agent_id: req.user.id }).first();
     if (!listing) return res.status(404).json({ error: 'Listing not found' });
     const [{ id }] = await db('tenants').insert({
-      landlord_id: req.user.id, listing_id, name, phone, email, unit_label,
+      landlord_id: req.user.id, listing_id, name, phone, email: email.email, unit_label,
       monthly_rent, lease_start, lease_end,
     }).returning('id');
     await logLandlordActivity(db, req.user.id, 'tenant_added', { tenant_id: id, name, listing_id, monthly_rent });
@@ -122,6 +127,11 @@ router.put('/tenants/:id', async (req, res) => {
     const allowed = ['name', 'phone', 'email', 'unit_label', 'monthly_rent', 'lease_start', 'lease_end', 'status'];
     const update = {};
     allowed.forEach(k => { if (req.body[k] !== undefined) update[k] = req.body[k]; });
+    if (update.email !== undefined) {
+      const email = cleanTenantEmail(update.email);
+      if (!email.ok) return res.status(400).json({ error: 'Enter a valid email address, or leave it blank' });
+      update.email = email.email;
+    }
     update.updated_at = new Date();
     await db('tenants').where({ id: req.params.id }).update(update);
     await logLandlordActivity(db, req.user.id, 'tenant_updated', {
@@ -151,10 +161,14 @@ router.get('/rent', async (req, res) => {
       .where('rp.landlord_id', req.user.id)
       .orderBy('rp.due_date', 'desc');
     const balances = await addRentBalances(rows);
-    const today = new Date().toISOString().slice(0, 10);
+    // due_date arrives as a JS Date (a DATE column), so it has to be turned
+    // back into 'YYYY-MM-DD' before comparing: comparing the Date itself
+    // with a string was always false, and no charge was ever shown overdue.
+    // "Today" is Kenya's date, not the server's (see nairobiDate()).
+    const today = nairobiDate();
     res.json(balances.map(row => ({
       ...row,
-      display_status: row.display_status === 'pending' && row.due_date < today ? 'overdue' : row.display_status,
+      display_status: row.display_status === 'pending' && dateOnly(row.due_date) < today ? 'overdue' : row.display_status,
     })));
   } catch (err) { reportError(err, { route: 'GET /api/landlord/rent', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
