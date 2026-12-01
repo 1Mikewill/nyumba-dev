@@ -140,10 +140,34 @@ describe('in-app messages', () => {
     expect(reply.status).toBe(201);
   });
 
-  it('does not allow starting provider conversations with another user or an unavailable provider', async () => {
+  it('does not allow starting provider conversations with another user or an unverified provider', async () => {
     const { token: customerToken } = await makeAuthedUser();
     const { user: providerUser } = await makeAuthedUser({ role: 'provider' });
     const { user: unrelatedUser } = await makeAuthedUser();
+    const [{ id: providerId }] = await db('service_providers').insert({
+      user_id: providerUser.id,
+      name: 'Unverified Provider',
+      phone: '0712345678',
+      verified: false,
+      available: true,
+    }).returning('id');
+
+    const wrongRecipient = await request(app).post('/api/messages')
+      .set('Authorization', `Bearer ${customerToken}`)
+      .send({ recipient_id: unrelatedUser.id, provider_id: providerId, body: 'Hello' });
+    expect(wrongRecipient.status).toBe(403);
+
+    const unverified = await request(app).post('/api/messages')
+      .set('Authorization', `Bearer ${customerToken}`)
+      .send({ recipient_id: providerUser.id, provider_id: providerId, body: 'Hello' });
+    expect(unverified.status).toBe(403);
+  });
+
+  // A provider who switched their availability off is still listed publicly
+  // (marked "Not available") and can still be messaged -- only booking stops.
+  it('allows starting a conversation with a verified provider who is not available', async () => {
+    const { token: customerToken } = await makeAuthedUser();
+    const { user: providerUser } = await makeAuthedUser({ role: 'provider' });
     const [{ id: providerId }] = await db('service_providers').insert({
       user_id: providerUser.id,
       name: 'Unavailable Provider',
@@ -152,15 +176,10 @@ describe('in-app messages', () => {
       available: false,
     }).returning('id');
 
-    const wrongRecipient = await request(app).post('/api/messages')
+    const res = await request(app).post('/api/messages')
       .set('Authorization', `Bearer ${customerToken}`)
-      .send({ recipient_id: unrelatedUser.id, provider_id: providerId, body: 'Hello' });
-    expect(wrongRecipient.status).toBe(403);
-
-    const unavailable = await request(app).post('/api/messages')
-      .set('Authorization', `Bearer ${customerToken}`)
-      .send({ recipient_id: providerUser.id, provider_id: providerId, body: 'Hello' });
-    expect(unavailable.status).toBe(403);
+      .send({ recipient_id: providerUser.id, provider_id: providerId, body: 'Hello, when are you free?' });
+    expect(res.status).toBe(201);
   });
 
   it('requires a live listing to start a new conversation and validates message content', async () => {

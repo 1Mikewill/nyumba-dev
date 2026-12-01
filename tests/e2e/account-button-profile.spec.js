@@ -22,7 +22,7 @@ test.describe('Nav Account button opens the real profile panel', () => {
     test.setTimeout(60000);
     const email = `acct_panel_${Date.now()}@example.com`;
     const reg = await request.post('/api/auth/register', {
-      data: { name: 'Account Panel Test', email, password: 'Omari9!Falcon2', phone: '0700555888', role: 'buyer' },
+      data: { name: 'Account Panel Test', email, password: 'Omari9!Falcon2', terms_accepted: true, phone: '0700555888', role: 'buyer' },
     }).then(r => r.json());
 
     await page.goto('/');
@@ -46,7 +46,7 @@ test.describe('Nav Account button opens the real profile panel', () => {
     test.setTimeout(60000);
     const email = `acct_panel_mobile_${Date.now()}@example.com`;
     const reg = await request.post('/api/auth/register', {
-      data: { name: 'Account Panel Mobile', email, password: 'Omari9!Falcon2', phone: '0700555999', role: 'buyer' },
+      data: { name: 'Account Panel Mobile', email, password: 'Omari9!Falcon2', terms_accepted: true, phone: '0700555999', role: 'buyer' },
     }).then(r => r.json());
 
     await page.setViewportSize({ width: 390, height: 844 });

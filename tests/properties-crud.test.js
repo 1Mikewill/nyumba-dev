@@ -260,3 +260,142 @@ describe('GET /api/listings -- building_id filter and standalone listings stay u
     expect(res.body.data[0].building_title).toBe('Greenview');
   });
 });
+
+describe('GET /api/listings -- zoning filter (Land & Plots page)', () => {
+  it('zoning filters to only listings with that exact Land Use/Zoning value', async () => {
+    const { user } = await makeAuthedUser({ role: 'agent' });
+    await makeListing(user.id, { type: 'land', zoning: 'Residential' });
+    await makeListing(user.id, { type: 'land', zoning: 'Agricultural' });
+
+    const res = await request(app).get('/api/listings?type=land&zoning=Residential');
+    expect(res.status).toBe(200);
+    expect(res.body.data).toHaveLength(1);
+    expect(res.body.data[0].zoning).toBe('Residential');
+  });
+
+  it('with no zoning filter, listings of every zoning value come back', async () => {
+    const { user } = await makeAuthedUser({ role: 'agent' });
+    await makeListing(user.id, { type: 'land', zoning: 'Residential' });
+    await makeListing(user.id, { type: 'land', zoning: 'Commercial' });
+
+    const res = await request(app).get('/api/listings?type=land');
+    expect(res.status).toBe(200);
+    expect(res.body.data).toHaveLength(2);
+  });
+});
+
+describe('POST /api/listings -- stay_vibe is derived from county, never accepted from the client', () => {
+  it('derives stay_vibe from county for a stay listing', async () => {
+    const { token } = await makeAuthedUser({ role: 'host' });
+    const res = await request(app).post('/api/listings').set('Authorization', `Bearer ${token}`)
+      .send({ title: 'Diani Beach House', type: 'stay', county: 'Kwale', town: 'Diani', price: 8000, nightly_rate: 8000 });
+    expect(res.status).toBe(201);
+    const row = await db('listings').where({ id: res.body.id }).first();
+    expect(row.stay_vibe).toBe('beachfront');
+  });
+
+  it('ignores a client-supplied stay_vibe and derives its own', async () => {
+    const { token } = await makeAuthedUser({ role: 'host' });
+    const res = await request(app).post('/api/listings').set('Authorization', `Bearer ${token}`)
+      .send({ title: 'Spoofed Vibe', type: 'stay', county: 'Kwale', town: 'Diani', price: 8000, stay_vibe: 'city' });
+    expect(res.status).toBe(201);
+    const row = await db('listings').where({ id: res.body.id }).first();
+    expect(row.stay_vibe).toBe('beachfront');
+  });
+
+  it('leaves stay_vibe null for a non-stay listing even in a vibe-mapped county', async () => {
+    const { token } = await makeAuthedUser({ role: 'agent' });
+    const res = await request(app).post('/api/listings').set('Authorization', `Bearer ${token}`)
+      .send({ title: 'Mombasa Apartment', type: 'rent', county: 'Mombasa', town: 'Nyali', price: 40000 });
+    expect(res.status).toBe(201);
+    const row = await db('listings').where({ id: res.body.id }).first();
+    expect(row.stay_vibe).toBeNull();
+  });
+});
+
+describe('GET /api/listings -- stay_vibe filter (Browse Stays mood pills)', () => {
+  it('stay_vibe filters to only listings with that exact derived vibe', async () => {
+    const { user } = await makeAuthedUser({ role: 'host' });
+    await makeListing(user.id, { type: 'stay', county: 'Mombasa', stay_vibe: 'beachfront' });
+    await makeListing(user.id, { type: 'stay', county: 'Narok', stay_vibe: 'safari' });
+
+    const res = await request(app).get('/api/listings?type=stay&stay_vibe=beachfront');
+    expect(res.status).toBe(200);
+    expect(res.body.data).toHaveLength(1);
+    expect(res.body.data[0].stay_vibe).toBe('beachfront');
+  });
+
+  it('with no stay_vibe filter, stays of every vibe come back', async () => {
+    const { user } = await makeAuthedUser({ role: 'host' });
+    await makeListing(user.id, { type: 'stay', county: 'Mombasa', stay_vibe: 'beachfront' });
+    await makeListing(user.id, { type: 'stay', county: 'Narok', stay_vibe: 'safari' });
+
+    const res = await request(app).get('/api/listings?type=stay');
+    expect(res.status).toBe(200);
+    expect(res.body.data).toHaveLength(2);
+  });
+});
+
+describe('GET /api/listings -- property_type, verified and off_plan filters (Properties page)', () => {
+  it('property_type filters to only listings with that exact value', async () => {
+    const { user } = await makeAuthedUser({ role: 'agent' });
+    await makeListing(user.id, { type: 'buy', property_type: 'Apartment' });
+    await makeListing(user.id, { type: 'buy', property_type: 'Villa' });
+
+    const res = await request(app).get('/api/listings?type=buy&property_type=Apartment');
+    expect(res.status).toBe(200);
+    expect(res.body.data).toHaveLength(1);
+    expect(res.body.data[0].property_type).toBe('Apartment');
+  });
+
+  it('verified=true filters to only verified listings', async () => {
+    const { user } = await makeAuthedUser({ role: 'agent' });
+    await makeListing(user.id, { type: 'buy', verified: true });
+    await makeListing(user.id, { type: 'buy', verified: false });
+
+    const res = await request(app).get('/api/listings?type=buy&verified=true');
+    expect(res.status).toBe(200);
+    expect(res.body.data).toHaveLength(1);
+    expect(res.body.data[0].verified).toBe(true);
+  });
+
+  it('off_plan=true filters to only off-plan listings', async () => {
+    const { user } = await makeAuthedUser({ role: 'agent' });
+    await makeListing(user.id, { type: 'buy', off_plan: true });
+    await makeListing(user.id, { type: 'buy', off_plan: false });
+
+    const res = await request(app).get('/api/listings?type=buy&off_plan=true');
+    expect(res.status).toBe(200);
+    expect(res.body.data).toHaveLength(1);
+    expect(res.body.data[0].off_plan).toBe(true);
+  });
+});
+
+describe('POST /api/listings -- property_type and off_plan are actually stored', () => {
+  it('stores property_type when creating a buy listing', async () => {
+    const { token } = await makeAuthedUser({ role: 'agent' });
+    const res = await request(app).post('/api/listings').set('Authorization', `Bearer ${token}`)
+      .send({ title: 'Garden Villa', type: 'buy', county: 'Nairobi', town: 'Karen', price: 20000000, property_type: 'Villa' });
+    expect(res.status).toBe(201);
+    const row = await db('listings').where({ id: res.body.id }).first();
+    expect(row.property_type).toBe('Villa');
+  });
+
+  it('stores off_plan=true for a buy listing that opts in', async () => {
+    const { token } = await makeAuthedUser({ role: 'agent' });
+    const res = await request(app).post('/api/listings').set('Authorization', `Bearer ${token}`)
+      .send({ title: 'New Development', type: 'buy', county: 'Nairobi', town: 'Karen', price: 20000000, off_plan: true });
+    expect(res.status).toBe(201);
+    const row = await db('listings').where({ id: res.body.id }).first();
+    expect(row.off_plan).toBe(true);
+  });
+
+  it('ignores off_plan for a non-buy listing type -- the concept only applies to for-sale', async () => {
+    const { token } = await makeAuthedUser({ role: 'landlord' });
+    const res = await request(app).post('/api/listings').set('Authorization', `Bearer ${token}`)
+      .send({ title: 'Rental Unit', type: 'rent', county: 'Nairobi', town: 'Karen', price: 50000, off_plan: true });
+    expect(res.status).toBe(201);
+    const row = await db('listings').where({ id: res.body.id }).first();
+    expect(row.off_plan).toBe(false);
+  });
+});

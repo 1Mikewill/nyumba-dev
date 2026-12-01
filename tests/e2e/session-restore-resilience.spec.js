@@ -15,7 +15,7 @@ test('a transient 500 on the first /api/auth/me check is retried, not treated as
   const db = knex({ client: 'pg', connection: process.env.DATABASE_URL });
   const email = `restore_retry_${Date.now()}@example.com`;
   const reg = await request.post('/api/auth/register', {
-    data: { name: 'Restore Retry User', email, password: 'Omari9!Falcon2', phone: '0700555111', role: 'agent' },
+    data: { name: 'Restore Retry User', email, password: 'Omari9!Falcon2', terms_accepted: true, phone: '0700555111', role: 'agent' },
   }).then(r => r.json());
 
   let meCallCount = 0;
@@ -48,7 +48,7 @@ test('a suspended account is logged out immediately on session restore, not retr
   const db = knex({ client: 'pg', connection: process.env.DATABASE_URL });
   const email = `restore_suspended_${Date.now()}@example.com`;
   const reg = await request.post('/api/auth/register', {
-    data: { name: 'Restore Suspended User', email, password: 'Omari9!Falcon2', phone: '0700555222', role: 'buyer' },
+    data: { name: 'Restore Suspended User', email, password: 'Omari9!Falcon2', terms_accepted: true, phone: '0700555222', role: 'buyer' },
   }).then(r => r.json());
   await db('users').where({ id: reg.user.id }).update({ suspended: true });
 

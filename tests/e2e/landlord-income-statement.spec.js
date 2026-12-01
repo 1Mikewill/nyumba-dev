@@ -16,7 +16,7 @@ test.describe('Landlord Portal: Income Statement view', () => {
     const year = new Date().getFullYear();
     const email = `ldp_income_stmt_${Date.now()}@example.com`;
     const reg = await request.post('/api/auth/register', {
-      data: { name: 'Income Statement Test Landlord', email, password: 'Omari9!Falcon2', phone: '0700333444', role: 'landlord' },
+      data: { name: 'Income Statement Test Landlord', email, password: 'Omari9!Falcon2', terms_accepted: true, phone: '0700333444', role: 'landlord' },
     }).then(r => r.json());
 
     const [{ id: listingId }] = await db('listings').insert({

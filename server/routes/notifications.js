@@ -10,8 +10,12 @@ router.use(requireAuth);
 // yet -- a simple recent-N list matches what the nav-bar panel actually shows.
 router.get('/', async (req, res) => {
   try {
+    // Message notifications created before messages moved to the Messages
+    // button's own unread count (routes/messages.js) are left out, so the
+    // bell never shows them again.
     const rows = await db('notifications')
       .where({ user_id: req.user.id })
+      .whereNot({ type: 'message' })
       .orderBy('created_at', 'desc')
       .limit(30);
     res.json(rows);

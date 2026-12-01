@@ -1,5 +1,9 @@
 // ── Profile photos ───────────────────────────────────────────────────────────
-// Only verified agents and verified service providers can add a profile photo.
+// Agents and service providers can add a profile photo from the moment they sign
+// up (the signup form uploads one straight after registering), not only once
+// verified. The public only ever sees it where it sees the profile itself, and
+// the agent and provider listings already show verified profiles only -- so an
+// unverified account's photo appears publicly the day the account is verified.
 // A photo goes live as soon as it passes the automatic checks below. Any signed-in
 // user can report a photo, and an admin can remove it (see admin/avatars.js).
 //
@@ -38,18 +42,10 @@ export function sniffImageType(buf) {
   return null;
 }
 
-// Agents need a verified agent record, providers a verified provider record.
-// Other roles (buyers, landlords, admins) cannot add a profile photo.
+// Agents and service providers, verified or not. Other roles (buyers,
+// landlords, hosts, admins) cannot add a profile photo.
 export async function canUploadPhoto(user) {
-  if (user.role === 'agent') {
-    const agent = await db('agents').where({ user_id: user.id }).first();
-    return !!(agent && agent.verified);
-  }
-  if (user.role === 'provider') {
-    const provider = await db('service_providers').where({ user_id: user.id }).first();
-    return !!(provider && provider.verified);
-  }
-  return false;
+  return user.role === 'agent' || user.role === 'provider';
 }
 
 function uploadPhoto(buffer) {
@@ -80,7 +76,7 @@ router.post('/', requireAuth, (req, res, next) => {
     const me = await db('users').where({ id: req.user.id }).first();
     if (!me) return res.status(401).json({ error: 'Not signed in' });
     if (me.avatar_blocked) return res.status(403).json({ error: 'Photo uploads are turned off for this account. Contact support.' });
-    if (!(await canUploadPhoto(me))) return res.status(403).json({ error: 'Only verified agents and service providers can add a profile photo.' });
+    if (!(await canUploadPhoto(me))) return res.status(403).json({ error: 'Only agents and service providers can add a profile photo.' });
     if (!req.file) return res.status(400).json({ error: 'Choose a JPG, PNG or WebP photo.' });
     if (!sniffImageType(req.file.buffer)) return res.status(400).json({ error: 'That file is not a JPG, PNG or WebP image.' });
 

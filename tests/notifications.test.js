@@ -50,9 +50,11 @@ describe('GET /api/notifications', () => {
   it('returns only the caller\'s own notifications, most recent first', async () => {
     const { user: alice, token: aliceToken } = await makeAuthedUser();
     const { user: bob } = await makeAuthedUser();
-    await notifyUser(db, { userId: alice.id, type: 'message', text: 'First' });
-    await notifyUser(db, { userId: bob.id, type: 'message', text: 'Not for Alice' });
-    await notifyUser(db, { userId: alice.id, type: 'message', text: 'Second' });
+    // Any bell type but 'message' -- messages have their own unread count on
+    // the Messages button now and are kept out of this list.
+    await notifyUser(db, { userId: alice.id, type: 'booking_confirmed', text: 'First' });
+    await notifyUser(db, { userId: bob.id, type: 'booking_confirmed', text: 'Not for Alice' });
+    await notifyUser(db, { userId: alice.id, type: 'booking_confirmed', text: 'Second' });
 
     const res = await request(app).get('/api/notifications').set('Authorization', `Bearer ${aliceToken}`);
     expect(res.status).toBe(200);
@@ -108,9 +110,13 @@ describe('PATCH /api/notifications/read-all', () => {
 });
 
 describe('real trigger points create a real notification', () => {
-  it('a new message creates a notification for the recipient', async () => {
+  // Changed on purpose: messages moved off the bell to a red unread count on
+  // the Messages button (GET /api/messages/unread-count), so a new message is
+  // counted there instead -- tests/message-unread-badge.test.js covers the
+  // count and the phone push that still goes out.
+  it('a new message is counted on the Messages button, not added to the bell', async () => {
     const { user: sender, token: senderToken } = await makeAuthedUser({ name: 'Amina Kamau' });
-    const { user: recipient } = await makeAuthedUser({ role: 'agent' });
+    const { user: recipient, token: recipientToken } = await makeAuthedUser({ role: 'agent' });
     const [{ id: listingId }] = await db('listings').insert({
       slug: `message-notif-${Date.now()}`, title: 'Message Notification Listing',
       type: 'buy', county: 'Nairobi', town: 'CBD', price: 1000000,
@@ -122,10 +128,9 @@ describe('real trigger points create a real notification', () => {
       .send({ recipient_id: recipient.id, listing_id: listingId, body: 'Hello there' });
     expect(res.status).toBe(201);
 
-    const notif = await db('notifications').where({ user_id: recipient.id, type: 'message' }).first();
-    expect(notif).toBeTruthy();
-    expect(notif.text).toMatch(/Amina Kamau/);
-    expect(notif.link).toBe('messages');
+    expect(await db('notifications').where({ user_id: recipient.id }).first()).toBeUndefined();
+    const count = await request(app).get('/api/messages/unread-count').set('Authorization', `Bearer ${recipientToken}`);
+    expect(count.body).toEqual({ count: 1 });
   });
 
   it('rejecting a payout notifies the requester', async () => {
