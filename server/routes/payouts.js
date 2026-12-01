@@ -179,6 +179,15 @@ router.post('/refunds', requireAuth, async (req, res) => {
       if (!original) throw fail(409, 'This booking has no payment ledger transaction to refund');
       if (original.status !== 'reversed') throw fail(409, 'This booking payment has not been reversed');
       amount = Number(original.amount);
+      // A stay booked with a deposit may also have had its balance paid in
+      // the app, posted under its own source (server/routes/mpesa.js). The
+      // cancel handler reverses it too, and the guest is owed both.
+      const balancePayment = await trx('ledger_transactions')
+        .where({ source_table: 'booking_balances', source_id: booking.id, type: 'booking_balance' }).first();
+      if (balancePayment) {
+        if (balancePayment.status !== 'reversed') throw fail(409, 'This booking\'s balance payment has not been reversed');
+        amount = +(amount + Number(balancePayment.amount)).toFixed(2);
+      }
       if (!(amount > 0)) throw fail(409, 'Nothing to refund on this booking');
 
       // A failed or rejected attempt may be retried; anything else means a

@@ -44,7 +44,7 @@ import { renderUserDashboardPage } from './pages/user-dashboard.js';
 import { renderAgentDashboardPage } from './pages/agent-dashboard.js';
 import { renderProviderDashboardPage, loadProviderDashboardData, pdLoadBalance } from './pages/provider-dashboard.js';
 import { renderLandlordDashboardPage } from './pages/landlord-dashboard.js';
-import { renderHostDashboardPage, loadAndRenderHostProperties, loadAndRenderHostFacilities, loadAndRenderHostLinkPicker, loadAndRenderHostBookings } from './pages/host-dashboard.js';
+import { renderHostDashboardPage, loadAndRenderHostProperties, loadAndRenderHostFacilities, loadAndRenderHostLinkPicker, loadAndRenderHostBookings, loadAndRenderHostPayments } from './pages/host-dashboard.js';
 import { renderAdminDashboardPage } from './pages/admin-dashboard.js';
 import { renderStaysPage } from './pages/stays.js';
 import { openLandlordPortal } from './landlord.js';
@@ -173,6 +173,7 @@ function SP(id,btn){
     if(typeof loadAndRenderHostFacilities==='function') loadAndRenderHostFacilities();
     if(typeof loadAndRenderHostLinkPicker==='function') loadAndRenderHostLinkPicker();
     if(typeof loadAndRenderHostBookings==='function') loadAndRenderHostBookings();
+    if(typeof loadAndRenderHostPayments==='function') loadAndRenderHostPayments();
     var hostPortal = document.getElementById('host-portal');
     if (hostPortal) hostPortal.classList.add('open');
     document.body.classList.add('host-mode');

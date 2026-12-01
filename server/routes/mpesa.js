@@ -61,8 +61,31 @@ async function postBookingPaymentLedger(trx, bookingId, grossAmount) {
     return;
   }
 
-  // Every other booking type (a buy-side viewing enquiry, or a stay) keeps
-  // the original shape: one commission split against the listing's agent.
+  // A stay priced by shared/stay-pricing.js carries its own frozen split.
+  // OMARI's guest fee and commission both come out of this first payment
+  // (the deposit, or everything when the guest paid in full up front), and
+  // the host is credited the rest of it, held until check-in as before. STK
+  // charges whole shillings, so any rounding above the stored amount goes to
+  // the platform instead of unbalancing the transaction. Bookings made before
+  // these columns existed have no subtotal and take the old path below.
+  if (booking.type === 'stay' && booking.subtotal_amount != null) {
+    const fees = +(Number(booking.service_fee_amount || 0) + Number(booking.commission_amount || 0)).toFixed(2);
+    const due = Number(booking.upfront_amount ?? booking.total_amount);
+    const hostShare = agentId ? Math.max(0, +(Math.min(gross, due) - fees).toFixed(2)) : 0;
+    const platformShare = +(gross - hostShare).toFixed(2);
+    const entries = [{ ownerType: 'mpesa_suspense', ownerId: null, direction: 'debit', amount: gross }];
+    if (hostShare > 0) entries.push({ ownerType: 'user', ownerId: agentId, direction: 'credit', amount: hostShare });
+    if (platformShare > 0) entries.push({ ownerType: 'platform', ownerId: null, direction: 'credit', amount: platformShare });
+    await postLedgerTransaction(trx, {
+      type: 'booking_payment', sourceTable: 'bookings', sourceId: bookingId, amount: gross,
+      commissionRate: Number(booking.commission_rate), entries,
+    });
+    return;
+  }
+
+  // Every other booking type (a buy-side viewing enquiry, or a stay booked
+  // before frozen pricing existed) keeps the original shape: one commission
+  // split against the listing's agent.
   const staysRow = listing?.type === 'stay'
     ? await trx('stays_listings').where({ listing_id: listing.id }).first()
     : null;
@@ -86,6 +109,32 @@ async function postBookingPaymentLedger(trx, bookingId, grossAmount) {
   await postLedgerTransaction(trx, {
     type: 'booking_payment', sourceTable: 'bookings', sourceId: bookingId, amount: gross,
     commissionRate: agentId ? rate : 1, entries,
+  });
+}
+
+// The balance of a stay booked with a deposit, paid in the app. OMARI's fees
+// were all taken from the deposit, so the whole balance is the host's, held
+// until check-in like their share of the deposit. Posted under its own
+// source, 'booking_balances', rather than 'bookings': ledger_transactions is
+// unique on (source_table, source_id, type), and reverseLedgerTransaction()
+// posts its reversal as type 'refund' under the original's source. Cancelling
+// a booking that has both a deposit and a balance payment would otherwise try
+// to post two ('bookings', id, 'refund') rows and fail on the second.
+async function postBookingBalanceLedger(trx, bookingId, grossAmount) {
+  const booking = await trx('bookings').where({ id: bookingId }).first();
+  if (!booking) return;
+  const listing = booking.listing_id ? await trx('listings').where({ id: booking.listing_id }).first() : null;
+  const gross = Number(grossAmount);
+  const agentId = listing?.agent_id || null;
+  await postLedgerTransaction(trx, {
+    type: 'booking_balance', sourceTable: 'booking_balances', sourceId: bookingId, amount: gross,
+    commissionRate: 0,
+    entries: [
+      { ownerType: 'mpesa_suspense', ownerId: null, direction: 'debit', amount: gross },
+      agentId
+        ? { ownerType: 'user', ownerId: agentId, direction: 'credit', amount: gross }
+        : { ownerType: 'platform', ownerId: null, direction: 'credit', amount: gross },
+    ],
   });
 }
 
@@ -194,7 +243,15 @@ async function postLandlordSubscriptionLedger(trx, chargeId, grossAmount) {
 // below, never by a client hitting this route, so there's no reason to widen
 // this already-unauthenticated endpoint's surface to accept one.
 const AMOUNT_SOURCES = {
-  bookings:         { table: 'bookings',         amountCol: 'total_amount',  isPaid: r => r.payment_status === 'paid' },
+  // A stay booked with a deposit charges only the deposit here; the rest is
+  // the booking_balances source below. upfront_amount is null on every other
+  // booking (and on stays booked before deposits existed), which charge
+  // their full total as before.
+  bookings:         { table: 'bookings',         amountCol: r => (r.upfront_amount != null ? r.upfront_amount : r.total_amount), isPaid: r => r.payment_status === 'paid' },
+  // The rest of a stay booked with a deposit. The guest can pay it here any
+  // time before check-in, or pay the host in person and the host marks it
+  // received (PATCH /api/stays/ext/host-dashboard/bookings/:id/balance-received).
+  booking_balances: { table: 'bookings',         amountCol: r => (r.balance_status === 'due' ? r.balance_amount : 0), isPaid: r => r.balance_status === 'paid' || r.balance_status === 'paid_to_host' },
   // WI-46: a catalog-item booking (service_item_id set) still charges its
   // own already-known quoted_amount, unchanged. An open booking has no
   // quoted_amount yet at this point -- it charges the flat deposit_amount
@@ -213,7 +270,7 @@ async function userOwnsSource(user, sourceTable, sourceId) {
   if (user.role === 'admin') return true;
   if (!sourceTable || !sourceId) return false; // nothing to check ownership against (e.g. an orphaned legacy row)
 
-  if (sourceTable === 'bookings') {
+  if (sourceTable === 'bookings' || sourceTable === 'booking_balances') {
     const row = await db('bookings').where({ id: sourceId }).first();
     return !!row && row.user_id === user.id;
   }
@@ -268,6 +325,47 @@ async function applyPaymentSuccess(trx, existing, receipt) {
     return notifyUser(trx, {
       userId: booking?.user_id, type: 'booking_confirmed', link: 'bookings',
       text: `Payment received — your booking ${booking?.reference || ''} is confirmed.`,
+    });
+  } else if (sourceTable === 'booking_balances') {
+    // Locked so the host's "balance received" button (which takes the same
+    // lock) and this payment can't both settle the same balance.
+    const booking = await trx('bookings').where({ id: sourceId }).forUpdate().first();
+    if (!booking) return;
+    const amount = Number(existing.amount);
+    if (booking.balance_status === 'due' && booking.status !== 'cancelled') {
+      await trx('bookings').where({ id: sourceId }).update({
+        balance_status: 'paid', balance_paid_at: new Date(), balance_mpesa_ref: receipt || null, updated_at: new Date(),
+      });
+      await postBookingBalanceLedger(trx, sourceId, amount);
+      const listing = booking.listing_id ? await trx('listings').where({ id: booking.listing_id }).first() : null;
+      const toGuest = await notifyUser(trx, {
+        userId: booking.user_id, type: 'booking_balance_paid', link: 'bookings',
+        text: `Balance received — booking ${booking.reference} is paid in full.`,
+      });
+      // The host has to know before check-in, or they'll ask for it again.
+      const toHost = await notifyUser(trx, {
+        userId: listing?.agent_id, type: 'booking_balance_paid', link: 'my-dashboard',
+        text: `The guest on booking ${booking.reference} paid the KES ${amount.toLocaleString()} balance in the app. Don't collect it at check-in.`,
+      });
+      return async () => { await toGuest?.(); await toHost?.(); };
+    }
+    // The money arrived for a balance that was no longer owed: the host had
+    // already marked it paid in person, or the booking was cancelled while
+    // the M-Pesa prompt was open. It's the guest's money, so it's credited to
+    // the guest's own ledger account (withdrawable, and visible to admins)
+    // instead of to the host or the platform. Keyed on the M-Pesa transaction
+    // so each stray payment is recorded once.
+    await postLedgerTransaction(trx, {
+      type: 'booking_overpayment', sourceTable: 'mpesa_transactions', sourceId: existing.id, amount,
+      notes: `Balance for booking ${booking.reference} paid after it was ${booking.status === 'cancelled' ? 'cancelled' : 'already settled'}`,
+      entries: [
+        { ownerType: 'mpesa_suspense', ownerId: null, direction: 'debit', amount },
+        { ownerType: 'user', ownerId: booking.user_id, direction: 'credit', amount },
+      ],
+    });
+    return notifyUser(trx, {
+      userId: booking.user_id, type: 'booking_balance_overpaid', link: 'bookings',
+      text: `We received KES ${amount.toLocaleString()} for booking ${booking.reference}, but nothing was owed on it. It's being held for you; contact OMARI support to get it back.`,
     });
   } else if (sourceTable === 'service_bookings') {
     await trx('service_bookings').where({ id: sourceId })
@@ -357,7 +455,7 @@ router.post('/stk', requireAuth, async (req, res) => {
     // the same landlord-owns-this-tenant pattern).
     const isAdmin = req.user.role === 'admin';
     let authorized = isAdmin;
-    if (!authorized && source_table === 'bookings') {
+    if (!authorized && (source_table === 'bookings' || source_table === 'booking_balances')) {
       authorized = row.user_id === req.user.id;
     } else if (!authorized && source_table === 'service_bookings') {
       authorized = row.customer_id === req.user.id;
@@ -390,6 +488,15 @@ router.post('/stk', requireAuth, async (req, res) => {
       if (paybill) return res.status(409).json({ error: 'This landlord collects rent through their Paybill; use the invoice payment reference.' });
     }
 
+    // A cancelled booking can't be paid: applyPaymentSuccess would otherwise
+    // flip it back to confirmed (possibly over someone else's dates) for a
+    // stay the guest already called off.
+    if ((source_table === 'bookings' || source_table === 'booking_balances') && row.status === 'cancelled') {
+      return res.status(409).json({ error: 'This booking was cancelled' });
+    }
+    if (source_table === 'booking_balances' && row.payment_status !== 'paid') {
+      return res.status(409).json({ error: 'Pay the deposit first' });
+    }
     if (src.isPaid(row)) return res.status(409).json({ error: 'Already paid' });
     const rowAmount = typeof src.amountCol === 'function' ? src.amountCol(row) : row[src.amountCol];
     if (!rowAmount) return res.status(400).json({ error: 'Nothing due on this record' });

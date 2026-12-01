@@ -208,7 +208,7 @@ export function renderStaysPage() {
     <div style="background:linear-gradient(135deg,#1B4332,#2A9D8F);color:#fff;border-radius:14px;padding:16px 20px;margin-bottom:24px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;max-width:480px;margin-left:auto;margin-right:auto;">
       <div>
         <div style="font-weight:700;font-size:15px;margin-bottom:3px;">Keep ${formatRatePct(1 - DEFAULT_STAY_COMMISSION_RATE)} of every booking</div>
-        <div style="font-size:12.5px;opacity:.85;">${commissionPct} commission · M-Pesa payouts · KRA-ready tax reports</div>
+        <div style="font-size:12.5px;opacity:.85;">${commissionPct} commission · Full payment or a deposit, your choice · M-Pesa payouts · KRA-ready tax reports</div>
       </div>
       <div style="display:flex;gap:20px;flex-wrap:wrap;">
         <div style="text-align:center;"><div style="font-size:22px;font-weight:700;">${commissionPct}</div><div style="font-size:10px;opacity:.8;text-transform:uppercase;">Commission</div></div>

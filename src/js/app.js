@@ -36,7 +36,7 @@ import { ensureGoogleMapsLoaded } from './maps-loader.js';
 import {
   OBuy, startBuyBooking, ORent, startRentBooking, submitPropertyEnquiry,
   OS_stay, calcBookStay, startStayBooking,
-  startStkPayment as bpStartStkPayment, retryStkQuery, resumeStkPayment,
+  startStkPayment as bpStartStkPayment, retryStkQuery, resumeStkPayment, resumeBalancePayment,
   openCancelModal, renderBookings, confirmCancelBooking,
   getActiveBooking, setActiveBooking,
 } from './booking-payment.js';
@@ -55,6 +55,7 @@ window.calcBookStay = calcBookStay;
 window.startStayBooking = startStayBooking;
 window.retryStkQuery = retryStkQuery;
 window.resumeStkPayment = resumeStkPayment;
+window.resumeBalancePayment = resumeBalancePayment;
 window.openCancelModal = openCancelModal;
 window.renderBookings = renderBookings;
 window.confirmCancelBooking = confirmCancelBooking;
@@ -2692,6 +2693,9 @@ var NOTIF_ICONS = {
   rent_payment_received:        {ic:'ni-match', icon:'💰'},
   maintenance_request:          {ic:'ni-alert', icon:'🔧'},
   new_booking_received:         {ic:'ni-book',  icon:'📅'},
+  booking_balance_paid:         {ic:'ni-book',  icon:'💳'},
+  booking_balance_received:     {ic:'ni-book',  icon:'💳'},
+  booking_balance_overpaid:     {ic:'ni-alert', icon:'💳'},
   property_request:             {ic:'ni-match', icon:'🏘️'},
 };
 

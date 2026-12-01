@@ -32,7 +32,7 @@ beforeEach(async () => { await truncateAll(); axios.post.mockClear(); });
 // real. These tests would all have FAILED before the fix (the persisted
 // total_amount would have been the tampered "1") and pass after it.
 describe('POST /api/bookings -- stay/buy/land amount re-derivation (WI-16 / audit C1)', () => {
-  it('re-derives a stay booking\'s total from nightly_rate x nights + cleaning fee + 8% service fee, ignoring a tampered total_amount', async () => {
+  it('re-derives a stay booking\'s total from nightly_rate x nights + cleaning fee + the 4% guest service fee, ignoring a tampered total_amount', async () => {
     const { user: agent } = await makeAuthedUser({ role: 'agent' });
     const { token: guestToken } = await makeAuthedUser({ role: 'buyer' });
     const [{ id: listingId }] = await db('listings').insert({
@@ -41,14 +41,14 @@ describe('POST /api/bookings -- stay/buy/land amount re-derivation (WI-16 / audi
     }).returning('id');
 
     // 3 nights: 2026-10-01 -> 2026-10-04. Real total: 5000*3 + 1000 = 16000,
-    // + 8% service fee (round(16000*0.08)=1280) = 17280.
+    // + the 4% guest service fee (round(16000*0.04)=640) = 16640.
     const res = await request(app).post('/api/bookings')
       .set('Authorization', `Bearer ${guestToken}`)
       .send({ listing_id: listingId, type: 'stay', check_in: '2026-10-01', check_out: '2026-10-04', guests: 2, total_amount: 1 });
     expect(res.status).toBe(201);
 
     const booking = await db('bookings').where({ id: res.body.id }).first();
-    expect(Number(booking.total_amount)).toBe(17280); // server's own figure, not the tampered "1"
+    expect(Number(booking.total_amount)).toBe(16640); // server's own figure, not the tampered "1"
   });
 
   it('falls back to the listing\'s own price when a stay listing has no separate nightly_rate, and 0 cleaning fee when unset', async () => {
@@ -59,14 +59,14 @@ describe('POST /api/bookings -- stay/buy/land amount re-derivation (WI-16 / audi
       price: 3000, agent_id: agent.id, status: 'live',
     }).returning('id');
 
-    // 2 nights: 2026-11-01 -> 2026-11-03. Real total: 3000*2 = 6000, + 8% (480) = 6480.
+    // 2 nights: 2026-11-01 -> 2026-11-03. Real total: 3000*2 = 6000, + 4% (240) = 6240.
     const res = await request(app).post('/api/bookings')
       .set('Authorization', `Bearer ${guestToken}`)
       .send({ listing_id: listingId, type: 'stay', check_in: '2026-11-01', check_out: '2026-11-03', total_amount: 1 });
     expect(res.status).toBe(201);
 
     const booking = await db('bookings').where({ id: res.body.id }).first();
-    expect(Number(booking.total_amount)).toBe(6480);
+    expect(Number(booking.total_amount)).toBe(6240);
   });
 
   it('rejects a stay booking with no check_in/check_out (no dates to price it from)', async () => {
@@ -143,9 +143,9 @@ describe('POST /api/bookings -- stay/buy/land amount re-derivation (WI-16 / audi
     expect(bookingRes.status).toBe(201);
     const bookingId = bookingRes.body.id;
 
-    // 1 night * 10000 + 0 cleaning = 10000, + 8% (800) = 10800 -- not the submitted "1".
+    // 1 night * 10000 + 0 cleaning = 10000, + 4% (400) = 10400 -- not the submitted "1".
     const booking = await db('bookings').where({ id: bookingId }).first();
-    expect(Number(booking.total_amount)).toBe(10800);
+    expect(Number(booking.total_amount)).toBe(10400);
 
     // Now actually try to pay it (the buyer owns this booking, so Phase 1's
     // ownership check passes -- Phase 2 is the only thing standing between
@@ -155,6 +155,6 @@ describe('POST /api/bookings -- stay/buy/land amount re-derivation (WI-16 / audi
       .send({ phone: '254708374149', booking_id: bookingId });
     expect(stkRes.status).toBe(200);
     const stkCall = axios.post.mock.calls.find(c => c[0].includes('stkpush/v1/processrequest'));
-    expect(stkCall[1].Amount).toBe(10800); // real STK push charges the real total, never the tampered "1"
+    expect(stkCall[1].Amount).toBe(10400); // real STK push charges the real total, never the tampered "1"
   });
 });

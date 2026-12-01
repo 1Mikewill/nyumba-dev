@@ -19,10 +19,15 @@
 
 import { escapeHtml, avatarHtml } from '../rendering.js';
 import { T, navigate, unlockBodyScroll, closePortalSidebar, loadNotifications, renderNotifList } from '../ui-primitives.js';
-import { DEFAULT_STAY_COMMISSION_RATE, formatRatePct } from '../../../shared/commission-rates.js';
+import { DEFAULT_STAY_COMMISSION_RATE, STAY_GUEST_SERVICE_FEE_RATE, formatRatePct } from '../../../shared/commission-rates.js';
+import {
+  STAY_DEPOSIT_PERCENT_OPTIONS, DEFAULT_STAY_DEPOSIT_PERCENT, MIN_STAY_DEPOSIT_PERCENT, STAY_FULL_PAYMENT_WITHIN_DAYS,
+} from '../../../shared/stay-pricing.js';
+import { hostStayPaymentSummary, kes } from '../stay-payment-state.js';
 import { kraYearRange } from './stays.js';
 
 const COMMISSION_PCT = formatRatePct(DEFAULT_STAY_COMMISSION_RATE);
+const GUEST_FEE_PCT = formatRatePct(STAY_GUEST_SERVICE_FEE_RATE);
 const KRA_YEAR_OPTIONS = kraYearRange().map(y => `<option value="${y}">${y}</option>`).join('');
 
 // Sidebar-portal shell, same shape as Provider/Landlord/Agent/Admin
@@ -83,6 +88,9 @@ export function renderHostDashboardPage() {
           <div class="ldp-nav-group collapsed">
             <div class="ldp-nav-label" onclick="toggleNavGroup(this)">Finance <span class="ldp-nav-chevron">▾</span></div>
             <div class="ldp-nav-group-items">
+              <div class="ldp-nav-item" onclick="hdNav(this,'hd-payments')">
+                <span class="ldp-nav-icon">💳</span> Payments &amp; Deposits
+              </div>
               <div class="ldp-nav-item" onclick="hdNav(this,'hd-pricing')">
                 <span class="ldp-nav-icon">💹</span> Pricing &amp; Reports
               </div>
@@ -220,6 +228,33 @@ export function renderHostDashboardPage() {
             <div id="host-facilities-full"></div>
           </div>
 
+          <!-- ── VIEW: PAYMENTS & DEPOSITS ── -->
+          <div class="ldp-view" id="hd-payments">
+            <div class="hd-pay-grid">
+              <div class="hd-card">
+                <div class="hd-card-title">💳 Deposit to book</div>
+                <div class="hd-card-sub">How much guests pay through OMARI when they book. The rest is due at check-in: they pay it in the app before they arrive, or to you in person.</div>
+                <div class="hd-dep-options" id="hd-dep-options" role="radiogroup" aria-label="Deposit to book">
+                  ${STAY_DEPOSIT_PERCENT_OPTIONS.map(p => `<button type="button" class="hd-dep-opt" role="radio" aria-checked="false" data-pct="${p}" onclick="hdSetDepositPercent(${p})">${p === 100 ? 'Full payment' : p + '%'}</button>`).join('')}
+                </div>
+                <div class="hd-dep-msg" id="hd-dep-msg" aria-live="polite"></div>
+                <div class="hd-advice">
+                  <div class="hd-advice-title">Our advice</div>
+                  <p>Keep <strong>full payment</strong> if most of your stays are one or two nights. A guest who doesn't turn up has already paid for the whole stay.</p>
+                  <p>If guests usually stay a week or longer, <strong>30%</strong> works well. A smaller amount up front makes a long stay easier to book, and the balance is collected before or at check-in. If a guest doesn't turn up, the deposit is all you'll have been paid.</p>
+                  <p class="hd-advice-foot">Stays starting within ${STAY_FULL_PAYMENT_WITHIN_DAYS} days are always paid in full. OMARI's fees (your ${COMMISSION_PCT} commission and the guest's ${GUEST_FEE_PCT} service fee) come out of the deposit, so ${MIN_STAY_DEPOSIT_PERCENT}% is the lowest option. Changes apply to new bookings only.</p>
+                </div>
+              </div>
+              <div class="hd-card">
+                <div class="hd-card-title">💰 Your balance</div>
+                <div class="hd-bal-row"><span>Available to withdraw</span><strong id="hd-bal-available">—</strong></div>
+                <div class="hd-bal-row"><span>Held until check-in</span><strong id="hd-bal-pending">—</strong></div>
+                <button class="btn bp" style="width:100%;justify-content:center;margin-top:12px;font-size:13px;" onclick="hdWithdraw()">↗ Withdraw to M-Pesa</button>
+                <div class="hd-card-sub" style="margin-top:12px;margin-bottom:0;">Your share of what guests pay in the app is held until their check-in date, then becomes available to withdraw to the M-Pesa number on your account. Balances guests pay you in person never pass through OMARI; mark them received on the booking.</div>
+              </div>
+            </div>
+          </div>
+
           <!-- ── VIEW: PRICING & REPORTS ── -->
           <div class="ldp-view" id="hd-pricing">
             <div style="display:grid;grid-template-columns:1.5fr 1fr;gap:20px;align-items:start;">
@@ -319,12 +354,14 @@ function hdNav(navEl, viewId) {
   portal.querySelectorAll('.ldp-view').forEach(v => v.classList.remove('active'));
   const target = document.getElementById(viewId);
   if (target) target.classList.add('active');
+  if (viewId === 'hd-payments') loadAndRenderHostPayments();
 
   const titles = {
     'hd-dashboard': ['Host Dashboard', hdDashboardSubtitle()],
     'hd-sharing': ['Listings & Sharing', 'Activate a room type for stay bookings and share its direct link.'],
     'hd-bookings': ['Bookings', 'Every booking request across your room types, newest first.'],
     'hd-facilities': ['Facilities', 'Bookable extras guests can add to their stay.'],
+    'hd-payments': ['Payments & Deposits', 'Choose how guests pay to book, and withdraw what you have earned.'],
     'hd-pricing': ['Pricing & Reports', 'Compare your rates, review verification tiers, and export KRA tax reports.'],
   };
   const info = document.getElementById('hd-topbar-info');
@@ -471,17 +508,25 @@ export async function loadAndRenderHostBookings() {
       el.innerHTML = '<div style="text-align:center;padding:40px;color:var(--stone);font-size:13px;">No bookings yet.</div>';
       return;
     }
+    // Money per booking comes from hostStayPaymentSummary() (shared with the
+    // guest's own views via stay-payment-state.js): for a deposit booking,
+    // what's been paid, what's still due at check-in and how it was settled,
+    // plus what the host earns after OMARI's commission.
     el.innerHTML = '<div style="background:var(--sur);border:1px solid var(--bdr);border-radius:var(--rl);overflow:hidden;">'
       + '<table class="ldp-table"><tbody>' + bookings.map(function(b) {
-          var pillClass = b.status === 'cancelled' ? 'low' : b.payment_status === 'paid' ? 'high' : 'mid';
-          var pillLabel = b.status === 'cancelled' ? 'Cancelled' : b.payment_status === 'paid' ? 'Paid' : 'Pending Payment';
+          var summary = hostStayPaymentSummary(b);
           var dates = b.check_in && b.check_out
             ? new Date(b.check_in).toLocaleDateString() + ' – ' + new Date(b.check_out).toLocaleDateString()
             : '—';
-          return '<tr><td>' + escapeHtml(b.guest_name || 'Guest') + '<div style="font-size:11px;color:var(--stone);">' + escapeHtml(b.listing_title) + '</div></td>'
+          var id = Number(b.id);
+          var action = summary.canMarkBalanceReceived && Number.isSafeInteger(id)
+            ? '<button type="button" class="ldp-card-act hd-mark-balance" data-booking-id="' + id + '" onclick="hdMarkBalanceReceived(' + id + ')">Mark balance received</button>'
+            : '';
+          return '<tr data-booking-id="' + (Number.isSafeInteger(id) ? id : '') + '"><td>' + escapeHtml(b.guest_name || 'Guest') + '<div style="font-size:11px;color:var(--stone);">' + escapeHtml(b.listing_title) + '</div></td>'
             + '<td>' + dates + (b.guests ? ' · ' + Number(b.guests) + ' guest' + (b.guests === 1 ? '' : 's') : '') + '</td>'
-            + '<td>KES ' + Number(b.total_amount || 0).toLocaleString() + '</td>'
-            + '<td><span class="ldp-pill ' + pillClass + '"><span class="ldp-dot2"></span>' + pillLabel + '</span></td>'
+            + '<td>' + kes(b.total_amount) + summary.lines.map(function(line) { return '<div class="hd-bk-line">' + escapeHtml(line) + '</div>'; }).join('') + '</td>'
+            + '<td><span class="ldp-pill ' + summary.pill.cls + '"><span class="ldp-dot2"></span>' + summary.pill.label + '</span></td>'
+            + '<td>' + action + '</td>'
           + '</tr>';
         }).join('') + '</tbody></table>'
     + '</div>';
@@ -491,6 +536,110 @@ export async function loadAndRenderHostBookings() {
   }
 }
 window.loadAndRenderHostBookings = loadAndRenderHostBookings;
+
+// ── Payments & Deposits ───────────────────────────────────────────────────
+// The deposit setting (GET/PUT /api/stays/ext/host-dashboard/booking-settings)
+// and the host's own ledger balance (GET /api/payouts/balance), with the same
+// withdrawal path the agent, landlord and provider dashboards already use.
+
+function hdAuthHeaders() {
+  const headers = { 'Content-Type': 'application/json' };
+  const token = localStorage.getItem('omari_token');
+  if (token) headers.Authorization = 'Bearer ' + token;
+  return headers;
+}
+
+function hdRenderDepositChoice(pct) {
+  document.querySelectorAll('#hd-dep-options .hd-dep-opt').forEach(btn => {
+    const on = Number(btn.dataset.pct) === Number(pct);
+    btn.classList.toggle('on', on);
+    btn.setAttribute('aria-checked', on ? 'true' : 'false');
+  });
+  const msg = document.getElementById('hd-dep-msg');
+  if (msg) {
+    msg.textContent = Number(pct) >= 100
+      ? 'Guests pay the full amount when they book.'
+      : `Guests pay ${pct}% when they book and the rest by check-in.`;
+  }
+}
+
+export async function loadAndRenderHostPayments() {
+  hdRenderDepositChoice(DEFAULT_STAY_DEPOSIT_PERCENT);
+  try {
+    const [settingsRes, balanceRes] = await Promise.all([
+      fetch('/api/stays/ext/host-dashboard/booking-settings', { headers: hdAuthHeaders() }),
+      fetch('/api/payouts/balance', { headers: hdAuthHeaders() }),
+    ]);
+    if (settingsRes.ok) hdRenderDepositChoice((await settingsRes.json()).deposit_percent);
+    if (balanceRes.ok) {
+      const bal = await balanceRes.json();
+      const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = kes(v); };
+      set('hd-bal-available', bal.available);
+      set('hd-bal-pending', bal.pending);
+    }
+  } catch (err) {
+    console.error('Failed to load host payments:', err);
+  }
+}
+window.loadAndRenderHostPayments = loadAndRenderHostPayments;
+
+export async function hdSetDepositPercent(pct) {
+  try {
+    const res = await fetch('/api/stays/ext/host-dashboard/booking-settings', {
+      method: 'PUT', headers: hdAuthHeaders(), body: JSON.stringify({ deposit_percent: pct }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) { T(data.error || 'Unable to save your deposit setting'); return; }
+    hdRenderDepositChoice(data.deposit_percent);
+    T(Number(data.deposit_percent) >= 100 ? 'Guests now pay in full when they book' : `Guests now pay a ${data.deposit_percent}% deposit to book`);
+  } catch (err) {
+    console.error('Failed to save deposit setting:', err);
+    T('Unable to reach the server — check your connection');
+  }
+}
+window.hdSetDepositPercent = hdSetDepositPercent;
+
+export async function hdWithdraw() {
+  const available = document.getElementById('hd-bal-available')?.textContent || '';
+  const amountStr = prompt('Withdraw how much? (KES)' + (available ? '\nAvailable: ' + available : ''));
+  if (!amountStr) return;
+  const amount = Number(String(amountStr).replace(/[,\s]/g, ''));
+  if (!Number.isFinite(amount) || amount <= 0) { T('Enter a valid amount'); return; }
+  try {
+    const res = await fetch('/api/payouts', { method: 'POST', headers: hdAuthHeaders(), body: JSON.stringify({ amount }) });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      T(res.status === 503 ? 'Withdrawals are not switched on yet. Your balance is safe and will be ready when they are.' : (data.error || 'Unable to withdraw'));
+      return;
+    }
+    T(data.status === 'pending_approval' ? 'Withdrawal submitted — awaiting admin approval.' : 'Withdrawal on its way to your M-Pesa.');
+    loadAndRenderHostPayments();
+  } catch (err) {
+    console.error('Withdrawal failed:', err);
+    T('Unable to reach the server — check your connection');
+  }
+}
+window.hdWithdraw = hdWithdraw;
+
+// The guest paid the balance to the host in person. Nothing moves through
+// OMARI; the booking just stops showing a balance due (and stops asking the
+// guest to pay it in the app).
+export async function hdMarkBalanceReceived(bookingId) {
+  if (!confirm('Mark this balance as received? Only do this once you have the money from the guest.')) return;
+  try {
+    const res = await fetch('/api/stays/ext/host-dashboard/bookings/' + encodeURIComponent(bookingId) + '/balance-received', {
+      method: 'PATCH', headers: hdAuthHeaders(),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) { T(data.error || 'Unable to update this booking'); loadAndRenderHostBookings(); return; }
+    T('Balance marked as received');
+    loadAndRenderHostBookings();
+  } catch (err) {
+    console.error('Failed to mark balance received:', err);
+    T('Unable to reach the server — check your connection');
+  }
+}
+window.hdMarkBalanceReceived = hdMarkBalanceReceived;
 
 // Fetches every facility the host owns across every property/stay listing
 // (GET /api/facilities/mine already attaches each one's parent title) and

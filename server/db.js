@@ -136,6 +136,38 @@ export async function initDB() {
     });
   }
 
+  // A stay booking's price, frozen when the booking is made
+  // (shared/stay-pricing.js): the stay price, OMARI's guest service fee and
+  // host commission with the rates they were worked out at, and, when the
+  // host lets guests book with a deposit, the part paid up front and the
+  // balance due at check-in. The ledger splits each payment from these stored
+  // figures rather than re-deriving them, so a later rate change can never
+  // alter what a guest was charged or what a host was told they'd earn.
+  // All null on bookings made before this existed; those keep the old split
+  // in server/routes/mpesa.js. upfront_amount is deliberately not
+  // deposit_amount: that column already means a rent booking's security
+  // deposit, a different thing that is only part of what a renter pays.
+  if (await has('bookings') && !await db.schema.hasColumn('bookings', 'subtotal_amount')) {
+    await db.schema.alterTable('bookings', t => {
+      t.decimal('subtotal_amount', 14, 2);
+      t.decimal('service_fee_amount', 14, 2);
+      t.decimal('service_fee_rate', 5, 3);
+      t.decimal('commission_amount', 14, 2);
+      t.decimal('commission_rate', 5, 3);
+      t.integer('deposit_percent');
+      t.decimal('upfront_amount', 14, 2);
+      t.decimal('balance_amount', 14, 2);
+      // none: nothing left after the deposit (paid in full up front)
+      // due: owed, payable in the app or to the host at check-in
+      // paid: paid in the app, through OMARI
+      // paid_to_host: paid to the host directly; the host marked it received
+      t.string('balance_status', 16);
+      t.timestamp('balance_paid_at');
+      t.string('balance_mpesa_ref');
+      t.integer('balance_marked_by');
+    });
+  }
+
   // WI-15: POST /api/bookings had no check at all for an existing/overlapping
   // 'stay' booking on the same listing -- proven live, 10/10 concurrent
   // trials both succeeded and created duplicate bookings for identical dates.
@@ -835,6 +867,42 @@ export async function initExtendedDB() {
     t.timestamps(true, true);
   });
 
+  // How much a host's guests pay to book (shared/stay-pricing.js). One row per
+  // host, read when a stay booking is created and frozen onto that booking,
+  // so changing it never touches bookings already made. No row means the
+  // default: full payment up front, exactly as before deposits existed.
+  if (!await has('host_booking_settings')) {
+    await db.schema.createTable('host_booking_settings', t => {
+      t.increments('id');
+      t.integer('host_id').notNullable().unique().references('id').inTable('users').onDelete('CASCADE');
+      t.integer('deposit_percent').notNullable().defaultTo(100);
+      t.timestamps(true, true);
+    });
+    // The December 2026 fee change moved the standard stay commission from 3%
+    // to 4% (shared/commission-rates.js). Listings still on the old standard
+    // rate move with it; a listing an admin set to any other rate keeps its
+    // own. It lives in the block that creates this table so it runs exactly
+    // once per database and can never undo a rate someone later sets to 3%
+    // on purpose.
+    await db('stays_listings').where('direct_booking_rate', 0.03)
+      .update({ direct_booking_rate: DEFAULT_STAY_COMMISSION_RATE, updated_at: new Date() });
+  }
+
+  // createTable above only sets the column default on a brand-new database;
+  // an existing one keeps whatever default it was created with. Re-pointed
+  // here whenever it differs, so a newly configured stay listing always
+  // starts on the current standard rate.
+  {
+    const { rows } = await db.raw(`
+      SELECT column_default FROM information_schema.columns
+      WHERE table_schema = current_schema() AND table_name = 'stays_listings' AND column_name = 'direct_booking_rate'
+    `);
+    const current = rows[0] ? Number(String(rows[0].column_default ?? '').replace(/[^0-9.]/g, '')) : null;
+    if (rows[0] && current !== DEFAULT_STAY_COMMISSION_RATE) {
+      await db.raw('ALTER TABLE stays_listings ALTER COLUMN direct_booking_rate SET DEFAULT ' + Number(DEFAULT_STAY_COMMISSION_RATE));
+    }
+  }
+
   // Corporate accounts for stays
   if (!await has('corporate_accounts')) await db.schema.createTable('corporate_accounts', t => {
     t.increments('id');
@@ -1083,7 +1151,7 @@ export async function initExtendedDB() {
   if (!await has('ledger_transactions')) await db.schema.createTable('ledger_transactions', t => {
     t.increments('id');
     t.string('reference').unique().notNullable();
-    t.string('type').notNullable(); // booking_payment | service_payment | rent_payment | landlord_subscription | commission | payout | refund | refund_payable
+    t.string('type').notNullable(); // booking_payment | booking_balance | booking_overpayment | service_payment | rent_payment | landlord_subscription | commission | payout | refund | refund_payable
     t.string('source_table');
     t.integer('source_id');
     t.decimal('amount', 14, 2).notNullable();
