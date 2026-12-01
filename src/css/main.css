@@ -25,12 +25,11 @@
 body{font-family:'DM Sans',sans-serif;background:var(--bg);color:var(--text);min-height:100vh;overflow-x:hidden;}
 ::-webkit-scrollbar{width:6px;}::-webkit-scrollbar-track{background:var(--bg);}::-webkit-scrollbar-thumb{background:var(--sl);border-radius:3px;}
 
-/* SPLASH — brief in-app 3D brand moment shown once per tab on the very
+/* SPLASH — brief in-app brand moment shown once per tab on the very
    first homepage load (WI-25). Markup + dismiss-timer live in index.html
    (see the inline script there for why the dismiss cap isn't in JS that
-   could fail to load). The static <img> is the base layer, visible from
-   first paint with no JS dependency at all; src/js/splash.js only ever
-   adds the crossfading 3D layer on top of it, never replaces it.
+   could fail to load). The static <img> (the OMARI mark) is the whole
+   splash, visible from first paint with no JS dependency at all.
 
    The 700ms cap itself is enforced TWICE, deliberately:
      - the `omari-splash-cap` animation below, which a real production
@@ -58,15 +57,9 @@ body{font-family:'DM Sans',sans-serif;background:var(--bg);color:var(--text);min
    deep link straight into some other page -- #splash still gets parsed a
    moment later (it's static markup), but never becomes visible at all. */
 html.omari-no-splash .splash{display:none;}
-.splash-img{width:168px;height:168px;object-fit:contain;position:relative;z-index:1;}
-.splash-mv{position:absolute;width:220px;height:220px;opacity:0;transition:opacity .25s ease;background-color:transparent;--progress-bar-height:0px;z-index:2;}
-.splash-mv-in{opacity:1;}
+.splash-img{width:168px;height:168px;object-fit:contain;}
 @media (prefers-reduced-motion: reduce){
-  /* Defense in depth on top of splash.js's own check (which skips ever
-     loading <model-viewer> under reduced motion): even if a .splash-mv
-     element exists, it never renders or animates, and the dismiss fade
-     itself is disabled too -- the static image simply disappears. */
-  .splash-mv{display:none!important;}
+  /* No dismiss fade under reduced motion -- the static image simply disappears. */
   .splash{transition:none;}
 }
 nav{position:fixed;top:0;left:0;right:0;z-index:300;background:var(--nav-bg);backdrop-filter:blur(18px);border-bottom:1px solid var(--bdr);padding:0 36px;height:64px;display:flex;align-items:center;justify-content:space-between;}
@@ -103,15 +96,27 @@ nav{position:fixed;top:0;left:0;right:0;z-index:300;background:var(--nav-bg);bac
    consistent set, without changing .bgo's hover everywhere else it's used
    on the site (e.g. "List a Property", "Learn More"). */
 .hbtns .bgo:hover{background:var(--dark);color:var(--gold);}
+/* My Dashboard / Sign In: the one hero button that's about the visitor's own
+   account, so it gets its own look -- cream with a gold ring -- instead of
+   blending into the gold row beside it. Fixed colours, not theme variables,
+   since the hero is dark in both themes. */
+.hero-dash-btn{background:var(--cream);color:var(--dark);border:2px solid var(--gold);box-shadow:0 0 0 4px rgba(200,168,75,.18);font-weight:700;}
+.hero-dash-btn:hover{background:var(--gold);color:var(--dark);transform:translateY(-1px);}
 .hg{background:rgba(255,255,255,.1);color:var(--cream);border:1px solid rgba(255,255,255,.15);}.hg:hover{background:rgba(255,255,255,.18);}
 .hsc{max-width:680px;}
-.hstabs{display:flex;gap:4px;margin-bottom:10px;flex-wrap:wrap;}
+.hstabs{display:inline-flex;gap:2px;margin-bottom:12px;padding:4px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14);border-radius:12px;flex-wrap:wrap;max-width:100%;}
 /* padding bumped from 8px 16px: measured at 75x33px on a real phone
    viewport, short of the ~48px touch-target height every competitor
    benchmarked for this (Airbnb, Rightmove, Redfin) actually ships. */
-.hstab{background:rgba(255,255,255,.08);color:var(--sl);font-size:12.5px;font-weight:600;padding:15px 18px;border-radius:8px;cursor:pointer;transition:all .15s;}
-.hstab.on{background:var(--gold);color:var(--text);}
+.hstab{background:transparent;border:none;font-family:inherit;color:var(--sl);font-size:12.5px;font-weight:600;padding:0 16px;min-height:44px;border-radius:9px;cursor:pointer;transition:all .15s;}
+.hstab.on{background:var(--gold);color:var(--dark);}
 .hstab:hover:not(.on){background:rgba(255,255,255,.16);color:var(--cream);}
+/* Phones: five equal segments on one line instead of wrapping "Land" onto a
+   second row. Still 44px tall for touch. */
+@media (max-width:560px){
+  .hstabs{display:flex;flex-wrap:nowrap;width:100%;}
+  .hstab{flex:1 1 0;min-width:0;padding:0 4px;font-size:12px;white-space:nowrap;}
+}
 /* Popular-county quick-browse row, sitting between the mode tabs and the
    search bar -- deliberately one step quieter than .hstab (lighter glass,
    smaller type) so it reads as a secondary refinement, not a second set of
@@ -142,7 +147,7 @@ nav{position:fixed;top:0;left:0;right:0;z-index:300;background:var(--nav-bg);bac
 .sdv{width:1px;height:24px;background:var(--bdr);}
 .ssel{border:none;outline:none;font-family:'DM Sans',sans-serif;font-size:12.5px;font-weight:500;color:var(--text);background:transparent;cursor:pointer;padding:0 7px;}
 .hsts{display:flex;gap:40px;margin-top:36px;}
-.hsv{font-family:'Playfair Display',serif;font-size:28px;font-weight:700;color:var(--cream);line-height:1;margin-bottom:3px;}
+.hsv{font-family:'Playfair Display',serif;font-size:19px;font-weight:700;color:var(--cream);line-height:1.15;margin-bottom:3px;}
 .hsl{font-size:11.5px;color:var(--sl);}
 .sec{padding:60px 36px;max-width:1200px;margin:0 auto;}
 .shdr{display:flex;align-items:flex-end;justify-content:space-between;margin-bottom:28px;}
@@ -214,6 +219,17 @@ nav{position:fixed;top:0;left:0;right:0;z-index:300;background:var(--nav-bg);bac
 .cc-photo{padding:0;overflow:hidden;}
 .cc-photo-img{width:100%;height:120px;object-fit:cover;display:block;}
 .cc-photo-body{padding:16px;}
+/* Real listing/provider photos (src/js/home-card-photos.js): two stacked
+   layers crossfade inside a frame the same 120px tall as the single static
+   photo it wraps. A service card's icon sits underneath and shows until a
+   photo has loaded over it. */
+.cc-photo-frame{position:relative;height:120px;overflow:hidden;background:var(--sur2);}
+.cc-photo-frame .cc-photo-img{position:absolute;inset:0;height:100%;opacity:0;transition:opacity .7s ease;}
+.cc-photo-frame .cc-photo-img.on{opacity:1;}
+.cc-svc-icon{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:30px;}
+@media (prefers-reduced-motion: reduce){
+  .cc-photo-frame .cc-photo-img{transition:none;}
+}
 .cn{font-weight:600;font-size:13px;color:var(--text);margin-bottom:3px;}
 .cct{font-size:11px;color:var(--stone);}
 .pcg{display:grid;grid-template-columns:repeat(5,1fr);gap:13px;margin-bottom:48px;}
@@ -257,6 +273,106 @@ nav{position:fixed;top:0;left:0;right:0;z-index:300;background:var(--nav-bg);bac
 .agmi strong{color:var(--text);font-size:12px;}
 .agtgs{display:flex;gap:5px;flex-wrap:wrap;margin-bottom:11px;}
 .atg{font-size:10px;padding:2px 8px;border-radius:20px;background:var(--sur2);color:var(--stone);border:1px solid var(--bdr);font-weight:500;}
+
+/* Agent and service-provider cards (renderAgentCard in app.js, renderProviders
+   in services-marketplace.js): a tall photo tile -- the person's own profile
+   photo, or their initials until they add one -- with their details beside
+   it, then a stats/status row and the actions. */
+.pro-card{background:var(--sur);border:1px solid var(--bdr);border-radius:var(--rl);padding:18px;transition:box-shadow .2s,transform .2s;}
+.pro-card:hover{box-shadow:var(--shm);transform:translateY(-3px);}
+.pro-head{display:flex;gap:16px;align-items:flex-start;margin-bottom:14px;}
+.pro-tile{width:112px;aspect-ratio:3/4;border-radius:14px;flex-shrink:0;overflow:hidden;display:flex;align-items:center;justify-content:center;color:#fff;font-size:28px;font-weight:700;letter-spacing:.02em;}
+.pro-tile img{width:100%;height:100%;object-fit:cover;display:block;}
+.pro-tile-agent{background:linear-gradient(135deg,#C8A84B,#0F0F0D);}
+.pro-tile-provider{background:#2A9D8F;}
+.pro-info{flex:1;min-width:0;}
+.pro-name{font-size:16px;font-weight:700;color:var(--text);line-height:1.25;overflow-wrap:anywhere;}
+.pro-name-agent{font-family:'Playfair Display',serif;font-size:17px;text-transform:uppercase;letter-spacing:.01em;}
+.pro-sub{font-size:12.5px;color:var(--stone);margin-top:3px;line-height:1.45;}
+.pro-meta{font-size:12.5px;color:var(--text);margin-top:6px;}
+.pro-badge{display:inline-block;margin-top:8px;font-size:10px;background:#C8A84B;color:#fff;padding:3px 8px;border-radius:8px;font-weight:700;}
+.pro-report{display:inline-block;margin-top:8px;font-size:11px;color:var(--stone);text-decoration:underline;cursor:pointer;}
+.pro-bio{font-size:12px;color:var(--stone);margin-bottom:12px;line-height:1.5;}
+.pro-stats{display:flex;gap:16px;flex-wrap:wrap;align-items:baseline;margin-bottom:12px;font-size:12.5px;color:var(--stone);}
+.pro-stats strong{color:var(--text);font-weight:700;}
+.pro-row{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px;font-size:12.5px;}
+.pro-rate{color:var(--stone);}
+.pro-pill{font-size:11.5px;font-weight:700;padding:4px 11px;border-radius:999px;white-space:nowrap;}
+.pro-pill-on{background:#E8F5EE;color:#2A9D8F;}
+.pro-pill-off{background:#FBE9E7;color:#C0392B;}
+.pro-pill-busy{background:#FDF5E6;color:#B7791F;}
+.pro-cta{width:100%;justify-content:center;font-size:13px;padding:11px;margin-bottom:8px;}
+.pro-actions{display:flex;gap:8px;}
+.pro-actions .btn{flex:1;justify-content:center;font-size:12.5px;padding:9px 6px;}
+.pro-actions .btn[disabled]{background:var(--sur2);color:var(--stone);border-color:var(--bdr);cursor:not-allowed;box-shadow:none;transform:none;}
+@media (max-width:420px){
+  .pro-tile{width:92px;font-size:24px;}
+  .pro-name{font-size:16px;}
+}
+
+/* Signup: optional profile photo for agents and service providers. */
+.su-photo{display:flex;align-items:center;gap:14px;}
+.su-photo-preview{width:64px;aspect-ratio:3/4;border-radius:12px;background:linear-gradient(135deg,#C8A84B,#0F0F0D);display:flex;align-items:center;justify-content:center;font-size:22px;overflow:hidden;flex-shrink:0;}
+.su-photo-preview img{width:100%;height:100%;object-fit:cover;display:block;}
+.su-photo-body{flex:1;min-width:0;}
+.su-photo-actions{display:flex;align-items:center;gap:12px;margin-bottom:6px;}
+.su-photo-btn{cursor:pointer;font-size:12px;padding:7px 12px;}
+.su-photo-clear{background:none;border:none;color:var(--stone);font-size:12px;text-decoration:underline;cursor:pointer;padding:0;}
+/* Signup: "Signing up with Google as ..." banner (auth.js enterGoogleSignupMode). */
+.su-google{display:flex;flex-direction:column;gap:6px;padding:12px 14px;margin-bottom:16px;border:1px solid var(--bdr);border-radius:12px;background:var(--sur2);font-size:13px;color:var(--text);}
+.su-google strong{overflow-wrap:anywhere;}
+.su-google-cancel{align-self:flex-start;background:none;border:none;padding:0;color:var(--stone);font-size:12px;text-decoration:underline;cursor:pointer;}
+#su-email[readonly]{background:var(--sur2);color:var(--stone);cursor:not-allowed;}
+.su-photo-hint{font-size:11.5px;color:var(--stone);line-height:1.5;}
+
+/* Provider dashboard: Availability card (Availability & Skills). */
+.pd-avail-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap;}
+.pd-avail-text{font-size:13px;color:var(--stone);}
+.pd-avail-toggle{margin-top:16px;}
+.pd-avail-msg{margin-top:16px;padding:14px 16px;border:1px solid #2A9D8F;border-radius:12px;color:#2A9D8F;background:rgba(42,157,143,.08);text-align:center;font-size:13px;}
+.pd-avail-msg-off{border-color:#C0392B;color:#C0392B;background:rgba(192,57,43,.07);}
+
+/* Provider dashboard: Portfolio view (work photos and video links). */
+.pd-pf-card{background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:20px;margin-bottom:20px;}
+.pd-pf-head{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-bottom:6px;}
+.pd-pf-title{font-size:14px;font-weight:700;color:var(--text);}
+.pd-pf-count{font-size:12px;color:var(--stone);}
+.pd-pf-sub{font-size:12.5px;color:var(--stone);line-height:1.55;margin-bottom:14px;}
+.pd-pf-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:10px;margin-bottom:14px;font-size:13px;color:var(--stone);}
+.pd-pf-photo{position:relative;aspect-ratio:1;border-radius:10px;overflow:hidden;background:var(--sur2);}
+.pd-pf-photo img{width:100%;height:100%;object-fit:cover;display:block;}
+.pd-pf-remove{position:absolute;top:6px;right:6px;width:26px;height:26px;border-radius:50%;border:none;background:rgba(15,15,13,.72);color:#fff;font-size:14px;line-height:26px;text-align:center;cursor:pointer;padding:0;}
+.pd-pf-remove:hover{background:#C0392B;}
+.pd-pf-empty{font-size:13px;color:var(--stone);}
+.pd-pf-add.pd-pf-full{opacity:.45;pointer-events:none;}
+.pd-pf-videos{display:flex;flex-direction:column;gap:8px;margin-bottom:14px;}
+.pd-pf-video{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--bdr);border-radius:10px;font-size:13px;min-width:0;}
+.pd-pf-video a{flex:1;min-width:0;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.pd-pf-platform{font-size:11px;font-weight:700;padding:3px 8px;border-radius:999px;background:var(--sur2);color:var(--stone);flex-shrink:0;}
+.pd-pf-remove-link{border:none;background:none;color:#C0392B;font-size:12px;cursor:pointer;flex-shrink:0;}
+.pd-pf-form{display:flex;gap:8px;flex-wrap:wrap;}
+.pd-pf-form .fi{flex:1 1 220px;margin:0;}
+
+/* Provider card "See my work" button, and the portfolio gallery it opens. */
+.pro-work{display:inline-flex;align-items:center;gap:6px;margin-top:8px;padding:5px 10px;border:1px solid var(--bdr);border-radius:999px;background:var(--sur2);color:var(--text);font:600 12px 'DM Sans',sans-serif;cursor:pointer;}
+.pro-work span{font-weight:400;color:var(--stone);}
+.pro-work:hover{border-color:var(--gold);}
+.pf-md{max-width:720px;}
+.pf-viewer{margin:0 0 12px;}
+.pf-main{width:100%;max-height:60vh;object-fit:contain;border-radius:12px;background:var(--sur2);display:block;}
+.pf-caption{font-size:12.5px;color:var(--stone);margin-top:8px;min-height:1em;}
+.pf-thumbs{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px;margin-bottom:16px;}
+.pf-thumb{flex:0 0 72px;height:72px;padding:0;border:2px solid transparent;border-radius:10px;overflow:hidden;cursor:pointer;background:var(--sur2);}
+.pf-thumb.on{border-color:var(--gold);}
+.pf-thumb img{width:100%;height:100%;object-fit:cover;display:block;}
+.pf-videos-title{font-size:13px;font-weight:700;margin-bottom:8px;}
+.pf-videos{display:flex;flex-direction:column;gap:8px;}
+.pf-video{display:flex;align-items:center;gap:12px;padding:12px;border:1px solid var(--bdr);border-radius:12px;color:var(--text);text-decoration:none;}
+.pf-video:hover{border-color:var(--gold);}
+.pf-video-play{width:34px;height:34px;border-radius:50%;background:var(--dark);color:#fff;display:flex;align-items:center;justify-content:center;font-size:12px;flex-shrink:0;}
+.pf-video-text{display:flex;flex-direction:column;gap:2px;font-size:13px;min-width:0;}
+.pf-video-text span{color:var(--stone);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.pf-empty{font-size:13px;color:var(--stone);padding:12px 0;}
 .bkc{background:var(--sur);border-radius:var(--rl);padding:20px;border:1px solid var(--bdr);margin-bottom:13px;}
 .bkt{display:flex;justify-content:space-between;align-items:center;margin-bottom:13px;}
 .bkid{font-weight:700;font-size:13px;color:var(--gm);letter-spacing:.03em;}
@@ -360,6 +476,16 @@ footer{background:var(--dark);color:var(--cream);padding:48px 36px 26px;margin-t
    this (Airbnb, Rightmove, Redfin) actually ships. */
 .hbg2{display:none;flex-direction:column;gap:5px;cursor:pointer;padding:15px;border:0;background:transparent;}
 .hbg2 span{width:21px;height:2px;background:var(--text);border-radius:2px;}
+/* Unread messages (src/js/message-badge.js): a red count on the nav's
+   Messages button and on the phone menu's Messages item, plus a red dot on
+   the phone menu button. [hidden] is restated because display below would
+   otherwise override it. */
+.msg-badge{position:absolute;top:-6px;right:-6px;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:#E63946;color:#fff;font-size:10.5px;font-weight:700;line-height:18px;text-align:center;box-shadow:0 0 0 2px var(--bg);}
+.msg-badge-inline{position:static;display:inline-block;margin-left:6px;vertical-align:middle;box-shadow:none;}
+.msg-badge[hidden]{display:none;}
+.hbg2{position:relative;}
+.hbg2-dot{position:absolute;top:10px;right:9px;width:9px;height:9px;border-radius:50%;background:#E63946;box-shadow:0 0 0 2px var(--bg);}
+.hbg2-dot[hidden]{display:none;}
 /* Deliberately its own class, not .btn.bg -- the mobile breakpoint below
    hides every .nr .bg button in favor of the hamburger menu, but the theme
    toggle should stay directly reachable on mobile too, not be buried inside
@@ -1616,7 +1742,7 @@ body.host-mode #ft { display: none !important; }
   .sbar input { font-size:13px; }
   .ssel { font-size:11px; padding:0 5px; }
   .hsts { gap:24px; margin-top:24px; flex-direction:column; }
-  .hsv { font-size:24px; }
+  .hsv { font-size:18px; }
   .hsl { font-size:10px; }
   .sec { padding:32px 16px; }
   .st { font-size:24px; }
@@ -1786,7 +1912,7 @@ body.host-mode #ft { display: none !important; }
   .sbar input { font-size:12px; }
   .ssel { font-size:10px; padding:0 4px; }
   .hsts { gap:16px; margin-top:16px; }
-  .hsv { font-size:20px; margin-bottom:2px; }
+  .hsv { font-size:16px; margin-bottom:2px; }
   .hsl { font-size:9px; }
   .sec { padding:24px 12px; }
   .st { font-size:20px; margin-bottom:8px; }
@@ -1969,7 +2095,7 @@ body.host-mode #ft { display: none !important; }
   .hsub { font-size:11px; margin-bottom:14px; }
   .sbar { padding:4px 4px 4px 10px; gap:5px; }
   .hsts { gap:12px; margin-top:12px; }
-  .hsv { font-size:18px; }
+  .hsv { font-size:15px; }
   .sec { padding:18px 10px; }
   .st { font-size:18px; }
   .pg { gap:9px; }

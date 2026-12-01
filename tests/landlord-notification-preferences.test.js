@@ -9,9 +9,18 @@ vi.mock('axios', () => ({
   default: { get: vi.fn(async () => ({ data: { access_token: 'fake-token' } })), post: vi.fn(async () => ({ data: {} })) },
 }));
 
+// New messages no longer create a bell notification (they're counted on the
+// Messages button); the "New tenant message" setting now gates the phone push
+// they still send, so that's what the message tests below check.
+vi.mock('../server/webPush.js', async (importOriginal) => {
+  const actual = await importOriginal();
+  return { ...actual, sendPushToUser: vi.fn(async () => {}) };
+});
+
 const { app } = await import('./helpers/app.js');
 const { ensureTestSchema, truncateAll, db } = await import('./helpers/db.js');
 const { makeAuthedUser } = await import('./helpers/auth.js');
+const { sendPushToUser } = await import('../server/webPush.js');
 
 // WI-34. Settings > Notifications used to be five checkboxes with hardcoded
 // `checked` state whose "Save" button fired a toast and persisted nothing.
@@ -84,10 +93,11 @@ describe('GET/PUT /api/landlord/notification-preferences', () => {
 });
 
 describe('preferences actually gate real notifications', () => {
-  it('"New tenant message" off stops the message notification from firing', async () => {
+  it('"New tenant message" off stops the message push from firing', async () => {
     const { landlord, token: landlordToken } = await makeLandlord();
     const { token: senderToken } = await makeAuthedUser();
     const listingId = await makeMessageListing(landlord.id);
+    sendPushToUser.mockClear();
 
     await request(app).put('/api/landlord/notification-preferences')
       .set('Authorization', `Bearer ${landlordToken}`).send({ new_tenant_message: false });
@@ -95,18 +105,23 @@ describe('preferences actually gate real notifications', () => {
     const res = await request(app).post('/api/messages').set('Authorization', `Bearer ${senderToken}`)
       .send({ recipient_id: landlord.id, listing_id: listingId, body: 'Hi landlord' });
     expect(res.status).toBe(201);
+    await new Promise(r => setTimeout(r, 50));
+    expect(sendPushToUser).not.toHaveBeenCalled();
     expect(await db('notifications').where({ user_id: landlord.id }).count('id as n').first().then(r => Number(r.n))).toBe(0);
   });
 
-  it('a recipient with no saved preferences still gets notified (default stays on)', async () => {
+  it('a recipient with no saved preferences still gets the message push (default stays on), and no bell entry', async () => {
     const { landlord } = await makeLandlord(); // never saves any preference
     const { token: senderToken } = await makeAuthedUser();
     const listingId = await makeMessageListing(landlord.id);
+    sendPushToUser.mockClear();
 
     const res = await request(app).post('/api/messages').set('Authorization', `Bearer ${senderToken}`)
       .send({ recipient_id: landlord.id, listing_id: listingId, body: 'Hi landlord' });
     expect(res.status).toBe(201);
-    expect(await db('notifications').where({ user_id: landlord.id, type: 'message' }).first()).toBeTruthy();
+    await vi.waitFor(() => expect(sendPushToUser).toHaveBeenCalledTimes(1));
+    expect(sendPushToUser.mock.calls[0][0]).toBe(landlord.id);
+    expect(await db('notifications').where({ user_id: landlord.id, type: 'message' }).first()).toBeUndefined();
   });
 
   it('"Maintenance request" off stops the landlord notification but the activity feed still records it', async () => {

@@ -1,5 +1,5 @@
 /* global google */
-import { avatarHtml } from './rendering.js';
+import { avatarHtml, photoTileHtml } from './rendering.js';
 import './account-panel.js'; // exposes window.openAccountPanel and saveAccountProfile for the dashboard avatars
 import './search.js'; // exposes window.doSearch/window.runGlobalSearch for the hero search bar
 // Page router (WI-28, the eighth and last Phase 4 split): SP, the nav
@@ -94,7 +94,7 @@ import {
   restoreSession, updateNavAuthButton, handleSignOut, initGoogleSignIn,
   togglePasswordVisibility, updatePasswordStrengthHint, handleSignIn,
   handleForgotPassword, handleResetPassword, handleSignUp, toggleAgentFields,
-  signupAs, completeGoogleSignup,
+  signupAs, cancelGoogleSignup, handleGoogleCredential, previewSignupPhoto, clearSignupPhoto,
 } from './auth.js';
 
 // Same reasoning as the booking-payment.js/listings.js blocks above: these
@@ -110,7 +110,14 @@ window.handleResetPassword = handleResetPassword;
 window.handleSignOut = handleSignOut;
 window.toggleAgentFields = toggleAgentFields;
 window.signupAs = signupAs;
-window.completeGoogleSignup = completeGoogleSignup;
+window.cancelGoogleSignup = cancelGoogleSignup;
+// Google's own script calls this as its sign-in callback (initGoogleSignIn);
+// exposed so tests/e2e/google-signup-redirect.spec.js can drive the same path
+// without a real Google credential. It does nothing the server doesn't then
+// verify: POST /api/auth/google checks the credential with Google itself.
+window.handleGoogleCredential = handleGoogleCredential;
+window.previewSignupPhoto = previewSignupPhoto;
+window.clearSignupPhoto = clearSignupPhoto;
 
 // Landlord Portal (WI-22 extraction out of this file -- see landlord.js's
 // own header comment for the full rationale, including why closeLandlordPortal()
@@ -262,6 +269,7 @@ import {
   startListingConversation, openListingConversation, startProviderConversation,
   startRequestConversation, startAgentConversation, resetMessagesSession,
 } from './messages.js';
+import { watchMessageBadge } from './message-badge.js';
 
 // UI utility modals and widgets (WI-26 extraction out of this file -- see
 // ui-utility.js's own header comment for the full rationale, including the
@@ -755,22 +763,38 @@ function renderAgentCard(agent, compact){
     ? agent.specialties
     : (typeof agent.specialties === 'string' ? (() => { try { return JSON.parse(agent.specialties); } catch { return []; } })() : []);
   specialties = specialties.map(escapeHtml);
-  const initials = (rawName.split(' ').map(s => s[0]).join('').slice(0, 2) || 'AG').toUpperCase();
   // Never shown as text on the public card -- only used inside the real
   // tel:/wa.me links behind Contact Agent, which need a deliberate tap. The
   // number itself is never readable or copyable without going through them.
   const photoReport = agent.avatar_url && agent.user_id
     ? `<div style="margin-top:4px;"><span role="button" style="font-size:11px;color:var(--stone);text-decoration:underline;cursor:pointer;" onclick="event.stopPropagation();reportProfilePhoto(${Number(agent.user_id)})">Report photo</span></div>`
     : '';
-  // "Tour" never made sense on an agent card (there's no single property to
-  // tour); removed in favor of Contact Agent + Share as a paired row on the
-  // compact (home dashboard) card. The full card elsewhere keeps its own
-  // existing full-width Contact Agent button below.
+  // Card layout follows the agents design: a tall photo tile (the agent's own
+  // profile photo, or their initials until they add one), name and agency
+  // beside it, then the stats row and actions. The phone number is
+  // deliberately still never printed (see above).
+  //
+  // "Tour" starts an in-app conversation asking this agent for a viewing
+  // tour, prefilled and ready to send. (A card-level Tour button used to sit
+  // here and was removed because an agent card has no single property to
+  // tour; asking the agent which properties they can show is the honest
+  // version of that button.)
   const contactBtn = `onclick="OAgent(${JSON.stringify(agent).replace(/\"/g,'&quot;')})"`;
-  const actionButtons = compact
-    ? `<div style="display:flex;gap:6px;padding:6px 14px 12px;margin-top:-4px;"><button class="btn bp" style="flex:1;justify-content:center;font-size:11px;padding:5px 0;" ${contactBtn}>Contact Agent</button><button class="btn bg" style="flex:1;justify-content:center;font-size:11px;padding:5px 0;" onclick="event.stopPropagation();openShareModal('${name}')">📤 Share</button></div>`
-    : `<button class="btn bp" style="width:100%;justify-content:center;font-size:12px;padding:8px;margin-top:10px;" ${contactBtn}>Contact Agent</button>`;
-  return `<div class="agc"><div class="agcv" style="background:linear-gradient(135deg,#C8A84B,#0F0F0D);"></div><div class="agb"><div style="width:58px;height:58px;border-radius:50%;background:var(--dark);display:flex;align-items:center;justify-content:center;font-size:19px;font-weight:700;color:#fff;border:3px solid var(--sur);position:absolute;top:-29px;left:16px;">${avatarHtml(rawName, agent.avatar_url)}</div><div class="agi"><div class="agn2">${name}</div><div class="agt">${title} · ${location}</div>${photoReport}<div class="agm"><div class="agmi"><strong>${sales}</strong> Sales</div>${rating ? `<div class="agmi"><strong>⭐ ${rating}</strong></div>` : `<div class="agmi" style="color:var(--stone);">Not yet rated</div>`}<div class="agmi"><strong>${experience}</strong></div></div>${specialties.length ? `<div class="agtgs">${specialties.slice(0,4).map(t=>`<span class="atg">${t}</span>`).join('')}</div>` : ''}${actionButtons}</div></div></div>`;
+  const agentUserId = Number(agent.user_id || agent.agent_user_id);
+  const tourDraft = `Hi ${rawName}, I'd like to book a viewing tour. Which properties can you show me?`;
+  const tourBtn = Number.isSafeInteger(agentUserId) && agentUserId > 0
+    ? `<button class="btn bg" onclick="event.stopPropagation();startAgentConversation(${agentUserId},${escapeInlineHandlerValue(rawName)},${escapeInlineHandlerValue(tourDraft)})">🏠 Tour</button>`
+    : '';
+  const shareBtn = `<button class="btn bg" onclick="event.stopPropagation();openShareModal(${escapeInlineHandlerValue(rawName)})">📤 Share</button>`;
+  const tags = !compact && specialties.length ? `<div class="agtgs">${specialties.slice(0,4).map(t=>`<span class="atg">${t}</span>`).join('')}</div>` : '';
+  return `<div class="agc pro-card">`
+    + `<div class="pro-head"><div class="pro-tile pro-tile-agent">${photoTileHtml(rawName, agent.avatar_url)}</div>`
+    + `<div class="pro-info"><div class="pro-name pro-name-agent">${name}</div><div class="pro-sub">${title} · ${location}</div>${photoReport}</div></div>`
+    + `<div class="pro-stats"><span><strong>${sales}</strong> Sales</span>${rating ? `<span><strong>⭐ ${rating}</strong></span>` : `<span>Not yet rated</span>`}<span><strong>${experience}</strong></span></div>`
+    + tags
+    + `<button class="btn bp pro-cta" ${contactBtn}>Contact Agent</button>`
+    + `<div class="pro-actions">${tourBtn}${shareBtn}</div>`
+    + `</div>`;
 }
 // Reused by the global search results page (search.js) for its Agents
 // section -- same window-crossing pattern as window.realPropCard above.
@@ -1313,9 +1337,8 @@ function OAgent(agent){
   const experience = ag.years_experience || ag.exp || 'Verified';
   // Never shown as text in this modal either -- only used below to build the
   // real wa.me link, same strict rule as renderAgentCard().
-  const initials = (rawName.split(' ').map(s => s[0]).join('').slice(0, 2) || 'AG').toUpperCase();
   document.getElementById('ag-t').textContent='Contact '+rawName;
-  document.getElementById('ag-inf').innerHTML=`<div style="width:48px;height:48px;border-radius:50%;background:var(--dark);display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:700;color:#fff;">${initials}</div><div><div style="font-weight:600;font-size:15px;">${name}</div><div style="font-size:12px;color:var(--stone);">${title}${location ? ' · '+location : ''}</div><div style="font-size:11px;color:var(--stone);margin-top:1px;">⭐ ${rating} · ${sales} sales · ${experience}</div></div>`;
+  document.getElementById('ag-inf').innerHTML=`<div style="width:48px;height:48px;border-radius:50%;background:var(--dark);display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:700;color:#fff;overflow:hidden;flex-shrink:0;">${avatarHtml(rawName, ag.avatar_url)}</div><div><div style="font-weight:600;font-size:15px;">${name}</div><div style="font-size:12px;color:var(--stone);">${title}${location ? ' · '+location : ''}</div><div style="font-size:11px;color:var(--stone);margin-top:1px;">⭐ ${rating} · ${sales} sales · ${experience}</div></div>`;
 
   // Real contact actions only -- a demo/placeholder agent with no real
   // user_id or phone correctly loses both buttons rather than showing a
@@ -1443,6 +1466,9 @@ window.resetSessionScopedCaches = resetSessionScopedCaches;
 // features just to satisfy one function's body, for no real cohesion gain.
 function updateProfileDisplay(){
   updateNavAuthButton();
+  // The Messages button's red unread count (message-badge.js) -- runs for
+  // sign-out too, so it clears.
+  watchMessageBadge();
   if(!window.currentUser) return;
   loadNotifications();
   const u = window.currentUser;
@@ -3878,10 +3904,28 @@ window.expandHeroCountySearch = expandHeroCountySearch;
 // tested "one search shows all four categories" behavior. null means
 // unscoped until heroSetMode() is actually called by a real click.
 let HERO_MODE = null;
+// The search box's hint follows the scope, so the switch visibly does
+// something even before anything is typed.
+var HERO_SEARCH_HINTS = {
+  all:   'Search by location, property type…',
+  buy:   'Search homes for sale by area, town or county…',
+  rent:  'Search rentals by area, town or county…',
+  stays: 'Search stays and BnBs by area or town…',
+  land:  'Search land and plots by county or town…',
+};
 function heroSetMode(el, mode){
-  HERO_MODE = mode;
-  document.querySelectorAll('.hstab').forEach(function(t){ t.classList.remove('on'); });
-  if(el) el.classList.add('on');
+  HERO_MODE = mode || null;
+  document.querySelectorAll('.hstab').forEach(function(t){
+    var on = t === el;
+    t.classList.toggle('on', on);
+    t.setAttribute('aria-pressed', on ? 'true' : 'false');
+  });
+  var input = document.getElementById('hs');
+  if(!input) return;
+  input.placeholder = HERO_SEARCH_HINTS[HERO_MODE || 'all'];
+  // Something already typed: show results for the new scope straight away
+  // instead of waiting for another press of Search.
+  if(input.value.trim() && typeof window.doSearch === 'function') window.doSearch();
 }
 function getHeroMode(){ return HERO_MODE; }
 window.getHeroMode = getHeroMode;

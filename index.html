@@ -80,10 +80,13 @@
   <meta name="theme-color" content="#0F0F0D">
   <meta name="description" id="meta-description" content="Kenya's premier real estate platform — buy, rent, stay, or invest across Kenya.">
   <title>OMARI - Kenya Real Estate</title>
-  <link rel="icon" href="/favicon.ico" sizes="any">
-  <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
-  <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16.png">
-  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+  <!-- ?v=2: the O+house icon set replaced the previous icons under the same
+       filenames, and browsers cache favicons far longer than normal assets.
+       Bump the version whenever these files change again. -->
+  <link rel="icon" href="/favicon.ico?v=2" sizes="any">
+  <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png?v=2">
+  <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16.png?v=2">
+  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=2">
   <link rel="manifest" href="/site.webmanifest">
   <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,600;0,700;1,400&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/src/css/main.css">
@@ -103,17 +106,17 @@
      first homepage load, after Android/Chrome's native PWA "Add to Home
      Screen" splash (driven by site.webmanifest, already dismissed by the
      time any of this app's JS runs) and before/while the real homepage
-     content underneath finishes mounting. The static image below is the
-     base layer and is visible immediately from first paint with zero JS --
-     src/js/splash.js only progressively enhances it with the live 3D
-     render when the device/network/motion-preference allow it.
+     content underneath finishes mounting. The static OMARI mark below is
+     the whole splash and is visible immediately from first paint with zero
+     JS. (The old 3D globe enhancement layered on top of it was retired
+     along with the globe brand mark.)
 
      Just the markup lives here, deliberately with no script alongside it.
      The dismiss timer is the very first script in <head> instead -- see
      the comment there for why (a measured ~650ms parser-stall regression
      from an earlier version that lived down here). WI-25. -->
 <div id="splash" class="splash">
-  <img class="splash-img" src="/omari-globe.png" width="168" height="168" alt="">
+  <img class="splash-img" src="/omari-mark.png" width="168" height="168" alt="">
 </div>
 <div class="toast" id="toast"></div>
 <nav>
@@ -147,7 +150,7 @@
       </div>
     </div>
     <button class="btn bg" id="nav-bookings-btn" onclick="SP('bookings')">My Bookings</button>
-    <button class="btn bg" id="nav-messages-btn" style="font-size:12.5px;" onclick="SP('messages')">💬 Messages</button>
+    <button class="btn bg" id="nav-messages-btn" style="font-size:12.5px;position:relative;" onclick="SP('messages')">💬 Messages<span class="msg-badge" id="nav-messages-badge" hidden></span></button>
     <button class="btn bg" id="nav-enquiries-btn" style="font-size:12.5px;" onclick="SP('property-enquiries')">📨 Enquiries</button>
     <button class="btn bg" id="nav-agentcrm-btn" style="font-size:12.5px;" onclick="SP('agent-dashboard')">📋 Agent CRM</button>
     <button class="btn bg" id="nav-list-btn" style="font-size:12.5px;" onclick="SP('list-property')">+ List</button>
@@ -156,7 +159,7 @@
       🔔<span id="notif-badge" style="position:absolute;top:4px;right:4px;width:16px;height:16px;border-radius:50%;background:#E63946;color:#fff;font-size:9px;font-weight:700;display:none;align-items:center;justify-content:center;line-height:1;">0</span>
     </button>
     <button class="btn bp" id="nav-account-btn" onclick="SP('account')">👤 Account</button>
-    <button type="button" class="hbg2" aria-label="Menu" aria-controls="mm" aria-expanded="false" onclick="document.getElementById('mm').classList.toggle('op')"><span></span><span></span><span></span></button>
+    <button type="button" class="hbg2" aria-label="Menu" aria-controls="mm" aria-expanded="false" onclick="document.getElementById('mm').classList.toggle('op')"><span></span><span></span><span></span><i class="hbg2-dot" id="nav-menu-msg-dot" hidden></i></button>
   </div>
 </nav>
 <div class="mmn" id="mm">
@@ -173,6 +176,10 @@
            desktop's own Account button) -- opens the real profile panel
            (name/phone/photo, push notifications, sign out), not a page. -->
       <button type="button" class="mnl" id="nav-profile-btn-mobile" style="display:none" onclick="openAccountPanel();this.closest('#mm').classList.remove('op')">👤 Profile</button>
+      <!-- Signed-in only, like Profile: phones have no nav Messages button,
+           so this is where the red unread count lives there
+           (src/js/message-badge.js shows and hides it). -->
+      <button type="button" class="mnl" id="nav-messages-btn-mobile" style="display:none" onclick="SP('messages');this.closest('#mm').classList.remove('op')">💬 Messages <span class="msg-badge msg-badge-inline" id="nav-messages-badge-mobile" hidden></span></button>
       <button type="button" class="mnl" onclick="SP('properties');setTgl('buy');this.closest('#mm').classList.remove('op')">🏢 Properties</button>
       <button type="button" class="mnl" onclick="SP('map-search');this.closest('#mm').classList.remove('op')">🗺️ Map Search</button>
       <button type="button" class="mnl" onclick="SP('stays');this.closest('#mm').classList.remove('op')">🌴 Stays</button>
@@ -586,7 +593,7 @@
 
   <div>
     <div class="shdr" style="margin-bottom:14px;"><div><div class="st" style="font-size:19px;">Service Providers <span id="search-count-providers" style="font-size:13px;color:var(--stone);font-family:'DM Sans',sans-serif;font-weight:400;"></span></div></div></div>
-    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:16px;" id="search-providers"></div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:16px;" id="search-providers"></div>
   </div>
 </div></div>
 
@@ -669,7 +676,6 @@
     </div>
   </div>
 </div>
-<!-- PROPERTY ALERTS -->
 <!--
   WI-22: the Market Trends page (id="market") stood here and has been removed.
 
@@ -874,9 +880,18 @@
       <div class="logo" style="justify-content:center;margin-bottom:5px;"><img src="/omari-logo-full.png" alt="OMARI Platform" style="height:32px;width:auto;"></div>
       <div style="font-size:13px;color:var(--stone);">Create your OMARI account</div>
     </div>
+    <!-- Shown when someone continued with a Google account that has no OMARI
+         account yet (handleGoogleCredential in auth.js): the same form, with
+         their Google name and email filled in and no password needed. -->
+    <div class="su-google" id="su-google-banner" role="status" style="display:none;">
+      <div>Signing up with Google as <strong id="su-google-email"></strong></div>
+      <button type="button" class="su-google-cancel" onclick="cancelGoogleSignup()">Use email and password instead</button>
+    </div>
+    <div id="su-google-entry">
     <div id="google-signup-btn" style="display:flex;justify-content:center;margin-bottom:6px;"></div>
     <p style="text-align:center;font-size:11px;color:var(--stone);margin-bottom:10px;">By continuing, you agree to our <a href="#" style="color:var(--gm);" onclick="openTermsOfService();return false;">Terms of Service</a> and <a href="#" style="color:var(--gm);" onclick="openPrivacyPolicy();return false;">Privacy Policy</a>.</p>
     <div class="odv"><span>or</span></div>
+    </div>
     <div class="fg"><label class="fl">Full Name</label><input class="fi" id="su-name" type="text" placeholder="Jane Doe"></div>
     <div class="fg"><label class="fl">Email</label><input class="fi" id="su-email" type="email" placeholder="you@example.com"></div>
     <div class="fg"><label class="fl">Phone</label><input class="fi" id="su-phone" type="tel" placeholder="07xx xxx xxx"></div>
@@ -887,28 +902,25 @@
     <div class="fg provider-only" style="display:none;"><label class="fl">Service Skills</label><input class="fi" id="su-skills" type="text" placeholder="Plumbing, Electrical, Cleaning"></div>
     <div class="fg provider-only" style="display:none;"><label class="fl">Hourly Rate</label><input class="fi" id="su-hourly-rate" type="number" placeholder="KES per hour"></div>
     <div class="fg provider-only" style="display:none;"><label class="fl">Service Location</label><select class="fi" id="su-location"><option value="" disabled selected>Select county</option><option>Baringo</option><option>Bomet</option><option>Bungoma</option><option>Busia</option><option>Elgeyo-Marakwet</option><option>Embu</option><option>Garissa</option><option>Homa Bay</option><option>Isiolo</option><option>Kajiado</option><option>Kakamega</option><option>Kericho</option><option>Kiambu</option><option>Kilifi</option><option>Kirinyaga</option><option>Kisii</option><option>Kisumu</option><option>Kitui</option><option>Kwale</option><option>Laikipia</option><option>Lamu</option><option>Machakos</option><option>Makueni</option><option>Mandera</option><option>Marsabit</option><option>Meru</option><option>Migori</option><option>Mombasa</option><option>Murang'a</option><option>Nairobi</option><option>Nakuru</option><option>Nandi</option><option>Narok</option><option>Nyamira</option><option>Nyandarua</option><option>Nyeri</option><option>Samburu</option><option>Siaya</option><option>Taita-Taveta</option><option>Tana River</option><option>Tharaka-Nithi</option><option>Trans-Nzoia</option><option>Turkana</option><option>Uasin Gishu</option><option>Vihiga</option><option>Wajir</option><option>West Pokot</option></select></div>
-    <div class="fg"><label class="fl">Password</label><div class="pw-wrap"><input class="fi" id="su-password" type="password" placeholder="••••••••" oninput="updatePasswordStrengthHint('su-password','su-password-hint')"><button type="button" class="pw-eye" onclick="togglePasswordVisibility('su-password',this)" aria-label="Show password">👁</button></div><div id="su-password-hint"></div></div>
+    <!-- Agents and service providers can add their profile photo right here;
+         handleSignUp() uploads it straight after the account is created. It
+         replaces their initials on their public card once they're verified. -->
+    <div class="fg pro-only" style="display:none;"><label class="fl">Profile Photo <span style="font-weight:400;color:var(--stone);">(optional, shown on your public card)</span></label>
+      <div class="su-photo">
+        <div class="su-photo-preview" id="su-photo-preview" aria-hidden="true">📷</div>
+        <div class="su-photo-body">
+          <div class="su-photo-actions">
+            <label class="btn bg su-photo-btn">Choose photo<input type="file" id="su-photo" accept="image/jpeg,image/png,image/webp" onchange="previewSignupPhoto(this)" style="display:none;"></label>
+            <button type="button" class="su-photo-clear" id="su-photo-clear" style="display:none;" onclick="clearSignupPhoto()">Remove</button>
+          </div>
+          <div class="su-photo-hint">A clear headshot of you, no logos or group photos. JPG, PNG or WebP, up to 5 MB.</div>
+        </div>
+      </div>
+    </div>
+    <div class="fg" id="su-password-group"><label class="fl">Password</label><div class="pw-wrap"><input class="fi" id="su-password" type="password" placeholder="••••••••" oninput="updatePasswordStrengthHint('su-password','su-password-hint')"><button type="button" class="pw-eye" onclick="togglePasswordVisibility('su-password',this)" aria-label="Show password">👁</button></div><div id="su-password-hint"></div></div>
     <label style="display:flex;align-items:flex-start;gap:8px;font-size:12.5px;color:var(--dark);margin-bottom:16px;cursor:pointer;"><input type="checkbox" id="su-terms-accept" style="margin-top:2px;"> I agree to the <a href="#" style="color:var(--gm);font-weight:600;" onclick="openTermsOfService();return false;">Terms of Service</a> and <a href="#" style="color:var(--gm);font-weight:600;" onclick="openPrivacyPolicy();return false;">Privacy Policy</a></label>
     <button class="btn bp" style="width:100%;justify-content:center;margin-bottom:10px;" onclick="handleSignUp()">Create Account</button>
     <p style="text-align:center;font-size:12.5px;color:var(--stone);">Already have an account? <a href="#" style="color:var(--gm);font-weight:600;" onclick="SP('signin')">Sign in</a></p>
-  </div></div>
-</div>
-
-<div id="google-signup-setup" class="page">
-  <div class="swrap"><div class="scard">
-    <div style="text-align:center;margin-bottom:24px;">
-      <div class="logo" style="justify-content:center;margin-bottom:5px;"><img src="/omari-logo-full.png" alt="OMARI Platform" style="height:32px;width:auto;"></div>
-      <div style="font-size:13px;color:var(--stone);">Welcome, <span id="gsu-welcome-name">there</span> — one last step</div>
-    </div>
-    <div class="fg"><label class="fl">Phone</label><input class="fi" id="gsu-phone" type="tel" placeholder="07xx xxx xxx"></div>
-    <div class="fg"><label class="fl">Role</label><select class="fi" id="gsu-role" onchange="toggleAgentFields(this.value)"><option value="buyer">User</option><option value="agent">Agent</option><option value="landlord">Landlord</option><option value="provider">Service Provider</option><option value="host">Host (Hotel / Corporate Stays)</option></select></div>
-    <div class="fg agent-only" style="display:none;"><label class="fl">Licence Number</label><input class="fi" id="gsu-license" type="text" placeholder="Licence #"></div>
-    <div class="fg agent-only" style="display:none;"><label class="fl">Agency Name</label><input class="fi" id="gsu-agency" type="text" placeholder="Agency Ltd"></div>
-    <div class="fg provider-only" style="display:none;"><label class="fl">Service Skills</label><input class="fi" id="gsu-skills" type="text" placeholder="Plumbing, Electrical, Cleaning"></div>
-    <div class="fg provider-only" style="display:none;"><label class="fl">Hourly Rate</label><input class="fi" id="gsu-hourly-rate" type="number" placeholder="KES per hour"></div>
-    <div class="fg provider-only" style="display:none;"><label class="fl">Service Location</label><input class="fi" id="gsu-location" type="text" placeholder="Nairobi, Mombasa, Kisumu"></div>
-    <label style="display:flex;align-items:flex-start;gap:8px;font-size:12.5px;color:var(--dark);margin-bottom:16px;cursor:pointer;"><input type="checkbox" id="gsu-terms-accept" style="margin-top:2px;"> I agree to the <a href="#" style="color:var(--gm);font-weight:600;" onclick="openTermsOfService();return false;">Terms of Service</a> and <a href="#" style="color:var(--gm);font-weight:600;" onclick="openPrivacyPolicy();return false;">Privacy Policy</a></label>
-    <button class="btn bp" style="width:100%;justify-content:center;margin-bottom:10px;" onclick="completeGoogleSignup()">Finish Creating Account</button>
   </div></div>
 </div>
 
@@ -1041,7 +1053,7 @@
         <div class="abt-col-list">
           <div class="abt-check"><div class="abt-check-dot">✓</div><div><div class="abt-check-title">Verified listings only</div><div class="abt-check-desc">Every property is checked before it's ever shown to you.</div></div></div>
           <div class="abt-check"><div class="abt-check-dot">✓</div><div><div class="abt-check-title">M-Pesa payments</div><div class="abt-check-desc">Pay deposits and bookings directly, no cash handoffs.</div></div></div>
-          <div class="abt-check"><div class="abt-check-dot">✓</div><div><div class="abt-check-title">Property alerts</div><div class="abt-check-desc">Get notified the moment a new match goes live.</div></div></div>
+          <div class="abt-check"><div class="abt-check-dot">✓</div><div><div class="abt-check-title">Property requests</div><div class="abt-check-desc">Post what you're looking for and get notified the moment a matching listing goes live.</div></div></div>
           <div class="abt-check"><div class="abt-check-dot">✓</div><div><div class="abt-check-title">Mortgage calculator</div><div class="abt-check-desc">Know what you can afford before you view a single property.</div></div></div>
           <div class="abt-check"><div class="abt-check-dot">✓</div><div><div class="abt-check-title">Virtual viewings</div><div class="abt-check-desc">Tour a home from anywhere, including from abroad.</div></div></div>
         </div>
