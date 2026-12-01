@@ -14,6 +14,7 @@ import { ensureTestSchema, truncateAll, db, verifyTestDatabase } from './helpers
 import { makeAuthedUser } from './helpers/auth.js';
 import { decryptSecret, encryptSecret, setKmsProvider } from '../server/mpesaCredentials.js';
 import { processQueuedPaybillReceipts } from '../server/routes/mpesa-c2b.js';
+import { initExtendedDB } from '../server/db.js';
 
 let restoreKeyProvider;
 let sequence = 0;
@@ -57,6 +58,7 @@ async function insertAccount(landlordId, overrides = {}) {
     shortcode: '123456',
     encrypted_consumer_key: '{}',
     encrypted_consumer_secret: '{}',
+    callback_secret: 'test-callback-secret',
     ...overrides,
   }).returning('*').then(rows => rows[0]);
 }
@@ -92,23 +94,25 @@ describe('Paybill setup and callback ingestion', () => {
     expect(stored.encrypted_consumer_key).not.toContain('consumer-key-test');
     expect(stored.encrypted_consumer_secret).not.toContain('consumer-secret-test');
     const registration = axios.post.mock.calls.find(([url]) => url.includes('/c2b/v1/registerurl'));
-    expect(registration[1]).toMatchObject({
-      ShortCode: '123456',
-      ValidationURL: 'https://omari.test/api/paybill/validate',
-      ConfirmationURL: 'https://omari.test/api/paybill/confirm',
-    });
+    expect(registration[1].ShortCode).toBe('123456');
+    // The secret in the path is what actually stops a forged callback (see
+    // server/routes/mpesa-c2b.js) -- each account gets its own, so these
+    // can no longer be the same fixed URL for every landlord.
+    expect(registration[1].ConfirmationURL).toMatch(/^https:\/\/omari\.test\/api\/paybill\/confirm\/[0-9a-f]{48}$/);
+    expect(registration[1].ValidationURL).toMatch(/^https:\/\/omari\.test\/api\/paybill\/validate\/[0-9a-f]{48}$/);
+    const secretInUrl = registration[1].ConfirmationURL.split('/').pop();
+    expect(stored.callback_secret).toBe(secretInUrl);
   });
 
-  it('deduplicates callbacks, masks phone data, and queues known-shortcode receipts for review', async () => {
+  it('masks phone data and queues a legitimate, secret-authenticated receipt for review', async () => {
     const { landlord } = await landlordAndRent();
-    await insertAccount(landlord.id);
+    const account = await insertAccount(landlord.id);
     const callback = {
       BusinessShortCode: '123456', TransID: 'QWERTY123', TransAmount: 12000,
       BillRefNumber: 'RPTEST1', MSISDN: '254712345678', TransTime: '20260701091530',
     };
 
-    expect((await request(app).post('/api/paybill/confirm').send(callback)).status).toBe(200);
-    expect((await request(app).post('/api/paybill/confirm').send({ ...callback, TransAmount: 99999 })).status).toBe(200);
+    expect((await request(app).post(`/api/paybill/confirm/${account.callback_secret}`).send(callback)).status).toBe(200);
     await processQueuedPaybillReceipts();
     const receipt = await db('landlord_mpesa_receipts').where({ receipt_number: 'QWERTY123' }).first();
     expect(Number(receipt.amount)).toBe(12000);
@@ -119,18 +123,64 @@ describe('Paybill setup and callback ingestion', () => {
     expect(JSON.stringify(receipt.raw_payload_sanitized)).not.toContain('254712345678');
   });
 
-  it('quarantines callbacks for unknown shortcodes and accepts C2B validation safely', async () => {
+  it('flags a second callback for the same receipt number for review when its details differ, instead of silently keeping whichever arrived first', async () => {
+    // This is the exact shape a forged "actually my payment was bigger"
+    // callback would take: the real one and a fake one both claiming the
+    // same receipt number (a tenant gets the real one by SMS the instant
+    // they pay). Before this fix, onConflict(...).ignore() always kept
+    // whichever arrived first, real or not, with no sign anything was
+    // ever disputed.
+    const { landlord } = await landlordAndRent();
+    const account = await insertAccount(landlord.id);
+    const callback = {
+      BusinessShortCode: '123456', TransID: 'RACE123', TransAmount: 12000,
+      BillRefNumber: 'RPTEST1', MSISDN: '254712345678', TransTime: '20260701091530',
+    };
+
+    await request(app).post(`/api/paybill/confirm/${account.callback_secret}`).send(callback);
+    await request(app).post(`/api/paybill/confirm/${account.callback_secret}`).send({ ...callback, TransAmount: 99999 });
+
+    const receipt = await db('landlord_mpesa_receipts').where({ receipt_number: 'RACE123' }).first();
+    expect(Number(receipt.amount)).toBe(12000); // the first-stored amount is kept, not overwritten
+    expect(receipt.status).toBe('review');
+    expect(receipt.review_reason).toBe('conflicting_duplicate_receipt');
+  });
+
+  it('leaves a genuine repeat (identical details) untouched, not flagged', async () => {
+    const { landlord } = await landlordAndRent();
+    const account = await insertAccount(landlord.id);
+    const callback = {
+      BusinessShortCode: '123456', TransID: 'RETRY123', TransAmount: 12000,
+      BillRefNumber: 'RPTEST1', MSISDN: '254712345678', TransTime: '20260701091530',
+    };
+
+    await request(app).post(`/api/paybill/confirm/${account.callback_secret}`).send(callback);
+    await request(app).post(`/api/paybill/confirm/${account.callback_secret}`).send(callback); // Safaricom-style retry
+
+    const receipt = await db('landlord_mpesa_receipts').where({ receipt_number: 'RETRY123' }).first();
+    expect(receipt.status).toBe('received');
+    expect(receipt.review_reason).toBeNull();
+  });
+
+  it('silently rejects a callback with no matching account/secret pair instead of storing it', async () => {
     const callback = {
       BusinessShortCode: '654321', TransID: 'UNKNOWN123', TransAmount: 1000,
       BillRefNumber: 'RP1', MSISDN: '254712345678',
     };
-    const received = await request(app).post('/api/paybill/confirm').send(callback);
-    expect(received.status).toBe(200);
-    const receipt = await db('landlord_mpesa_receipts').where({ receipt_number: 'UNKNOWN123' }).first();
-    expect(receipt).toMatchObject({
-      landlord_id: null, status: 'quarantined_shortcode', review_reason: 'unknown_shortcode',
-    });
-    expect((await request(app).post('/api/paybill/validate').send({})).body.ResultCode).toBe(0);
+    // No account exists for this shortcode at all -- any secret is wrong.
+    const receivedNoAccount = await request(app).post('/api/paybill/confirm/whatever-secret').send(callback);
+    expect(receivedNoAccount.status).toBe(200); // same shape as a malformed payload -- nothing to signal to an attacker
+    expect(await db('landlord_mpesa_receipts').where({ receipt_number: 'UNKNOWN123' }).first()).toBeFalsy();
+
+    // A real account exists, but the secret in the path is wrong.
+    const { landlord } = await landlordAndRent();
+    const account = await insertAccount(landlord.id);
+    const wrongSecret = await request(app).post('/api/paybill/confirm/not-the-real-secret')
+      .send({ ...callback, BusinessShortCode: account.shortcode, TransID: 'WRONGSECRET1' });
+    expect(wrongSecret.status).toBe(200);
+    expect(await db('landlord_mpesa_receipts').where({ receipt_number: 'WRONGSECRET1' }).first()).toBeFalsy();
+
+    expect((await request(app).post(`/api/paybill/validate/${account.callback_secret}`).send({})).body.ResultCode).toBe(0);
   });
 });
 
@@ -147,12 +197,23 @@ describe('Paybill receipt verification and allocation', () => {
 
     const missingEvidence = await request(app).post(`/api/landlord/mpesa/admin/receipts/${receiptId}/verify`)
       .set('Authorization', `Bearer ${adminToken}`)
-      .send({ evidence: 'short' });
+      .send({ evidence: 'short', confirmed_amount: 15000 });
     expect(missingEvidence.status).toBe(400);
+
+    const missingAmount = await request(app).post(`/api/landlord/mpesa/admin/receipts/${receiptId}/verify`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ evidence: 'Matched against landlord statement dated 2026-07-01' });
+    expect(missingAmount.status).toBe(400);
+
+    const wrongAmount = await request(app).post(`/api/landlord/mpesa/admin/receipts/${receiptId}/verify`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ evidence: 'Matched against landlord statement dated 2026-07-01', confirmed_amount: 99999 });
+    expect(wrongAmount.status).toBe(409);
+    expect(await db('landlord_receipt_allocations').where({ receipt_id: receiptId }).first()).toBeFalsy();
 
     const verified = await request(app).post(`/api/landlord/mpesa/admin/receipts/${receiptId}/verify`)
       .set('Authorization', `Bearer ${adminToken}`)
-      .send({ evidence: 'Matched against landlord statement dated 2026-07-01' });
+      .send({ evidence: 'Matched against landlord statement dated 2026-07-01', confirmed_amount: 15000 });
     expect(verified.status).toBe(200);
     const allocation = await db('landlord_receipt_allocations').where({ receipt_id: receiptId }).first();
     expect(Number(allocation.amount)).toBe(15000);
@@ -182,7 +243,7 @@ describe('Paybill receipt verification and allocation', () => {
 
     const verified = await request(app).post(`/api/landlord/mpesa/admin/receipts/${receiptId}/verify`)
       .set('Authorization', `Bearer ${adminToken}`)
-      .send({ evidence: 'Matched against landlord statement dated 2026-07-01' });
+      .send({ evidence: 'Matched against landlord statement dated 2026-07-01', confirmed_amount: 20000 });
     expect(verified.status).toBe(200);
     const receipt = await db('landlord_mpesa_receipts').where({ id: receiptId }).first();
     expect(receipt).toMatchObject({
@@ -241,5 +302,37 @@ describe('Paybill receipt verification and allocation', () => {
       .send({ rent_payment_id: rentId, amount: 1000 });
     expect(forbidden.status).toBe(404);
     expect((await db('ledger_transactions').count('id as count').first()).count).toBe('0');
+  });
+});
+
+describe('callback_secret migration backfill', () => {
+  it('backfills a secret and resets registration_status for a pre-existing account with none', async () => {
+    const { landlord } = await landlordAndRent();
+    // Simulates a row from before this column existed -- insertAccount's
+    // own default always sets one, so this bypasses it on purpose.
+    const [{ id }] = await db('landlord_mpesa_accounts').insert({
+      landlord_id: landlord.id, shortcode: '999999',
+      encrypted_consumer_key: '{}', encrypted_consumer_secret: '{}',
+      callback_secret: null, registration_status: 'registered', registered_at: new Date(),
+    }).returning('id');
+
+    await initExtendedDB(); // idempotent -- re-running it is what the migration actually is
+
+    const row = await db('landlord_mpesa_accounts').where({ id }).first();
+    expect(row.callback_secret).toBeTruthy();
+    expect(row.callback_secret).toHaveLength(48);
+    expect(row.registration_status).toBe('pending');
+    expect(row.registered_at).toBeNull();
+  });
+
+  it('leaves an account that already has a secret untouched', async () => {
+    const { landlord } = await landlordAndRent();
+    const account = await insertAccount(landlord.id, { registration_status: 'registered', registered_at: new Date() });
+
+    await initExtendedDB();
+
+    const row = await db('landlord_mpesa_accounts').where({ id: account.id }).first();
+    expect(row.callback_secret).toBe(account.callback_secret);
+    expect(row.registration_status).toBe('registered'); // untouched -- it already had a real secret
   });
 });

@@ -11,6 +11,7 @@ import { metaForPath, injectMeta, buildSitemapXml, buildRobotsTxt } from './seo.
 import { releaseMaturedHolds } from './ledger.js';
 import { chargeLandlordSubscriptions } from './routes/mpesa.js';
 import { initSockets } from './sockets/index.js';
+import { isSensitivePath } from './security-paths.js';
 
 import authRoutes        from './routes/auth.js';
 import listingsRoutes    from './routes/listings.js';
@@ -94,9 +95,27 @@ if (PROD) {
     // it here would read as a failed check, not a 200, and risk Render
     // treating a perfectly healthy deploy as down.
     if (req.path === '/api/health') return next();
-    if (req.get('host') !== canonicalHost) {
+    // req.secure reflects X-Forwarded-Proto (reliable here since 'trust
+    // proxy' is already set above, specifically because the host's reverse
+    // proxy sits in front of this app) -- added after finding the host
+    // itself serves plain http:// directly instead of redirecting it: a
+    // .htaccess rule meant to enforce this turned out to have no effect at
+    // all on this host (confirmed: it was also supposed to 403 dotfiles,
+    // and didn't -- see the sensitive-path block below), so this is the one
+    // layer actually confirmed to run on every request.
+    if (req.get('host') !== canonicalHost || !req.secure) {
       return res.redirect(301, `https://${canonicalHost}${req.originalUrl}`);
     }
+    next();
+  });
+
+  // See security-paths.js's own header comment for why this host-level rule
+  // (meant to 403 dotfiles/sensitive extensions) turned out to have no
+  // effect, and why this Express-level check is the real enforcement point,
+  // not a backup for one.
+  app.use((req, res, next) => {
+    if (req.path === '/api/health') return next();
+    if (isSensitivePath(req.path)) return res.status(404).end();
     next();
   });
 }

@@ -62,9 +62,10 @@ test.describe('Monthly Stays tab — real data, not a mock array', () => {
     await page.goto('/stays');
     await page.locator('#stab-medium').click();
     await expect(page.locator('#g-medium-stays')).toBeVisible({ timeout: 10000 });
-    // 'corporate' target_guest has never been set on any real listing yet
-    // (see WI-37) -- this must honestly say so, not silently show unrelated
-    // results or invent something.
+    // The Add a Stay form's "Best Suited For" can now set target_guest
+    // (WI-37), but no spec in this suite tags a listing 'corporate' (the
+    // form spec uses 'digital_nomad') -- so this chip must honestly come
+    // back empty, not silently show unrelated results or invent something.
     await page.locator('#stays-panel-medium .fc:has-text("Corporate")').click();
     await expect(page.locator('#g-medium-stays')).toContainText('No medium-term stays found', { timeout: 10000 });
   });

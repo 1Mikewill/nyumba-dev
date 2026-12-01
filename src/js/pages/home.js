@@ -62,8 +62,10 @@
 //     on which nothing was published.
 //
 // The lead card also previewed one of the two invented market-research
-// articles, now removed. These three point at surviving articles, each at
-// its own id, with reading time instead of an invented byline.
+// articles, now removed. The strip now shows a single card, rendered by
+// blog.js's latestInsightCardHtml() from the same BLOG_ARTICLES table as the
+// blog page, so its title and the article it opens cannot drift apart. The
+// other articles live on the "All articles" page.
 //
 // WI-22: opened "Over 4 million Kenyans abroad trust OMARI..." — a
 //               user count nothing measures (it appears to have borrowed the size
@@ -104,6 +106,7 @@
 
 import { skillsByCategory } from '../service-skills.js';
 import { initHomeCardPhotos } from '../home-card-photos.js';
+import { latestInsightCardHtml } from '../blog.js';
 
 export function renderHomePage() {
   const root = document.getElementById('home');
@@ -196,11 +199,11 @@ export function renderHomePage() {
       <div class="cc cc-photo" data-card-photos="rent" onclick="SP('properties');setTgl('rent')"><img class="cc-photo-img" src="/category-rent.jpg" alt="" loading="lazy"><div class="cc-photo-body"><div class="cn">Rent Property</div><div class="cct"><span data-platform-stat="rent">—</span> listings</div></div></div>
       <div class="cc cc-photo" data-card-photos="stay" onclick="SP('stays')"><img class="cc-photo-img" src="/category-stay.jpg" alt="" loading="lazy"><div class="cc-photo-body"><div class="cn">BnB &amp; Stays</div><div class="cct"><span data-platform-stat="stay">—</span> listings</div></div></div>
       <div class="cc cc-photo" data-card-photos="land" onclick="SP('land')"><img class="cc-photo-img" src="/category-land.jpg" alt="" loading="lazy"><div class="cc-photo-body"><div class="cn">Land &amp; Plots</div><div class="cct"><span data-platform-stat="land">—</span> listings</div></div></div>
-      <div class="cc" onclick="SP('map-search')"><div class="ci">🗺️</div><div class="cn">Map Search</div><div class="cct">Search by location</div></div>
-      <div class="cc" onclick="SP('requests')"><div class="ci">🔔</div><div class="cn">Property Requests</div><div class="cct">Tell agents what you need</div></div>
-      <div class="cc" onclick="SP('list-property')"><div class="ci">➕</div><div class="cn">List a Property</div><div class="cct">From KES 3,500/mo</div></div>
-      <div class="cc" onclick="SP('blog')"><div class="ci">📰</div><div class="cn">Real Estate Blog</div><div class="cct">Buying &amp; investment guides</div></div>
-      <div class="cc" onclick="openAIChat()"><div class="ci">🤖</div><div class="cn">AI Property Assistant</div><div class="cct">Ask a question, get matched</div></div>
+      <div class="cc cc-photo" onclick="SP('map-search')"><img class="cc-photo-img" src="/category-map-search.jpg" alt="" loading="lazy"><div class="cc-photo-body"><div class="cn">Map Search</div><div class="cct">Search by location</div></div></div>
+      <div class="cc cc-photo" onclick="SP('requests')"><img class="cc-photo-img" src="/category-requests.jpg" alt="" loading="lazy"><div class="cc-photo-body"><div class="cn">Property Requests</div><div class="cct">Tell agents what you need</div></div></div>
+      <div class="cc cc-photo" onclick="SP('list-property')"><img class="cc-photo-img" src="/category-list-property.jpg" alt="" loading="lazy"><div class="cc-photo-body"><div class="cn">List a Property</div><div class="cct">From KES 3,500/mo</div></div></div>
+      <div class="cc cc-photo" onclick="SP('blog')"><img class="cc-photo-img" src="/category-blog.jpg" alt="" loading="lazy"><div class="cc-photo-body"><div class="cn">Real Estate Blog</div><div class="cct">Buying &amp; investment guides</div></div></div>
+      <div class="cc cc-photo" onclick="openAIChat()"><img class="cc-photo-img" src="/category-ai-assistant.jpg" alt="" loading="lazy"><div class="cc-photo-body"><div class="cn">AI Property Assistant</div><div class="cct">Ask a question, get matched</div></div></div>
     </div>
 
     <div class="shdr" style="margin-top:38px; margin-bottom:16px;"><div><div class="st">Our <span>Home Services</span></div><div class="ssub">Trusted service providers for every property need.</div></div><button class="btn bg" onclick="SP('services')">Browse services →</button></div>
@@ -233,11 +236,7 @@ export function renderHomePage() {
 
     <!-- BLOG PREVIEW on home -->
     <div class="shdr" style="margin-top:48px;"><div><div class="st">Latest <span>Insights</span></div><div class="ssub">Practical guides to buying, financing and verifying property</div></div><button class="btn bg" onclick="SP('blog')">All articles →</button></div>
-    <div class="blog-grid">
-      <div class="blog-card" onclick="openBlogArticle('b2')"><div class="blog-img bi1">📋</div><div class="blog-body"><div class="blog-cat">Buying Guide</div><div class="blog-title">Ardhi Sasa: how Kenya's digital title deed system reduces fraud</div><div class="blog-meta">8 min read</div></div></div>
-      <div class="blog-card" onclick="openBlogArticle('b3')"><div class="blog-img bi2">💰</div><div class="blog-body"><div class="blog-cat">Investment</div><div class="blog-title">KMRC mortgages: how qualifying for a subsidised home loan works</div><div class="blog-meta">6 min read</div></div></div>
-      <div class="blog-card" onclick="openBlogArticle('b6')"><div class="blog-img bi3">🌍</div><div class="blog-body"><div class="blog-cat">Investment</div><div class="blog-title">Diaspora guide: buying property in Kenya remotely</div><div class="blog-meta">12 min read</div></div></div>
-    </div>
+    <div class="home-insight" id="home-latest-insight">${latestInsightCardHtml()}</div>
 
     <!-- DIASPORA BANNER on home -->
     <div class="diaspora-banner diaspora-banner--split" style="margin-top:48px;">
