@@ -227,6 +227,7 @@ import { startStkPayment } from './booking-payment.js';
 import { skillsByCategory } from './service-skills.js';
 import { ensureGoogleMapsLoaded } from './maps-loader.js';
 import { startProviderConversation } from './messages.js';
+import { providerPriceText } from '../../shared/provider-pricing.js';
 
 // ══════════════════════════════════════════════════════════════
 // SERVICES MARKETPLACE — Providers, Bookings, Emergency
@@ -360,7 +361,7 @@ export function renderProviders(providers, targetId) {
       </div>
       ${p.bio ? `<div class="pro-bio">${p.bio}</div>` : ''}
       <div class="pro-row">
-        <span class="pro-rate">From KES ${Number(p.hourly_rate||0).toLocaleString()}/hr</span>
+        <span class="pro-rate">${escapeHtml(providerPriceText(raw))}</span>
         <span class="pro-pill ${status.cls}">${status.label}</span>
       </div>
       <div class="pro-actions">
@@ -628,7 +629,7 @@ export function bookProvider(p) {
 
   document.getElementById('svcrq-avatar').innerHTML = avatarHtml(p.name || '?', p.avatar_url);
   document.getElementById('svcrq-provider-name').textContent = p.name;
-  document.getElementById('svcrq-provider-meta').textContent = (p.location ? p.location + ' · ' : '') + 'From KES ' + Number(p.hourly_rate || 0).toLocaleString() + '/hr';
+  document.getElementById('svcrq-provider-meta').textContent = (p.location ? p.location + ' · ' : '') + providerPriceText(p);
 
   const skills = Array.isArray(p.skills) ? p.skills : [];
   const catSel = document.getElementById('svcrq-category');

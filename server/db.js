@@ -667,6 +667,22 @@ export async function initExtendedDB() {
     });
   }
 
+  // A provider's optional starting price, in the unit they really charge in
+  // (per visit, per job, per hour or per day). Replaces hourly_rate as the
+  // figure shown to customers: most jobs are quoted after the provider sees
+  // them, so a flat hourly rate described a price structure that did not
+  // exist. hourly_rate stays in the table for old rows and old clients but
+  // nothing displays it any more. The backfill runs exactly once, in the same
+  // guarded block that adds the columns, so every existing hourly rate carries
+  // over as a per-hour starting price and later edits are never overwritten.
+  if (await has('service_providers') && !await db.schema.hasColumn('service_providers', 'starting_price')) {
+    await db.schema.alterTable('service_providers', t => {
+      t.decimal('starting_price', 12, 2);
+      t.string('price_unit', 16);
+    });
+    await backfillProviderStartingPrices(db);
+  }
+
   // Service-provider verification documents (national ID, business permit,
   // trade certification) -- mirrors listing_verifications's shape/vocabulary
   // exactly (see that table's comment above): a real submission-and-review
@@ -1206,4 +1222,17 @@ export async function initExtendedDB() {
   });
 
   console.log('✅ Extended database tables ready');
+}
+
+// Copies each provider's old hourly rate into the starting-price columns as a
+// per-hour price, for rows that have a rate and no starting price yet. Called
+// once by the migration above; exported so tests can prove the carry-over on
+// rows they insert themselves.
+export async function backfillProviderStartingPrices(conn) {
+  // A table rebuilt by hand without the legacy column has nothing to copy.
+  if (!await conn.schema.hasColumn('service_providers', 'hourly_rate')) return 0;
+  return conn('service_providers')
+    .whereNull('starting_price')
+    .where('hourly_rate', '>', 0)
+    .update({ starting_price: conn.ref('hourly_rate'), price_unit: 'hour' });
 }

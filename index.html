@@ -327,8 +327,8 @@
       </div>
       <!-- Only shown when the selected provider has real catalog items
            (provider_services) -- picking one drives service_item_id, priced
-           off that item's own rate rather than the provider's flat
-           hourly_rate. Hidden (and "Service Needed" shown instead, exactly
+           off that item's own rate rather than the provider's general
+           starting price. Hidden (and "Service Needed" shown instead, exactly
            as before) for the majority of providers who haven't listed any
            items yet -- fully backward compatible. -->
       <div class="fg" id="svcrq-item-wrap" style="display:none;"><label class="fl">What would you like to book?</label><select class="fs" id="svcrq-item"></select></div>
@@ -382,7 +382,12 @@
     </div>
     <div class="fr">
       <div class="fg"><label class="fl">Location</label><input class="fi" id="pp-location" placeholder="e.g. Kilimani"></div>
-      <div class="fg"><label class="fl">Hourly Rate (KES)</label><input class="fi" type="number" min="0" id="pp-rate" placeholder="e.g. 1500"></div>
+      <div class="fg"><label class="fl">Starting Price (KES) <span style="font-weight:400;color:var(--stone);">(optional)</span></label>
+        <div style="display:flex;gap:8px;">
+          <input class="fi" type="number" min="0" inputmode="numeric" id="pp-start-price" placeholder="e.g. 1500" style="flex:1;min-width:0;">
+          <select class="fi" id="pp-price-unit" style="width:auto;flex:0 0 auto;" aria-label="Starting price unit"><option value="visit">per visit</option><option value="job" selected>per job</option><option value="hour">per hour</option><option value="day">per day</option></select>
+        </div>
+      </div>
     </div>
     <div class="fg"><label class="fl">Bio</label><textarea class="ft" id="pp-bio" style="min-height:70px;" placeholder="Tell customers about your experience…"></textarea></div>
     <label style="display:flex;align-items:center;gap:8px;font-size:13px;color:var(--dark);margin-bottom:16px;cursor:pointer;"><input type="checkbox" id="pp-available"> Available for new jobs right now</label>
@@ -900,7 +905,16 @@
     <div class="fg agent-only" style="display:none;"><label class="fl">Agency Name</label><input class="fi" id="su-agency" type="text" placeholder="Agency Ltd"></div>
     <div class="fg agent-only" style="display:none;"><label class="fl">County <span style="font-weight:400;color:var(--stone);">(where you're starting out -- you'll show up under your real listings' counties once you have any)</span></label><select class="fi" id="su-agent-county"><option value="" disabled selected>Select county</option><option>Baringo</option><option>Bomet</option><option>Bungoma</option><option>Busia</option><option>Elgeyo-Marakwet</option><option>Embu</option><option>Garissa</option><option>Homa Bay</option><option>Isiolo</option><option>Kajiado</option><option>Kakamega</option><option>Kericho</option><option>Kiambu</option><option>Kilifi</option><option>Kirinyaga</option><option>Kisii</option><option>Kisumu</option><option>Kitui</option><option>Kwale</option><option>Laikipia</option><option>Lamu</option><option>Machakos</option><option>Makueni</option><option>Mandera</option><option>Marsabit</option><option>Meru</option><option>Migori</option><option>Mombasa</option><option>Murang'a</option><option>Nairobi</option><option>Nakuru</option><option>Nandi</option><option>Narok</option><option>Nyamira</option><option>Nyandarua</option><option>Nyeri</option><option>Samburu</option><option>Siaya</option><option>Taita-Taveta</option><option>Tana River</option><option>Tharaka-Nithi</option><option>Trans-Nzoia</option><option>Turkana</option><option>Uasin Gishu</option><option>Vihiga</option><option>Wajir</option><option>West Pokot</option></select></div>
     <div class="fg provider-only" style="display:none;"><label class="fl">Service Skills</label><input class="fi" id="su-skills" type="text" placeholder="Plumbing, Electrical, Cleaning"></div>
-    <div class="fg provider-only" style="display:none;"><label class="fl">Hourly Rate</label><input class="fi" id="su-hourly-rate" type="number" placeholder="KES per hour"></div>
+    <!-- Optional: most jobs are quoted after the provider sees them, so a
+         provider who'd rather not commit to a figure leaves this blank and
+         their card says "Quote after viewing". -->
+    <div class="fg provider-only" style="display:none;"><label class="fl">Starting Price <span style="font-weight:400;color:var(--stone);">(optional)</span></label>
+      <div style="display:flex;gap:8px;">
+        <input class="fi" id="su-start-price" type="number" min="0" inputmode="numeric" placeholder="KES, e.g. 1500" style="flex:1;">
+        <select class="fi" id="su-price-unit" style="width:auto;flex:0 0 auto;" aria-label="Starting price unit"><option value="visit">per visit</option><option value="job" selected>per job</option><option value="hour">per hour</option><option value="day">per day</option></select>
+      </div>
+      <div style="font-size:11.5px;color:var(--stone);margin-top:5px;">Leave blank if you quote after seeing the job.</div>
+    </div>
     <div class="fg provider-only" style="display:none;"><label class="fl">Service Location</label><select class="fi" id="su-location"><option value="" disabled selected>Select county</option><option>Baringo</option><option>Bomet</option><option>Bungoma</option><option>Busia</option><option>Elgeyo-Marakwet</option><option>Embu</option><option>Garissa</option><option>Homa Bay</option><option>Isiolo</option><option>Kajiado</option><option>Kakamega</option><option>Kericho</option><option>Kiambu</option><option>Kilifi</option><option>Kirinyaga</option><option>Kisii</option><option>Kisumu</option><option>Kitui</option><option>Kwale</option><option>Laikipia</option><option>Lamu</option><option>Machakos</option><option>Makueni</option><option>Mandera</option><option>Marsabit</option><option>Meru</option><option>Migori</option><option>Mombasa</option><option>Murang'a</option><option>Nairobi</option><option>Nakuru</option><option>Nandi</option><option>Narok</option><option>Nyamira</option><option>Nyandarua</option><option>Nyeri</option><option>Samburu</option><option>Siaya</option><option>Taita-Taveta</option><option>Tana River</option><option>Tharaka-Nithi</option><option>Trans-Nzoia</option><option>Turkana</option><option>Uasin Gishu</option><option>Vihiga</option><option>Wajir</option><option>West Pokot</option></select></div>
     <!-- Agents and service providers can add their profile photo right here;
          handleSignUp() uploads it straight after the account is created. It

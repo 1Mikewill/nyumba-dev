@@ -143,7 +143,8 @@ async function openProviderProfileModal() {
         + ' · ' + (p.jobs_completed || 0) + ' jobs completed'
         + (p.rating ? ' · ' + Number(p.rating).toFixed(1) + '★' : '');
       document.getElementById('pp-location').value = p.location || '';
-      document.getElementById('pp-rate').value = Number(p.hourly_rate) > 0 ? p.hourly_rate : '';
+      document.getElementById('pp-start-price').value = Number(p.starting_price) > 0 ? Math.round(Number(p.starting_price)) : '';
+      document.getElementById('pp-price-unit').value = p.price_unit || 'job';
       document.getElementById('pp-bio').value = p.bio || '';
       document.getElementById('pp-available').checked = !!p.available;
       fillPpSkills(Array.isArray(p.skills) ? p.skills.slice(0, 2) : []);
@@ -155,7 +156,8 @@ async function openProviderProfileModal() {
       document.getElementById('pp-name').value = (window.currentUser && window.currentUser.name) || '';
       document.getElementById('pp-phone').value = '';
       document.getElementById('pp-location').value = '';
-      document.getElementById('pp-rate').value = '';
+      document.getElementById('pp-start-price').value = '';
+      document.getElementById('pp-price-unit').value = 'job';
       document.getElementById('pp-bio').value = '';
       document.getElementById('pp-available').checked = true;
       fillPpSkills([]);
@@ -231,8 +233,15 @@ async function submitProviderProfile() {
   const skills = readPpSkills();
   if (!skills.length) { window.T('Select at least one service you offer'); return; }
   const location = document.getElementById('pp-location').value.trim();
-  const rateStr = document.getElementById('pp-rate').value;
-  const hourly_rate = rateStr ? Number(rateStr) : null;
+  // Optional. A blank price is sent as null, which clears it on the server
+  // and puts "Quote after viewing" back on the card.
+  const priceStr = document.getElementById('pp-start-price').value.trim();
+  const starting_price = priceStr ? Number(priceStr) : null;
+  if (starting_price !== null && (!Number.isFinite(starting_price) || starting_price < 0)) {
+    window.T('Enter a starting price in KES, or leave it blank');
+    return;
+  }
+  const price_unit = document.getElementById('pp-price-unit').value || 'job';
   const bio = document.getElementById('pp-bio').value.trim();
   const available = document.getElementById('pp-available').checked;
 
@@ -243,7 +252,7 @@ async function submitProviderProfile() {
     if (_ppProviderId) {
       res = await fetch('/api/services/market/providers/' + _ppProviderId, {
         method: 'PUT', headers: pdAuthHeaders(),
-        body: JSON.stringify({ skills, location, hourly_rate, bio, available }),
+        body: JSON.stringify({ skills, location, starting_price, price_unit, bio, available }),
       });
     } else {
       const name = document.getElementById('pp-name').value.trim();
@@ -251,7 +260,7 @@ async function submitProviderProfile() {
       if (!name || !phone) { window.T('Name and phone are required'); btn.disabled = false; btn.textContent = 'Save Profile'; return; }
       res = await fetch('/api/services/market/providers', {
         method: 'POST', headers: pdAuthHeaders(),
-        body: JSON.stringify({ name, phone, skills, location, hourly_rate, bio }),
+        body: JSON.stringify({ name, phone, skills, location, starting_price, price_unit, bio }),
       });
     }
     const data = await res.json();
@@ -395,7 +404,7 @@ async function pdUpdateBookingStatus(id, status, extra) {
 }
 window.pdUpdateBookingStatus = pdUpdateBookingStatus;
 
-// Confirming is also the one moment a job with no preset hourly_rate gets a
+// Confirming is also the one moment a job with no catalog-item price gets a
 // real price -- quoted_amount is what /api/mpesa/stk's AMOUNT_SOURCES keys
 // collection off, so a booking can never be paid without one.
 function pdConfirmBooking(id) {
