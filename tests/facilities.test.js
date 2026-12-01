@@ -270,8 +270,8 @@ describe('Listing facilities', () => {
       expect(res.status).toBe(201);
 
       const booking = await db('bookings').where({ id: res.body.id }).first();
-      // 10000 (1 night) + 3000 (spa, 3 guests) = 13000, +8% service fee = 14040
-      expect(Number(booking.total_amount)).toBe(14040);
+      // 10000 (1 night) + 3000 (spa, 3 guests) = 13000, + the 4% guest service fee = 13520
+      expect(Number(booking.total_amount)).toBe(13520);
 
       const bf = await db('booking_facilities').where({ booking_id: booking.id }).first();
       expect(bf.facility_id).toBe(facilityId);
@@ -299,8 +299,8 @@ describe('Listing facilities', () => {
       expect(res.status).toBe(201);
 
       const booking = await db('bookings').where({ id: res.body.id }).first();
-      // 5000 (1 night), +8% service fee = 5400 -- the unrelated facility's 5000 never applies.
-      expect(Number(booking.total_amount)).toBe(5400);
+      // 5000 (1 night), + the 4% guest service fee = 5200 -- the unrelated facility's 5000 never applies.
+      expect(Number(booking.total_amount)).toBe(5200);
       expect(await db('booking_facilities').where({ booking_id: booking.id })).toHaveLength(0);
     });
 
@@ -346,9 +346,9 @@ describe('Listing facilities', () => {
 
       const rows = await db('booking_facilities').where({ booking_id: res.body.id });
       expect(rows).toHaveLength(1);
-      // 10000 (1 night) + 1000 (spa, once) = 11000, +8% = 11880 -- not charged three times.
+      // 10000 (1 night) + 1000 (spa, once) = 11000, +4% = 11440 -- not charged three times.
       const booking = await db('bookings').where({ id: res.body.id }).first();
-      expect(Number(booking.total_amount)).toBe(11880);
+      expect(Number(booking.total_amount)).toBe(11440);
     });
   });
 });

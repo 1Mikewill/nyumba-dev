@@ -17,6 +17,7 @@ import ledgerRoutes from './ledger.js';
 import usersRoutes from './users.js';
 import avatarRoutes from './avatars.js';
 import serviceDisputesRoutes from './service-disputes.js';
+import billingRoutes from './billing.js';
 import { setAdminDecisionSocketIO } from './realtime.js';
 
 // The entire admin surface used to live in one 930-line server/routes/admin.js
@@ -51,5 +52,6 @@ router.use(ledgerRoutes);
 router.use(usersRoutes);
 router.use(avatarRoutes);
 router.use(serviceDisputesRoutes);
+router.use(billingRoutes);
 
 export default router;

@@ -244,10 +244,19 @@
     <div class="cb" id="stay-cost">
       <div class="ms" style="margin-bottom:9px;">Cost Breakdown</div>
       <div class="cr"><span id="bks-l1">Nightly rate</span><span id="bks-l1v">—</span></div>
+      <div class="cr bks-deal-row" id="bks-deal-row" style="display:none;"><span id="bks-deal-label">Deal</span><span id="bks-deal">—</span></div>
       <div class="cr"><span>Cleaning fee</span><span id="bks-cl">—</span></div>
       <div class="cr" id="bks-fac-row" style="display:none;"><span>Facilities</span><span id="bks-fac">—</span></div>
-      <div class="cr"><span>Service fee (8%)</span><span id="bks-sf">—</span></div>
-      <div class="ctt"><div class="ctl">Total Due</div><div class="cta" id="bks-tot">—</div></div>
+      <div class="cr"><span id="bks-sf-label">Service fee</span><span id="bks-sf">—</span></div>
+      <div class="ctt"><div class="ctl" id="bks-tot-label">Total Due</div><div class="cta" id="bks-tot">—</div></div>
+      <!-- Shown only when the host lets guests book with a deposit
+           (calcBookStay(), shared/stay-pricing.js). -->
+      <div id="bks-dep-box" class="bks-dep-box" style="display:none;">
+        <div class="cr"><span id="bks-dep-label">Pay now</span><strong id="bks-dep">—</strong></div>
+        <div class="cr"><span>Pay at check-in</span><span id="bks-bal">—</span></div>
+        <div class="bks-dep-note">Pay the rest in the app any time before you arrive, or to your host at check-in.</div>
+      </div>
+      <div id="bks-short-note" class="bks-dep-note" style="display:none;"></div>
     </div>
     <button class="btn bp" style="width:100%;justify-content:center;padding:12px;" id="bks-submit-btn" onclick="startStayBooking()">Pay with M-Pesa</button>
   </div>
@@ -1226,7 +1235,9 @@
       </div>
       <div id="rv-badge" class="pbdg" style="position:static;white-space:nowrap;"></div>
     </div>
+    <div id="rv-deal" class="rv-deal" style="display:none;"></div>
     <div id="rv-specs" style="display:flex;gap:14px;margin:12px 0;font-size:13px;color:var(--dark);"></div>
+    <div id="rv-videos" class="rv-videos" style="display:none;"></div>
     <div id="rv-desc" style="font-size:13px;color:var(--stone);line-height:1.7;margin-bottom:14px;"></div>
     <div id="rv-agent" style="display:flex;align-items:center;gap:10px;background:var(--sur2);border-radius:var(--r);padding:12px;margin-bottom:14px;"></div>
     <div style="display:flex;gap:8px;">

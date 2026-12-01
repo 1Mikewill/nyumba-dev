@@ -30,7 +30,18 @@
 // Individual listings may carry their own rate; this is the standard one, and
 // the only rate a public page with no specific listing in hand can honestly
 // quote.
-export const DEFAULT_STAY_COMMISSION_RATE = 0.03;
+//
+// December 2026: raised from 3% to 4%, alongside a separate 4% guest service
+// fee (below). Before this, the guest paid an 8% "service fee" that the ledger
+// split like the rest of the booking, so 97% of it went to the host and OMARI
+// kept 3% of the whole total. Now the host's commission is taken from the
+// stay price alone and the guest fee is OMARI's in full. See
+// shared/stay-pricing.js for how a booking is priced.
+export const DEFAULT_STAY_COMMISSION_RATE = 0.04;
+
+// What the guest pays OMARI on top of the stay price (nights, cleaning,
+// facilities). Kept by OMARI in full; never part of the host's earnings.
+export const STAY_GUEST_SERVICE_FEE_RATE = 0.04;
 
 // Airbnb's own combined host+guest take, used only as a comparison figure.
 // Not a rate OMARI charges.

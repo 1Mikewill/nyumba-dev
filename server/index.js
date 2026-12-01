@@ -40,6 +40,7 @@ import requestsRoutes from './routes/requests.js';
 import notificationsRoutes from './routes/notifications.js';
 import pushRoutes from './routes/push.js';
 import platformRoutes from './routes/platform.js';
+import billingRoutes from './routes/billing.js';
 import facilitiesRoutes from './routes/facilities.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -190,6 +191,7 @@ app.use('/api/notifications', notificationsRoutes);
 app.use('/api/push', pushRoutes);
 app.use('/api/ops', opsRoutes);
 app.use('/api/platform', platformRoutes);
+app.use('/api/billing', billingRoutes);
 
 // ── Health check ─────────────────────────────────────────────
 // Used to just return "ok" unconditionally -- Render's own load balancer

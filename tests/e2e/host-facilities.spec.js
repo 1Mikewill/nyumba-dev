@@ -80,10 +80,12 @@ test.describe('Host Dashboard — Facilities', () => {
     await page.fill('#bks-guests', '2');
     await page.locator('#bks-facilities-list input[type=checkbox]').check();
 
-    // 10000 (1 night) + 7000 (Spa, 2 guests × 3500) = 17000, +8% = 18360.
+    // 10000 (1 night) + 7000 (Spa, 2 guests × 3500) = 17000, + the 4% guest
+    // service fee (680) = 17680.
     await expect(page.locator('#bks-fac-row')).toBeVisible();
     await expect(page.locator('#bks-fac')).toContainText('7,000');
-    await expect(page.locator('#bks-tot')).toContainText('18,360');
+    await expect(page.locator('#bks-sf-label')).toHaveText('Service fee (4%)');
+    await expect(page.locator('#bks-tot')).toContainText('17,680');
 
     const booking = await db('bookings').where({ listing_id: listingId }).first();
     expect(booking).toBeFalsy(); // not yet submitted -- confirms this was all live client-side math

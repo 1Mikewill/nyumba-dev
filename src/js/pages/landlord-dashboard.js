@@ -348,8 +348,8 @@ export function renderLandlordDashboardPage() {
               </div>
             </div>
             <div class="ldp-card" style="margin-bottom:16px;">
-              <div class="ldp-card-hdr"><div class="ldp-card-title">Rent Collection Premium</div></div>
-              <div class="ldp-card-body" id="ldp-subscription-body" style="display:flex;align-items:center;gap:16px;flex-wrap:wrap;">
+              <div class="ldp-card-hdr"><div class="ldp-card-title">Your OMARI Plan</div></div>
+              <div class="ldp-card-body" id="ldp-subscription-body">
                 <div style="color:var(--stone);font-size:13px;">Loading…</div>
               </div>
             </div>

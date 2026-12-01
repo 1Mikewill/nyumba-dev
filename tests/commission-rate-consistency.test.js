@@ -5,7 +5,7 @@ import { ensureTestSchema, truncateAll, db } from './helpers/db.js';
 import { makeAuthedUser } from './helpers/auth.js';
 import { postLedgerTransaction } from '../server/ledger.js';
 import {
-  DEFAULT_STAY_COMMISSION_RATE, AIRBNB_BENCHMARK_RATE, commissionRateByBooking,
+  DEFAULT_STAY_COMMISSION_RATE, STAY_GUEST_SERVICE_FEE_RATE, AIRBNB_BENCHMARK_RATE, commissionRateByBooking,
 } from '../server/commissionRates.js';
 
 // M6 (backend architecture audit): four places disagreed about OMARI's cut of
@@ -97,17 +97,23 @@ describe('host dashboard net earnings agree with the ledger', () => {
 });
 
 describe('pricing advisor quotes a saving the host actually gets', () => {
-  it('derives savings vs Airbnb from the real OMARI rate, not a hardcoded 8%', async () => {
+  it('derives savings vs Airbnb from the real OMARI rates, not a hardcoded figure', async () => {
     const { hostToken, listingId } = await makeHostWithPaidStay({ rate: DEFAULT_STAY_COMMISSION_RATE });
 
     const res = await request(app).get(`/api/stays/ext/pricing-suggestion/${listingId}`)
       .set('Authorization', `Bearer ${hostToken}`);
     expect(res.status).toBe(200);
 
+    // AIRBNB_BENCHMARK_RATE is Airbnb's combined host + guest take, so it is
+    // compared with OMARI's combined take: the listing's commission plus the
+    // guest service fee OMARI keeps.
     const monthlyPotential = res.body.suggested_rate * 30 * 0.42;
-    const expected = Math.round(monthlyPotential * 12 * (AIRBNB_BENCHMARK_RATE - DEFAULT_STAY_COMMISSION_RATE));
+    const expected = Math.round(monthlyPotential * 12
+      * (AIRBNB_BENCHMARK_RATE - (DEFAULT_STAY_COMMISSION_RATE + STAY_GUEST_SERVICE_FEE_RATE)));
     expect(res.body.savings_vs_airbnb_annual).toBe(expected);
-    // The old hardcoded figure understated the real saving (15% vs 8%).
-    expect(res.body.savings_vs_airbnb_annual).not.toBe(Math.round(monthlyPotential * 12 * 0.08));
+    // The commission alone would overstate the saving now that OMARI keeps
+    // the guest fee.
+    expect(res.body.savings_vs_airbnb_annual)
+      .not.toBe(Math.round(monthlyPotential * 12 * (AIRBNB_BENCHMARK_RATE - DEFAULT_STAY_COMMISSION_RATE)));
   });
 });

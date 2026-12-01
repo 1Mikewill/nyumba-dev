@@ -21,8 +21,9 @@
 // extraction and stays exactly as it was: pure presentation logic (no DOM/
 // window access) covering just subscriptionBanner()/topbarFor(), kept
 // unit-testable without importing this file's side-effect bundle. This file
-// imports subscriptionBanner()/topbarFor() from it below, the same as app.js
-// already did. app.js ends up importing from both files for different
+// imports topbarFor() from it below (the subscription banner it used to take
+// from there is now the landlord plan banner, built from plan-state.js), the
+// same as app.js already did. app.js ends up importing from both files for different
 // reasons -- that's intentional, not a conflict.
 //
 // ── State ownership (LDP_*) ──────────────────────────────────────────────
@@ -153,7 +154,9 @@ import {
 import { escapeHtml } from './rendering.js';
 import { startStkPayment } from './booking-payment.js';
 import { downloadCsv } from './download.js';
-import { subscriptionBanner, topbarFor } from './landlord-portal.js';
+import { topbarFor } from './landlord-portal.js';
+import { fetchPlan, planCardHtml, startPlanPayment } from './plan-billing.js';
+import { planSummary } from './plan-state.js';
 
 // ══════════════════════════════════════════════════════════════
 // LANDLORD PORTAL — Full JS
@@ -1144,60 +1147,46 @@ export async function ldpWithdraw() {
   } catch (err) { console.error(err); ldpToast('Unable to reach the server — check your connection'); }
 }
 
-// ── Rent Collection Premium subscription ──────────────────────
-// WI-22: the Landlord Portal dashboard had a hardcoded "Portfolio Manager ·
-// Active Subscription · Renews May 1, 2026" banner that every landlord saw
-// whether or not they had ever subscribed. The real state was already being
-// fetched here, but only rendered into #ldp-subscription-body over in
-// Settings, so the two views of the same fact disagreed. Both are now painted
-// from this one response, so they cannot drift again.
-function ldpRenderSubscriptionBanner(state, sub) {
+// ── Landlord plan ───────────────────────────────────────────────
+// The landlord plan (shared/plans.js): first unit free, KES 150 per unit for
+// units 2 to 20, KES 100 above 20, and nothing at all during the launch free
+// period. Replaces the old Rent Collection Premium card, whose flat env-set
+// fee was never switched on; that premium's server routes are untouched.
+// The dashboard banner and the Settings card are painted from one response,
+// the same rule WI-22 set for the banner they replace.
+function ldpRenderPlanBanner(plan) {
   const el = document.getElementById('ldp-sub-banner');
   if (!el) return;
-  const b = subscriptionBanner(state, sub);
-  const muted = b.status === 'active' ? '' : ' style="background:var(--sur2);color:var(--stone);"';
+  const s = planSummary(plan);
+  if (!s) {
+    el.style.display = '';
+    el.innerHTML = '<div class="ldp-sub-badge" style="background:var(--sur2);color:var(--stone);">Plan</div>'
+      + '<div style="flex:1"><div style="font-size:13.5px;font-weight:600;color:var(--dark);">Plan status unavailable</div>'
+      + '<div style="font-size:12px;color:var(--stone);margin-top:2px;">Couldn\'t reach the server to check your plan. Rent collection is unaffected.</div></div>';
+    return;
+  }
   const gotoSettings = 'ldpNav(document.querySelector(\'.ldp-nav-item:last-child\'),\'ldp-settings\')';
-  const button = b.action === 'manage'
-    ? '<button class="ldp-btn-outline" onclick="' + gotoSettings + '">Manage →</button>'
-    : b.action === 'plans'
-      ? '<button class="ldp-btn-outline" onclick="' + gotoSettings + '">See plans →</button>'
-      : '';
+  const muted = s.tone === 'due' ? ' style="background:#E9C46A;color:#3a2c00;"' : s.tone === 'ok' ? '' : ' style="background:#2A9D8F;color:#fff;"';
   el.style.display = '';
-  el.innerHTML = '<div class="ldp-sub-badge"' + muted + '>' + escapeHtml(b.badge) + '</div>'
+  el.innerHTML = '<div class="ldp-sub-badge"' + muted + '>' + escapeHtml(s.badge) + '</div>'
     + '<div style="flex:1">'
-      + '<div style="font-size:13.5px;font-weight:600;color:var(--dark);">' + escapeHtml(b.title) + '</div>'
-      + '<div style="font-size:12px;color:var(--stone);margin-top:2px;">' + escapeHtml(b.detail) + '</div>'
+      + '<div style="font-size:13.5px;font-weight:600;color:var(--dark);">' + escapeHtml(s.title) + '</div>'
+      + '<div style="font-size:12px;color:var(--stone);margin-top:2px;">' + escapeHtml(s.detail) + '</div>'
     + '</div>'
-    + button;
+    + '<button class="ldp-btn-outline" onclick="' + gotoSettings + '">' + (s.tone === 'due' ? 'Pay now →' : 'Your plan →') + '</button>';
 }
 
 async function ldpLoadSubscription() {
+  const plan = await fetchPlan();
+  ldpRenderPlanBanner(plan);
   const el = document.getElementById('ldp-subscription-body');
-  try {
-    const res = await fetch('/api/landlord/subscription', { headers: crmAuthHeaders() });
-    if (!res.ok) {
-      if (el) el.innerHTML = '<div style="color:var(--stone);font-size:13px;">Unable to load subscription status.</div>';
-      ldpRenderSubscriptionBanner('error');
-      return;
-    }
-    const sub = await res.json();
-    ldpRenderSubscriptionBanner('ok', sub);
-    if (!el) return;
-    if (sub.active) {
-      const next = sub.next_charge_at ? new Date(sub.next_charge_at).toLocaleDateString('en-KE', { year: 'numeric', month: 'short', day: 'numeric' }) : '—';
-      el.innerHTML = '<div><span class="ldp-pill high">Active</span></div>'
-        + '<div style="font-size:13px;color:var(--dark);">KES ' + Number(sub.amount).toLocaleString() + '/month · next charge ' + next + '</div>'
-        + '<button class="ldp-btn-outline" style="margin-left:auto;" onclick="ldpCancelSubscription()">Cancel</button>';
-    } else {
-      el.innerHTML = '<div style="font-size:13px;color:var(--stone);flex:1;min-width:220px;">Not subscribed. Subscribing unlocks nothing extra today — rent collection already works — this is OMARI\'s recurring fee for the feature.</div>'
-        + '<button class="ldp-btn-gold" onclick="ldpSubscribeToPremium()">Subscribe</button>';
-    }
-  } catch (err) {
-    console.error('Failed to load subscription:', err);
-    if (el) el.innerHTML = '<div style="color:var(--stone);font-size:13px;">Unable to reach the server — check your connection.</div>';
-    ldpRenderSubscriptionBanner('error');
-  }
+  if (el) el.innerHTML = planCardHtml(plan, 'ldpPayPlan');
 }
+
+export function ldpPayPlan(interval) {
+  return startPlanPayment(interval, ldpLoadSubscription);
+}
+window.ldpPayPlan = ldpPayPlan;
 
 export async function ldpSubscribeToPremium() {
   try {

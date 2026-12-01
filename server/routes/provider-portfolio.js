@@ -25,6 +25,7 @@ import { db } from '../db.js';
 import { requireAuth } from '../middleware/auth.js';
 import { reportError } from '../errors.js';
 import { sniffImageType } from './avatars.js';
+import { parseVideoLinkFor, PORTFOLIO_VIDEO_HOSTS } from '../videoLinks.js';
 
 const router = Router();
 
@@ -41,28 +42,10 @@ const MAX_PHOTOS_PER_UPLOAD = 6;
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_PHOTO_BYTES, files: MAX_PHOTOS_PER_UPLOAD } });
 
 // TikTok, YouTube and Instagram links only, normalised to https with any
-// #fragment and login info removed. Returns { url, platform } or null.
-const VIDEO_HOSTS = {
-  'tiktok.com': 'tiktok', 'vm.tiktok.com': 'tiktok', 'vt.tiktok.com': 'tiktok',
-  'youtube.com': 'youtube', 'youtu.be': 'youtube',
-  'instagram.com': 'instagram',
-};
+// #fragment and login info removed. Returns { url, platform } or null. The
+// checking itself lives in server/videoLinks.js, shared with stay listings.
 export function parseVideoLink(raw) {
-  if (typeof raw !== 'string') return null;
-  const text = raw.trim();
-  if (!text || text.length > 600) return null;
-  let url;
-  try { url = new URL(/^https?:\/\//i.test(text) ? text : `https://${text}`); } catch { return null; }
-  if (url.protocol !== 'https:' && url.protocol !== 'http:') return null;
-  if (url.username || url.password || url.port) return null;
-  const host = url.hostname.toLowerCase().replace(/^(www|m)\./, '');
-  const platform = VIDEO_HOSTS[host];
-  if (!platform) return null;
-  if (url.pathname === '/' || url.pathname === '') return null; // a link to the site itself shows nothing of theirs
-  if (platform === 'youtube' && host === 'youtube.com' && url.pathname === '/watch' && !url.searchParams.get('v')) return null;
-  url.protocol = 'https:';
-  url.hash = '';
-  return { url: url.toString(), platform };
+  return parseVideoLinkFor(PORTFOLIO_VIDEO_HOSTS, raw);
 }
 
 function shape(rows) {

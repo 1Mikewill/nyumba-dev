@@ -32,6 +32,7 @@ import { loadAdminBookings, adminBookingsSearch, adminBookingsFilterStatus, admi
 import { loadAdminMpesa, adminMpesaSearch, adminMpesaFilterStatus, adminMpesaPage } from '../admin-mpesa.js';
 import { loadAdminPaybill, adminVerifyPaybillAccount, adminVerifyPaybillReceipt, adminRejectPaybillReceipt, adminAssignPaybillReceipt } from '../admin-paybill.js';
 import { loadAdminAudit, adminAuditFilterAction, adminAuditPage } from '../admin-audit.js';
+import { loadAdminBilling, adminSaveFreeUntil } from '../admin-billing.js';
 import { loadAdminUsers, adminUsersSearch, adminUsersFilterRole, adminUsersFilterSuspended, adminUsersPage, adminToggleUserSuspend, adminToggleLandlordSubscription, adminChangeUserRole } from '../admin-users.js';
 
 // ── Overview ─────────────────────────────────────────────────────────────
@@ -128,6 +129,7 @@ function adminSetSection(section, el) {
     users: ['Users', 'Search, manage roles, and suspend/reactivate any account.'],
     audit: ['Audit Log', 'Every moderation action taken through this dashboard, and which admin took it.'],
     ops: ['Ops Board', "Internal tracker for OMARI's own build — visible to admins only."],
+    billing: ['Pricing & Free Period', 'When OMARI starts charging, and who is paying for a plan.'],
   };
   var info = document.getElementById('ad-topbar-info');
   if (info && titles[section]) {
@@ -157,6 +159,7 @@ function adminSetSection(section, el) {
   if (section === 'audit' && !auditEl.dataset.loaded) { auditEl.dataset.loaded = '1'; loadAdminAudit(); }
   if (section === 'users' && !usersEl.dataset.loaded) { usersEl.dataset.loaded = '1'; loadAdminUsers(); }
   if (section === 'paybill') loadAdminPaybill();
+  if (section === 'billing') loadAdminBilling();
 }
 
 // Referenced from onclick="" attributes in the template below, which run in
@@ -166,6 +169,7 @@ window.adminChartTooltipTouch = adminChartTooltipTouch;
 window.adminChartTooltipHide = adminChartTooltipHide;
 window.adminTrendCrosshair = adminTrendCrosshair;
 window.adminSetTab = adminSetTab;
+window.adminSaveFreeUntil = adminSaveFreeUntil;
 window.adminListingsPage = adminListingsPage;
 window.adminPropertiesPage = adminPropertiesPage;
 window.adminSetPropertyStatus = adminSetPropertyStatus;
@@ -329,6 +333,9 @@ export function renderAdminDashboardPage() {
             <div class="ldp-nav-group-items">
               <div class="ldp-nav-item" onclick="adminSetSection('ops', this); renderOps();">
                 <span class="ldp-nav-icon">🗺</span> Ops Board
+              </div>
+              <div class="ldp-nav-item" onclick="adminSetSection('billing', this)">
+                <span class="ldp-nav-icon">🎉</span> Pricing &amp; Free Period
               </div>
             </div>
           </div>
@@ -668,6 +675,8 @@ export function renderAdminDashboardPage() {
            Its own view-state (Board/Map toggle, filters, live socket join) is
            all keyed off child element ids and untouched by living here instead
            of inside its own #ops .page wrapper. -->
+      <div id="ad-section-billing" class="ldp-view"><div id="ad-billing-body"></div></div>
+
       <div id="ad-section-ops" class="ldp-view">
         <div class="shdr ops-header" style="align-items:center;margin-bottom:20px;">
           <div>
