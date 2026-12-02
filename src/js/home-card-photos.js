@@ -7,13 +7,13 @@
 // come from one public request, GET /api/platform/card-photos
 // (server/routes/platform.js).
 //
-// A progressive enhancement over the static markup in pages/home.js:
-//   - a category card keeps its stock photo until a real one has loaded, and
-//     keeps it for good if that type has no live listing photos yet;
-//   - the service cards stay icon cards unless at least one category has a
-//     provider photo. Then all six switch to the photo layout, and any
-//     category without photos keeps its icon in the photo slot, so the grid
-//     stays even.
+// A progressive enhancement over the static markup in pages/home.js: both
+// the category cards and the service cards already render with a stock
+// photo (pages/home.js's own cc-photo/cc-photo-img markup), and each card
+// independently upgrades to real, rotating photos the moment its own
+// category/type actually has one -- a service category with no verified
+// provider photos yet just keeps its stock photo, same as a listing type
+// with no live photos yet.
 // Nothing is fetched until the cards are near the viewport, rotation pauses
 // while they're off-screen or the tab is hidden, and under
 // prefers-reduced-motion each card shows one random photo without rotating.
@@ -147,28 +147,6 @@ function prepareCategoryCard(card) {
   return { frame, layers: [stock, next] };
 }
 
-// Turns an icon service card into the photo layout: the icon moves into the
-// photo slot, where it stays visible until (or unless) a photo loads over it.
-function prepareServiceCard(card) {
-  const icon = card.querySelector('.ci');
-  const name = card.querySelector('.cn');
-  const blurb = card.querySelector('.cct');
-  const frame = document.createElement('div');
-  frame.className = 'cc-photo-frame';
-  const iconSlot = document.createElement('div');
-  iconSlot.className = 'cc-svc-icon';
-  iconSlot.textContent = icon ? icon.textContent : '';
-  const layers = [newLayer(), newLayer()];
-  frame.append(iconSlot, ...layers);
-  const body = document.createElement('div');
-  body.className = 'cc-photo-body';
-  if (name) body.append(name);
-  if (blurb) body.append(blurb);
-  card.classList.add('cc-photo');
-  card.replaceChildren(frame, body);
-  return { frame, layers };
-}
-
 function startCardRotation(s, { frame, layers, pool, offset, reduceMotion }) {
   const queue = shuffled(pool);
   const broken = new Set();
@@ -229,11 +207,11 @@ async function applyPhotos(s, categoryCards, serviceCards, reduceMotion) {
   });
 
   const byCategory = providerPhotosByCategory(data.providers);
-  if (!Object.keys(byCategory).length) return;
   serviceCards.forEach((card, i) => {
-    const prepared = prepareServiceCard(card);
     const pool = byCategory[card.dataset.serviceCategory] || [];
-    if (pool.length) startCardRotation(s, { ...prepared, pool, offset: (i % 4) * STAGGER_MS + STAGGER_MS / 2, reduceMotion });
+    if (!pool.length) return; // this category's stock photo stays
+    const prepared = prepareCategoryCard(card);
+    if (prepared) startCardRotation(s, { ...prepared, pool, offset: (i % 4) * STAGGER_MS + STAGGER_MS / 2, reduceMotion });
   });
 }
 

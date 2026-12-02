@@ -217,7 +217,20 @@ export function renderHomePage() {
           'Events & Home Life': 'Catering, moving, tutoring &amp; more',
           'Tech & Vehicles': 'IT support &amp; vehicle mechanics',
         };
-        return skillsByCategory().map(g => `<div class="cc" data-service-category="${g.category.replace(/&/g, '&amp;')}" onclick="openServicesCategory('${g.category}')"><div class="ci">${g.skills[0].icon}</div><div class="cn">${g.category}</div><div class="cct">${blurbs[g.category] || ''}</div></div>`).join('');
+        // Stock photo per category, shown until home-card-photos.js finds a
+        // real verified provider with their own photos in that category and
+        // upgrades to those (same cc-photo/cc-photo-img structure the Buy/
+        // Rent/Stay/Land cards above already use, reused as-is by
+        // home-card-photos.js's prepareCategoryCard -- see its own comment).
+        const stockPhotos = {
+          'Repairs & Installations': '/category-repairs.jpg',
+          'Cleaning & Pest Control': '/category-cleaning.jpg',
+          'Design & Outdoor': '/category-design.jpg',
+          'Security': '/category-security.jpg',
+          'Events & Home Life': '/category-events.jpg',
+          'Tech & Vehicles': '/category-tech.jpg',
+        };
+        return skillsByCategory().map(g => `<div class="cc cc-photo" data-service-category="${g.category.replace(/&/g, '&amp;')}" onclick="openServicesCategory('${g.category}')"><img class="cc-photo-img" src="${stockPhotos[g.category] || ''}" alt="" loading="lazy"><div class="cc-photo-body"><div class="cn">${g.category}</div><div class="cct">${blurbs[g.category] || ''}</div></div></div>`).join('');
       })()}
     </div>
 

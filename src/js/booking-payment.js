@@ -57,6 +57,9 @@
 
 import { OM2, CM, T, navigate, crmAuthHeaders } from './ui-primitives.js';
 import { escapeHtml } from './rendering.js';
+import { stayPriceBreakdown, stayLodging, daysBetween, nairobiDateString } from '../../shared/stay-pricing.js';
+import { formatRatePct, STAY_GUEST_SERVICE_FEE_RATE } from '../../shared/commission-rates.js';
+import { stayPaymentState, guestStayMoneyFields, kes } from './stay-payment-state.js';
 
 // ── Shared "which listing is this booking modal open for" state ─────────
 // Set by OBuy/ORent/OS_stay below (and by app.js's own ORealLand, via the
@@ -206,11 +209,27 @@ async function loadStayFacilities(listingId){
   } catch(err){ console.error('Failed to load stay facilities:', err); }
 }
 
-// ── Stay: pay the full total via M-Pesa ───────────────────────────────────
+// The host's deposit setting and OMARI's guest fee for the stay the modal is
+// open for (GET /api/stays/ext/booking-terms/:id), used only to price the
+// preview -- POST /api/bookings re-reads both itself. Same stale-response
+// guard as loadStayFacilities() above: a slower fetch for a stay the guest
+// already closed is dropped. Until it arrives the preview assumes full
+// payment, which is what every stay charged before deposits existed.
+async function loadStayBookingTerms(listingId){
+  try{
+    const res = await fetch('/api/stays/ext/booking-terms/'+listingId);
+    if(!_activeBooking || _activeBooking.listingId!==listingId || !res.ok) return;
+    const terms = await res.json();
+    if(!_activeBooking || _activeBooking.listingId!==listingId) return;
+    _activeBooking.terms = terms;
+  } catch(err){ console.error('Failed to load stay booking terms:', err); }
+}
+
+// ── Stay: pay the total, or a deposit now and the rest at check-in ────────
 export function OS_stay(id){
   const row=window.REAL_PROPERTIES_CACHE[id];if(!row)return;
   if(!window.currentUser){ T('Please sign in to book'); navigate('signin'); return; }
-  _activeBooking={type:'stay',listingId:id};
+  _activeBooking={type:'stay',listingId:id,terms:null};
   document.getElementById('bks-nm').textContent=row.title;
   document.getElementById('bks-lc').textContent='📍 '+(row.town||row.area||'')+', '+row.county;
   const td=new Date(),td2=new Date(td);td2.setDate(td2.getDate()+3);
@@ -218,7 +237,7 @@ export function OS_stay(id){
   document.getElementById('bks-out').value=td2.toISOString().split('T')[0];
   document.getElementById('bks-guests').value=2;
   document.getElementById('bks-ph').value='';
-  loadStayFacilities(id).then(calcBookStay);
+  Promise.all([loadStayFacilities(id), loadStayBookingTerms(id)]).then(calcBookStay);
   calcBookStay();
   OM2('m-book-stay');
 }
@@ -244,13 +263,46 @@ export function calcBookStay(){
   var facEl=document.getElementById('bks-fac');
   if(facEl) facEl.textContent='KES '+facTotal.toLocaleString();
 
-  var sf=Math.round((nl*nights+cl+facTotal)*.08), tot=nl*nights+cl+facTotal+sf;
-  document.getElementById('bks-l1').textContent='KES '+nl.toLocaleString()+' × '+nights+' night'+(nights>1?'s':'');
-  document.getElementById('bks-l1v').textContent='KES '+(nl*nights).toLocaleString();
-  document.getElementById('bks-cl').textContent='KES '+cl.toLocaleString();
-  document.getElementById('bks-sf').textContent='KES '+sf.toLocaleString();
-  document.getElementById('bks-tot').textContent='KES '+tot.toLocaleString();
-  document.getElementById('bks-tot').dataset.amt=tot;
+  // shared/stay-pricing.js is the same function POST /api/bookings prices
+  // the booking with, so this preview is what the guest will be charged.
+  var terms=b.terms||{};
+  var feeRate=terms.service_fee_rate!=null ? Number(terms.service_fee_rate) : STAY_GUEST_SERVICE_FEE_RATE;
+  // The host's seasonal deals price the nights one by one, exactly as
+  // POST /api/bookings does (shared/stay-pricing.js's stayLodging()).
+  var lodging=stayLodging({ baseRate:nl, checkIn:i.value, nights:nights, deals:Array.isArray(terms.deals)?terms.deals:[] });
+  var price=stayPriceBreakdown({
+    nightlyRate:nl, nights:nights, cleaningFee:cl, facilitiesTotal:facTotal, lodgingTotal:lodging.lodging,
+    serviceFeeRate:feeRate, depositPercent:terms.deposit_percent,
+    daysUntilCheckIn:daysBetween(nairobiDateString(), i.value),
+  });
+  var set=function(id,v){ var el=document.getElementById(id); if(el) el.textContent=v; };
+  set('bks-l1','KES '+nl.toLocaleString()+' × '+nights+' night'+(nights>1?'s':''));
+  set('bks-l1v',kes(lodging.fullLodging));
+  var dealRow=document.getElementById('bks-deal-row');
+  if(dealRow) dealRow.style.display = lodging.discount>0 ? '' : 'none';
+  set('bks-deal-label', lodging.deals.map(function(d){ return d.name; }).join(' + ') || 'Deal');
+  set('bks-deal', '−'+kes(lodging.discount));
+  set('bks-cl',kes(cl));
+  set('bks-sf-label','Service fee ('+formatRatePct(feeRate)+')');
+  set('bks-sf',kes(price.serviceFee));
+  var withDeposit=price.balance>0;
+  set('bks-tot-label', withDeposit ? 'Total' : 'Total Due');
+  set('bks-tot',kes(price.total));
+  var totEl=document.getElementById('bks-tot');
+  if(totEl){ totEl.dataset.amt=price.total; totEl.dataset.due=price.deposit; }
+  var box=document.getElementById('bks-dep-box');
+  if(box) box.style.display = withDeposit ? '' : 'none';
+  set('bks-dep-label','Pay now ('+price.depositPercent+'% deposit)');
+  set('bks-dep',kes(price.deposit));
+  set('bks-bal',kes(price.balance));
+  // The host asked for a deposit, but this stay starts too soon for one.
+  var shortNote=document.getElementById('bks-short-note');
+  if(shortNote){
+    shortNote.style.display = price.shortNotice ? '' : 'none';
+    shortNote.textContent = 'Stays starting within '+(terms.full_payment_within_days||7)+' days are paid in full when you book.';
+  }
+  var btn=document.getElementById('bks-submit-btn');
+  if(btn && !btn.disabled) btn.textContent = withDeposit ? 'Pay '+kes(price.deposit)+' Deposit with M-Pesa' : 'Pay with M-Pesa';
 }
 
 export async function startStayBooking(){
@@ -276,9 +328,19 @@ export async function startStayBooking(){
     if(!bres.ok){ T(bdata.error||'Unable to create booking'); return; }
     b.bookingId=bdata.id;
     CM('m-book-stay');
-    startStkPayment(bdata.id, phone, total, (row?row.title:'Stay booking'));
+    // Charge what the server stored, not the preview: the host may have
+    // changed their deposit setting after this modal opened.
+    var due=Number(bdata.upfront_amount!=null ? bdata.upfront_amount : bdata.total_amount) || total;
+    var withDeposit=Number(bdata.balance_amount)>0;
+    startStkPayment({
+      bookingId: bdata.id, phone: phone, amount: due,
+      description: (row?row.title:'Stay booking')+(withDeposit?' (deposit)':''),
+      successMessage: withDeposit
+        ? 'Deposit received! Your booking is confirmed. The '+kes(bdata.balance_amount)+' balance is due by check-in.'
+        : 'Payment confirmed! Your booking is confirmed.',
+    });
   } catch(err){ console.error('Failed to create booking:',err); T('Unable to submit — check your connection'); }
-  finally{ if(btn){ btn.disabled=false; btn.textContent='Pay with M-Pesa'; } }
+  finally{ if(btn){ btn.disabled=false; } calcBookStay(); }
 }
 
 // ── Real M-Pesa STK push + polling (no in-browser PIN -- Safaricom prompts the user's own phone) ──
@@ -414,14 +476,43 @@ export async function resumeStkPayment(bookingId, onSuccess){
     // Object form of startStkPayment() -- identical request body to the
     // positional form it replaces (no source_table, so it still posts
     // booking_id/amount), just with somewhere to hang onSuccess.
+    // A stay booked with a deposit charges only the deposit here (the
+    // server's own figure -- this is just what the modal displays).
+    var stay=row.type==='stay' ? stayPaymentState(row) : null;
     startStkPayment({
       bookingId: bookingId,
       phone: phone.trim(),
-      amount: row.total_amount,
-      description: row.listing_title||'Booking payment',
+      amount: stay ? stay.upfront : row.total_amount,
+      description: (row.listing_title||'Booking payment')+(stay && stay.hasDeposit ? ' (deposit)' : ''),
       onSuccess: typeof onSuccess==='function' ? onSuccess : null,
     });
   } catch(err){ T('Unable to resume payment — check your connection'); }
+}
+
+// Pays the rest of a stay booked with a deposit (source booking_balances on
+// /api/mpesa/stk). Open until check-in; the guest can also hand it to the
+// host in person, who then marks it received and this stops being offered.
+export async function resumeBalancePayment(bookingId, onSuccess){
+  if(!window.currentUser){ T('Please sign in'); navigate('signin'); return; }
+  try{
+    var res=await fetch('/api/bookings',{headers:{Authorization:'Bearer '+localStorage.getItem('omari_token')}});
+    var rows=await res.json();
+    var row=rows.find(function(r){return r.id===bookingId;});
+    if(!row){ T('Booking not found'); return; }
+    var state=stayPaymentState(row);
+    if(state.stage!=='balance_due'){ T('There is no balance due on this booking'); return; }
+    var phone=prompt('Enter your M-Pesa phone number to pay the '+kes(state.balance)+' balance:');
+    if(!phone) return;
+    startStkPayment({
+      sourceTable: 'booking_balances',
+      sourceId: bookingId,
+      phone: phone.trim(),
+      amount: state.balance,
+      description: (row.listing_title||'Stay')+' (balance)',
+      successMessage: 'Balance paid! Your stay is paid in full.',
+      onSuccess: function(){ renderBookings(); if(typeof onSuccess==='function') onSuccess(); },
+    });
+  } catch(err){ T('Unable to start the payment — check your connection'); }
 }
 
 // ── "My Bookings" panel: status display, pay/cancel actions ─────────────
@@ -431,12 +522,21 @@ var BOOKING_STATUS_LABEL = {pending:'Pending', confirmed:'Confirmed', completed:
 function bookingFields(row){
   var loc = (row.listing_town||row.listing_county||'');
   if(row.type==='stay'){
+    var money=guestStayMoneyFields(row);
+    var day=function(d, withYear){ return d ? new Date(d).toLocaleDateString('en-KE', withYear ? {day:'numeric',month:'short',year:'numeric'} : {day:'numeric',month:'short'}) : '—'; };
+    // A deposit booking needs two money fields (deposit and balance), so the
+    // dates share one field to keep the card to a single row.
+    if(money.length>1){
+      return [
+        ['Property', row.listing_title||'Listing'],
+        ['Dates', row.check_in && row.check_out ? day(row.check_in)+' – '+day(row.check_out, true) : '—'],
+      ].concat(money);
+    }
     return [
       ['Property', row.listing_title||'Listing'],
-      ['Check-in', row.check_in ? new Date(row.check_in).toLocaleDateString('en-KE',{day:'numeric',month:'short',year:'numeric'}) : '—'],
-      ['Check-out', row.check_out ? new Date(row.check_out).toLocaleDateString('en-KE',{day:'numeric',month:'short',year:'numeric'}) : '—'],
-      [row.payment_status==='paid'?'Total Paid':'Total Due', row.total_amount ? 'KES '+Number(row.total_amount).toLocaleString() : '—'],
-    ];
+      ['Check-in', day(row.check_in, true)],
+      ['Check-out', day(row.check_out, true)],
+    ].concat(money);
   }
   if(row.type==='rent'){
     return [
@@ -457,8 +557,16 @@ function bookingFields(row){
 
 function bookingActions(row){
   var btns='';
-  if((row.type==='stay'||row.type==='rent') && row.payment_status!=='paid' && row.status!=='cancelled'){
-    btns += '<button class="btn bp" onclick="resumeStkPayment('+row.id+')">Pay via M-Pesa</button>';
+  var id=Number(row.id);
+  if(row.type==='stay'){
+    var stay=stayPaymentState(row);
+    if(stay.stage==='payment_due' || stay.stage==='deposit_due'){
+      btns += '<button class="btn bp" onclick="resumeStkPayment('+id+')">'+(stay.stage==='deposit_due'?'Pay Deposit via M-Pesa':'Pay via M-Pesa')+'</button>';
+    } else if(stay.stage==='balance_due'){
+      btns += '<button class="btn bp" onclick="resumeBalancePayment('+id+')">Pay Balance via M-Pesa</button>';
+    }
+  } else if(row.type==='rent' && row.payment_status!=='paid' && row.status!=='cancelled'){
+    btns += '<button class="btn bp" onclick="resumeStkPayment('+id+')">Pay via M-Pesa</button>';
   }
   if(row.status!=='cancelled' && row.status!=='completed'){
     var label=(row.listing_title||'this booking').replace(/'/g,"\\'");

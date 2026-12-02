@@ -2,9 +2,19 @@ import { Router } from 'express';
 import { db } from '../db.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import {
-  DEFAULT_STAY_COMMISSION_RATE, AIRBNB_BENCHMARK_RATE,
-  commissionRateByBooking, totalCommission,
+  DEFAULT_STAY_COMMISSION_RATE, STAY_GUEST_SERVICE_FEE_RATE, AIRBNB_BENCHMARK_RATE,
+  commissionRateByBooking, totalCommission, bookingHostGross, bookingCommission,
 } from '../commissionRates.js';
+import {
+  STAY_DEPOSIT_PERCENT_OPTIONS, MIN_STAY_DEPOSIT_PERCENT, STAY_FULL_PAYMENT_WITHIN_DAYS, isStayDepositPercent,
+  nairobiDateString,
+} from '../../shared/stay-pricing.js';
+import { hostDepositPercent, setHostDepositPercent } from '../stayPayments.js';
+import { notifyUser } from '../notify.js';
+import { attachStayExtras, dealsForListing, validateDeal, MAX_LISTING_VIDEOS } from '../stayExtras.js';
+import { parseVideoLinkFor, STAY_VIDEO_HOSTS } from '../videoLinks.js';
+import { addDays } from '../../shared/plans.js';
+import { ymdOf } from '../billing.js';
 import { reportError } from '../errors.js';
 import { getNotificationPreferences, setNotificationPreferences, HOST_PREFERENCE_KEYS } from '../notificationPreferences.js';
 import { upsertStayListingMeta } from '../stayListingMeta.js';
@@ -74,6 +84,7 @@ router.get('/listings', async (req, res) => {
       query,
     ]);
 
+    await attachStayExtras(db, rows);
     res.json({ total: Number(total?.n || 0), data: rows });
   } catch (err) { reportError(err, { route: 'GET /api/stays/ext/listings', userId: req.user?.id }); res.status(500).json({ error: err.message }); }
 });
@@ -139,7 +150,11 @@ router.get('/pricing-suggestion/:listing_id', requireAuth, async (req, res) => {
     const omariRate = staysRow?.direct_booking_rate != null
       ? Number(staysRow.direct_booking_rate)
       : DEFAULT_STAY_COMMISSION_RATE;
-    const savings_vs_airbnb_annual = monthly_potential * 12 * Math.max(0, AIRBNB_BENCHMARK_RATE - omariRate);
+    // AIRBNB_BENCHMARK_RATE is Airbnb's combined host + guest take, so it is
+    // compared with OMARI's combined take: this listing's commission plus the
+    // guest service fee, which OMARI now keeps in full.
+    const savings_vs_airbnb_annual = monthly_potential * 12
+      * Math.max(0, AIRBNB_BENCHMARK_RATE - (omariRate + STAY_GUEST_SERVICE_FEE_RATE));
 
     res.json({
       your_rate,
@@ -259,8 +274,12 @@ router.get('/kra-report', requireAuth, async (req, res) => {
     // Derived from what the ledger actually charged each booking, not a
     // hardcoded "avg 9%" that never matched the real 3% split. This figure
     // goes onto a tax filing -- see server/commissionRates.js (M6).
+    // Gross is the host's rental income: the stay price, never the guest
+    // service fee OMARI charges on top (bookingHostGross). The full stay
+    // price counts even when part of it is a balance paid to the host in
+    // person at check-in -- it's income the host declares either way.
     const rates = await commissionRateByBooking(db, bookings);
-    const gross_income = bookings.reduce((s, b) => s + Number(b.total_amount || 0), 0);
+    const gross_income = bookings.reduce((s, b) => s + bookingHostGross(b), 0);
     const platform_commission = totalCommission(bookings, rates);
     const net_income = gross_income - platform_commission;
 
@@ -274,10 +293,10 @@ router.get('/kra-report', requireAuth, async (req, res) => {
       if (!b.check_in) return;
       const key = yearMonth(b.check_in);
       if (monthly[key]) {
-        const rate = rates.get(b.id) ?? DEFAULT_STAY_COMMISSION_RATE;
+        const gross = bookingHostGross(b);
         monthly[key].bookings++;
-        monthly[key].gross += Number(b.total_amount || 0);
-        monthly[key].net   += Number(b.total_amount || 0) * (1 - rate);
+        monthly[key].gross += gross;
+        monthly[key].net   += gross - bookingCommission(b, rates);
       }
     });
 
@@ -336,8 +355,8 @@ router.get('/host-dashboard', requireAuth, async (req, res) => {
         .where('check_in', '>=', yearStart.toISOString().split('T')[0]),
     ]);
 
-    const gross_month = monthBookings.reduce((s, b) => s + Number(b.total_amount || 0), 0);
-    const gross_ytd   = ytdBookings.reduce((s, b) => s + Number(b.total_amount || 0), 0);
+    const gross_month = monthBookings.reduce((s, b) => s + bookingHostGross(b), 0);
+    const gross_ytd   = ytdBookings.reduce((s, b) => s + bookingHostGross(b), 0);
 
     // Same real-rate derivation as the KRA report -- these two surfaces used
     // to share a hardcoded 0.91 that disagreed with the ledger (M6).
@@ -391,10 +410,216 @@ router.get('/host-dashboard/bookings', requireAuth, async (req, res) => {
         .orderBy('b.created_at', 'desc')
         .select('b.id', 'b.reference', 'b.check_in', 'b.check_out', 'b.guests',
           'b.status', 'b.payment_status', 'b.total_amount', 'b.created_at',
+          'b.subtotal_amount', 'b.service_fee_amount', 'b.commission_amount', 'b.deposit_percent',
+          'b.upfront_amount', 'b.balance_amount', 'b.balance_status', 'b.balance_paid_at',
+          'b.discount_amount', 'b.deal_summary',
           'l.title as listing_title', 'u.name as guest_name', 'u.phone as guest_phone')
       : [];
     res.json(bookings);
   } catch (err) { reportError(err, { route: 'GET /api/stays/ext/host-dashboard/bookings', userId: req.user.id }); res.status(500).json({ error: err.message }); }
+});
+
+// GET /api/stays/ext/booking-terms/:listing_id — public. What a guest will
+// be asked to pay when booking this stay: the host's deposit setting and
+// OMARI's guest service fee. The booking modal prices its live preview with
+// these (shared/stay-pricing.js); POST /api/bookings re-reads both itself
+// and never trusts the client's copy.
+router.get('/booking-terms/:listing_id', async (req, res) => {
+  try {
+    const listing = await db('listings').where({ id: req.params.listing_id }).first('id', 'agent_id');
+    if (!listing) return res.status(404).json({ error: 'Listing not found' });
+    // Every seasonal deal on this stay from today on, so the preview can
+    // price a stay night by night the way POST /api/bookings does.
+    const today = nairobiDateString();
+    res.json({
+      deposit_percent: await hostDepositPercent(db, listing.agent_id),
+      service_fee_rate: STAY_GUEST_SERVICE_FEE_RATE,
+      full_payment_within_days: STAY_FULL_PAYMENT_WITHIN_DAYS,
+      deals: await dealsForListing(db, listing, today, addDays(today, 730)),
+    });
+  } catch (err) { reportError(err, { route: 'GET /api/stays/ext/booking-terms/:listing_id', userId: req.user?.id }); res.status(500).json({ error: err.message }); }
+});
+
+// GET/PUT /api/stays/ext/host-dashboard/booking-settings — how much the
+// host's guests pay to book. Role-agnostic like the rest of the host
+// dashboard routes: a "host" is anyone with a stay listing. Only the fixed
+// options are accepted; changing the setting affects new bookings only.
+function bookingSettingsBody(depositPercent) {
+  return {
+    deposit_percent: depositPercent,
+    options: STAY_DEPOSIT_PERCENT_OPTIONS,
+    min_deposit_percent: MIN_STAY_DEPOSIT_PERCENT,
+    full_payment_within_days: STAY_FULL_PAYMENT_WITHIN_DAYS,
+    commission_rate: DEFAULT_STAY_COMMISSION_RATE,
+    service_fee_rate: STAY_GUEST_SERVICE_FEE_RATE,
+  };
+}
+router.get('/host-dashboard/booking-settings', requireAuth, async (req, res) => {
+  try {
+    res.json(bookingSettingsBody(await hostDepositPercent(db, req.user.id)));
+  } catch (err) { reportError(err, { route: 'GET /api/stays/ext/host-dashboard/booking-settings', userId: req.user.id }); res.status(500).json({ error: err.message }); }
+});
+router.put('/host-dashboard/booking-settings', requireAuth, async (req, res) => {
+  try {
+    const value = req.body?.deposit_percent;
+    if (!isStayDepositPercent(value)) {
+      return res.status(400).json({ error: `deposit_percent must be one of ${STAY_DEPOSIT_PERCENT_OPTIONS.join(', ')}` });
+    }
+    await setHostDepositPercent(db, req.user.id, Number(value));
+    res.json(bookingSettingsBody(Number(value)));
+  } catch (err) { reportError(err, { route: 'PUT /api/stays/ext/host-dashboard/booking-settings', userId: req.user.id }); res.status(500).json({ error: err.message }); }
+});
+
+// PATCH /api/stays/ext/host-dashboard/bookings/:id/balance-received — the
+// guest paid the balance to the host in person (cash, or M-Pesa straight to
+// the host). That money never passes through OMARI, so nothing is posted to
+// the ledger; the booking just stops showing a balance due, and the guest
+// stops being asked to pay it in the app. Only the listing's own host can
+// mark it, and only on a deposit-paid, uncancelled booking whose balance is
+// still due.
+router.patch('/host-dashboard/bookings/:id/balance-received', requireAuth, async (req, res) => {
+  try {
+    const bookingId = Number(req.params.id);
+    if (!Number.isInteger(bookingId) || bookingId <= 0) return res.status(400).json({ error: 'Invalid booking id' });
+    let booking;
+    await db.transaction(async trx => {
+      // Same row lock applyPaymentSuccess takes for an in-app balance
+      // payment, so the two can't both settle one balance.
+      booking = await trx('bookings as b')
+        .join('listings as l', 'b.listing_id', 'l.id')
+        .where('b.id', bookingId)
+        .forUpdate('b')
+        .first('b.*', 'l.agent_id as host_id');
+      if (!booking || booking.host_id !== req.user.id || booking.type !== 'stay') {
+        throw Object.assign(new Error('Booking not found'), { status: 404 });
+      }
+      if (booking.status === 'cancelled') throw Object.assign(new Error('This booking was cancelled'), { status: 409 });
+      if (booking.payment_status !== 'paid') throw Object.assign(new Error('The guest has not paid the deposit yet'), { status: 409 });
+      if (booking.balance_status === 'paid') throw Object.assign(new Error('The guest already paid the balance in the app'), { status: 409 });
+      if (booking.balance_status !== 'due') throw Object.assign(new Error('There is no balance due on this booking'), { status: 409 });
+      // An M-Pesa prompt for the balance that went out in the last few
+      // minutes may still be completed on the guest's phone; marking the
+      // balance received now could charge them twice.
+      const inFlight = await trx('mpesa_transactions')
+        .where({ source_table: 'booking_balances', source_id: bookingId, status: 'pending' })
+        .where('created_at', '>', trx.raw("now() - interval '3 minutes'"))
+        .first('id');
+      if (inFlight) {
+        throw Object.assign(new Error('The guest is paying the balance in the app right now. Check again in a few minutes.'), { status: 409 });
+      }
+      await trx('bookings').where({ id: bookingId }).update({
+        balance_status: 'paid_to_host', balance_paid_at: new Date(), balance_marked_by: req.user.id, updated_at: new Date(),
+      });
+    });
+    await notifyUser(db, {
+      userId: booking.user_id, type: 'booking_balance_received', link: 'bookings',
+      text: `Your host confirmed receiving the balance for booking ${booking.reference}. You're paid in full.`,
+    }).catch(err => console.error('Failed to notify guest of balance received:', err.message || err));
+    res.json({ id: bookingId, balance_status: 'paid_to_host' });
+  } catch (err) {
+    if (!err.status) reportError(err, { route: 'PATCH /api/stays/ext/host-dashboard/bookings/:id/balance-received', userId: req.user.id });
+    res.status(err.status || 500).json({ error: err.message });
+  }
+});
+
+// ── Seasonal deals (server/stayExtras.js) ──────────────────────────────────
+// A host's own deals: a name, the first and last nights, and either a
+// percentage off or a lower nightly price, for one stay listing or (for a
+// percentage) all of them. Deals whose last night has passed drop off the
+// list; deleting one never changes a booking already made with it.
+async function hostStayListing(hostId, listingId) {
+  const listing = await db('listings').where({ id: listingId, agent_id: hostId, type: 'stay' }).first();
+  return listing || null;
+}
+
+router.get('/host-dashboard/deals', requireAuth, async (req, res) => {
+  try {
+    const rows = await db('stay_deals as d')
+      .leftJoin('listings as l', 'd.listing_id', 'l.id')
+      .where('d.host_id', req.user.id)
+      .where('d.ends_on', '>=', nairobiDateString())
+      .orderBy('d.starts_on', 'asc')
+      .select('d.*', 'l.title as listing_title', db.raw('coalesce(l.nightly_rate, l.price) as base_rate'));
+    res.json(rows.map(r => ({
+      id: r.id, name: r.name, listing_id: r.listing_id, listing_title: r.listing_title || null,
+      starts_on: ymdOf(r.starts_on), ends_on: ymdOf(r.ends_on), discount_type: r.discount_type,
+      percent_off: r.percent_off != null ? Number(r.percent_off) : null,
+      deal_price: r.deal_price != null ? Number(r.deal_price) : null,
+      base_rate: r.base_rate != null ? Number(r.base_rate) : null,
+    })));
+  } catch (err) { reportError(err, { route: 'GET /api/stays/ext/host-dashboard/deals', userId: req.user.id }); res.status(500).json({ error: err.message }); }
+});
+
+router.post('/host-dashboard/deals', requireAuth, async (req, res) => {
+  try {
+    const listingId = req.body?.listing_id == null || req.body.listing_id === '' ? null : Number(req.body.listing_id);
+    let listing = null;
+    if (listingId !== null) {
+      listing = Number.isInteger(listingId) ? await hostStayListing(req.user.id, listingId) : null;
+      if (!listing) return res.status(404).json({ error: 'Stay listing not found' });
+    } else {
+      const any = await db('listings').where({ agent_id: req.user.id, type: 'stay' }).first('id');
+      if (!any) return res.status(400).json({ error: 'List a stay before adding a deal' });
+    }
+    const checked = validateDeal(req.body, listing);
+    if (checked.error) return res.status(400).json({ error: checked.error });
+    const [{ id }] = await db('stay_deals').insert({ host_id: req.user.id, listing_id: listingId, ...checked.deal }).returning('id');
+    res.status(201).json({ id, ...checked.deal, listing_id: listingId });
+  } catch (err) { reportError(err, { route: 'POST /api/stays/ext/host-dashboard/deals', userId: req.user.id }); res.status(500).json({ error: err.message }); }
+});
+
+router.delete('/host-dashboard/deals/:id', requireAuth, async (req, res) => {
+  try {
+    const removed = await db('stay_deals').where({ id: Number(req.params.id) || 0, host_id: req.user.id }).delete();
+    if (!removed) return res.status(404).json({ error: 'Deal not found' });
+    res.json({ message: 'Deal removed' });
+  } catch (err) { reportError(err, { route: 'DELETE /api/stays/ext/host-dashboard/deals/:id', userId: req.user.id }); res.status(500).json({ error: err.message }); }
+});
+
+// ── Video links (server/videoLinks.js) ──────────────────────────────────────
+// Links to a host's own videos of a stay on YouTube, TikTok, Instagram or
+// Facebook, up to MAX_LISTING_VIDEOS per listing.
+router.get('/host-dashboard/videos', requireAuth, async (req, res) => {
+  try {
+    const rows = await db('listing_videos as v')
+      .join('listings as l', 'v.listing_id', 'l.id')
+      .where('l.agent_id', req.user.id)
+      .orderBy('v.created_at', 'asc')
+      .select('v.id', 'v.listing_id', 'v.url', 'v.platform', 'v.caption', 'l.title as listing_title');
+    res.json(rows);
+  } catch (err) { reportError(err, { route: 'GET /api/stays/ext/host-dashboard/videos', userId: req.user.id }); res.status(500).json({ error: err.message }); }
+});
+
+router.post('/host-dashboard/videos', requireAuth, async (req, res) => {
+  try {
+    const listing = await hostStayListing(req.user.id, Number(req.body?.listing_id) || 0);
+    if (!listing) return res.status(404).json({ error: 'Stay listing not found' });
+    const link = parseVideoLinkFor(STAY_VIDEO_HOSTS, req.body?.url);
+    if (!link) return res.status(400).json({ error: 'Paste a link to one of your videos on YouTube, TikTok, Instagram or Facebook.' });
+    const caption = typeof req.body?.caption === 'string' ? req.body.caption.trim().slice(0, 120) : '';
+    const [{ count }] = await db('listing_videos').where({ listing_id: listing.id }).count('* as count');
+    if (Number(count) >= MAX_LISTING_VIDEOS) {
+      return res.status(400).json({ error: `This listing already has ${MAX_LISTING_VIDEOS} videos. Remove one to add another.` });
+    }
+    const inserted = await db('listing_videos')
+      .insert({ listing_id: listing.id, url: link.url, platform: link.platform, caption: caption || null })
+      .onConflict(['listing_id', 'url']).ignore()
+      .returning('id');
+    if (!inserted.length) return res.status(409).json({ error: 'That video is already on this listing.' });
+    res.status(201).json({ id: inserted[0].id, listing_id: listing.id, ...link, caption });
+  } catch (err) { reportError(err, { route: 'POST /api/stays/ext/host-dashboard/videos', userId: req.user.id }); res.status(500).json({ error: err.message }); }
+});
+
+router.delete('/host-dashboard/videos/:id', requireAuth, async (req, res) => {
+  try {
+    const video = await db('listing_videos as v')
+      .join('listings as l', 'v.listing_id', 'l.id')
+      .where({ 'v.id': Number(req.params.id) || 0, 'l.agent_id': req.user.id })
+      .first('v.id');
+    if (!video) return res.status(404).json({ error: 'Video not found' });
+    await db('listing_videos').where({ id: video.id }).delete();
+    res.json({ message: 'Video removed' });
+  } catch (err) { reportError(err, { route: 'DELETE /api/stays/ext/host-dashboard/videos/:id', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 // GET/PUT /api/stays/ext/host-dashboard/notification-preferences — WI-42.

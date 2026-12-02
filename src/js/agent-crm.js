@@ -134,6 +134,7 @@ import {
 import { escapeHtml } from './rendering.js';
 import { ldpTenantInitials } from './landlord.js';
 import { downloadCsv } from './download.js';
+import { fetchPlan, planCardHtml, planStripHtml, startPlanPayment } from './plan-billing.js';
 
 // ══════════════════════════════════════════════════════════════
 // AGENT CRM — Lead Pipeline, Viewings, Commissions, EARB, Performance
@@ -208,7 +209,7 @@ export async function setCRMTab(tab, navEl) {
     navEl.classList.add('ldp-active');
     const grp = navEl.closest('.ldp-nav-group'); if (grp) grp.classList.remove('collapsed');
   }
-  ['pipeline','leads','viewings','requests','commission','earb','performance','market','listings'].forEach(p => {
+  ['pipeline','leads','viewings','requests','commission','earb','performance','market','listings','plan'].forEach(p => {
     const el = document.getElementById('crm-panel-' + p);
     if (el) el.style.display = p === tab ? '' : 'none';
   });
@@ -227,7 +228,25 @@ export async function setCRMTab(tab, navEl) {
   if (tab === 'performance') renderPerformance();
   if (tab === 'earb')        loadEARBStatus();
   if (tab === 'listings')    renderMyListings();
+  loadAgentPlan();
 }
+
+// ── Plan & Billing (shared/plans.js) ─────────────────────────────────────────
+// Refreshed on every tab switch so the strip at the top of the dashboard and
+// the Plan & Billing card always agree with the server.
+export async function loadAgentPlan() {
+  const plan = await fetchPlan();
+  const strip = document.getElementById('agp-plan-strip');
+  if (strip) strip.innerHTML = plan ? planStripHtml(plan, "setCRMTab('plan',document.getElementById('agp-nav-plan'))") : '';
+  const card = document.getElementById('agp-plan-card');
+  if (card) card.innerHTML = planCardHtml(plan, 'agpPayPlan');
+}
+window.loadAgentPlan = loadAgentPlan;
+
+export function agpPayPlan(interval) {
+  return startPlanPayment(interval, loadAgentPlan);
+}
+window.agpPayPlan = agpPayPlan;
 
 // Status pill colors mirror the ones already used for booking/verification
 // statuses elsewhere in the CRM -- gold for pending review, green for live,

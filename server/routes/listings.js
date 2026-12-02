@@ -5,6 +5,7 @@ import fs from 'fs';
 import { fileURLToPath } from 'url';
 import { v2 as cloudinary } from 'cloudinary';
 import { db } from '../db.js';
+import { attachStayExtras } from '../stayExtras.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { reportError } from '../errors.js';
 import { geocodePlace } from './geocode.js';
@@ -109,6 +110,8 @@ router.get('/', async (req, res) => {
       .orderBy('l.created_at', 'desc').limit(Number(limit)).offset(Number(offset))
       .select('l.*', 'u.name as agent_name', 'u.phone as agent_phone', 'u.role as agent_role', 'u.avatar_url as agent_avatar_url',
         'pr.title as building_title', 'pr.cover_photo as building_cover_photo');
+    // A stay's seasonal deal and video links (server/stayExtras.js).
+    await attachStayExtras(db, rows);
     res.json({ total: total.count, data: rows });
   } catch (err) { reportError(err, { route: 'GET /api/listings', userId: req.user?.id }); res.status(500).json({ error: err.message }); }
 });
@@ -148,6 +151,7 @@ router.get('/:id', async (req, res) => {
       }
     }
     await db('listings').where({ id: row.id }).increment('views', 1);
+    await attachStayExtras(db, [row]);
     res.json(row);
   } catch (err) { reportError(err, { route: 'GET /api/listings/:id', userId: req.user?.id }); res.status(500).json({ error: err.message }); }
 });

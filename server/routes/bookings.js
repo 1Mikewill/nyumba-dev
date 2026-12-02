@@ -6,6 +6,11 @@ import { reverseLedgerTransaction } from '../ledger.js';
 import { reportError } from '../errors.js';
 import { notifyUser } from '../notify.js';
 import { shouldNotify } from '../notificationPreferences.js';
+import { DEFAULT_STAY_COMMISSION_RATE } from '../commissionRates.js';
+import { stayPriceBreakdown, stayLodging, daysBetween, nairobiDateString } from '../../shared/stay-pricing.js';
+import { isYmd, addDays } from '../../shared/plans.js';
+import { dealsForListing } from '../stayExtras.js';
+import { hostDepositPercent } from '../stayPayments.js';
 
 const router = Router();
 
@@ -93,13 +98,14 @@ router.post('/', requireAuth, async (req, res) => {
       insert.total_amount = deposit_amount + agency_fee_amount;
       leadListing = rentListing;
     } else if (type === 'stay') {
-      // Mirrors calcBookStay() in src/js/app.js exactly (the live price
-      // preview the client shows before submitting): nightly_rate (falling
-      // back to the listing's own price for a stay listing that hasn't set
-      // one) times nights, plus an optional cleaning fee, plus an 8% service
-      // fee on that subtotal. Never the client's own arithmetic on the same
-      // inputs -- a client can misreport the total even if it reports
-      // genuine check_in/check_out dates.
+      // Priced by shared/stay-pricing.js, the same function calcBookStay()
+      // (src/js/booking-payment.js) runs for the live preview the guest sees
+      // before submitting: nightly_rate (falling back to the listing's own
+      // price for a stay listing that hasn't set one) times nights, plus an
+      // optional cleaning fee and facilities, plus OMARI's guest service fee.
+      // Never the client's own arithmetic on the same inputs -- a client can
+      // misreport the total even if it reports genuine check_in/check_out
+      // dates.
       stayListing = await db('listings').where({ id: listing_id }).first();
       if (!stayListing) return res.status(404).json({ error: 'Listing not found' });
       if (!check_in || !check_out) return res.status(400).json({ error: 'check_in and check_out are required for a stay booking' });
@@ -142,12 +148,47 @@ router.post('/', requireAuth, async (req, res) => {
       }
       const facilitiesTotal = bookedFacilities.reduce((sum, f) => sum + f.price * f.quantity, 0);
 
-      // facilitiesTotal is part of the 8% base, same as cleaningFee -- must
-      // match calcBookStay()'s own client-side preview exactly (booking-
-      // payment.js), or the number a guest sees before paying would never
-      // equal what they're actually charged.
-      const serviceFee = Math.round((nightlyRate * nights + cleaningFee + facilitiesTotal) * 0.08);
-      insert.total_amount = nightlyRate * nights + cleaningFee + facilitiesTotal + serviceFee;
+      // facilitiesTotal is part of the stay price, the same as cleaningFee, so
+      // it carries the guest fee and the host commission like everything
+      // else the guest is paying the host for.
+      //
+      // The host's commission comes from this listing's own rate, or the
+      // standard rate for a stay listing nobody has configured (at payment
+      // time that case used to fall through to a 0% commission). The deposit
+      // comes from the host's own setting. Every figure is frozen onto the
+      // booking: the ledger splits payments from what's stored here, so a
+      // later rate or setting change never alters this booking.
+      const staysRow = await db('stays_listings').where({ listing_id: stayListing.id }).first('direct_booking_rate');
+      const commissionRate = staysRow?.direct_booking_rate != null
+        ? Number(staysRow.direct_booking_rate)
+        : DEFAULT_STAY_COMMISSION_RATE;
+      // The host's seasonal deals price the nights one by one: a deal that
+      // covers only some of the stay discounts only those nights.
+      const checkInYmd = String(check_in).slice(0, 10);
+      const deals = isYmd(checkInYmd)
+        ? await dealsForListing(db, stayListing, checkInYmd, addDays(checkInYmd, nights - 1))
+        : [];
+      const lodging = stayLodging({ baseRate: nightlyRate, checkIn: checkInYmd, nights, deals });
+      insert.discount_amount = lodging.discount;
+      insert.deal_summary = lodging.deals.map(d => d.name).join(', ').slice(0, 200) || null;
+      const price = stayPriceBreakdown({
+        nightlyRate, nights, cleaningFee, facilitiesTotal, commissionRate,
+        lodgingTotal: lodging.lodging,
+        depositPercent: await hostDepositPercent(db, stayListing.agent_id),
+        daysUntilCheckIn: daysBetween(nairobiDateString(), check_in),
+      });
+      Object.assign(insert, {
+        total_amount: price.total,
+        subtotal_amount: price.subtotal,
+        service_fee_amount: price.serviceFee,
+        service_fee_rate: price.serviceFeeRate,
+        commission_amount: price.commission,
+        commission_rate: price.commissionRate,
+        deposit_percent: price.depositPercent,
+        upfront_amount: price.deposit,
+        balance_amount: price.balance,
+        balance_status: price.balance > 0 ? 'due' : 'none',
+      });
     } else if (type === 'land') {
       // Land has no separate deposit/agency-fee concept the way rent does --
       // the listing's own asking price is the only trustworthy figure.
@@ -225,7 +266,20 @@ router.post('/', requireAuth, async (req, res) => {
       }).catch(err => console.error('Failed to notify host of new stay booking:', err.message || err));
     }
 
-    res.status(201).json({ id, reference: (await db('bookings').where({ id }).first()).reference });
+    // The amounts come back so the client charges the deposit the server
+    // actually stored, even if the host changed their setting after the
+    // booking modal opened.
+    const created = await db('bookings').where({ id }).first();
+    const num = v => (v == null ? null : Number(v));
+    res.status(201).json({
+      id, reference: created.reference,
+      total_amount: num(created.total_amount),
+      upfront_amount: num(created.upfront_amount),
+      balance_amount: num(created.balance_amount),
+      deposit_percent: created.deposit_percent ?? null,
+      discount_amount: num(created.discount_amount),
+      deal_summary: created.deal_summary ?? null,
+    });
   } catch (err) {
     reportError(err, { route: 'POST /api/bookings', userId: req.user.id });
     // 23P01 = exclusion_violation -- the bookings_no_overlapping_stay_dates
@@ -283,6 +337,22 @@ router.patch('/:id/cancel', requireAuth, async (req, res) => {
           });
           reversed = true;
         }
+      }
+
+      // A balance the guest already paid in the app is OMARI-held money too,
+      // posted under its own source (see postBookingBalanceLedger in
+      // server/routes/mpesa.js), so it has to be unwound the same way. A
+      // balance paid to the host in person never touched the ledger, so
+      // there is nothing to reverse for it here.
+      const balanceTxn = await trx('ledger_transactions')
+        .where({ source_table: 'booking_balances', source_id: row.id, type: 'booking_balance', status: 'posted' })
+        .first();
+      if (balanceTxn) {
+        await reverseLedgerTransaction(trx, balanceTxn.id, {
+          createdBy: req.user.id,
+          notes: `Booking ${row.reference} cancelled by guest (balance)`,
+        });
+        reversed = true;
       }
     });
     res.json({ message: 'Booking cancelled', ledger_reversed: reversed });

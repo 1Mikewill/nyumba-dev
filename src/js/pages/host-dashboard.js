@@ -19,10 +19,17 @@
 
 import { escapeHtml, avatarHtml } from '../rendering.js';
 import { T, navigate, unlockBodyScroll, closePortalSidebar, loadNotifications, renderNotifList } from '../ui-primitives.js';
-import { DEFAULT_STAY_COMMISSION_RATE, formatRatePct } from '../../../shared/commission-rates.js';
+import { DEFAULT_STAY_COMMISSION_RATE, STAY_GUEST_SERVICE_FEE_RATE, formatRatePct } from '../../../shared/commission-rates.js';
+import {
+  STAY_DEPOSIT_PERCENT_OPTIONS, DEFAULT_STAY_DEPOSIT_PERCENT, MIN_STAY_DEPOSIT_PERCENT, STAY_FULL_PAYMENT_WITHIN_DAYS,
+} from '../../../shared/stay-pricing.js';
+import { hostStayPaymentSummary, kes } from '../stay-payment-state.js';
+import { dealDates, dealOffer, videoPlatformLabel } from '../stay-deals.js';
+import { nairobiDateString } from '../../../shared/stay-pricing.js';
 import { kraYearRange } from './stays.js';
 
 const COMMISSION_PCT = formatRatePct(DEFAULT_STAY_COMMISSION_RATE);
+const GUEST_FEE_PCT = formatRatePct(STAY_GUEST_SERVICE_FEE_RATE);
 const KRA_YEAR_OPTIONS = kraYearRange().map(y => `<option value="${y}">${y}</option>`).join('');
 
 // Sidebar-portal shell, same shape as Provider/Landlord/Agent/Admin
@@ -77,12 +84,18 @@ export function renderHostDashboardPage() {
               <div class="ldp-nav-item" onclick="hdNav(this,'hd-facilities')">
                 <span class="ldp-nav-icon">🤝</span> Facilities
               </div>
+              <div class="ldp-nav-item" onclick="hdNav(this,'hd-promote')">
+                <span class="ldp-nav-icon">🏷️</span> Deals &amp; Videos
+              </div>
             </div>
           </div>
 
           <div class="ldp-nav-group collapsed">
             <div class="ldp-nav-label" onclick="toggleNavGroup(this)">Finance <span class="ldp-nav-chevron">▾</span></div>
             <div class="ldp-nav-group-items">
+              <div class="ldp-nav-item" onclick="hdNav(this,'hd-payments')">
+                <span class="ldp-nav-icon">💳</span> Payments &amp; Deposits
+              </div>
               <div class="ldp-nav-item" onclick="hdNav(this,'hd-pricing')">
                 <span class="ldp-nav-icon">💹</span> Pricing &amp; Reports
               </div>
@@ -220,6 +233,74 @@ export function renderHostDashboardPage() {
             <div id="host-facilities-full"></div>
           </div>
 
+          <!-- ── VIEW: DEALS & VIDEOS ── -->
+          <div class="ldp-view" id="hd-promote">
+            <div class="hd-pay-grid">
+              <div class="hd-card">
+                <div class="hd-card-title">🏷️ Seasonal deals</div>
+                <div class="hd-card-sub">Run a holiday or off-season deal. Guests see your normal price struck through, and the deal price is charged for every booked night it covers.</div>
+                <div class="hd-form">
+                  <label class="fl" for="hd-deal-listing">Which stay</label>
+                  <select class="fi" id="hd-deal-listing"></select>
+                  <label class="fl" for="hd-deal-name">Deal name</label>
+                  <input class="fi" id="hd-deal-name" maxlength="60" placeholder="e.g. Christmas Special">
+                  <div class="hd-form-row">
+                    <div><label class="fl" for="hd-deal-start">First night</label><input class="fi" type="date" id="hd-deal-start"></div>
+                    <div><label class="fl" for="hd-deal-end">Last night</label><input class="fi" type="date" id="hd-deal-end"></div>
+                  </div>
+                  <div class="hd-form-row">
+                    <div><label class="fl" for="hd-deal-type">Discount</label>
+                      <select class="fi" id="hd-deal-type" onchange="hdDealTypeChanged()"><option value="percent">Percentage off</option><option value="price">New nightly price</option></select></div>
+                    <div><label class="fl" for="hd-deal-value" id="hd-deal-value-label">Percentage off</label><input class="fi" type="number" min="1" id="hd-deal-value" placeholder="e.g. 20"></div>
+                  </div>
+                  <button class="btn bp" style="width:100%;justify-content:center;" id="hd-deal-add" onclick="hdAddDeal()">Add deal</button>
+                </div>
+                <div id="hd-deals-list" class="hd-promo-list"></div>
+              </div>
+              <div class="hd-card">
+                <div class="hd-card-title">▶️ Videos</div>
+                <div class="hd-card-sub">Add links to your videos of a stay on YouTube, TikTok, Instagram or Facebook. They show on the listing and open on that platform, up to 6 per stay.</div>
+                <div class="hd-form">
+                  <label class="fl" for="hd-video-listing">Which stay</label>
+                  <select class="fi" id="hd-video-listing"></select>
+                  <label class="fl" for="hd-video-url">Video link</label>
+                  <input class="fi" id="hd-video-url" placeholder="https://www.youtube.com/watch?v=…">
+                  <label class="fl" for="hd-video-caption">Caption (optional)</label>
+                  <input class="fi" id="hd-video-caption" maxlength="120" placeholder="e.g. Sunset from the balcony">
+                  <button class="btn bp" style="width:100%;justify-content:center;" id="hd-video-add" onclick="hdAddVideo()">Add video</button>
+                </div>
+                <div id="hd-videos-list" class="hd-promo-list"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- ── VIEW: PAYMENTS & DEPOSITS ── -->
+          <div class="ldp-view" id="hd-payments">
+            <div class="hd-pay-grid">
+              <div class="hd-card">
+                <div class="hd-card-title">💳 Deposit to book</div>
+                <div class="hd-card-sub">How much guests pay through OMARI when they book. The rest is due at check-in: they pay it in the app before they arrive, or to you in person.</div>
+                <div class="hd-dep-options" id="hd-dep-options" role="radiogroup" aria-label="Deposit to book">
+                  ${STAY_DEPOSIT_PERCENT_OPTIONS.map(p => `<button type="button" class="hd-dep-opt" role="radio" aria-checked="false" data-pct="${p}" onclick="hdSetDepositPercent(${p})">${p === 100 ? 'Full payment' : p + '%'}</button>`).join('')}
+                </div>
+                <div class="hd-dep-msg" id="hd-dep-msg" aria-live="polite"></div>
+                <div class="hd-advice">
+                  <div class="hd-advice-title">Our advice</div>
+                  <p>Keep <strong>full payment</strong> if most of your stays are one or two nights. A guest who doesn't turn up has already paid for the whole stay.</p>
+                  <p>If guests usually stay a week or longer, <strong>30%</strong> works well. A smaller amount up front makes a long stay easier to book, and the balance is collected before or at check-in. If a guest doesn't turn up, the deposit is all you'll have been paid.</p>
+                  <p class="hd-advice-foot">Stays starting within ${STAY_FULL_PAYMENT_WITHIN_DAYS} days are always paid in full. OMARI's fees (your ${COMMISSION_PCT} commission and the guest's ${GUEST_FEE_PCT} service fee) come out of the deposit, so ${MIN_STAY_DEPOSIT_PERCENT}% is the lowest option. Changes apply to new bookings only.</p>
+                </div>
+              </div>
+              <div class="hd-card">
+                <div class="hd-card-title">💰 Your balance</div>
+                <div class="hd-bal-row"><span>Available to withdraw</span><strong id="hd-bal-available">—</strong></div>
+                <div class="hd-bal-row"><span>Held until check-in</span><strong id="hd-bal-pending">—</strong></div>
+                <button class="btn bp" style="width:100%;justify-content:center;margin-top:12px;font-size:13px;" onclick="hdWithdraw()">↗ Withdraw to M-Pesa</button>
+                <div class="hd-card-sub" style="margin-top:12px;margin-bottom:0;">Your share of what guests pay in the app is held until their check-in date, then becomes available to withdraw to the M-Pesa number on your account. Balances guests pay you in person never pass through OMARI; mark them received on the booking.</div>
+              </div>
+            </div>
+          </div>
+
           <!-- ── VIEW: PRICING & REPORTS ── -->
           <div class="ldp-view" id="hd-pricing">
             <div style="display:grid;grid-template-columns:1.5fr 1fr;gap:20px;align-items:start;">
@@ -319,12 +400,16 @@ function hdNav(navEl, viewId) {
   portal.querySelectorAll('.ldp-view').forEach(v => v.classList.remove('active'));
   const target = document.getElementById(viewId);
   if (target) target.classList.add('active');
+  if (viewId === 'hd-payments') loadAndRenderHostPayments();
+  if (viewId === 'hd-promote') loadAndRenderHostPromote();
 
   const titles = {
     'hd-dashboard': ['Host Dashboard', hdDashboardSubtitle()],
     'hd-sharing': ['Listings & Sharing', 'Activate a room type for stay bookings and share its direct link.'],
     'hd-bookings': ['Bookings', 'Every booking request across your room types, newest first.'],
     'hd-facilities': ['Facilities', 'Bookable extras guests can add to their stay.'],
+    'hd-payments': ['Payments & Deposits', 'Choose how guests pay to book, and withdraw what you have earned.'],
+    'hd-promote': ['Deals & Videos', 'Run seasonal deals and show guests videos of your stays.'],
     'hd-pricing': ['Pricing & Reports', 'Compare your rates, review verification tiers, and export KRA tax reports.'],
   };
   const info = document.getElementById('hd-topbar-info');
@@ -471,17 +556,25 @@ export async function loadAndRenderHostBookings() {
       el.innerHTML = '<div style="text-align:center;padding:40px;color:var(--stone);font-size:13px;">No bookings yet.</div>';
       return;
     }
+    // Money per booking comes from hostStayPaymentSummary() (shared with the
+    // guest's own views via stay-payment-state.js): for a deposit booking,
+    // what's been paid, what's still due at check-in and how it was settled,
+    // plus what the host earns after OMARI's commission.
     el.innerHTML = '<div style="background:var(--sur);border:1px solid var(--bdr);border-radius:var(--rl);overflow:hidden;">'
       + '<table class="ldp-table"><tbody>' + bookings.map(function(b) {
-          var pillClass = b.status === 'cancelled' ? 'low' : b.payment_status === 'paid' ? 'high' : 'mid';
-          var pillLabel = b.status === 'cancelled' ? 'Cancelled' : b.payment_status === 'paid' ? 'Paid' : 'Pending Payment';
+          var summary = hostStayPaymentSummary(b);
           var dates = b.check_in && b.check_out
             ? new Date(b.check_in).toLocaleDateString() + ' – ' + new Date(b.check_out).toLocaleDateString()
             : '—';
-          return '<tr><td>' + escapeHtml(b.guest_name || 'Guest') + '<div style="font-size:11px;color:var(--stone);">' + escapeHtml(b.listing_title) + '</div></td>'
+          var id = Number(b.id);
+          var action = summary.canMarkBalanceReceived && Number.isSafeInteger(id)
+            ? '<button type="button" class="ldp-card-act hd-mark-balance" data-booking-id="' + id + '" onclick="hdMarkBalanceReceived(' + id + ')">Mark balance received</button>'
+            : '';
+          return '<tr data-booking-id="' + (Number.isSafeInteger(id) ? id : '') + '"><td>' + escapeHtml(b.guest_name || 'Guest') + '<div style="font-size:11px;color:var(--stone);">' + escapeHtml(b.listing_title) + '</div></td>'
             + '<td>' + dates + (b.guests ? ' · ' + Number(b.guests) + ' guest' + (b.guests === 1 ? '' : 's') : '') + '</td>'
-            + '<td>KES ' + Number(b.total_amount || 0).toLocaleString() + '</td>'
-            + '<td><span class="ldp-pill ' + pillClass + '"><span class="ldp-dot2"></span>' + pillLabel + '</span></td>'
+            + '<td>' + kes(b.total_amount) + summary.lines.map(function(line) { return '<div class="hd-bk-line">' + escapeHtml(line) + '</div>'; }).join('') + '</td>'
+            + '<td><span class="ldp-pill ' + summary.pill.cls + '"><span class="ldp-dot2"></span>' + summary.pill.label + '</span></td>'
+            + '<td>' + action + '</td>'
           + '</tr>';
         }).join('') + '</tbody></table>'
     + '</div>';
@@ -491,6 +584,261 @@ export async function loadAndRenderHostBookings() {
   }
 }
 window.loadAndRenderHostBookings = loadAndRenderHostBookings;
+
+// ── Payments & Deposits ───────────────────────────────────────────────────
+// The deposit setting (GET/PUT /api/stays/ext/host-dashboard/booking-settings)
+// and the host's own ledger balance (GET /api/payouts/balance), with the same
+// withdrawal path the agent, landlord and provider dashboards already use.
+
+function hdAuthHeaders() {
+  const headers = { 'Content-Type': 'application/json' };
+  const token = localStorage.getItem('omari_token');
+  if (token) headers.Authorization = 'Bearer ' + token;
+  return headers;
+}
+
+function hdRenderDepositChoice(pct) {
+  document.querySelectorAll('#hd-dep-options .hd-dep-opt').forEach(btn => {
+    const on = Number(btn.dataset.pct) === Number(pct);
+    btn.classList.toggle('on', on);
+    btn.setAttribute('aria-checked', on ? 'true' : 'false');
+  });
+  const msg = document.getElementById('hd-dep-msg');
+  if (msg) {
+    msg.textContent = Number(pct) >= 100
+      ? 'Guests pay the full amount when they book.'
+      : `Guests pay ${pct}% when they book and the rest by check-in.`;
+  }
+}
+
+export async function loadAndRenderHostPayments() {
+  hdRenderDepositChoice(DEFAULT_STAY_DEPOSIT_PERCENT);
+  try {
+    const [settingsRes, balanceRes] = await Promise.all([
+      fetch('/api/stays/ext/host-dashboard/booking-settings', { headers: hdAuthHeaders() }),
+      fetch('/api/payouts/balance', { headers: hdAuthHeaders() }),
+    ]);
+    if (settingsRes.ok) hdRenderDepositChoice((await settingsRes.json()).deposit_percent);
+    if (balanceRes.ok) {
+      const bal = await balanceRes.json();
+      const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = kes(v); };
+      set('hd-bal-available', bal.available);
+      set('hd-bal-pending', bal.pending);
+    }
+  } catch (err) {
+    console.error('Failed to load host payments:', err);
+  }
+}
+window.loadAndRenderHostPayments = loadAndRenderHostPayments;
+
+export async function hdSetDepositPercent(pct) {
+  try {
+    const res = await fetch('/api/stays/ext/host-dashboard/booking-settings', {
+      method: 'PUT', headers: hdAuthHeaders(), body: JSON.stringify({ deposit_percent: pct }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) { T(data.error || 'Unable to save your deposit setting'); return; }
+    hdRenderDepositChoice(data.deposit_percent);
+    T(Number(data.deposit_percent) >= 100 ? 'Guests now pay in full when they book' : `Guests now pay a ${data.deposit_percent}% deposit to book`);
+  } catch (err) {
+    console.error('Failed to save deposit setting:', err);
+    T('Unable to reach the server — check your connection');
+  }
+}
+window.hdSetDepositPercent = hdSetDepositPercent;
+
+export async function hdWithdraw() {
+  const available = document.getElementById('hd-bal-available')?.textContent || '';
+  const amountStr = prompt('Withdraw how much? (KES)' + (available ? '\nAvailable: ' + available : ''));
+  if (!amountStr) return;
+  const amount = Number(String(amountStr).replace(/[,\s]/g, ''));
+  if (!Number.isFinite(amount) || amount <= 0) { T('Enter a valid amount'); return; }
+  try {
+    const res = await fetch('/api/payouts', { method: 'POST', headers: hdAuthHeaders(), body: JSON.stringify({ amount }) });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      T(res.status === 503 ? 'Withdrawals are not switched on yet. Your balance is safe and will be ready when they are.' : (data.error || 'Unable to withdraw'));
+      return;
+    }
+    T(data.status === 'pending_approval' ? 'Withdrawal submitted — awaiting admin approval.' : 'Withdrawal on its way to your M-Pesa.');
+    loadAndRenderHostPayments();
+  } catch (err) {
+    console.error('Withdrawal failed:', err);
+    T('Unable to reach the server — check your connection');
+  }
+}
+window.hdWithdraw = hdWithdraw;
+
+// The guest paid the balance to the host in person. Nothing moves through
+// OMARI; the booking just stops showing a balance due (and stops asking the
+// guest to pay it in the app).
+export async function hdMarkBalanceReceived(bookingId) {
+  if (!confirm('Mark this balance as received? Only do this once you have the money from the guest.')) return;
+  try {
+    const res = await fetch('/api/stays/ext/host-dashboard/bookings/' + encodeURIComponent(bookingId) + '/balance-received', {
+      method: 'PATCH', headers: hdAuthHeaders(),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) { T(data.error || 'Unable to update this booking'); loadAndRenderHostBookings(); return; }
+    T('Balance marked as received');
+    loadAndRenderHostBookings();
+  } catch (err) {
+    console.error('Failed to mark balance received:', err);
+    T('Unable to reach the server — check your connection');
+  }
+}
+window.hdMarkBalanceReceived = hdMarkBalanceReceived;
+
+// ── Deals & Videos ────────────────────────────────────────────────────────
+// Seasonal deals (/api/stays/ext/host-dashboard/deals) and video links
+// (/api/stays/ext/host-dashboard/videos) for the host's stay listings. The
+// server checks everything; these forms only collect it.
+
+async function hdStayListings() {
+  const res = await fetch('/api/listings/mine', { headers: hdAuthHeaders() });
+  const rows = res.ok ? await res.json() : [];
+  return rows.filter(l => l.type === 'stay');
+}
+
+function hdFillListingSelect(id, listings, withAll) {
+  const sel = document.getElementById(id);
+  if (!sel) return;
+  const keep = sel.value;
+  sel.innerHTML = (withAll ? '<option value="">All my stays</option>' : '')
+    + listings.map(l => '<option value="' + Number(l.id) + '">' + escapeHtml(l.title) + ' · KES ' + Number(l.nightly_rate || l.price).toLocaleString() + '/night</option>').join('');
+  if (keep && [...sel.options].some(o => o.value === keep)) sel.value = keep;
+}
+
+function hdRenderDeals(deals) {
+  const el = document.getElementById('hd-deals-list');
+  if (!el) return;
+  if (!deals.length) { el.innerHTML = '<div class="hd-promo-empty">No deals running or coming up.</div>'; return; }
+  const today = nairobiDateString();
+  el.innerHTML = deals.map(d => {
+    const live = d.starts_on <= today && d.ends_on >= today;
+    return '<div class="hd-promo-item" data-deal-id="' + Number(d.id) + '">'
+      + '<div style="flex:1;min-width:0;">'
+        + '<div class="hd-promo-title">' + escapeHtml(d.name) + ' <span class="ldp-pill ' + (live ? 'high' : 'mid') + '"><span class="ldp-dot2"></span>' + (live ? 'Live now' : 'Upcoming') + '</span></div>'
+        + '<div class="hd-promo-sub">' + escapeHtml(dealOffer(d)) + ' · ' + escapeHtml(dealDates(d)) + ' · ' + escapeHtml(d.listing_title || 'All my stays') + '</div>'
+      + '</div>'
+      + '<button type="button" class="ldp-card-act" onclick="hdDeleteDeal(' + Number(d.id) + ')">Remove</button>'
+    + '</div>';
+  }).join('');
+}
+
+function hdRenderVideos(videos) {
+  const el = document.getElementById('hd-videos-list');
+  if (!el) return;
+  if (!videos.length) { el.innerHTML = '<div class="hd-promo-empty">No videos yet.</div>'; return; }
+  el.innerHTML = videos.map(v => '<div class="hd-promo-item" data-video-id="' + Number(v.id) + '">'
+    + '<div style="flex:1;min-width:0;">'
+      + '<div class="hd-promo-title">▶ ' + escapeHtml(videoPlatformLabel(v.platform)) + (v.caption ? ' · ' + escapeHtml(v.caption) : '') + '</div>'
+      + '<div class="hd-promo-sub">' + escapeHtml(v.listing_title) + '</div>'
+    + '</div>'
+    + '<button type="button" class="ldp-card-act" onclick="hdDeleteVideo(' + Number(v.id) + ')">Remove</button>'
+  + '</div>').join('');
+}
+
+export async function loadAndRenderHostPromote() {
+  try {
+    const [listings, dealsRes, videosRes] = await Promise.all([
+      hdStayListings(),
+      fetch('/api/stays/ext/host-dashboard/deals', { headers: hdAuthHeaders() }),
+      fetch('/api/stays/ext/host-dashboard/videos', { headers: hdAuthHeaders() }),
+    ]);
+    hdFillListingSelect('hd-deal-listing', listings, true);
+    hdFillListingSelect('hd-video-listing', listings, false);
+    hdRenderDeals(dealsRes.ok ? await dealsRes.json() : []);
+    hdRenderVideos(videosRes.ok ? await videosRes.json() : []);
+  } catch (err) {
+    console.error('Failed to load deals and videos:', err);
+  }
+}
+window.loadAndRenderHostPromote = loadAndRenderHostPromote;
+
+export function hdDealTypeChanged() {
+  const type = document.getElementById('hd-deal-type')?.value;
+  const label = document.getElementById('hd-deal-value-label');
+  const input = document.getElementById('hd-deal-value');
+  if (label) label.textContent = type === 'price' ? 'Deal price per night (KES)' : 'Percentage off';
+  if (input) input.placeholder = type === 'price' ? 'e.g. 6400' : 'e.g. 20';
+}
+window.hdDealTypeChanged = hdDealTypeChanged;
+
+export async function hdAddDeal() {
+  const type = document.getElementById('hd-deal-type')?.value || 'percent';
+  const value = document.getElementById('hd-deal-value')?.value;
+  const body = {
+    listing_id: document.getElementById('hd-deal-listing')?.value || null,
+    name: document.getElementById('hd-deal-name')?.value || '',
+    starts_on: document.getElementById('hd-deal-start')?.value || '',
+    ends_on: document.getElementById('hd-deal-end')?.value || '',
+    discount_type: type,
+    [type === 'price' ? 'deal_price' : 'percent_off']: value === '' ? null : Number(value),
+  };
+  try {
+    const res = await fetch('/api/stays/ext/host-dashboard/deals', { method: 'POST', headers: hdAuthHeaders(), body: JSON.stringify(body) });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) { T(data.error || 'Unable to add the deal'); return; }
+    T('Deal added — guests will see it on your listing');
+    ['hd-deal-name', 'hd-deal-start', 'hd-deal-end', 'hd-deal-value'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
+    loadAndRenderHostPromote();
+  } catch (err) {
+    console.error('Failed to add deal:', err);
+    T('Unable to reach the server — check your connection');
+  }
+}
+window.hdAddDeal = hdAddDeal;
+
+export async function hdDeleteDeal(id) {
+  if (!confirm('Remove this deal? Bookings already made with it keep their price.')) return;
+  try {
+    const res = await fetch('/api/stays/ext/host-dashboard/deals/' + encodeURIComponent(id), { method: 'DELETE', headers: hdAuthHeaders() });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) { T(data.error || 'Unable to remove the deal'); return; }
+    T('Deal removed');
+    loadAndRenderHostPromote();
+  } catch (err) {
+    console.error('Failed to remove deal:', err);
+    T('Unable to reach the server — check your connection');
+  }
+}
+window.hdDeleteDeal = hdDeleteDeal;
+
+export async function hdAddVideo() {
+  const body = {
+    listing_id: document.getElementById('hd-video-listing')?.value || null,
+    url: document.getElementById('hd-video-url')?.value || '',
+    caption: document.getElementById('hd-video-caption')?.value || '',
+  };
+  try {
+    const res = await fetch('/api/stays/ext/host-dashboard/videos', { method: 'POST', headers: hdAuthHeaders(), body: JSON.stringify(body) });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) { T(data.error || 'Unable to add the video'); return; }
+    T('Video added to your listing');
+    ['hd-video-url', 'hd-video-caption'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
+    loadAndRenderHostPromote();
+  } catch (err) {
+    console.error('Failed to add video:', err);
+    T('Unable to reach the server — check your connection');
+  }
+}
+window.hdAddVideo = hdAddVideo;
+
+export async function hdDeleteVideo(id) {
+  if (!confirm('Remove this video from your listing?')) return;
+  try {
+    const res = await fetch('/api/stays/ext/host-dashboard/videos/' + encodeURIComponent(id), { method: 'DELETE', headers: hdAuthHeaders() });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) { T(data.error || 'Unable to remove the video'); return; }
+    T('Video removed');
+    loadAndRenderHostPromote();
+  } catch (err) {
+    console.error('Failed to remove video:', err);
+    T('Unable to reach the server — check your connection');
+  }
+}
+window.hdDeleteVideo = hdDeleteVideo;
 
 // Fetches every facility the host owns across every property/stay listing
 // (GET /api/facilities/mine already attaches each one's parent title) and

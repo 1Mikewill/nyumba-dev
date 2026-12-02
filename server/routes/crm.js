@@ -1,10 +1,18 @@
 import { Router } from 'express';
 import { db } from '../db.js';
+import { requireAgentPro } from '../billing.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { reportError } from '../errors.js';
 import { csvRow, sendCsv } from '../csv.js';
 
 const router = Router();
+
+// Agent Pro features (shared/plans.js): managing the CRM pipeline, the viewing
+// scheduler and listing stats. Reading leads and viewings stays open, so an
+// agent whose free period has ended never loses sight of their own data --
+// they just can't change it, or see listing stats, until they subscribe.
+// Inert during the launch free period and each agent's trial.
+const agentPro = requireAgentPro(db);
 
 // ── LEADS ──────────────────────────────────────────────────────────────────
 
@@ -39,7 +47,7 @@ router.get('/leads/pipeline', requireAuth, requireRole('agent', 'admin'), async 
 });
 
 // POST /api/crm/leads — create a new lead
-router.post('/leads', requireAuth, requireRole('agent', 'admin'), async (req, res) => {
+router.post('/leads', requireAuth, requireRole('agent', 'admin'), agentPro, async (req, res) => {
   try {
     const { name, phone, email, source = 'direct', stage = 'new_inquiry',
             property_type, preferred_location, budget_min, budget_max, notes } = req.body;
@@ -53,7 +61,7 @@ router.post('/leads', requireAuth, requireRole('agent', 'admin'), async (req, re
 });
 
 // PATCH /api/crm/leads/:id/stage — move lead in pipeline
-router.patch('/leads/:id/stage', requireAuth, requireRole('agent', 'admin'), async (req, res) => {
+router.patch('/leads/:id/stage', requireAuth, requireRole('agent', 'admin'), agentPro, async (req, res) => {
   try {
     const { stage } = req.body;
     const valid = ['new_inquiry','qualified','viewing_booked','viewed','offer_made','closed','lost'];
@@ -66,7 +74,7 @@ router.patch('/leads/:id/stage', requireAuth, requireRole('agent', 'admin'), asy
 });
 
 // PUT /api/crm/leads/:id — update lead details
-router.put('/leads/:id', requireAuth, requireRole('agent', 'admin'), async (req, res) => {
+router.put('/leads/:id', requireAuth, requireRole('agent', 'admin'), agentPro, async (req, res) => {
   try {
     const lead = await db('leads').where({ id: req.params.id, agent_id: req.user.id }).first();
     if (!lead) return res.status(404).json({ error: 'Lead not found' });
@@ -81,7 +89,7 @@ router.put('/leads/:id', requireAuth, requireRole('agent', 'admin'), async (req,
 });
 
 // DELETE /api/crm/leads/:id — archive a lead
-router.delete('/leads/:id', requireAuth, requireRole('agent', 'admin'), async (req, res) => {
+router.delete('/leads/:id', requireAuth, requireRole('agent', 'admin'), agentPro, async (req, res) => {
   try {
     await db('leads').where({ id: req.params.id, agent_id: req.user.id })
       .update({ archived: true, updated_at: new Date() });
@@ -142,7 +150,7 @@ router.get('/viewings', requireAuth, requireRole('agent', 'admin'), async (req, 
 });
 
 // POST /api/crm/viewings — schedule a viewing
-router.post('/viewings', requireAuth, requireRole('agent', 'admin'), async (req, res) => {
+router.post('/viewings', requireAuth, requireRole('agent', 'admin'), agentPro, async (req, res) => {
   try {
     const { lead_id, listing_id, scheduled_at, deposit_amount = 500 } = req.body;
     if (!lead_id || !listing_id || !scheduled_at) {
@@ -161,7 +169,7 @@ router.post('/viewings', requireAuth, requireRole('agent', 'admin'), async (req,
 });
 
 // PATCH /api/crm/viewings/:id — update status (confirmed, completed, ghosted)
-router.patch('/viewings/:id', requireAuth, requireRole('agent', 'admin'), async (req, res) => {
+router.patch('/viewings/:id', requireAuth, requireRole('agent', 'admin'), agentPro, async (req, res) => {
   try {
     const { status, feedback } = req.body;
     const viewing = await db('viewings').where({ id: req.params.id, agent_id: req.user.id }).first();
@@ -296,7 +304,7 @@ router.post('/licence', requireAuth, requireRole('agent', 'admin'), async (req, 
 // ── PERFORMANCE DASHBOARD ──────────────────────────────────────────────────
 
 // GET /api/crm/performance
-router.get('/performance', requireAuth, requireRole('agent', 'admin'), async (req, res) => {
+router.get('/performance', requireAuth, requireRole('agent', 'admin'), agentPro, async (req, res) => {
   try {
     const agentId = req.user.id;
     const now = new Date();

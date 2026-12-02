@@ -87,6 +87,7 @@ import {
 } from './ui-primitives.js';
 import { escapeHtml, safeAssetUrl, safeInteger, avatarHtml } from './rendering.js';
 import { OS_stay, ORent, OBuy } from './booking-payment.js';
+import { dealDisplay, videoPlatformLabel } from './stay-deals.js';
 
 // ── Quick-view modal for a single real listing ───────────────────────────
 // Set here, read by rvOpenGallery()/rvOpenShare() below -- inline onclick=""
@@ -114,7 +115,35 @@ export function showRealListingQuickView(id){
   else photoCount.style.display='none';
 
   var priceLabel = 'KES '+Number(row.price).toLocaleString()+(row.type==='rent'?'/mo':row.type==='stay'?'/night':'');
-  document.getElementById('rv-price').textContent = priceLabel;
+  var priceEl = document.getElementById('rv-price');
+  // A running seasonal deal shows the old price struck through, the same as
+  // on the listing card; an upcoming one is announced in the note below.
+  var deal = dealDisplay(row);
+  if(deal && deal.now){
+    priceEl.innerHTML = '<s class="pp-was">KES '+deal.base.toLocaleString()+'</s> KES '+deal.rate.toLocaleString()+'/night';
+  } else {
+    priceEl.textContent = priceLabel;
+  }
+  var dealEl = document.getElementById('rv-deal');
+  if(dealEl){
+    dealEl.style.display = deal ? '' : 'none';
+    dealEl.textContent = deal ? '🏷️ '+deal.note : '';
+  }
+  // The host's videos open on the platform itself (YouTube, TikTok,
+  // Instagram, Facebook) -- never an embedded player. Only https links the
+  // server already checked are stored, and each is still passed through
+  // safeAssetUrl() before it reaches an href.
+  var videosEl = document.getElementById('rv-videos');
+  if(videosEl){
+    var videos = row.type==='stay' && Array.isArray(row.videos) ? row.videos : [];
+    var links = videos.map(function(v){
+      var href = safeAssetUrl(v.url);
+      if(!href || !/^https:\/\//i.test(href)) return '';
+      return '<a class="rv-video" href="'+escapeHtml(href)+'" target="_blank" rel="noopener noreferrer">▶ Watch on '+escapeHtml(videoPlatformLabel(v.platform))+(v.caption ? ' · '+escapeHtml(v.caption) : '')+'</a>';
+    }).filter(Boolean);
+    videosEl.style.display = links.length ? '' : 'none';
+    videosEl.innerHTML = links.join('');
+  }
   document.getElementById('rv-loc').textContent = '📍 '+(row.town||row.area||'')+(row.county?', '+row.county:'');
 
   var badgeText = row.type==='rent'?'For Rent':row.type==='land'?'Land':row.type==='stay'?'BnB & Stays':'For Sale';
