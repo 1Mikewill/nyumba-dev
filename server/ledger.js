@@ -9,9 +9,20 @@ import { db } from './db.js';
 //   net_t_plus_1   -- released by the maturity sweep, 1 day after posting
 export const HOLD_POLICY = {
   booking_payment:     'check_in',
+  // The balance of a stay booked with a deposit, when the guest pays it in
+  // the app. Held to check-in exactly like the deposit's host share.
+  booking_balance:     'check_in',
+  // Money that arrived for a stay balance nobody owed any more (already paid
+  // to the host in person, or the booking was cancelled mid-payment). It is
+  // the guest's own money, credited straight to them -- there is nothing to
+  // wait for. See applyPaymentSuccess in server/routes/mpesa.js.
+  booking_overpayment: 'immediate',
   service_payment:     'job_completed',
   rent_payment:        'net_t_plus_1',
   landlord_subscription:'immediate',
+  // An agent's or landlord's plan payment (shared/plans.js): OMARI's own
+  // revenue the moment it's paid, with nothing to wait for.
+  subscription_payment: 'immediate',
   commission:           'immediate',
   payout:               'immediate',
   refund:               'immediate',
@@ -191,4 +202,15 @@ export async function releaseMaturedHolds() {
     .where('b.check_in', '<=', db.raw('CURRENT_DATE'))
     .select('lt.*');
   for (const t of maturedStays) await releaseEntriesForSource(db, t.source_table, t.source_id, t.type);
+
+  // A balance paid in the app is posted under 'booking_balances' (see
+  // postBookingBalanceLedger in server/routes/mpesa.js) and matures on the
+  // same check-in date, with the same never-for-a-cancelled-booking rule.
+  const maturedBalances = await db('ledger_transactions as lt')
+    .join('bookings as b', 'lt.source_id', 'b.id')
+    .where({ 'lt.type': 'booking_balance', 'lt.source_table': 'booking_balances', 'lt.status': 'posted' })
+    .whereNot('b.status', 'cancelled')
+    .where('b.check_in', '<=', db.raw('CURRENT_DATE'))
+    .select('lt.*');
+  for (const t of maturedBalances) await releaseEntriesForSource(db, t.source_table, t.source_id, t.type);
 }

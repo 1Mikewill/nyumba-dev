@@ -18,7 +18,7 @@
 // (WI-22 -- the Stays page was advertising 8-10% while the ledger charged 3%).
 // Re-exported here so every existing server-side import path keeps working and
 // this file remains the server's single entry point for commission facts.
-export { DEFAULT_STAY_COMMISSION_RATE, AIRBNB_BENCHMARK_RATE } from '../shared/commission-rates.js';
+export { DEFAULT_STAY_COMMISSION_RATE, STAY_GUEST_SERVICE_FEE_RATE, AIRBNB_BENCHMARK_RATE } from '../shared/commission-rates.js';
 import { DEFAULT_STAY_COMMISSION_RATE } from '../shared/commission-rates.js';
 
 // The effective commission rate for each of `bookings`, as a Map of
@@ -60,12 +60,26 @@ export async function commissionRateByBooking(dbOrTrx, bookings) {
   return rates;
 }
 
+// What the host earned from a booking before OMARI's commission. A stay
+// priced by shared/stay-pricing.js stores its stay price separately from the
+// guest service fee, which is OMARI's and not the host's rental income. A
+// booking made before that had no separate fee: the ledger credited the host
+// a share of the whole total, so the whole total is what they earned from.
+export function bookingHostGross(b) {
+  return b.subtotal_amount != null ? Number(b.subtotal_amount) : Number(b.total_amount || 0);
+}
+
+// OMARI's commission on one booking: the amount frozen on the booking when
+// it was priced, or, for an older booking, its total at its own real rate.
+export function bookingCommission(b, rates) {
+  if (b.commission_amount != null) return Number(b.commission_amount);
+  const rate = rates?.get(b.id) ?? DEFAULT_STAY_COMMISSION_RATE;
+  return Number(b.total_amount || 0) * rate;
+}
+
 // Total commission across `bookings`, charged per booking at its own real
 // rate -- never one blended rate applied to the whole portfolio, since two
 // listings can legitimately carry different rates.
 export function totalCommission(bookings, rates) {
-  return bookings.reduce((sum, b) => {
-    const rate = rates.get(b.id) ?? DEFAULT_STAY_COMMISSION_RATE;
-    return sum + Number(b.total_amount || 0) * rate;
-  }, 0);
+  return bookings.reduce((sum, b) => sum + bookingCommission(b, rates), 0);
 }

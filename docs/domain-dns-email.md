@@ -1,6 +1,6 @@
 # Domain, DNS & Email — where things live and why
 
-**Historical snapshot, not a current DNS inventory.** The records below were last confirmed against live DNS on 2026-10-23. Hosting and DNS may have changed since then, including a possible move from Render to cPanel. Check the authoritative nameservers, DNS provider, hosting dashboard, and current records before changing anything; do not infer the live target from this snapshot. Never change mail records as a side effect of moving the website.
+**Historical snapshot, not a current DNS inventory.** The records below were last confirmed against live DNS on 2026-10-23. **Update, 2026-12-02: the possible Render-to-cPanel move flagged below is now confirmed** — the production app, its Postgres database, and a native Git Auto-Deploy connection to this repo's `main` branch were all directly observed in the FortuneDevs cPanel dashboard (`fortunedevs.com:2087`). The DNS records themselves (the CNAME targets below) were NOT re-checked at that time — confirm the actual live DNS before changing anything; do not infer it from this snapshot. Never change mail records as a side effect of moving the website.
 
 ## The four places involved
 
@@ -8,7 +8,7 @@
 |---|---|---|---|
 | Domain registration | Safaricom | `domains.safaricom.co.ke` (client area) | Owning/renewing `omariplatform.co.ke`, nameserver assignment, WHOIS contact, registrar lock |
 | DNS hosting | Cloudflare | `dash.cloudflare.com` → `omariplatform.co.ke` | The actual DNS records (A/CNAME/TXT/MX) — this is where you add or edit anything below |
-| Website hosting | Render (at the time of this snapshot) | `dashboard.render.com` | Served the OMARI app (`nyumba-zvio.onrender.com`); confirm the current host separately. |
+| Website hosting | FortuneDevs (cPanel) — confirmed 2026-12-02 | `fortunedevs.com:2087` | Serves the OMARI app (`server/index.js`, PM2-supervised, port 3000) and the production Postgres database (`omariplatform_NyumbaProd`); its own native Git Auto-Deploy auto-deploys `main` on push. Was Render (`nyumba-zvio.onrender.com`) at the time of the original DNS snapshot below — the DNS CNAME targets may still say so; re-check them before trusting this row for DNS purposes. |
 | Email hosting | Zoho Mail | `mail.zoho.com` admin console (or the Zoho mobile admin app) | Mailboxes, sending/receiving mail for `@omariplatform.co.ke` |
 
 **Why Cloudflare is in the chain at all:** the domain is registered at Safaricom, but its nameservers (`major.ns.cloudflare.com`, `ursula.ns.cloudflare.com`) point to Cloudflare, so Cloudflare — not Safaricom — is where DNS records actually get added or changed. Safaricom's own panel has no DNS/zone editor for this domain because of that.

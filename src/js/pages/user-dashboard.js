@@ -1,6 +1,7 @@
 import { escapeHtml, safeAssetUrl, safeInteger, avatarHtml } from '../rendering.js';
 import { getUnreadMessageCount } from '../messages.js';
 import { crmAuthHeaders } from '../ui-primitives.js';
+import { stayPaymentState } from '../stay-payment-state.js';
 
 export function renderUserDashboardPage() {
   const root = document.getElementById('user-dashboard');
@@ -127,21 +128,45 @@ export function renderUserDashboardPage() {
 // Deliberately mirrors bookingActions() in src/js/app.js: the dashboard must
 // never offer a Pay button on a booking the Bookings page itself would not.
 // If that predicate changes, change it in both places.
+// A stay's stage comes from stayPaymentState(), the same helper the Bookings
+// page uses, so a stay booked with a deposit shows the deposit as the amount
+// due before it's paid and the balance after.
 function isAwaitingPayment(row) {
-  return (row.type === 'stay' || row.type === 'rent')
+  if (row.type === 'stay') {
+    const stage = stayPaymentState(row).stage;
+    return stage === 'payment_due' || stage === 'deposit_due';
+  }
+  return row.type === 'rent'
     && row.payment_status !== 'paid'
     && row.status !== 'cancelled';
 }
 
+function isBalanceDue(row) {
+  return row.type === 'stay' && stayPaymentState(row).stage === 'balance_due';
+}
+
 function bookingAmountLabel(row) {
-  const amount = Number(row.total_amount);
+  let amount = Number(row.total_amount);
+  if (row.type === 'stay') {
+    const stay = stayPaymentState(row);
+    if (stay.stage === 'deposit_due' || stay.stage === 'payment_due') amount = stay.upfront;
+    else if (stay.stage === 'balance_due') amount = stay.balance;
+  }
   return Number.isFinite(amount) && amount > 0 ? `KES ${amount.toLocaleString()}` : '—';
+}
+
+function bookingAmountHeading(row, awaiting, balanceDue) {
+  if (balanceDue) return 'Balance due';
+  if (!awaiting) return 'Total';
+  return row.type === 'stay' && stayPaymentState(row).stage === 'deposit_due' ? 'Deposit due' : 'Amount due';
 }
 
 function dashboardBookingRow(row) {
   const id = safeInteger(row.id);
   if (id === null) return '';
   const awaiting = isAwaitingPayment(row);
+  const balanceDue = isBalanceDue(row);
+  const highlight = awaiting || balanceDue;
   const loc = [row.listing_town, row.listing_county].filter(Boolean).map(escapeHtml).join(', ');
   const meta = [escapeHtml(row.reference || ''), loc ? `📍 ${loc}` : ''].filter(Boolean).join(' · ');
   // Status is deliberately NOT shown here. The one-word status pill is being
@@ -149,18 +174,22 @@ function dashboardBookingRow(row) {
   // panel stays strictly about payment state so it doesn't have to be
   // revisited (or conflict) when that lands.
   return `
-    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:14px;flex-wrap:wrap;padding:14px;border:1px solid ${awaiting ? '#E9C46A' : 'var(--bdr)'};background:${awaiting ? 'rgba(233,196,106,.10)' : 'var(--sur2)'};border-radius:12px;margin-bottom:10px;">
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:14px;flex-wrap:wrap;padding:14px;border:1px solid ${highlight ? '#E9C46A' : 'var(--bdr)'};background:${highlight ? 'rgba(233,196,106,.10)' : 'var(--sur2)'};border-radius:12px;margin-bottom:10px;">
       <div style="min-width:0;flex:1;">
         <div style="font-size:13.5px;font-weight:600;color:var(--dark);">${escapeHtml(row.listing_title || 'Booking')}</div>
         <div style="font-size:11.5px;color:var(--stone);margin-top:3px;">${meta}</div>
       </div>
       <div style="text-align:right;">
-        <div style="font-size:10.5px;color:var(--stone);text-transform:uppercase;letter-spacing:.07em;">${awaiting ? 'Amount due' : 'Total'}</div>
+        <div style="font-size:10.5px;color:var(--stone);text-transform:uppercase;letter-spacing:.07em;">${bookingAmountHeading(row, awaiting, balanceDue)}</div>
         <div class="pp" style="font-size:14px;font-weight:700;color:var(--dark);">${bookingAmountLabel(row)}</div>
-        ${row.payment_status === 'paid' ? '<div style="font-size:10.5px;color:#2A9D8F;font-weight:600;margin-top:2px;">✓ Paid</div>' : ''}
+        ${row.payment_status === 'paid' ? `<div style="font-size:10.5px;color:#2A9D8F;font-weight:600;margin-top:2px;">✓ ${balanceDue ? 'Deposit paid' : 'Paid'}</div>` : ''}
       </div>
       ${awaiting ? `<div style="flex-basis:100%;">
         <button class="btn bp" style="font-size:12px;" data-pay-booking="${id}" onclick="resumeStkPayment(${id}, window.refreshUserDashboardBookings)">Pay via M-Pesa</button>
+      </div>` : ''}
+      ${balanceDue ? `<div style="flex-basis:100%;">
+        <button class="btn bp" style="font-size:12px;" data-pay-balance="${id}" onclick="resumeBalancePayment(${id}, window.refreshUserDashboardBookings)">Pay balance via M-Pesa</button>
+        <span style="font-size:11.5px;color:var(--stone);margin-left:8px;">or pay your host at check-in</span>
       </div>` : ''}
     </div>`;
 }

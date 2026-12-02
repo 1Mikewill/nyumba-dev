@@ -1,6 +1,8 @@
 import { Router } from 'express';
 import { db } from '../db.js';
 import { reportError } from '../errors.js';
+import { getFreeUntil } from '../billing.js';
+import { nairobiDateString } from '../../shared/stay-pricing.js';
 
 const router = Router();
 
@@ -177,6 +179,17 @@ router.get('/card-photos', async (req, res) => {
     res.set('Cache-Control', 'public, max-age=60');
     res.json({ listings, providers });
   } catch (err) { reportError(err, { route: 'GET /api/platform/card-photos', userId: req.user?.id }); res.status(500).json({ error: err.message }); }
+});
+
+// GET /api/platform/free-period — public. The launch free period's last day
+// (inclusive) and whether it's still running, so any page can tell people
+// when OMARI starts charging. null when there is no free period.
+router.get('/free-period', async (_req, res) => {
+  try {
+    const freeUntil = await getFreeUntil(db);
+    const today = nairobiDateString();
+    res.json({ free_until: freeUntil, active: !!freeUntil && today <= freeUntil, today });
+  } catch (err) { reportError(err, { route: 'GET /api/platform/free-period' }); res.status(500).json({ error: err.message }); }
 });
 
 export default router;

@@ -1,6 +1,8 @@
 import knex from 'knex';
 import crypto from 'crypto';
 import { DEFAULT_STAY_COMMISSION_RATE } from './commissionRates.js';
+import { freePeriodEnd } from '../shared/plans.js';
+import { nairobiDateString } from '../shared/stay-pricing.js';
 
 const DATABASE_URL = process.env.DATABASE_URL;
 if (!DATABASE_URL) {
@@ -134,6 +136,50 @@ export async function initDB() {
     await db.schema.alterTable('bookings', t => {
       t.decimal('deposit_amount', 14, 2);
       t.decimal('agency_fee_amount', 14, 2);
+    });
+  }
+
+  // A stay booking's price, frozen when the booking is made
+  // (shared/stay-pricing.js): the stay price, OMARI's guest service fee and
+  // host commission with the rates they were worked out at, and, when the
+  // host lets guests book with a deposit, the part paid up front and the
+  // balance due at check-in. The ledger splits each payment from these stored
+  // figures rather than re-deriving them, so a later rate change can never
+  // alter what a guest was charged or what a host was told they'd earn.
+  // All null on bookings made before this existed; those keep the old split
+  // in server/routes/mpesa.js. upfront_amount is deliberately not
+  // deposit_amount: that column already means a rent booking's security
+  // deposit, a different thing that is only part of what a renter pays.
+  if (await has('bookings') && !await db.schema.hasColumn('bookings', 'subtotal_amount')) {
+    await db.schema.alterTable('bookings', t => {
+      t.decimal('subtotal_amount', 14, 2);
+      t.decimal('service_fee_amount', 14, 2);
+      t.decimal('service_fee_rate', 5, 3);
+      t.decimal('commission_amount', 14, 2);
+      t.decimal('commission_rate', 5, 3);
+      t.integer('deposit_percent');
+      t.decimal('upfront_amount', 14, 2);
+      t.decimal('balance_amount', 14, 2);
+      // none: nothing left after the deposit (paid in full up front)
+      // due: owed, payable in the app or to the host at check-in
+      // paid: paid in the app, through OMARI
+      // paid_to_host: paid to the host directly; the host marked it received
+      t.string('balance_status', 16);
+      t.timestamp('balance_paid_at');
+      t.string('balance_mpesa_ref');
+      t.integer('balance_marked_by');
+    });
+  }
+
+  // What seasonal deals took off a stay (shared/stay-pricing.js), frozen on
+  // the booking with the deals' names, so the guest's receipt and the host's
+  // bookings list can say where the discount came from even after the deal
+  // itself is edited or deleted. subtotal_amount is already the discounted
+  // stay price; this is the saving on top of it.
+  if (await has('bookings') && !await db.schema.hasColumn('bookings', 'discount_amount')) {
+    await db.schema.alterTable('bookings', t => {
+      t.decimal('discount_amount', 14, 2);
+      t.string('deal_summary', 200);
     });
   }
 
@@ -851,6 +897,77 @@ export async function initExtendedDB() {
     t.timestamps(true, true);
   });
 
+  // A host's seasonal deals (shared/stay-pricing.js): a named discount for
+  // every night between starts_on and ends_on, inclusive -- a percentage off
+  // the nightly rate, or a lower nightly price. listing_id null means every
+  // stay the host lists (percentage deals only: one fixed price can't fit
+  // listings at different rates). Shown publicly with the old price struck
+  // through, and applied night by night when a stay is booked.
+  if (!await has('stay_deals')) await db.schema.createTable('stay_deals', t => {
+    t.increments('id');
+    t.integer('host_id').notNullable().references('id').inTable('users').onDelete('CASCADE');
+    t.integer('listing_id').references('id').inTable('listings').onDelete('CASCADE');
+    t.string('name', 60).notNullable();
+    t.date('starts_on').notNullable();
+    t.date('ends_on').notNullable();
+    t.string('discount_type', 10).notNullable(); // percent | price
+    t.integer('percent_off');
+    t.decimal('deal_price', 12, 2);
+    t.timestamps(true, true);
+    t.index(['listing_id', 'ends_on']);
+    t.index(['host_id', 'ends_on']);
+  });
+
+  // Links to videos a host posted of a stay on YouTube, TikTok, Instagram or
+  // Facebook, shown on the listing as links that open on that platform --
+  // never uploads or an embedded player, same reasoning as the provider
+  // portfolio (server/routes/provider-portfolio.js).
+  if (!await has('listing_videos')) await db.schema.createTable('listing_videos', t => {
+    t.increments('id');
+    t.integer('listing_id').notNullable().references('id').inTable('listings').onDelete('CASCADE');
+    t.string('url', 600).notNullable();
+    t.string('platform', 20).notNullable();
+    t.string('caption', 120);
+    t.timestamps(true, true);
+    t.unique(['listing_id', 'url']);
+  });
+
+  // How much a host's guests pay to book (shared/stay-pricing.js). One row per
+  // host, read when a stay booking is created and frozen onto that booking,
+  // so changing it never touches bookings already made. No row means the
+  // default: full payment up front, exactly as before deposits existed.
+  if (!await has('host_booking_settings')) {
+    await db.schema.createTable('host_booking_settings', t => {
+      t.increments('id');
+      t.integer('host_id').notNullable().unique().references('id').inTable('users').onDelete('CASCADE');
+      t.integer('deposit_percent').notNullable().defaultTo(100);
+      t.timestamps(true, true);
+    });
+    // The December 2026 fee change moved the standard stay commission from 3%
+    // to 4% (shared/commission-rates.js). Listings still on the old standard
+    // rate move with it; a listing an admin set to any other rate keeps its
+    // own. It lives in the block that creates this table so it runs exactly
+    // once per database and can never undo a rate someone later sets to 3%
+    // on purpose.
+    await db('stays_listings').where('direct_booking_rate', 0.03)
+      .update({ direct_booking_rate: DEFAULT_STAY_COMMISSION_RATE, updated_at: new Date() });
+  }
+
+  // createTable above only sets the column default on a brand-new database;
+  // an existing one keeps whatever default it was created with. Re-pointed
+  // here whenever it differs, so a newly configured stay listing always
+  // starts on the current standard rate.
+  {
+    const { rows } = await db.raw(`
+      SELECT column_default FROM information_schema.columns
+      WHERE table_schema = current_schema() AND table_name = 'stays_listings' AND column_name = 'direct_booking_rate'
+    `);
+    const current = rows[0] ? Number(String(rows[0].column_default ?? '').replace(/[^0-9.]/g, '')) : null;
+    if (rows[0] && current !== DEFAULT_STAY_COMMISSION_RATE) {
+      await db.raw('ALTER TABLE stays_listings ALTER COLUMN direct_booking_rate SET DEFAULT ' + Number(DEFAULT_STAY_COMMISSION_RATE));
+    }
+  }
+
   // Corporate accounts for stays
   if (!await has('corporate_accounts')) await db.schema.createTable('corporate_accounts', t => {
     t.increments('id');
@@ -1165,7 +1282,7 @@ export async function initExtendedDB() {
   if (!await has('ledger_transactions')) await db.schema.createTable('ledger_transactions', t => {
     t.increments('id');
     t.string('reference').unique().notNullable();
-    t.string('type').notNullable(); // booking_payment | service_payment | rent_payment | landlord_subscription | commission | payout | refund | refund_payable
+    t.string('type').notNullable(); // booking_payment | booking_balance | booking_overpayment | service_payment | rent_payment | landlord_subscription | subscription_payment | commission | payout | refund | refund_payable
     t.string('source_table');
     t.integer('source_id');
     t.decimal('amount', 14, 2).notNullable();
@@ -1262,6 +1379,74 @@ export async function initExtendedDB() {
     t.string('mpesa_ref');
     t.timestamps(true, true);
     t.unique(['subscription_id', 'period']);
+  });
+
+  // ── Subscriptions: December 2026 pricing (shared/plans.js) ────────────────
+  // Platform-wide settings an admin can change without a deploy. The first is
+  // free_until: the last day of the launch free period, during which agents
+  // and landlords pay nothing for their plans (server/billing.js). Stay fees
+  // are not part of it.
+  if (!await has('platform_settings')) await db.schema.createTable('platform_settings', t => {
+    t.string('key').primary();
+    t.text('value');
+    t.integer('updated_by');
+    t.timestamps(true, true);
+  });
+  // Seeded once, by the first boot that has this table: two months from the
+  // day this pricing goes live, not from the day the code was written. Never
+  // overwrites a date already there (an admin may have moved it). Skipped in
+  // tests, which set the period themselves when they need one, so every other
+  // test sees standard pricing.
+  if (process.env.NODE_ENV !== 'test') {
+    await db('platform_settings')
+      .insert({ key: 'free_until', value: freePeriodEnd(nairobiDateString()) })
+      .onConflict('key').ignore();
+  }
+
+  // One row per agent or landlord who has ever paid. paid_through is the last
+  // day their payments cover; the free period and their trial are worked out
+  // from platform_settings and users.created_at, so nobody needs a row just
+  // to be on a trial.
+  if (!await has('subscriptions')) await db.schema.createTable('subscriptions', t => {
+    t.increments('id');
+    t.integer('user_id').notNullable().unique().references('id').inTable('users').onDelete('CASCADE');
+    t.string('plan', 20).notNullable(); // agent_pro | landlord
+    t.date('paid_through');
+    t.string('billing_interval', 10); // month | year
+    t.timestamps(true, true);
+  });
+
+  // One row per payment an agent or landlord starts from their dashboard,
+  // charged by STK push through /api/mpesa/stk (source subscription_payments).
+  // The amount is fixed by the server when the row is made; the period it
+  // buys is fixed when the payment succeeds, from whatever is covered then, so
+  // two payments always buy two periods.
+  if (!await has('subscription_payments')) await db.schema.createTable('subscription_payments', t => {
+    t.increments('id');
+    t.integer('user_id').notNullable().references('id').inTable('users').onDelete('CASCADE');
+    t.string('plan', 20).notNullable();
+    t.string('billing_interval', 10).notNullable();
+    t.integer('units'); // landlords: billable units when the payment was started
+    t.decimal('amount', 12, 2).notNullable();
+    t.string('status', 16).notNullable().defaultTo('pending'); // pending | paid | failed
+    t.date('period_start');
+    t.date('period_end');
+    t.string('mpesa_ref');
+    t.timestamp('paid_at');
+    t.timestamps(true, true);
+    t.index(['user_id', 'status']);
+  });
+
+  // Every Property Request an agent has claimed, kept even after they release
+  // it, so a free agent's 3 replies a month can't be stretched by claiming,
+  // reading the requester's number and releasing again.
+  if (!await has('agent_request_claims')) await db.schema.createTable('agent_request_claims', t => {
+    t.increments('id');
+    t.integer('agent_id').notNullable();
+    t.integer('request_id').notNullable();
+    t.timestamp('claimed_at').notNullable().defaultTo(db.fn.now());
+    t.unique(['agent_id', 'request_id']);
+    t.index(['agent_id', 'claimed_at']);
   });
 
   // Seed the two singleton non-user accounts exactly once, idempotently.

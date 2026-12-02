@@ -37,7 +37,7 @@ import { ensureGoogleMapsLoaded } from './maps-loader.js';
 import {
   OBuy, startBuyBooking, ORent, startRentBooking, submitPropertyEnquiry,
   OS_stay, calcBookStay, startStayBooking,
-  startStkPayment as bpStartStkPayment, retryStkQuery, resumeStkPayment,
+  startStkPayment as bpStartStkPayment, retryStkQuery, resumeStkPayment, resumeBalancePayment,
   openCancelModal, renderBookings, confirmCancelBooking,
   getActiveBooking, setActiveBooking,
 } from './booking-payment.js';
@@ -56,6 +56,7 @@ window.calcBookStay = calcBookStay;
 window.startStayBooking = startStayBooking;
 window.retryStkQuery = retryStkQuery;
 window.resumeStkPayment = resumeStkPayment;
+window.resumeBalancePayment = resumeBalancePayment;
 window.openCancelModal = openCancelModal;
 window.renderBookings = renderBookings;
 window.confirmCancelBooking = confirmCancelBooking;
@@ -297,6 +298,7 @@ import {
   startRequestConversation, startAgentConversation, resetMessagesSession,
 } from './messages.js';
 import { watchMessageBadge } from './message-badge.js';
+import { dealDisplay } from './stay-deals.js';
 
 // UI utility modals and widgets (WI-26 extraction out of this file -- see
 // ui-utility.js's own header comment for the full rationale, including the
@@ -975,6 +977,16 @@ function realPropCard(row){
   };
   var loc = (row.town||row.area||'') + (row.county ? ', '+row.county : '');
   var priceLabel = 'KES '+Number(row.price).toLocaleString()+(row.type==='rent'?'<span>/mo</span>':row.type==='stay'?'<span>/night</span>':'');
+  // A host's seasonal deal (server/stayExtras.js): the old price struck
+  // through while it runs, and a ribbon plus a dated note either way, so a
+  // holiday deal can be advertised before the holiday. The deal's name is
+  // the host's own text, escaped like every other field here.
+  var deal = dealDisplay(row);
+  if(deal && deal.now){
+    priceLabel = '<s class="pp-was">KES '+deal.base.toLocaleString()+'</s> KES '+deal.rate.toLocaleString()+'<span>/night</span>';
+  }
+  var dealNoteHtml = deal ? '<div class="pdeal-note">🏷️ '+escapeHtml(deal.note)+'</div>' : '';
+  var hasVideo = row.type==='stay' && Array.isArray(row.videos) && row.videos.length > 0;
   // weekly_rate/monthly_rate only ever come from GET /api/stays/ext/listings
   // (the medium/long-term stays feed) -- absent for every other card, so
   // this is a no-op everywhere else. The nightly price above stays the
@@ -1004,6 +1016,8 @@ function realPropCard(row){
       +(row.cover_photo ? '<img src="'+row.cover_photo+'" style="width:100%;height:100%;object-fit:cover;" alt="">' : '🏠')
       +'<div class="plbl">'+(row.town||row.area||row.county||'')+'</div>'
       +'<div class="pbdg '+badgeClass+'">'+badgeText+'</div>'
+      +(deal ? '<div class="pdeal">'+escapeHtml(deal.ribbon)+'</div>' : '')
+      +(hasVideo ? '<div class="pvid" onclick="event.stopPropagation();showRealListingQuickView('+row.id+')" title="Watch the host\'s video">▶ Video</div>' : '')
       +'<div class="pfv" id="rfv-'+row.id+'" onclick="event.stopPropagation();toggleSavedListing('+row.id+')">'+(SAVED_LISTING_IDS.has(row.id)?'♥':'♡')+'</div>'
       +'<div class="pgal">'
         +'<div class="pgal-btn" onclick="event.stopPropagation();openRealPropertyGallery('+row.id+',0)" title="Photo Tour">🏠</div>'
@@ -1015,6 +1029,7 @@ function realPropCard(row){
       +'<div class="pn">'+row.title+(row.verification_tier === 'verified' ? ' <span style="background:#2A9D8F;color:#fff;border-radius:10px;padding:1px 8px;font-size:10.5px;">✓ VERIFIED</span>' : '')+'</div>'
       +'<div class="plc">📍 '+loc+'</div>'
       +'<div class="pp">'+priceLabel+'</div>'
+      +dealNoteHtml
       +stayRatesHtml
       +'<div class="ps">'+specs+'</div>'
       +'<div class="pf">'
@@ -2667,6 +2682,10 @@ var NOTIF_ICONS = {
   rent_payment_received:        {ic:'ni-match', icon:'💰'},
   maintenance_request:          {ic:'ni-alert', icon:'🔧'},
   new_booking_received:         {ic:'ni-book',  icon:'📅'},
+  booking_balance_paid:         {ic:'ni-book',  icon:'💳'},
+  booking_balance_received:     {ic:'ni-book',  icon:'💳'},
+  booking_balance_overpaid:     {ic:'ni-alert', icon:'💳'},
+  plan_payment:                 {ic:'ni-match', icon:'✅'},
   property_request:             {ic:'ni-match', icon:'🏘️'},
 };
 

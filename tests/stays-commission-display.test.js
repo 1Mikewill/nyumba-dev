@@ -38,7 +38,8 @@ describe('commission constants are shared, not duplicated (WI-22)', () => {
   });
 
   it('the shared module matches what the ledger actually charges', () => {
-    expect(DEFAULT_STAY_COMMISSION_RATE).toBe(0.03);
+    // 4% since the December 2026 fee change (3% before it).
+    expect(DEFAULT_STAY_COMMISSION_RATE).toBe(0.04);
   });
 
   it('the shared module has no imports, so it is safe in a browser bundle', () => {

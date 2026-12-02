@@ -95,14 +95,14 @@ test.describe('homepage cards show real listing and provider photos', () => {
     await expect(page.locator('[data-card-photos="rent"] .cc-photo-frame')).toHaveCount(0);
     await expect(page.locator('[data-card-photos="rent"] img.cc-photo-img')).toHaveAttribute('src', '/category-rent.jpg');
 
-    // One category has a provider photo, so all six service cards switch to
-    // the photo layout; the ones without photos keep their icon in the slot.
+    // One category has a provider photo, so only that service card upgrades
+    // to the live rotating photo; the rest keep their own stock photo.
     const repairs = page.locator('[data-service-category="Repairs & Installations"] .cc-photo-frame');
     await repairs.scrollIntoViewIfNeeded();
     await expect(repairs).toHaveAttribute('data-photo', PRO, { timeout: 10000 });
-    await expect(page.locator('[data-service-category] .cc-photo-frame')).toHaveCount(6);
-    await expect(page.locator('[data-service-category="Security"] .cc-svc-icon')).toHaveText('📷');
-    await expect(page.locator('[data-service-category="Security"] .cc-photo-img.on')).toHaveCount(0);
+    await expect(page.locator('[data-service-category] .cc-photo-frame')).toHaveCount(1);
+    await expect(page.locator('[data-service-category="Security"] .cc-photo-frame')).toHaveCount(0);
+    await expect(page.locator('[data-service-category="Security"] img.cc-photo-img')).toHaveAttribute('src', '/category-security.jpg');
   });
 
   test('with no photos anywhere, the cards stay exactly as they were', async ({ page }) => {
@@ -118,6 +118,6 @@ test.describe('homepage cards show real listing and provider photos', () => {
 
     await expect(page.locator('#home .cc-photo-frame')).toHaveCount(0);
     await expect(page.locator('[data-card-photos="land"] img.cc-photo-img')).toHaveAttribute('src', '/category-land.jpg');
-    await expect(page.locator('[data-service-category="Security"] .ci')).toHaveText('📷');
+    await expect(page.locator('[data-service-category="Security"] img.cc-photo-img')).toHaveAttribute('src', '/category-security.jpg');
   });
 });
