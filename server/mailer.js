@@ -51,9 +51,9 @@ const RETRY_DELAY_MS = 2000;
 
 function sleep(ms) { return new Promise(resolve => setTimeout(resolve, ms)); }
 
-export async function sendMail({ to, subject, text, html, attachments, replyTo }) {
+export async function sendMail({ to, subject, text, html, attachments, replyTo, logDevContent = true }) {
   if (!transporter) {
-    console.log(`\n📧 [DEV EMAIL — SMTP not configured] To: ${to}\nSubject: ${subject}\n${text}\n`);
+    if (logDevContent) console.log(`\n📧 [DEV EMAIL — SMTP not configured] To: ${to}\nSubject: ${subject}\n${text}\n`);
     return { devMode: true };
   }
   const message = {

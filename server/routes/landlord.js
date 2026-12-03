@@ -2,6 +2,7 @@ import { Router } from 'express';
 import multer from 'multer';
 import path from 'path';
 import fs from 'fs';
+import rateLimit from 'express-rate-limit';
 import { fileURLToPath } from 'url';
 import { db } from '../db.js';
 import { planForUser } from '../billing.js';
@@ -13,7 +14,9 @@ import { getNotificationPreferences, setNotificationPreferences, LANDLORD_PREFER
 import { reportError } from '../errors.js';
 import { addRentBalances, rentPaymentReference } from '../rentPayments.js';
 import { sendMail } from '../mailer.js';
+import { notifyUser } from '../notify.js';
 import { cleanTenantEmail, dateOnly, nairobiDate } from '../tenantMessaging.js';
+import { createTenantInvite, sendTenantInviteEmail } from '../tenantInvites.js';
 
 const router = Router();
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -162,6 +165,60 @@ router.delete('/tenants/:id', async (req, res) => {
     await logLandlordActivity(db, req.user.id, 'tenant_ended', { tenant_id: tenant.id, name: tenant.name, listing_id: tenant.listing_id });
     res.json({ message: 'Tenant marked as ended' });
   } catch (err) { reportError(err, { route: 'DELETE /api/landlord/tenants/:id', userId: req.user.id }); res.status(500).json({ error: err.message }); }
+});
+
+// Lower-frequency, higher-stakes than a routine tenant message (it's what
+// unlocks in-app delivery for that tenant), so its own tighter bucket
+// rather than reusing tenant-messages.js's 60/15min sendLimit.
+const inviteLimit = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  limit: Number(process.env.TENANT_INVITE_RATE_LIMIT_MAX) || 20,
+  keyGenerator: req => String(req.user.id),
+  message: { error: 'Too many invites sent. Please try again later.' },
+});
+
+// POST /api/landlord/tenants/:id/invite -- emails the tenant a one-time
+// link to connect their own OMARI account to this record (see
+// server/tenantInvites.js). Sending a new one invalidates any unclaimed
+// invite already out for this tenant.
+router.post('/tenants/:id/invite', inviteLimit, async (req, res) => {
+  try {
+    const prepared = await db.transaction(async trx => {
+      const tenant = await trx('tenants').where({ id: req.params.id, landlord_id: req.user.id }).forUpdate().first();
+      if (!tenant) return { status: 404, error: 'Tenant not found' };
+      if (!tenant.email) return { status: 400, error: 'Add an email for this tenant before inviting them' };
+      if (tenant.linked_user_id) return { status: 409, error: 'This tenant is already connected to an OMARI account' };
+      const rawToken = await createTenantInvite({ tenantId: tenant.id, landlordId: req.user.id, email: tenant.email }, trx);
+      return { tenant, rawToken };
+    });
+    if (prepared.error) return res.status(prepared.status).json({ error: prepared.error });
+    const { tenant, rawToken } = prepared;
+    const [landlord, listing] = await Promise.all([
+      db('users').where({ id: req.user.id }).select('name').first(),
+      db('listings').where({ id: tenant.listing_id }).select('title').first(),
+    ]);
+    const delivery = await sendTenantInviteEmail({ landlord, tenant, property: listing?.title, rawToken });
+    if (delivery?.devMode) return res.status(503).json({ error: 'Email is not configured; the invite was not sent.' });
+    await logLandlordActivity(db, req.user.id, 'tenant_invited', { tenant_id: tenant.id, name: tenant.name, listing_id: tenant.listing_id });
+    res.status(201).json({ message: 'Invite sent' });
+  } catch (err) { reportError(err, { route: 'POST /api/landlord/tenants/:id/invite', userId: req.user.id }); res.status(500).json({ error: err.message }); }
+});
+
+// POST /api/landlord/tenants/:id/unlink -- disconnects the tenant's OMARI
+// account from this record (e.g. they moved out). Does not touch the
+// tenant_invites history; a fresh invite can be sent to re-link afterward.
+router.post('/tenants/:id/unlink', async (req, res) => {
+  try {
+    const tenant = await db('tenants').where({ id: req.params.id, landlord_id: req.user.id }).first();
+    if (!tenant) return res.status(404).json({ error: 'Tenant not found' });
+    if (!tenant.linked_user_id) return res.status(409).json({ error: 'This tenant is not connected to an OMARI account' });
+    await db.transaction(async trx => {
+      await trx('tenants').where({ id: tenant.id }).update({ linked_user_id: null, updated_at: new Date() });
+      await trx('tenant_document_shares').where({ tenant_id: tenant.id }).delete();
+    });
+    await logLandlordActivity(db, req.user.id, 'tenant_unlinked', { tenant_id: tenant.id, name: tenant.name, listing_id: tenant.listing_id });
+    res.json({ message: 'Unlinked' });
+  } catch (err) { reportError(err, { route: 'POST /api/landlord/tenants/:id/unlink', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 // ── RENT COLLECTION ───────────────────────────────────────────────────────────
@@ -583,6 +640,21 @@ router.post('/documents/:id/send', async (req, res) => {
       });
     }
 
+    if (tenants.length) {
+      await db('tenant_document_shares')
+        .insert(tenants.map(tenant => ({ document_id: doc.id, tenant_id: tenant.id })))
+        .onConflict(['document_id', 'tenant_id']).ignore();
+      const users = [...new Set(tenants.map(tenant => tenant.linked_user_id).filter(Boolean))];
+      for (const userId of users) {
+        try {
+          await notifyUser(db, { userId, type: 'tenant_documents_available',
+            text: 'Your landlord shared a document with you', link: 'my-tenancy' });
+        } catch (err) {
+          reportError(err, { route: 'landlord document share notification', userId });
+        }
+      }
+    }
+
     let sent = 0, devMode = 0, failed = 0;
     for (const tenant of recipients) {
       try {
@@ -607,7 +679,7 @@ router.post('/documents/:id/send', async (req, res) => {
       document_id: doc.id, filename: doc.filename, scope, listing_id: scope === 'listing' ? Number(listing_id) : null,
       sent, skipped, failed, dev_mode: devMode,
     });
-    res.json({ sent, skipped, failed, devMode });
+    res.json({ sent, skipped, failed, devMode, shared: tenants.length });
   } catch (err) { reportError(err, { route: 'POST /api/landlord/documents/:id/send', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 

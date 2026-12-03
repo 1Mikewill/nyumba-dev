@@ -1,4 +1,4 @@
-import { escapeHtml, safeAssetUrl, safeInteger, avatarHtml } from '../rendering.js';
+import { escapeHtml, escapeInlineHandlerValue, safeAssetUrl, safeInteger, avatarHtml } from '../rendering.js';
 import { getUnreadMessageCount } from '../messages.js';
 import { crmAuthHeaders } from '../ui-primitives.js';
 import { stayPaymentState } from '../stay-payment-state.js';
@@ -28,6 +28,13 @@ export function renderUserDashboardPage() {
       <!-- The signed-in user's own live state comes first, above the browse
            content. Filled by loadUserDashboardBookings() below. -->
       <div id="user-dashboard-bookings" style="margin-bottom:24px;"></div>
+
+      <!-- Only appears once this user has actually accepted a landlord's
+           invite (tenants.linked_user_id) and that landlord has shared at
+           least one document -- stays empty/hidden for every other buyer,
+           unlike the bookings panel above which always shows something.
+           Filled by loadUserDashboardDocuments() below. -->
+      <div id="user-dashboard-documents"></div>
 
       <!-- auto-fit/minmax instead of a fixed column count: collapses to
            fewer columns on a narrow phone with no separate breakpoint
@@ -115,6 +122,7 @@ export function renderUserDashboardPage() {
   if (typeof renderRecentlyViewed === 'function') renderRecentlyViewed();
 
   loadUserDashboardBookings();
+  loadUserDashboardDocuments();
   loadFeaturedListings();
   loadDashboardActivityCounts();
 }
@@ -262,6 +270,63 @@ async function loadUserDashboardBookings() {
 // moment an M-Pesa payment actually confirms, rather than leaving a just-paid
 // booking still showing "Amount due" until the next navigation.
 window.refreshUserDashboardBookings = loadUserDashboardBookings;
+
+// Documents a landlord has shared, once this account is linked to a tenant
+// record (server/routes/my-tenancy.js) -- list and download only, no
+// preview. Stays empty/hidden rather than showing an empty-state card: most
+// buyers are never a linked tenant at all.
+export async function loadUserDashboardDocuments(rootId = 'user-dashboard-documents', showEmpty = false) {
+  const root = document.getElementById(rootId);
+  if (!root) return;
+  const token = localStorage.getItem('omari_token');
+  if (!token) { root.innerHTML = ''; return; }
+
+  let rows = [];
+  try {
+    const res = await fetch('/api/my-tenancy/documents', { headers: { Authorization: `Bearer ${token}` } });
+    if (!res.ok) throw new Error(`Request failed: ${res.status}`);
+    rows = await res.json();
+  } catch (err) {
+    console.error('Failed to load shared documents:', err);
+    root.textContent = 'Unable to load shared documents. Please try again.';
+    return;
+  }
+  if (!Array.isArray(rows)) {
+    console.error('Invalid shared documents response');
+    root.textContent = 'Unable to load shared documents. Please try again.';
+    return;
+  }
+  if (!rows.length) { root.textContent = showEmpty ? 'No documents have been shared with you yet.' : ''; return; }
+
+  root.innerHTML = `
+    <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:var(--rl);padding:20px;margin-bottom:24px;">
+      <div style="font-size:13px;font-weight:700;color:var(--stone);text-transform:uppercase;letter-spacing:.05em;margin-bottom:14px;">Shared with you</div>
+      ${rows.map(doc => `
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--bdr);">
+          <div style="min-width:0;">
+            <div style="font-size:13.5px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(doc.filename)}</div>
+            <div style="font-size:11.5px;color:var(--stone);">${escapeHtml(doc.category || 'Document')}</div>
+          </div>
+          <button class="btn bg" style="font-size:12px;flex-shrink:0;" onclick="downloadMyTenancyDocument(${safeInteger(doc.id)}, ${escapeInlineHandlerValue(doc.filename)})">Download</button>
+        </div>
+      `).join('')}
+    </div>`;
+}
+
+window.downloadMyTenancyDocument = async function(id, filename) {
+  try {
+    const res = await fetch('/api/my-tenancy/documents/' + id + '/file', {
+      headers: { Authorization: `Bearer ${localStorage.getItem('omari_token')}` },
+    });
+    if (!res.ok) { alert('Unable to download this document.'); return; }
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = filename;
+    document.body.appendChild(a); a.click(); a.remove();
+    URL.revokeObjectURL(url);
+  } catch (err) { console.error(err); alert('Unable to download — check your connection.'); }
+};
 
 // "My Activity" consolidation (moved out of the mobile nav menu and onto
 // this dashboard, as its own cards): open Property Requests count and

@@ -9,6 +9,8 @@ import './search.js'; // exposes window.doSearch/window.runGlobalSearch for the 
 // itself and registers its own popstate listener + deferred bootstrap
 // dispatch; nothing here needs a named import from it.
 import './router.js';
+import { handleClaimInvite } from './tenant-invite.js';
+window.handleClaimInvite = handleClaimInvite;
 import { renderUserDashboardPage } from './pages/user-dashboard.js';
 import { renderAgentDashboardPage } from './pages/agent-dashboard.js';
 import { renderProviderDashboardPage, loadProviderDashboardData, pdLoadBalance } from './pages/provider-dashboard.js';
@@ -146,6 +148,7 @@ import {
   ldpOpenThread, ldpCloseMobileThread, ldpSendMsg,
   ldpMsgSetTab, ldpOpenTenantThread, ldpUseTemplate, ldpLoadReminder, ldpCancelReminder,
   ldpSendTenantVia, ldpResendVia, ldpStartEmailEdit, ldpCancelEmailEdit, ldpSaveTenantEmail,
+  ldpInviteTenant, ldpUnlinkTenant,
   ldpOpenBroadcast, ldpCloseBroadcast, ldpBroadcastScopeChanged, ldpBroadcastWhatsApp,
   ldpMessageTenant, ldpRemindTenant, ldpToggleAutoRemind, ldpRemindAllUnpaid, ldpDismissRemindResult, ldpAutosizeInput,
   resetLandlordPortalCaches, getLandlordAIContext, refreshLandlordListings, ldpLoadBalance,
@@ -203,6 +206,8 @@ window.ldpResendVia = ldpResendVia;
 window.ldpStartEmailEdit = ldpStartEmailEdit;
 window.ldpCancelEmailEdit = ldpCancelEmailEdit;
 window.ldpSaveTenantEmail = ldpSaveTenantEmail;
+window.ldpInviteTenant = ldpInviteTenant;
+window.ldpUnlinkTenant = ldpUnlinkTenant;
 window.ldpOpenBroadcast = ldpOpenBroadcast;
 window.ldpCloseBroadcast = ldpCloseBroadcast;
 window.ldpBroadcastScopeChanged = ldpBroadcastScopeChanged;

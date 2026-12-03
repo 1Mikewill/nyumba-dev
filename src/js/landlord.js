@@ -1480,7 +1480,7 @@ export async function ldpSendDocumentToTenants(id) {
   if (!sel) return;
   var v = sel.value;
   var label = v === 'all' ? 'ALL your tenants' : ('the tenants of "'+sel.options[sel.selectedIndex].text+'"');
-  if (!confirm('Send this document to '+label+'? This emails everyone with an email on file right now.')) return;
+  if (!confirm('Send this document to '+label+'? This emails everyone with an email on file and shares it with their connected OMARI accounts.')) return;
   var body = v === 'all' ? { scope: 'all' } : { scope: 'listing', listing_id: Number(v) };
   // Locks the button for the duration of the request -- a slow mail server
   // means this can take a while, and a double-click/double-tap must not
@@ -1502,6 +1502,7 @@ export async function ldpSendDocumentToTenants(id) {
     if (data.skipped) parts.push(data.skipped+' skipped (no email on file or duplicate)');
     if (data.failed) parts.push(data.failed+' failed to send');
     if (data.devMode) parts.push(data.devMode+' logged only — no real email is configured on this server');
+    if (data.shared) parts.push('Shared for '+data.shared+' tenant'+(data.shared===1?'':'s')+' to view after connecting');
     ldpToast(parts.length ? parts.join(' · ') : 'No tenants matched');
     LDP_SEND_DOC_ID = null;
     const docsRes = await fetch('/api/landlord/documents', { headers: crmAuthHeaders() });
@@ -1719,7 +1720,7 @@ function ldpCurrentTenants() {
 }
 function ldpTenantContact(tenantId) {
   var c = (LDP_TENANT_MSGS.contacts || []).find(function(x) { return x.tenant_id === tenantId; });
-  return c || { tenant_id: tenantId, has_email: false, app_linked: false };
+  return c || { tenant_id: tenantId, has_email: false };
 }
 function ldpTenantPlace(tenant) {
   return ldpPropTitle(tenant.listing_id) + (tenant.unit_label ? ' · ' + tenant.unit_label : '');
@@ -2038,7 +2039,9 @@ function ldpRenderTenantConversation() {
         + '<div class="ldp-msg-head-name">' + escapeHtml(tenant.name) + (tenant.status === 'notice' ? ' <span class="ldp-chip">On notice</span>' : '') + '</div>'
         + '<div class="ldp-msg-head-sub">' + escapeHtml(ldpTenantPlace(tenant)) + '</div>'
         + '<div class="ldp-msg-contacts">' + emailHtml
-          + (contact.app_linked ? ' <span class="ldp-chip ok" title="This tenant signed in to OMARI with this email">OMARI inbox</span>' : '')
+          + (contact.app_linked
+            ? ' <span class="ldp-chip ok" title="This tenant signed in to OMARI after accepting an invite">OMARI inbox</span> <button class="ldp-link-btn" onclick="ldpUnlinkTenant(' + tenant.id + ')">Unlink</button>'
+            : contact.has_email ? ' <button class="ldp-link-btn" onclick="ldpInviteTenant(' + tenant.id + ')">Invite to OMARI</button>' : '')
           + (digits ? ' <span class="ldp-chip">📱 ' + escapeHtml(tenant.phone) + '</span>' : '')
         + '</div>'
       + '</div>'
@@ -2296,13 +2299,40 @@ export async function ldpSaveTenantEmail(tenantId) {
     var tenant = LDP_TENANTS.find(function(t) { return t.id === tenantId; });
     if (tenant) tenant.email = value.toLowerCase();
     _ldpEmailEditTenant = null;
-    // Re-read contacts: a new email can also link the tenant's OMARI account.
     await ldpRefreshTenantMessages().catch(function(err) { console.error(err); });
     ldpToast('Email saved. Messages to ' + ldpFirstName(tenant && tenant.name) + ' can now go by email');
     if (_ldpActiveTenantId === tenantId) ldpRenderTenantConversation();
     ldpRenderTenants();
     ldpRefreshActivity();
   } catch (err) { console.error(err); ldpToast('Unable to save. Check your connection'); }
+}
+
+// Emails the tenant a one-time link to connect their own OMARI account --
+// the tenant has to actually click it and sign in as that exact email
+// (server/tenantInvites.js); this button alone never links anything.
+export async function ldpInviteTenant(tenantId) {
+  tenantId = Number(tenantId);
+  var tenant = LDP_TENANTS.find(function(t) { return t.id === tenantId; });
+  try {
+    const res = await fetch('/api/landlord/tenants/' + tenantId + '/invite', { method: 'POST', headers: crmAuthHeaders() });
+    const data = await res.json();
+    if (!res.ok) { ldpToast(data.error || 'Could not send the invite'); return; }
+    ldpToast('Invite emailed to ' + ldpFirstName(tenant && tenant.name));
+  } catch (err) { console.error(err); ldpToast('Unable to send the invite. Check your connection'); }
+}
+
+export async function ldpUnlinkTenant(tenantId) {
+  tenantId = Number(tenantId);
+  var tenant = LDP_TENANTS.find(function(t) { return t.id === tenantId; });
+  if (!window.confirm('Disconnect ' + ldpFirstName(tenant && tenant.name) + '’s OMARI account? They’ll need a new invite to reconnect.')) return;
+  try {
+    const res = await fetch('/api/landlord/tenants/' + tenantId + '/unlink', { method: 'POST', headers: crmAuthHeaders() });
+    const data = await res.json();
+    if (!res.ok) { ldpToast(data.error || 'Could not unlink'); return; }
+    await ldpRefreshTenantMessages().catch(function(err) { console.error(err); });
+    ldpToast('Disconnected');
+    if (_ldpActiveTenantId === tenantId) ldpRenderTenantConversation();
+  } catch (err) { console.error(err); ldpToast('Unable to unlink. Check your connection'); }
 }
 
 // ── Message all tenants ─────────────────────────────────────────────────

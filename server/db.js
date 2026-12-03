@@ -1011,6 +1011,15 @@ export async function initExtendedDB() {
     t.string('status').defaultTo('active'); // active, ended, notice
     t.timestamps(true, true);
   });
+  // Set only by a claimed tenant_invites row (server/routes/tenant-invites.js)
+  // -- the tenant explicitly proved they own this record's email by signing
+  // in with it after clicking a landlord-sent invite link, not by the
+  // landlord's own say-so. Plain int, no FK, matching landlord_id/listing_id
+  // above on this same table -- this table has never declared a FK to
+  // another table.
+  if (await has('tenants') && !await db.schema.hasColumn('tenants', 'linked_user_id')) {
+    await db.schema.alterTable('tenants', t => { t.integer('linked_user_id'); });
+  }
 
   // Landlord portal: rent collection
   if (!await has('rent_payments')) await db.schema.createTable('rent_payments', t => {
@@ -1149,6 +1158,13 @@ export async function initExtendedDB() {
     t.timestamps(true, true);
   });
 
+  if (!await has('tenant_document_shares')) await db.schema.createTable('tenant_document_shares', t => {
+    t.integer('document_id').notNullable().references('id').inTable('documents').onDelete('CASCADE');
+    t.integer('tenant_id').notNullable().references('id').inTable('tenants').onDelete('CASCADE');
+    t.timestamps(true, true);
+    t.primary(['document_id', 'tenant_id']);
+  });
+
   // Set each time a document is emailed to tenants (POST /documents/:id/send)
   // -- just enough for the landlord portal to show "Sent <date>", not a
   // full per-tenant delivery-audit trail.
@@ -1254,6 +1270,22 @@ export async function initExtendedDB() {
     t.increments('id');
     t.integer('user_id').notNullable();
     t.string('token_hash').notNullable().unique();
+    t.timestamp('expires_at').notNullable();
+    t.boolean('used').defaultTo(false);
+    t.timestamps(true, true);
+  });
+
+  // Tenant invite/claim tokens -- same token_hash-not-raw-token reasoning as
+  // password_resets just above. email is the tenant's email at send time,
+  // locked in: the claim check is "does the signed-in caller's own email
+  // match this", never a re-read of tenants.email (which the landlord could
+  // still edit after sending the invite).
+  if (!await has('tenant_invites')) await db.schema.createTable('tenant_invites', t => {
+    t.increments('id');
+    t.integer('tenant_id').notNullable();
+    t.integer('landlord_id').notNullable();
+    t.string('token_hash').notNullable().unique();
+    t.string('email').notNullable();
     t.timestamp('expires_at').notNullable();
     t.boolean('used').defaultTo(false);
     t.timestamps(true, true);

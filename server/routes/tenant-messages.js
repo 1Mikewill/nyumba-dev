@@ -11,7 +11,7 @@ import { reportError } from '../errors.js';
 import { logLandlordActivity } from '../landlordActivity.js';
 import {
   BROADCAST_CAP, MANUAL_CHANNELS, cleanMessageBody, currentTenants, isCurrentTenant,
-  linkedAccounts, listingTitles, normalizeEmail, deliverToTenant, recordManualSend,
+  listingTitles, normalizeEmail, deliverToTenant, recordManualSend,
   mapWithConcurrency, countChannels, presentTenantMessage, planRentReminders,
   reminderForPlan, registeredPaybill, manualCooldownUntil, remindOwingTenants,
   getReminderSettings, setReminderSettings, chargeState, hasAutomaticChannel,
@@ -59,10 +59,10 @@ async function landlordContact(landlordId) {
 // replies, plus anything either side sent through the normal inbox. Rows a
 // tenant_messages row already stands for (app_message_id) are left out so
 // nothing shows twice.
-async function appConversationRows(landlordId, tenants, links, knownAppIds) {
+async function appConversationRows(landlordId, tenants, knownAppIds) {
   const pairs = tenants
-    .filter(tenant => links.has(tenant.id))
-    .map(tenant => ({ tenantId: tenant.id, userId: links.get(tenant.id).id, listingId: tenant.listing_id }));
+    .filter(tenant => tenant.linked_user_id)
+    .map(tenant => ({ tenantId: tenant.id, userId: tenant.linked_user_id, listingId: tenant.listing_id }));
   if (!pairs.length) return [];
   const rows = await db('messages')
     .whereNull('provider_id')
@@ -81,11 +81,11 @@ async function appConversationRows(landlordId, tenants, links, knownAppIds) {
   // messages rows have no tenant_id of their own -- a reply is only ever
   // identified by listing + the other person's user id, so two tenant
   // records on the same listing that resolve to the same linked account
-  // (e.g. a duplicate entry, or one person on two leases) are genuinely
-  // ambiguous: there is no way to know which tenant record a given reply
-  // was "for". Sorting by tenant id first makes the Map's last-write-wins
-  // behavior land on the most-recently-added tenant record deterministically,
-  // instead of depending on whatever order `tenants` happened to arrive in.
+  // (e.g. one person on two leases) are genuinely ambiguous: there's no way
+  // to know which tenant record a given reply was "for". Sorting by tenant
+  // id first makes the Map's last-write-wins behavior land on the
+  // most-recently-added tenant record deterministically, instead of
+  // depending on whatever order `tenants` happened to arrive in.
   const tenantFor = new Map(
     [...pairs].sort((a, b) => a.tenantId - b.tenantId).map(pair => [`${pair.listingId}:${pair.userId}`, pair.tenantId])
   );
@@ -120,14 +120,13 @@ router.get('/', async (req, res) => {
   try {
     const landlordId = req.user.id;
     const tenants = await currentTenants(landlordId);
-    const [links, outbound, settings] = await Promise.all([
-      linkedAccounts(tenants),
+    const [outbound, settings] = await Promise.all([
       db('tenant_messages').where({ landlord_id: landlordId }).orderBy('created_at', 'desc').limit(1000),
       getReminderSettings(landlordId),
     ]);
     const currentIds = new Set(tenants.map(t => t.id));
     const knownAppIds = new Set(outbound.map(row => row.app_message_id).filter(Boolean));
-    const app = await appConversationRows(landlordId, tenants, links, knownAppIds);
+    const app = await appConversationRows(landlordId, tenants, knownAppIds);
     const messages = [
       ...outbound.filter(row => currentIds.has(row.tenant_id)).map(presentTenantMessage),
       ...app,
@@ -137,9 +136,9 @@ router.get('/', async (req, res) => {
       contacts: tenants.map(tenant => ({
         tenant_id: tenant.id,
         has_email: !!normalizeEmail(tenant.email),
-        app_linked: links.has(tenant.id),
+        app_linked: !!tenant.linked_user_id,
       })),
-      links: tenants.filter(t => links.has(t.id)).map(t => ({ tenant_id: t.id, user_id: links.get(t.id).id, listing_id: t.listing_id })),
+      links: tenants.filter(t => t.linked_user_id).map(t => ({ tenant_id: t.id, user_id: t.linked_user_id, listing_id: t.listing_id })),
       settings,
     });
   } catch (err) { reportError(err, { route: 'GET /api/landlord/tenant-messages', userId: req.user.id }); res.status(500).json({ error: err.message }); }
@@ -176,10 +175,9 @@ router.post('/', sendLimit, async (req, res) => {
         tenants = tenants.filter(t => t.listing_id === listingId);
       }
       if (!tenants.length) return res.status(400).json({ error: 'There are no current tenants to message' });
-      const links = await linkedAccounts(tenants);
-      const reachable = tenants.filter(t => normalizeEmail(t.email) || links.has(t.id));
+      const reachable = tenants.filter(t => normalizeEmail(t.email) || t.linked_user_id);
       const unreachable = tenants
-        .filter(t => !normalizeEmail(t.email) && !links.has(t.id))
+        .filter(t => !normalizeEmail(t.email) && !t.linked_user_id)
         .map(t => ({ tenant_id: t.id, name: t.name, phone: t.phone }));
       if (reachable.length > BROADCAST_CAP) {
         return res.status(400).json({ error: `This would email ${reachable.length} tenants, but one message can reach at most ${BROADCAST_CAP}. Send it one property at a time.` });
@@ -189,7 +187,7 @@ router.post('/', sendLimit, async (req, res) => {
         listingTitles(reachable.map(t => t.listing_id)),
       ]);
       const rows = await mapWithConcurrency(reachable, 4, tenant => deliverToTenant({
-        landlord, tenant, listingTitle: titles.get(tenant.listing_id), linkedUser: links.get(tenant.id) || null,
+        landlord, tenant, listingTitle: titles.get(tenant.listing_id),
         body: cleaned.body, audience: scope,
       }));
       const counts = countChannels(rows);
@@ -203,10 +201,9 @@ router.post('/', sendLimit, async (req, res) => {
     if (!tenant) return;
     let row;
     if (channel === 'auto') {
-      const linkedUser = (await linkedAccounts([tenant])).get(tenant.id) || null;
-      if (!normalizeEmail(tenant.email) && !linkedUser) return res.status(422).json({ error: NO_CHANNEL_ERROR, code: 'no_channel' });
+      if (!normalizeEmail(tenant.email) && !tenant.linked_user_id) return res.status(422).json({ error: NO_CHANNEL_ERROR, code: 'no_channel' });
       const [landlord, titles] = await Promise.all([landlordContact(landlordId), listingTitles([tenant.listing_id])]);
-      row = await deliverToTenant({ landlord, tenant, listingTitle: titles.get(tenant.listing_id), linkedUser, body: cleaned.body });
+      row = await deliverToTenant({ landlord, tenant, listingTitle: titles.get(tenant.listing_id), body: cleaned.body });
     } else {
       row = await recordManualSend({ landlordId, tenant, channel, body: cleaned.body });
     }
@@ -258,7 +255,7 @@ router.get('/reminders/preview', async (req, res) => {
       paybill: paybillShortcode,
       charges: plan.charges.map(charge => ({ ...charge, state: chargeState(charge.due_date, plan.today) })),
       cooldown_until: manualCooldownUntil(plan.history),
-      channels: { email: !!normalizeEmail(plan.tenant.email), app: !!plan.linkedUser },
+      channels: { email: !!normalizeEmail(plan.tenant.email), app: !!plan.tenant.linked_user_id },
     });
   } catch (err) { reportError(err, { route: 'GET /api/landlord/tenant-messages/reminders/preview', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
@@ -296,7 +293,7 @@ router.post('/reminders', sendLimit, async (req, res) => {
         });
       }
       row = await deliverToTenant({
-        landlord, tenant: plan.tenant, listingTitle: plan.listingTitle, linkedUser: plan.linkedUser,
+        landlord, tenant: plan.tenant, listingTitle: plan.listingTitle,
         body, kind: 'rent_reminder', rentPaymentIds, amountDue,
       });
     } else {

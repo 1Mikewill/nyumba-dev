@@ -10,10 +10,15 @@
 //             email reply reaches the landlord directly. 'sent', 'logged'
 //             (no SMTP configured on this server, so nothing left it), or
 //             'failed'.
-//   app       The tenant's own OMARI inbox, as a normal `messages` row on the
-//             tenant's listing, so the tenant can reply in the app and the
-//             reply shows up in the landlord's tenant thread. Only for an
-//             account linked by linkedAccounts() below. 'delivered'.
+//   app       The tenant's own OMARI inbox, as a normal `messages` row on
+//             the tenant's listing. Only once tenants.linked_user_id is
+//             set -- itself only ever set by a claimed tenant_invites row
+//             (server/tenantInvites.js), i.e. the tenant proved they own
+//             this record by signing in with its exact email after
+//             clicking a landlord-sent invite link. Never inferred from an
+//             email match alone: an earlier version did that and let a
+//             landlord message/notify a complete stranger whose account
+//             happened to share an email a landlord typed in. 'delivered'.
 //   whatsapp  Opened on the landlord's own phone with the text filled in
 //   sms       (wa.me / sms: links built in the browser). OMARI never learns
 //             whether the landlord actually pressed send, so these are only
@@ -213,28 +218,6 @@ export function presentTenantMessage(row) {
 }
 
 // ── Lookups ─────────────────────────────────────────────────────────────────
-// In-app delivery only goes to an account that was created through Google
-// sign-in with exactly the tenant's email. Email/password sign-up never
-// proves the person owns the address (there is no verification step), so
-// matching on email alone would let anyone who registered with a tenant's
-// address read that tenant's messages and rent balances. A tenant without
-// such an account still gets every message by email.
-export async function linkedAccounts(tenants, dbOrTrx = db) {
-  const emails = [...new Set(tenants.map(t => normalizeEmail(t.email)).filter(Boolean))];
-  const linked = new Map();
-  if (!emails.length) return linked;
-  const users = await dbOrTrx('users')
-    .whereIn(dbOrTrx.raw('lower(email)'), emails)
-    .where({ provider: 'google', suspended: false })
-    .select('id', 'email', 'name');
-  const byEmail = new Map(users.map(user => [normalizeEmail(user.email), user]));
-  for (const tenant of tenants) {
-    const user = byEmail.get(normalizeEmail(tenant.email));
-    if (user && Number(user.id) !== Number(tenant.landlord_id)) linked.set(tenant.id, user);
-  }
-  return linked;
-}
-
 export async function currentTenants(landlordId, { tenantIds = null } = {}, dbOrTrx = db) {
   let query = dbOrTrx('tenants').where({ landlord_id: landlordId }).whereIn('status', CURRENT_TENANT_STATUSES);
   if (tenantIds) query = query.whereIn('id', tenantIds);
@@ -346,10 +329,10 @@ function tenantEmail({ to, subject, heading, body, landlord }) {
 
 // Sends one message to one tenant on every automatic channel it has (email,
 // linked OMARI inbox) and records the outcome. Never throws for a delivery
-// failure: a failed email is recorded as 'failed' on the row, so the
+// failure: a failed channel is recorded as 'failed' on the row, so the
 // landlord sees it in the thread instead of the whole request failing.
 export async function deliverToTenant({
-  landlord, tenant, listingTitle, linkedUser = null, body,
+  landlord, tenant, listingTitle, body,
   kind = 'message', trigger = 'manual', audience = 'tenant',
   rentPaymentIds = null, amountDue = null,
 }, dbOrTrx = db) {
@@ -372,16 +355,20 @@ export async function deliverToTenant({
     }
   }
 
+  // tenant is always a full tenants row here (every caller reads it from
+  // the DB first), so linked_user_id -- set only by a claimed invite, see
+  // the channel comment above -- is already right there on it; no separate
+  // lookup needed.
   let appMessageId = null;
-  if (linkedUser) {
+  if (tenant.linked_user_id) {
     try {
       const [{ id }] = await dbOrTrx('messages').insert({
-        sender_id: landlord.id, recipient_id: linkedUser.id, listing_id: tenant.listing_id, body,
+        sender_id: landlord.id, recipient_id: tenant.linked_user_id, listing_id: tenant.listing_id, body,
       }).returning('id');
       appMessageId = id;
       channels.app = 'delivered';
       await publishMessageCreated({
-        id, sender_id: landlord.id, recipient_id: linkedUser.id, listing_id: tenant.listing_id,
+        id, sender_id: landlord.id, recipient_id: tenant.linked_user_id, listing_id: tenant.listing_id,
         provider_id: null, request_id: null,
       });
     } catch (err) {
@@ -464,14 +451,12 @@ export async function planRentReminders(landlordId, { now = new Date(), tenantId
     })
     .filter(item => item.charges.length && (!dueOnly || item.dueCharges.length));
   const owingTenants = owing.map(item => item.tenant);
-  const [links, history, titles] = await Promise.all([
-    linkedAccounts(owingTenants, dbOrTrx),
+  const [history, titles] = await Promise.all([
     reminderHistoryByTenant(owingTenants.map(t => t.id), dbOrTrx),
     listingTitles(owingTenants.map(t => t.listing_id), dbOrTrx),
   ]);
   return owing.map(item => ({
     ...item,
-    linkedUser: links.get(item.tenant.id) || null,
     history: history.get(item.tenant.id) || [],
     listingTitle: titles.get(item.tenant.listing_id) || null,
     today,
@@ -492,7 +477,7 @@ export function reminderForPlan(plan, { landlordName, paybillShortcode }) {
 }
 
 export function hasAutomaticChannel(plan) {
-  return !!normalizeEmail(plan.tenant.email) || !!plan.linkedUser;
+  return !!normalizeEmail(plan.tenant.email) || !!plan.tenant.linked_user_id;
 }
 
 // Reminds every eligible tenant of one landlord through OMARI's own channels.
@@ -523,7 +508,7 @@ export async function remindOwingTenants(landlordId, { now = new Date(), trigger
   const rows = await mapWithConcurrency(batch, SEND_CONCURRENCY, plan => {
     const { text, amountDue, rentPaymentIds } = reminderForPlan(plan, { landlordName: landlord?.name, paybillShortcode });
     return deliverToTenant({
-      landlord, tenant: plan.tenant, listingTitle: plan.listingTitle, linkedUser: plan.linkedUser,
+      landlord, tenant: plan.tenant, listingTitle: plan.listingTitle,
       body: text, kind: 'rent_reminder', trigger, rentPaymentIds, amountDue,
     }, dbOrTrx);
   });

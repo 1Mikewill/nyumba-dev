@@ -19,9 +19,16 @@ const {
 // Landlord -> tenant messages and rent reminders (server/tenantMessaging.js,
 // server/routes/tenant-messages.js). What matters here: a message only claims
 // a channel it actually used, nobody but the owning landlord can reach a
-// tenant, in-app delivery only goes to an account that proved it owns the
-// tenant's email, reminders quote what's really still owed, and the cooldown
-// and automatic-reminder limits hold.
+// tenant, reminders quote what's really still owed, and the cooldown and
+// automatic-reminder limits hold.
+//
+// There is deliberately no in-app/OMARI-inbox delivery channel: an earlier
+// version matched a landlord-entered tenant email against any Google-OAuth
+// account and delivered straight into that account's real inbox with a push
+// notification -- a landlord could message/notify a complete stranger just
+// by typing their email into a "tenant" row, with no consent check at all.
+// Every tenant message goes out by email (if the tenant has one on file) or
+// WhatsApp/SMS from the landlord's own phone, same as everyone else.
 
 beforeAll(async () => { await ensureTestSchema(); });
 beforeEach(async () => {
@@ -154,7 +161,7 @@ describe('POST /api/landlord/tenant-messages (one tenant)', () => {
     expect(res.body.message.channels).toEqual({ email: 'failed' });
   });
 
-  it('refuses an automatic send to a tenant with no email or account, pointing to WhatsApp/SMS', async () => {
+  it('refuses an automatic send to a tenant with no email, pointing to WhatsApp/SMS', async () => {
     const { landlord, token } = await makeLandlord();
     const tenant = await makeTenant(landlord.id, await makeListing(landlord.id), { email: null });
     const res = await request(app).post('/api/landlord/tenant-messages').set(auth(token))
@@ -214,54 +221,28 @@ describe('POST /api/landlord/tenant-messages (one tenant)', () => {
   });
 });
 
-describe('in-app delivery to a linked OMARI account', () => {
-  it('delivers into a Google-verified account with the tenant\'s email, and the reply shows in the tenant thread', async () => {
+describe('no in-app delivery, regardless of the tenant email matching a real account', () => {
+  it('only ever emails, never messages a matching account\'s real OMARI inbox', async () => {
     const { landlord, token } = await makeLandlord();
     const listingId = await makeListing(landlord.id);
-    const tenantUser = await makeAuthedUser({ role: 'buyer', email: 'jane.linked@example.com', name: 'Jane Linked' });
-    await db('users').where({ id: tenantUser.user.id }).update({ provider: 'google' });
+    // A real, unrelated account that just happens to share an email with
+    // this landlord's own tenant record (Google-provider, so it would have
+    // qualified under the old, removed auto-link rule).
+    const stranger = await makeAuthedUser({ role: 'buyer', email: 'jane.linked@example.com', name: 'Jane Linked' });
+    await db('users').where({ id: stranger.user.id }).update({ provider: 'google' });
     const tenant = await makeTenant(landlord.id, listingId, { email: 'Jane.Linked@example.com' });
 
     const res = await request(app).post('/api/landlord/tenant-messages').set(auth(token))
       .send({ tenant_id: tenant.id, body: 'Your new key is ready at the office.' });
     expect(res.status).toBe(201);
-    expect(res.body.message.channels).toEqual({ email: 'sent', app: 'delivered' });
+    expect(res.body.message.channels).toEqual({ email: 'sent' });
 
-    const inbox = await request(app).get('/api/messages').set(auth(tenantUser.token));
-    expect(inbox.body).toHaveLength(1);
-    expect(inbox.body[0].body).toBe('Your new key is ready at the office.');
-    expect(inbox.body[0].listing_id).toBe(listingId);
-
-    // The tenant replies from their own inbox -- the existing thread lets
-    // them, even though they never started a conversation themselves.
-    const reply = await request(app).post('/api/messages').set(auth(tenantUser.token))
-      .send({ recipient_id: landlord.id, listing_id: listingId, body: 'Thanks, I will pick it up today.' });
-    expect(reply.status).toBe(201);
+    const inbox = await request(app).get('/api/messages').set(auth(stranger.token));
+    expect(inbox.body).toHaveLength(0);
 
     const thread = await request(app).get('/api/landlord/tenant-messages').set(auth(token));
-    expect(thread.status).toBe(200);
-    const mine = thread.body.messages.filter(m => m.tenant_id === tenant.id);
-    expect(mine.map(m => [m.direction, m.body])).toEqual([
-      ['out', 'Your new key is ready at the office.'],
-      ['in', 'Thanks, I will pick it up today.'],
-    ]);
-    expect(mine[1].read).toBe(false);
-    expect(thread.body.contacts.find(c => c.tenant_id === tenant.id)).toEqual({ tenant_id: tenant.id, has_email: true, app_linked: true });
-    expect(thread.body.links).toEqual([{ tenant_id: tenant.id, user_id: tenantUser.user.id, listing_id: listingId }]);
-  });
-
-  it('never delivers in-app to an email/password account that merely claims the tenant\'s email', async () => {
-    const { landlord, token } = await makeLandlord();
-    const listingId = await makeListing(landlord.id);
-    const claimant = await makeAuthedUser({ role: 'buyer', email: 'claimed@example.com' });
-    const tenant = await makeTenant(landlord.id, listingId, { email: 'claimed@example.com' });
-
-    const res = await request(app).post('/api/landlord/tenant-messages').set(auth(token))
-      .send({ tenant_id: tenant.id, body: 'Private: your balance is KES 25,000.' });
-    expect(res.status).toBe(201);
-    expect(res.body.message.channels).toEqual({ email: 'sent' });
-    const inbox = await request(app).get('/api/messages').set(auth(claimant.token));
-    expect(inbox.body).toHaveLength(0);
+    expect(thread.body.contacts.find(c => c.tenant_id === tenant.id)).toEqual({ tenant_id: tenant.id, has_email: true, app_linked: false });
+    expect(thread.body.links).toEqual([]);
   });
 });
 
@@ -279,7 +260,7 @@ describe('POST /api/landlord/tenant-messages (several tenants)', () => {
     const res = await request(app).post('/api/landlord/tenant-messages').set(auth(token))
       .send({ scope: 'all', body: 'The lift will be serviced on Monday.' });
     expect(res.status).toBe(201);
-    expect(res.body).toMatchObject({ reached: 3, sent: 3, logged: 0, failed: 0, app: 0 });
+    expect(res.body).toMatchObject({ reached: 3, sent: 3, logged: 0, failed: 0 });
     expect(res.body.unreachable).toEqual([{ tenant_id: noEmail.id, name: 'Peter NoEmail', phone: '0712345678' }]);
     expect(sendMail).toHaveBeenCalledTimes(3);
     const rows = await db('tenant_messages').where({ landlord_id: landlord.id });
@@ -466,7 +447,7 @@ describe('cooldown and automatic-reminder rules', () => {
     expect(manualCooldownUntil([{ channels: { email: 'sent' }, created_at: hoursAgo(2) }], now)).not.toBeNull();
     expect(manualCooldownUntil([{ channels: { email: 'logged' }, created_at: hoursAgo(2) }], now)).toBeNull();
     expect(manualCooldownUntil([{ channels: { whatsapp: 'opened' }, created_at: hoursAgo(2) }], now)).toBeNull();
-    expect(manualCooldownUntil([{ channels: { app: 'delivered' }, created_at: hoursAgo(25) }], now)).toBeNull();
+    expect(manualCooldownUntil([{ channels: { email: 'sent' }, created_at: hoursAgo(25) }], now)).toBeNull();
   });
 
   it('automatic reminders wait the interval and stop at the per-charge cap', () => {

@@ -36,7 +36,7 @@ describe('channel wording', () => {
     expect(channelSummary({ email: 'logged' })[0].label).toMatch(/not sent/);
     expect(channelSummary({ email: 'logged' })[0].tone).toBe('warn');
     expect(channelSummary({ email: 'failed' })[0].tone).toBe('bad');
-    expect(channelSummary({ whatsapp: 'opened', email: 'sent', app: 'delivered' }).map(c => c.key)).toEqual(['email', 'app', 'whatsapp']);
+    expect(channelSummary({ whatsapp: 'opened', email: 'sent' }).map(c => c.key)).toEqual(['email', 'whatsapp']);
     expect(channelSummary({ whatsapp: 'opened' })[0].label).toBe('Opened in WhatsApp');
     expect(channelSummary(null)).toEqual([]);
   });
@@ -45,7 +45,6 @@ describe('channel wording', () => {
     expect(sendOutcome({ email: 'sent' }, 'Jane Achieng')).toBe('Emailed Jane');
     expect(sendOutcome({ email: 'logged' }, 'Jane')).toMatch(/^Logged only/);
     expect(sendOutcome({ email: 'logged' }, 'Jane')).not.toMatch(/Emailed/);
-    expect(sendOutcome({ email: 'sent', app: 'delivered' }, 'Jane')).toBe("Emailed Jane · Delivered to Jane's OMARI inbox");
     expect(sendOutcome({ whatsapp: 'opened' }, 'Jane')).toBe('Saved. Finish sending it in WhatsApp');
   });
 
@@ -58,9 +57,9 @@ describe('channel wording', () => {
 
   it('never uses an em dash in the new copy', () => {
     const texts = [
-      sendOutcome({ email: 'logged', app: 'delivered', whatsapp: 'opened', sms: 'opened' }, 'Jane'),
-      bulkOutcome({ reached: 3, sent: 1, logged: 1, failed: 1, app: 1, skipped_recent: 1, unreachable: [{}], remaining: 1 }),
-      ...channelSummary({ email: 'logged', app: 'delivered', whatsapp: 'opened', sms: 'opened' }).map(c => c.label),
+      sendOutcome({ email: 'logged', whatsapp: 'opened', sms: 'opened' }, 'Jane'),
+      bulkOutcome({ reached: 3, sent: 1, logged: 1, failed: 1, skipped_recent: 1, unreachable: [{}], remaining: 1 }),
+      ...channelSummary({ email: 'logged', whatsapp: 'opened', sms: 'opened' }).map(c => c.label),
       ...tenantMessageTemplates({ tenantName: 'Jane', landlordName: 'Grace', property: 'Riverside (3A)' }).map(t => t.text),
       ...broadcastTemplates({ landlordName: 'Grace', now: new Date(2026, 6, 10) }).map(t => t.text),
     ];

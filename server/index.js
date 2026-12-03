@@ -35,6 +35,8 @@ import payoutsRoutes     from './routes/payouts.js';
 import landlordRoutes    from './routes/landlord.js';
 import landlordMpesaRoutes from './routes/landlord-mpesa.js';
 import tenantMessagesRoutes from './routes/tenant-messages.js';
+import tenantInvitesRoutes from './routes/tenant-invites.js';
+import myTenancyRoutes from './routes/my-tenancy.js';
 import adminRoutes, { setAdminDecisionSocketIO } from './routes/admin/index.js';
 import savedPropertiesRoutes from './routes/saved-properties.js';
 import recentlyViewedRoutes  from './routes/recently-viewed.js';
@@ -180,6 +182,8 @@ app.use('/api/paybill',     paybillRoutes);
 app.use('/api/payouts',     payoutsRoutes);
 app.use('/api/landlord/mpesa', landlordMpesaRoutes);
 app.use('/api/landlord/tenant-messages', tenantMessagesRoutes);
+app.use('/api/tenant-invites', tenantInvitesRoutes);
+app.use('/api/my-tenancy', myTenancyRoutes);
 app.use('/api/crm',         crmRoutes);
 app.use('/api/services/market', svcMktRoutes);
 app.use('/api/services/market', portfolioRoutes); // /providers/:id/portfolio... -- a provider's work photos and video links
