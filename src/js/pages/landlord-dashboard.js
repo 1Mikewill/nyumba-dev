@@ -98,6 +98,7 @@ export function renderLandlordDashboardPage() {
               </div>
               <div class="ldp-nav-item" onclick="ldpNav(this,'ldp-messages-v')">
                 <span class="ldp-nav-icon">💬</span> Messages
+                <span class="ldp-badge" id="ldp-badge-msgs" style="display:none;"></span>
               </div>
             </div>
           </div>
@@ -276,6 +277,7 @@ export function renderLandlordDashboardPage() {
                 <select id="ldp-nt-listing" style="background:var(--sur2);border:1px solid var(--bdr);border-radius:8px;padding:9px 12px;color:var(--dark);font-size:13px;"><option value="">Select property…</option></select>
                 <input id="ldp-nt-name" placeholder="Tenant name" style="background:var(--sur2);border:1px solid var(--bdr);border-radius:8px;padding:9px 12px;color:var(--dark);font-size:13px;">
                 <input id="ldp-nt-phone" placeholder="Phone" style="background:var(--sur2);border:1px solid var(--bdr);border-radius:8px;padding:9px 12px;color:var(--dark);font-size:13px;">
+                <input id="ldp-nt-email" type="email" placeholder="Email (for messages and rent reminders)" style="background:var(--sur2);border:1px solid var(--bdr);border-radius:8px;padding:9px 12px;color:var(--dark);font-size:13px;">
                 <input id="ldp-nt-unit" placeholder="Unit label (e.g. 3A)" style="background:var(--sur2);border:1px solid var(--bdr);border-radius:8px;padding:9px 12px;color:var(--dark);font-size:13px;">
                 <input id="ldp-nt-rent" type="number" placeholder="Monthly rent (KES)" style="background:var(--sur2);border:1px solid var(--bdr);border-radius:8px;padding:9px 12px;color:var(--dark);font-size:13px;">
                 <input id="ldp-nt-lease-start" type="date" style="background:var(--sur2);border:1px solid var(--bdr);border-radius:8px;padding:9px 12px;color:var(--dark);font-size:13px;">
@@ -356,8 +358,16 @@ export function renderLandlordDashboardPage() {
             <div class="ldp-card">
               <div class="ldp-card-hdr">
                 <div><div class="ldp-card-title">Payment Status</div></div>
-                <div style="display:flex;gap:8px;" id="ldp-rent-status-pills"></div>
+                <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                  <div style="display:flex;gap:8px;" id="ldp-rent-status-pills"></div>
+                  <button class="ldp-btn-outline" id="ldp-rent-remind-all" onclick="ldpRemindAllUnpaid()">🔔 Remind unpaid</button>
+                </div>
               </div>
+              <label class="ldp-auto-remind" for="ldp-auto-remind">
+                <input type="checkbox" id="ldp-auto-remind" onchange="ldpToggleAutoRemind(this.checked)">
+                <span><strong>Remind tenants automatically.</strong> From the due date, OMARI emails a reminder to each tenant who hasn't paid, then again every 3 days, up to 3 times per month's rent, only between 8am and 8pm. Tenants with no email on file are skipped.</span>
+              </label>
+              <div id="ldp-rent-remind-result"></div>
               <div class="ldp-card-body" id="ldp-rent-full"></div>
             </div>
           </div>
@@ -452,16 +462,34 @@ export function renderLandlordDashboardPage() {
           </div>
 
           <!-- ── VIEW: MESSAGES ── -->
+          <!-- Tenants: the landlord's own tenants -- messages and rent
+               reminders by email, OMARI inbox, WhatsApp or SMS
+               (src/js/landlord.js, server/tenantMessaging.js).
+               Inquiries: everyone else who messaged about a listing
+               (the regular /api/messages inbox). -->
           <div class="ldp-view" id="ldp-messages-v">
-            <div style="margin-bottom:16px;"><div style="font-family:'Playfair Display',serif;font-size:22px;font-weight:700;color:var(--dark);">Messages</div>            <div style="font-size:12px;color:var(--stone);margin-top:2px;" id="ldp-msgs-inbox-sub">Inbox</div></div>
-            <div class="ldp-card ldp-msg-grid" id="ldp-msg-grid" style="display:grid;grid-template-columns:260px 1fr;overflow:hidden;min-height:400px;">
-              <div class="ldp-msg-thread-list" style="border-right:1px solid var(--bdr);overflow-y:auto;" id="ldp-msg-threads"></div>
-              <div class="ldp-msg-conversation" style="display:flex;flex-direction:column;">
+            <div class="ldp-msg-top">
+              <div><div style="font-family:'Playfair Display',serif;font-size:22px;font-weight:700;color:var(--dark);">Messages</div><div style="font-size:12px;color:var(--stone);margin-top:2px;" id="ldp-msgs-inbox-sub">Inbox</div></div>
+              <div class="ldp-msg-top-actions">
+                <div class="ldp-msg-tabs" role="tablist" aria-label="Message folders">
+                  <button type="button" role="tab" class="ldp-msg-tab ldp-active" id="ldp-msg-tab-tenants" aria-selected="true" onclick="ldpMsgSetTab('tenants')">Tenants <span class="ldp-msg-tab-count" id="ldp-msg-ten-count"></span></button>
+                  <button type="button" role="tab" class="ldp-msg-tab" id="ldp-msg-tab-inquiries" aria-selected="false" onclick="ldpMsgSetTab('inquiries')">Inquiries <span class="ldp-msg-tab-count" id="ldp-msg-inq-count"></span></button>
+                </div>
+                <button class="ldp-btn-gold" id="ldp-msg-broadcast-btn" onclick="ldpOpenBroadcast()">📣 Message all tenants</button>
+              </div>
+            </div>
+            <div class="ldp-card ldp-msg-grid" id="ldp-msg-grid" style="display:grid;grid-template-columns:280px 1fr;overflow:hidden;min-height:460px;">
+              <div class="ldp-msg-thread-list" style="border-right:1px solid var(--bdr);overflow-y:auto;max-height:640px;" id="ldp-msg-threads"></div>
+              <div class="ldp-msg-conversation" style="display:flex;flex-direction:column;min-width:0;">
                 <button class="ldp-btn-gold ldp-msg-back-btn" style="display:none;margin:10px 10px 0;font-size:12px;padding:6px 10px;align-self:flex-start;" onclick="ldpCloseMobileThread()">← Back</button>
-                <div style="flex:1;padding:18px;font-size:13px;color:var(--stone);display:flex;align-items:center;justify-content:center;" id="ldp-msg-body">Select a conversation</div>
-                <div style="padding:12px 14px;border-top:1px solid var(--bdr);display:flex;gap:8px;">
-                  <input id="ldp-msg-input" class="ldp-searchbar" style="flex:1;width:auto;padding:9px 14px;" placeholder="Type a message…" onkeydown="if(event.key==='Enter')ldpSendMsg()">
-                  <button class="ldp-btn-gold" onclick="ldpSendMsg()">Send</button>
+                <div id="ldp-msg-head"></div>
+                <div class="ldp-msg-body empty" id="ldp-msg-body">Select a conversation</div>
+                <div class="ldp-msg-compose" id="ldp-msg-compose">
+                  <div class="ldp-msg-templates" id="ldp-msg-templates"></div>
+                  <div id="ldp-msg-mode"></div>
+                  <textarea id="ldp-msg-input" class="ldp-msg-input" rows="3" placeholder="Type a message…" aria-label="Message" oninput="ldpAutosizeInput()" onkeydown="if(event.key==='Enter'&&(event.ctrlKey||event.metaKey)){event.preventDefault();ldpSendMsg();}"></textarea>
+                  <div class="ldp-msg-actions" id="ldp-msg-actions"><button class="ldp-btn-gold" id="ldp-msg-send" onclick="ldpSendMsg()">Send</button></div>
+                  <div class="ldp-msg-hint" id="ldp-msg-hint"></div>
                 </div>
               </div>
             </div>

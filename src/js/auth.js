@@ -77,6 +77,7 @@ import {
 import { escapeHtml } from './rendering.js';
 import { dashboardPageForRole, personaEntryAction } from './routing.js';
 import { openAccountPanel } from './account-panel.js';
+import { pendingClaimInviteToken } from './tenant-invite.js';
 
 // ── Password-reset deep link ─────────────────────────────────────────────
 // Holds the raw token from a password-reset email link (?reset_token=...)
@@ -284,7 +285,8 @@ async function persistAuthSession(data, successMessage){
   refreshSavedHeartIcons();
   updateProfileDisplay();
   if(successMessage){ T(successMessage); }
-  redirectToRoleDashboard();
+  if (pendingClaimInviteToken()) navigate('claim-invite');
+  else redirectToRoleDashboard();
   return true;
 }
 

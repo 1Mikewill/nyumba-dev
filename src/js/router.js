@@ -37,10 +37,11 @@ import {
   ROLE_DASHBOARD_PAGES, applyListPropertyRoleGate, dashboardPageForRole,
 } from './routing.js';
 import { restoreSession, hasResetToken } from './auth.js';
+import { hasClaimInviteToken, renderClaimInvitePage } from './tenant-invite.js';
 import { T, getPropertyCountyFilter, setPropertyCountyFilter } from './ui-primitives.js';
 import { loadListingsGrid, loadRealProperties } from './listings.js';
 import { renderBookings } from './booking-payment.js';
-import { renderUserDashboardPage } from './pages/user-dashboard.js';
+import { renderUserDashboardPage, loadUserDashboardDocuments } from './pages/user-dashboard.js';
 import { renderAgentDashboardPage } from './pages/agent-dashboard.js';
 import { renderProviderDashboardPage, loadProviderDashboardData, pdLoadBalance } from './pages/provider-dashboard.js';
 import { renderLandlordDashboardPage } from './pages/landlord-dashboard.js';
@@ -68,8 +69,8 @@ function SP(id,btn){
     T("You're already signed in as "+window.currentUser.name);
     return SP(dashboardPageForRole(window.currentUser.role));
   }
-  if(id==='messages' && !window.currentUser){
-    T('Sign in to view your messages');
+  if((id==='messages'||id==='my-tenancy') && !window.currentUser){
+    T(id==='messages' ? 'Sign in to view your messages' : 'Sign in to view your shared documents');
     return SP('signin');
   }
   if(id==='property-enquiries' && !window.currentUser){
@@ -114,6 +115,17 @@ function SP(id,btn){
     SP('forgot-password');
     return;
   }
+  if(id==='claim-invite' && !hasClaimInviteToken()) {
+    T('This invite link is invalid or has expired — ask your landlord to resend it');
+    SP('home');
+    return;
+  }
+  if(id==='claim-invite') {
+    Promise.resolve(window.sessionRestorePromise).then(function(){
+      if(document.getElementById('claim-invite')?.classList.contains('act')) renderClaimInvitePage();
+    });
+  }
+  if(id==='my-tenancy') loadUserDashboardDocuments('my-tenancy-documents', true);
   if(id==='about'){ var abtV=document.getElementById('abt-video'); if(abtV){ abtV.play().catch(function(){}); } }
   if(id==='wishlist')        window.renderWish();
   if(id==='bookings')        renderBookings();
@@ -344,7 +356,7 @@ document.addEventListener('click', function(e){
     // race, not because they actually lack access. ROLE_DASHBOARD_PAGES is a
     // `var` defined later in the file but already assigned by the time this
     // async callback actually runs (same reasoning as the comment below).
-    if ((typeof ROLE_DASHBOARD_PAGES !== 'undefined' && ROLE_DASHBOARD_PAGES[route.id]) || route.id === 'messages') {
+    if ((typeof ROLE_DASHBOARD_PAGES !== 'undefined' && ROLE_DASHBOARD_PAGES[route.id]) || route.id === 'messages' || route.id === 'my-tenancy') {
       await restoreSession(); // imported from auth.js -- a live binding, always safely callable here
     }
     if (route.id === 'properties') {
@@ -366,7 +378,7 @@ window.addEventListener('popstate', async function(){
     SP('properties');
     setTgl(route.mode || 'buy');
   } else {
-    if (route.id === 'messages') await restoreSession();
+    if (route.id === 'messages' || route.id === 'my-tenancy') await restoreSession();
     SP(route.id);
   }
 });

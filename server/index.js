@@ -10,6 +10,7 @@ import { db, initDB, initExtendedDB } from './db.js';
 import { metaForPath, injectMeta, buildSitemapXml, buildRobotsTxt } from './seo.js';
 import { releaseMaturedHolds } from './ledger.js';
 import { chargeLandlordSubscriptions } from './routes/mpesa.js';
+import { sendAutomaticRentReminders } from './tenantMessaging.js';
 import { initSockets } from './sockets/index.js';
 import { isSensitivePath } from './security-paths.js';
 
@@ -33,6 +34,9 @@ import paybillRoutes, { processQueuedPaybillReceipts } from './routes/mpesa-c2b.
 import payoutsRoutes     from './routes/payouts.js';
 import landlordRoutes    from './routes/landlord.js';
 import landlordMpesaRoutes from './routes/landlord-mpesa.js';
+import tenantMessagesRoutes from './routes/tenant-messages.js';
+import tenantInvitesRoutes from './routes/tenant-invites.js';
+import myTenancyRoutes from './routes/my-tenancy.js';
 import adminRoutes, { setAdminDecisionSocketIO } from './routes/admin/index.js';
 import savedPropertiesRoutes from './routes/saved-properties.js';
 import recentlyViewedRoutes  from './routes/recently-viewed.js';
@@ -177,6 +181,9 @@ app.use('/api/mpesa',       mpesaRoutes);
 app.use('/api/paybill',     paybillRoutes);
 app.use('/api/payouts',     payoutsRoutes);
 app.use('/api/landlord/mpesa', landlordMpesaRoutes);
+app.use('/api/landlord/tenant-messages', tenantMessagesRoutes);
+app.use('/api/tenant-invites', tenantInvitesRoutes);
+app.use('/api/my-tenancy', myTenancyRoutes);
 app.use('/api/crm',         crmRoutes);
 app.use('/api/services/market', svcMktRoutes);
 app.use('/api/services/market', portfolioRoutes); // /providers/:id/portfolio... -- a provider's work photos and video links
@@ -278,6 +285,9 @@ async function start() {
   setInterval(() => {
     releaseMaturedHolds().catch(err => console.error('releaseMaturedHolds sweep failed:', err.message));
     chargeLandlordSubscriptions().catch(err => console.error('chargeLandlordSubscriptions sweep failed:', err.message));
+    // Only for landlords who turned automatic rent reminders on; quiet
+    // outside 08:00-20:00 Nairobi time (see server/tenantMessaging.js).
+    sendAutomaticRentReminders().catch(err => console.error('sendAutomaticRentReminders sweep failed:', err.message));
   }, 60 * 60 * 1000);
   setInterval(() => {
     processQueuedPaybillReceipts().catch(err => console.error('processQueuedPaybillReceipts sweep failed:', err.message));

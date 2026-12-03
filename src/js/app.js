@@ -9,6 +9,8 @@ import './search.js'; // exposes window.doSearch/window.runGlobalSearch for the 
 // itself and registers its own popstate listener + deferred bootstrap
 // dispatch; nothing here needs a named import from it.
 import './router.js';
+import { handleClaimInvite } from './tenant-invite.js';
+window.handleClaimInvite = handleClaimInvite;
 import { renderUserDashboardPage } from './pages/user-dashboard.js';
 import { renderAgentDashboardPage } from './pages/agent-dashboard.js';
 import { renderProviderDashboardPage, loadProviderDashboardData, pdLoadBalance } from './pages/provider-dashboard.js';
@@ -137,13 +139,18 @@ import {
   ldpToggleNotifications, ldpNav, ldpTab, ldpToast, ldpSearch,
   ldpSubmitTenant, ldpSubmitMaintenance, ldpSaveNotificationPreferences, ldpSaveProfile,
   ldpGenerateRent, ldpMarkRentPaid, ldpCollectRentMpesa,
-  ldpSavePaybillAccount, ldpRegisterPaybill, ldpTogglePaybillAutoAllocate, ldpPaybillAllocate,
+  ldpSavePaybillAccount, ldpRegisterPaybill, ldpTogglePaybillAutoAllocate, ldpPaybillAllocate, ldpRenderPaybillReceipts,
   ldpWithdraw, ldpSubscribeToPremium, ldpCancelSubscription,
   ldpMarkMaintDone, ldpLoadIncomeStatement, ldpExportIncomeStatementCsv,
   ldpDownloadDocument, ldpUploadDocumentFile, ldpStartVerificationUpload,
   ldpUploadVerificationFile, ldpDeleteDocument,
   ldpToggleSendPicker, ldpSendDocumentToTenants,
   ldpOpenThread, ldpCloseMobileThread, ldpSendMsg,
+  ldpMsgSetTab, ldpOpenTenantThread, ldpUseTemplate, ldpLoadReminder, ldpCancelReminder,
+  ldpSendTenantVia, ldpResendVia, ldpStartEmailEdit, ldpCancelEmailEdit, ldpSaveTenantEmail,
+  ldpInviteTenant, ldpUnlinkTenant,
+  ldpOpenBroadcast, ldpCloseBroadcast, ldpBroadcastScopeChanged, ldpBroadcastWhatsApp,
+  ldpMessageTenant, ldpRemindTenant, ldpToggleAutoRemind, ldpRemindAllUnpaid, ldpDismissRemindResult, ldpAutosizeInput,
   resetLandlordPortalCaches, getLandlordAIContext, refreshLandlordListings, ldpLoadBalance,
 ldpRefreshActivity, ldpToggleVacantOnly,
 ldpListSavedProperty,
@@ -171,6 +178,7 @@ window.ldpSavePaybillAccount = ldpSavePaybillAccount;
 window.ldpRegisterPaybill = ldpRegisterPaybill;
 window.ldpTogglePaybillAutoAllocate = ldpTogglePaybillAutoAllocate;
 window.ldpPaybillAllocate = ldpPaybillAllocate;
+window.ldpRenderPaybillReceipts = ldpRenderPaybillReceipts;
 window.ldpWithdraw = ldpWithdraw;
 window.ldpSubscribeToPremium = ldpSubscribeToPremium;
 window.ldpCancelSubscription = ldpCancelSubscription;
@@ -187,6 +195,29 @@ window.ldpDeleteDocument = ldpDeleteDocument;
 window.ldpOpenThread = ldpOpenThread;
 window.ldpCloseMobileThread = ldpCloseMobileThread;
 window.ldpSendMsg = ldpSendMsg;
+// Tenant messages and rent reminders (Messages, Rent Collection and Tenants views).
+window.ldpMsgSetTab = ldpMsgSetTab;
+window.ldpOpenTenantThread = ldpOpenTenantThread;
+window.ldpUseTemplate = ldpUseTemplate;
+window.ldpLoadReminder = ldpLoadReminder;
+window.ldpCancelReminder = ldpCancelReminder;
+window.ldpSendTenantVia = ldpSendTenantVia;
+window.ldpResendVia = ldpResendVia;
+window.ldpStartEmailEdit = ldpStartEmailEdit;
+window.ldpCancelEmailEdit = ldpCancelEmailEdit;
+window.ldpSaveTenantEmail = ldpSaveTenantEmail;
+window.ldpInviteTenant = ldpInviteTenant;
+window.ldpUnlinkTenant = ldpUnlinkTenant;
+window.ldpOpenBroadcast = ldpOpenBroadcast;
+window.ldpCloseBroadcast = ldpCloseBroadcast;
+window.ldpBroadcastScopeChanged = ldpBroadcastScopeChanged;
+window.ldpBroadcastWhatsApp = ldpBroadcastWhatsApp;
+window.ldpMessageTenant = ldpMessageTenant;
+window.ldpRemindTenant = ldpRemindTenant;
+window.ldpToggleAutoRemind = ldpToggleAutoRemind;
+window.ldpRemindAllUnpaid = ldpRemindAllUnpaid;
+window.ldpDismissRemindResult = ldpDismissRemindResult;
+window.ldpAutosizeInput = ldpAutosizeInput;
 
 // Agent CRM / Portal (WI-23 extraction out of this file -- see
 // agent-crm.js's own header comment for the full rationale, including why

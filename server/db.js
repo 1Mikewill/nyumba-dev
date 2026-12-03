@@ -1011,6 +1011,15 @@ export async function initExtendedDB() {
     t.string('status').defaultTo('active'); // active, ended, notice
     t.timestamps(true, true);
   });
+  // Set only by a claimed tenant_invites row (server/routes/tenant-invites.js)
+  // -- the tenant explicitly proved they own this record's email by signing
+  // in with it after clicking a landlord-sent invite link, not by the
+  // landlord's own say-so. Plain int, no FK, matching landlord_id/listing_id
+  // above on this same table -- this table has never declared a FK to
+  // another table.
+  if (await has('tenants') && !await db.schema.hasColumn('tenants', 'linked_user_id')) {
+    await db.schema.alterTable('tenants', t => { t.integer('linked_user_id'); });
+  }
 
   // Landlord portal: rent collection
   if (!await has('rent_payments')) await db.schema.createTable('rent_payments', t => {
@@ -1149,6 +1158,13 @@ export async function initExtendedDB() {
     t.timestamps(true, true);
   });
 
+  if (!await has('tenant_document_shares')) await db.schema.createTable('tenant_document_shares', t => {
+    t.integer('document_id').notNullable().references('id').inTable('documents').onDelete('CASCADE');
+    t.integer('tenant_id').notNullable().references('id').inTable('tenants').onDelete('CASCADE');
+    t.timestamps(true, true);
+    t.primary(['document_id', 'tenant_id']);
+  });
+
   // Set each time a document is emailed to tenants (POST /documents/:id/send)
   // -- just enough for the landlord portal to show "Sent <date>", not a
   // full per-tenant delivery-audit trail.
@@ -1208,6 +1224,45 @@ export async function initExtendedDB() {
     t.index(['landlord_id']);
   });
 
+  // Landlord portal: every message and rent reminder a landlord sends a
+  // tenant (server/tenantMessaging.js). Tenants are records a landlord keeps,
+  // not OMARI accounts, so this can't just be a `messages` row: one row here
+  // per tenant per send, with `channels` recording what actually happened on
+  // each channel it went out on ({ email: 'sent'|'logged'|'failed',
+  // app: 'delivered', whatsapp: 'opened', sms: 'opened' }). Append-only apart
+  // from adding a WhatsApp/SMS channel to an existing row. rent_payment_ids
+  // lists the charges a rent reminder covered, so the Rent view can show when
+  // each charge was last reminded and the automatic sweep can cap reminders
+  // per charge.
+  if (!await has('tenant_messages')) await db.schema.createTable('tenant_messages', t => {
+    t.increments('id');
+    t.integer('landlord_id').notNullable();
+    t.integer('tenant_id').notNullable().references('id').inTable('tenants').onDelete('CASCADE');
+    t.string('kind').notNullable().defaultTo('message'); // message | rent_reminder
+    t.string('trigger').notNullable().defaultTo('manual'); // manual | auto
+    t.string('audience').notNullable().defaultTo('tenant'); // tenant | listing | all
+    t.text('body').notNullable();
+    t.jsonb('channels').notNullable().defaultTo('{}');
+    t.jsonb('rent_payment_ids');
+    t.decimal('amount_due', 12, 2);
+    t.integer('app_message_id');
+    t.timestamp('created_at', { useTz: true }).notNullable().defaultTo(db.fn.now());
+    t.index(['landlord_id', 'created_at']);
+    t.index(['tenant_id', 'kind', 'created_at']);
+  });
+
+  // One row per landlord, created on first save. auto_remind turns on the
+  // hourly automatic rent-reminder sweep for that landlord's tenants
+  // (sendAutomaticRentReminders in server/tenantMessaging.js). Off by
+  // default: OMARI never emails a landlord's tenants unless the landlord
+  // asked it to.
+  if (!await has('landlord_reminder_settings')) await db.schema.createTable('landlord_reminder_settings', t => {
+    t.increments('id');
+    t.integer('landlord_id').notNullable().unique();
+    t.boolean('auto_remind').notNullable().defaultTo(false);
+    t.timestamps(true, true);
+  });
+
   // Password reset tokens. token_hash stores a SHA-256 digest, never the raw
   // token -- the raw value only ever exists in the emailed link, so a DB leak
   // alone can't be used to hijack a pending reset.
@@ -1215,6 +1270,22 @@ export async function initExtendedDB() {
     t.increments('id');
     t.integer('user_id').notNullable();
     t.string('token_hash').notNullable().unique();
+    t.timestamp('expires_at').notNullable();
+    t.boolean('used').defaultTo(false);
+    t.timestamps(true, true);
+  });
+
+  // Tenant invite/claim tokens -- same token_hash-not-raw-token reasoning as
+  // password_resets just above. email is the tenant's email at send time,
+  // locked in: the claim check is "does the signed-in caller's own email
+  // match this", never a re-read of tenants.email (which the landlord could
+  // still edit after sending the invite).
+  if (!await has('tenant_invites')) await db.schema.createTable('tenant_invites', t => {
+    t.increments('id');
+    t.integer('tenant_id').notNullable();
+    t.integer('landlord_id').notNullable();
+    t.string('token_hash').notNullable().unique();
+    t.string('email').notNullable();
     t.timestamp('expires_at').notNullable();
     t.boolean('used').defaultTo(false);
     t.timestamps(true, true);
