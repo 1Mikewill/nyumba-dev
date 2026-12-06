@@ -146,7 +146,7 @@ import {
   ldpOpenThread, ldpCloseMobileThread, ldpSendMsg,
   resetLandlordPortalCaches, getLandlordAIContext, refreshLandlordListings, ldpLoadBalance,
 ldpRefreshActivity, ldpToggleVacantOnly,
-ldpListSavedProperty,
+ldpListSavedProperty, ldpAddUnitType, ldpSubmitPrivateUnit, ldpChangeUnitStatus,
 } from './landlord.js';
 
 // Same reasoning as the booking-payment.js/listings.js/auth.js blocks above:
@@ -160,6 +160,9 @@ window.ldpToast = ldpToast;
 window.ldpSearch = ldpSearch;
 window.ldpToggleVacantOnly = ldpToggleVacantOnly;
 window.ldpListSavedProperty = ldpListSavedProperty;
+window.ldpAddUnitType = ldpAddUnitType;
+window.ldpSubmitPrivateUnit = ldpSubmitPrivateUnit;
+window.ldpChangeUnitStatus = ldpChangeUnitStatus;
 window.ldpSubmitTenant = ldpSubmitTenant;
 window.ldpSubmitMaintenance = ldpSubmitMaintenance;
 window.ldpSaveNotificationPreferences = ldpSaveNotificationPreferences;
@@ -2932,6 +2935,7 @@ var AB_TARGET_COUNTY = null;
 var AB_TARGET_TOWN = null;
 var AB_SAVE_LANDLORD_PROPERTY = false;
 var AB_SUBMIT_PROPERTY_FOR_REVIEW = false;
+var AB_SAVE_PRIVATE_UNITS = false;
 
 function openAddBuildingModal(){
   if(!window.currentUser){ T('Please sign in to add a building'); window.SP('signin'); return; }
@@ -2940,6 +2944,7 @@ function openAddBuildingModal(){
   AB_UNIT_TYPES = []; AB_NEXT_ID = 1;
   AB_TARGET_PROPERTY_ID = null; AB_TARGET_COUNTY = null; AB_TARGET_TOWN = null;
   AB_SAVE_LANDLORD_PROPERTY = false; AB_SUBMIT_PROPERTY_FOR_REVIEW = false;
+  AB_SAVE_PRIVATE_UNITS = false;
   ['ab-title','ab-town','ab-desc'].forEach(function(id){ var el=document.getElementById(id); if(el) el.value=''; });
   var ptypeSel = document.getElementById('ab-ptype'); if(ptypeSel) ptypeSel.value = '';
   var countySel = document.getElementById('ab-county'); if(countySel){ countySel.value=''; countySel.dispatchEvent(new Event('change')); }
@@ -3006,6 +3011,7 @@ function openAddUnitTypeModal(propertyId, title, county, town, submitPropertyFor
   AB_TARGET_PROPERTY_ID = propertyId; AB_TARGET_COUNTY = county; AB_TARGET_TOWN = town;
   AB_SAVE_LANDLORD_PROPERTY = false;
   AB_SUBMIT_PROPERTY_FOR_REVIEW = submitPropertyForReview === true;
+  AB_SAVE_PRIVATE_UNITS = window.currentUser.role === 'landlord' && !AB_SUBMIT_PROPERTY_FOR_REVIEW;
   var titleEl = document.getElementById('ab-modal-title'); if(titleEl) titleEl.textContent = AB_SUBMIT_PROPERTY_FOR_REVIEW ? 'List on Platform' : (window.currentUser.role==='host' ? 'Add Room Type' : 'Add Unit Type');
   var fields = document.getElementById('ab-building-fields'); if(fields) fields.style.display = 'none';
   var unitTypes = document.getElementById('ab-unit-types-section'); if(unitTypes) unitTypes.style.display = '';
@@ -3028,7 +3034,7 @@ function openAddUnitTypeModal(propertyId, title, county, town, submitPropertyFor
   abTypeChanged();
   // abTypeChanged() names the button after the listing type; an existing
   // building keeps its own wording unless it's being listed for review.
-  if(submitBtn) submitBtn.textContent = AB_SUBMIT_PROPERTY_FOR_REVIEW ? abSubmitLabel() : (abCurrentType()==='stay' ? 'Add Room Type(s)' : 'Add Unit Type(s)');
+  if(submitBtn) submitBtn.textContent = AB_SAVE_PRIVATE_UNITS ? 'Save Unit Type(s) Privately' : AB_SUBMIT_PROPERTY_FOR_REVIEW ? abSubmitLabel() : (abCurrentType()==='stay' ? 'Add Room Type(s)' : 'Add Unit Type(s)');
   OM2('m-add-building');
 }
 window.openAddUnitTypeModal = openAddUnitTypeModal;
@@ -3232,6 +3238,7 @@ function abRenderUnitTypes(){
   var emptyMsg = document.getElementById('ab-unit-types-empty');
   if(emptyMsg) emptyMsg.style.display = (isLand || AB_UNIT_TYPES.length) ? 'none' : '';
   var photoField = function(u, label){
+    if(AB_SAVE_PRIVATE_UNITS) return '<div class="fg" style="font-size:12px;color:var(--stone);">Private photo uploads are not available yet.</div>';
     return '<div class="fg"><label class="fl">'+label+'</label>'
       +'<input type="file" accept="image/*" multiple style="display:none;" id="ab-photo-input-'+u.id+'" onchange="abHandlePhotos('+u.id+',this.files)">'
       +'<button class="btn bg" style="font-size:12px;" onclick="document.getElementById(\'ab-photo-input-'+u.id+'\').click()">📷 Choose Photos</button>'
@@ -3398,7 +3405,7 @@ async function submitBuilding(){
 
   var btn = document.getElementById('ab-submit-btn');
   var busyLabel = saveLandlordProperty ? 'Saving…' : addingToExisting ? 'Adding…' : 'Submitting…';
-  var doneLabel = saveLandlordProperty ? 'Save Property' : (addingToExisting && !AB_SUBMIT_PROPERTY_FOR_REVIEW) ? (type==='stay' ? 'Add Room Type(s)' : 'Add Unit Type(s)') : abSubmitLabel();
+  var doneLabel = saveLandlordProperty ? 'Save Property' : AB_SAVE_PRIVATE_UNITS ? 'Save Unit Type(s) Privately' : (addingToExisting && !AB_SUBMIT_PROPERTY_FOR_REVIEW) ? (type==='stay' ? 'Add Room Type(s)' : 'Add Unit Type(s)') : abSubmitLabel();
   if(btn){ btn.disabled = true; btn.textContent = busyLabel; }
   try{
     if(saveLandlordProperty){
@@ -3458,7 +3465,7 @@ async function submitBuilding(){
           var ulRes = await fetch('/api/listings', {
             method:'POST',
             headers:{'Content-Type':'application/json', Authorization:'Bearer '+localStorage.getItem('omari_token')},
-            body: JSON.stringify(unitListingBody(u2, propertyId)),
+            body: JSON.stringify(Object.assign(unitListingBody(u2, propertyId), AB_SAVE_PRIVATE_UNITS ? { save_as_draft:true } : {})),
           });
           var ulData = await ulRes.json();
           if(!ulRes.ok){ failedUnits.push(u2.unit_type); continue; }
@@ -3492,7 +3499,9 @@ async function submitBuilding(){
 
       CM('m-add-building');
       if(failedUnits.length){
-        T((addingToExisting ? 'Added, but these unit types failed: ' : 'Building submitted, but these unit types failed: ')+failedUnits.join(', '));
+        T((AB_SAVE_PRIVATE_UNITS ? 'Some unit types could not be saved: ' : addingToExisting ? 'Added, but these unit types failed: ' : 'Building submitted, but these unit types failed: ')+failedUnits.join(', '));
+      } else if(AB_SAVE_PRIVATE_UNITS){
+        T('Unit type(s) saved privately.');
       } else if(AB_SUBMIT_PROPERTY_FOR_REVIEW){
         T('Property submitted for platform review — it will appear once approved ✓');
       } else {

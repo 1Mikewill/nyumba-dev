@@ -173,7 +173,8 @@ router.get('/listings', async (req, res) => {
     if (status === 'pending' && rows.length) {
       const [liveListings, allListings] = await Promise.all([
         db('listings').where({ status: 'live' }).select('id', 'county', 'type', 'price', 'price_unit'),
-        db('listings').select('id', 'title', 'agent_id', 'cover_photo', 'photos', 'description').orderBy('id', 'asc'),
+        db('listings').whereIn('status', VALID_STATUSES)
+          .select('id', 'title', 'agent_id', 'cover_photo', 'photos', 'description').orderBy('id', 'asc'),
       ]);
       for (const row of rows) {
         const { duplicatePhotos, duplicateDescription } = computeDuplicateFlags(row, allListings);
@@ -202,8 +203,12 @@ router.patch('/listings/:id/status', async (req, res) => {
     }
     const listing = await db('listings').where({ id: req.params.id }).first();
     if (!listing) return res.status(404).json({ error: 'Listing not found' });
+    if (!VALID_STATUSES.includes(listing.status)) {
+      return res.status(409).json({ error: 'This listing is not submitted for review' });
+    }
     const wasLive = listing.status === 'live';
-    await db('listings').where({ id: req.params.id }).update({ status, updated_at: new Date() });
+    const updated = await db('listings').where({ id: req.params.id, status: listing.status }).update({ status, updated_at: new Date() });
+    if (!updated) return res.status(409).json({ error: 'Listing status changed; refresh and try again' });
     await logAdminAction(db, req.user.id, 'listing.status', 'listing', listing.id, { from: listing.status, to: status });
     if (status !== listing.status) {
       emitAdminDecision(listing.agent_id, 'listing', listing.id, status);

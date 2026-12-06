@@ -1566,6 +1566,72 @@ export function ldpListSavedProperty(propertyId) {
   window.openLandlordListPropertyModal(property.id, property.title, property.county, property.town);
 }
 
+export function ldpAddUnitType(propertyId) {
+  var property = LDP_BUILDINGS.find(function(building) { return Number(building.id) === Number(propertyId); });
+  if (!property || property.status === 'archived' || typeof window.openAddUnitTypeModal !== 'function') {
+    ldpToast('Unable to add a unit type to this property.');
+    return;
+  }
+  window.openAddUnitTypeModal(property.id, property.title, property.county, property.town);
+}
+
+export async function ldpSubmitPrivateUnit(listingId) {
+  try {
+    const res = await fetch('/api/listings/' + Number(listingId) + '/submit', {
+      method: 'POST', headers: crmAuthHeaders(),
+    });
+    const data = await res.json();
+    if (!res.ok) { ldpToast(data.error || 'Unable to submit unit type'); return; }
+    await refreshLandlordListings();
+    ldpToast(data.message);
+  } catch (err) {
+    console.error('Unable to submit unit type:', err);
+    ldpToast('Unable to submit unit type — check your connection');
+  }
+}
+
+export async function ldpChangeUnitStatus(listingId, action) {
+  const messages = {
+    unlist: 'Unlist this unit? It will disappear from public listings. Your existing tenants and records will remain. This can change the number of units counted for billing.',
+    archive: 'Archive this unit? It will disappear from public listings. Your existing tenants and records will remain. This can change the number of units counted for billing.',
+    restore: 'Restore this unit privately? You can submit it for review when ready.',
+  };
+  if (!messages[action] || !window.confirm(messages[action])) return;
+  try {
+    const res = await fetch('/api/listings/' + Number(listingId) + '/' + action, {
+      method: 'POST', headers: crmAuthHeaders(),
+    });
+    const data = await res.json();
+    if (!res.ok) { ldpToast(data.error || 'Unable to change unit status'); return; }
+    await refreshLandlordListings();
+    ldpToast(data.message);
+  } catch (err) {
+    console.error('Unable to change unit status:', err);
+    ldpToast('Unable to change unit status — check your connection');
+  }
+}
+
+function ldpUnitActions(p) {
+  var id = Number(p.id);
+  var actions = '';
+  if (p.status === 'draft' || p.status === 'unlisted') {
+    actions += '<button class="ldp-btn-outline" type="button" onclick="ldpSubmitPrivateUnit('+id+')">List on Platform</button> ';
+  } else if (p.status === 'live' || p.status === 'pending') {
+    actions += '<button class="ldp-btn-outline" type="button" onclick="ldpChangeUnitStatus('+id+',\'unlist\')">Unlist</button> ';
+    if (p.status === 'live') actions += '<span class="ldp-card-act" onclick="openShareModal('+id+')">📢 Share</span> ';
+  }
+  if (p.status === 'archived') {
+    actions += '<button class="ldp-btn-outline" type="button" onclick="ldpChangeUnitStatus('+id+',\'restore\')">Restore</button>';
+  } else {
+    actions += '<button class="ldp-btn-outline" type="button" onclick="ldpChangeUnitStatus('+id+',\'archive\')">Archive</button>';
+  }
+  return actions;
+}
+
+function ldpUnitStatus(status) {
+  return status === 'live' ? 'Active' : status === 'pending' ? 'Pending Review' : status === 'draft' ? 'Saved privately' : escapeHtml(status);
+}
+
 export async function refreshLandlordListings() {
   try {
     const [listingsRes, buildingsRes] = await Promise.all([
@@ -1590,7 +1656,7 @@ export async function refreshLandlordListings() {
 // working changes for a landlord with no multi-unit-type buildings.
 function ldpRenderStandaloneRow(p) {
   var occupied = LDP_TENANTS.some(function(t) { return t.listing_id === p.id && t.status === 'active'; });
-  var st = p.status === 'live' ? 'Active' : p.status === 'pending' ? 'Pending Review' : p.status;
+  var st = ldpUnitStatus(p.status);
   var tier = p.verification_tier;
   var verifyCell = tier === 'verified'
     ? '<span class="ldp-pill high"><span class="ldp-dot2"></span>Verified</span>'
@@ -1604,7 +1670,7 @@ function ldpRenderStandaloneRow(p) {
     +'<td><span class="ldp-pill '+(occupied ? 'high' : 'low')+'"><span class="ldp-dot2"></span>'+(occupied ? 'Occupied' : 'Vacant')+'</span></td>'
     +'<td>KES '+Number(p.price).toLocaleString()+'</td>'
     +'<td><span class="ldp-pill '+(p.status==='live'?'high':'mid')+'">'+st+'</span></td>'
-    +'<td>'+verifyCell+' <span class="ldp-card-act" onclick="openShareModal('+p.id+')">📢 Share</span></td>'
+    +'<td>'+verifyCell+' '+ldpUnitActions(p)+'</td>'
   +'</tr>';
 }
 
@@ -1618,10 +1684,9 @@ function ldpRenderBuildingRows(building, units) {
   var title = building ? building.title : 'Building';
   // Only real, loaded buildings (not the building:null fallback case) get the
   // add-unit-type action -- there's no property id to add against otherwise.
-  var addUnitBtn = building?.status === 'draft'
-    ? '<button class="ldp-btn-outline" type="button" onclick="ldpListSavedProperty('+Number(building.id)+')">List on Platform</button>'
-    : building
-    ? '<span class="ldp-card-act" onclick="openAddUnitTypeModal('+building.id+',\''+escapeHtml(title).replace(/'/g,"\\'")+'\',\''+escapeHtml(building.county||'')+'\',\''+escapeHtml(building.town||'')+'\')">+ Add Unit Type</span>'
+  var addUnitBtn = building && building.status !== 'archived'
+    ? '<span class="ldp-card-act" onclick="ldpAddUnitType('+Number(building.id)+')">+ Add Unit Type</span>'
+      + (building.status === 'draft' && !units.length ? ' <button class="ldp-btn-outline" type="button" onclick="ldpListSavedProperty('+Number(building.id)+')">List on Platform</button>' : '')
     : '';
   var buildingStatus = building
     ? '<span class="ldp-pill '+(building.status==='live'?'high':'mid')+'">'+(building.status==='draft'?'Saved privately':building.status==='live'?'Active':building.status==='pending'?'Pending Review':escapeHtml(building.status))+'</span>'
@@ -1630,14 +1695,14 @@ function ldpRenderBuildingRows(building, units) {
   var rows = units.length ? units.map(function(p) {
     var occupiedCount = LDP_TENANTS.filter(function(t) { return t.listing_id === p.id && t.status === 'active'; }).length;
     var capacity = p.unit_count || 1;
-    var st = p.status === 'live' ? 'Active' : p.status === 'pending' ? 'Pending Review' : p.status;
+    var st = ldpUnitStatus(p.status);
     var fillPill = occupiedCount >= capacity ? 'high' : occupiedCount > 0 ? 'mid' : 'low';
     return '<tr>'
       +'<td style="padding-left:28px;"><div class="ldp-prop-name">'+escapeHtml(p.unit_type || p.title)+'</div></td>'
       +'<td><span class="ldp-pill '+fillPill+'"><span class="ldp-dot2"></span>'+occupiedCount+' of '+capacity+' occupied</span></td>'
       +'<td>KES '+Number(p.price).toLocaleString()+'</td>'
       +'<td><span class="ldp-pill '+(p.status==='live'?'high':'mid')+'">'+st+'</span></td>'
-      +'<td><span class="ldp-card-act" onclick="openShareModal('+p.id+')">📢 Share</span></td>'
+      +'<td>'+ldpUnitActions(p)+'</td>'
     +'</tr>';
   }).join('') : '<tr><td style="padding-left:28px;color:var(--stone);">No listing details yet</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>';
   return heading + rows;

@@ -9,6 +9,7 @@ import request from 'supertest';
 import { app } from './helpers/app.js';
 import { ensureTestSchema, truncateAll, db } from './helpers/db.js';
 import { makeAuthedUser } from './helpers/auth.js';
+import { landlordBillableUnits } from '../server/billing.js';
 
 beforeAll(async () => { await ensureTestSchema(); });
 beforeEach(async () => { await truncateAll(); });
@@ -201,6 +202,90 @@ describe('POST /api/properties/:id/photos -- ownership', () => {
 });
 
 describe('POST /api/listings with property_id -- grouping a unit type under a building', () => {
+  it('lets a landlord save a unit type privately without making it public or sending it for review', async () => {
+    const owner = await makeAuthedUser({ role: 'landlord' });
+    const admin = await makeAuthedUser({ role: 'admin' });
+    const propertyId = await makeProperty(owner.user.id, { status: 'live' });
+    const created = await request(app).post('/api/listings')
+      .set('Authorization', `Bearer ${owner.token}`)
+      .send({ title: 'Private Bedsitter', type: 'rent', county: 'Nairobi', town: 'Westlands',
+        price: 8000, property_id: propertyId, unit_type: 'Bedsitter', save_as_draft: true });
+    expect(created.status).toBe(201);
+    expect((await db('listings').where({ id: created.body.id }).first()).status).toBe('draft');
+    expect((await request(app).get(`/api/listings/${created.body.id}`)).status).toBe(404);
+    const adminChange = await request(app).patch(`/api/admin/listings/${created.body.id}/status`)
+      .set('Authorization', `Bearer ${admin.token}`).send({ status: 'live' });
+    expect(adminChange.status).toBe(409);
+    const upload = await request(app).post(`/api/listings/${created.body.id}/photos`)
+      .set('Authorization', `Bearer ${owner.token}`)
+      .attach('photos', Buffer.from('not uploaded'), 'private.jpg');
+    expect(upload.status).toBe(409);
+  });
+
+  it('does not expose a private unit through moderation duplicate flags', async () => {
+    const owner = await makeAuthedUser({ role: 'landlord' });
+    const other = await makeAuthedUser({ role: 'landlord' });
+    const admin = await makeAuthedUser({ role: 'admin' });
+    const description = 'A distinctive private description with enough matching words for the duplicate check';
+    await makeListing(owner.user.id, { status: 'draft', title: 'Private unit', description });
+    const pending = await makeListing(other.user.id, { status: 'pending', description });
+    const res = await request(app).get('/api/admin/listings?status=pending')
+      .set('Authorization', `Bearer ${admin.token}`);
+    expect(res.status).toBe(200);
+    expect(res.body.data.find(row => row.id === pending).flags.duplicateDescription).toBeNull();
+  });
+
+  it('submits only the selected private unit for review', async () => {
+    const owner = await makeAuthedUser({ role: 'landlord' });
+    const other = await makeAuthedUser({ role: 'landlord' });
+    const propertyId = await makeProperty(owner.user.id, { status: 'draft' });
+    const first = await makeListing(owner.user.id, { property_id: propertyId, status: 'draft' });
+    const second = await makeListing(owner.user.id, { property_id: propertyId, status: 'draft' });
+
+    expect((await request(app).post(`/api/listings/${first}/submit`)
+      .set('Authorization', `Bearer ${other.token}`)).status).toBe(403);
+    expect((await request(app).post(`/api/listings/${first}/submit`)
+      .set('Authorization', `Bearer ${owner.token}`)).status).toBe(200);
+    expect((await db('properties').where({ id: propertyId }).first()).status).toBe('pending');
+    expect((await db('listings').where({ id: first }).first()).status).toBe('pending');
+    expect((await db('listings').where({ id: second }).first()).status).toBe('draft');
+    expect((await request(app).get(`/api/listings/${first}`)).status).toBe(404);
+    expect((await request(app).post(`/api/listings/${first}/submit`)
+      .set('Authorization', `Bearer ${owner.token}`)).status).toBe(409);
+  });
+
+  it('unlists, archives and restores a unit without losing its tenant or rent records', async () => {
+    const owner = await makeAuthedUser({ role: 'landlord' });
+    const other = await makeAuthedUser({ role: 'landlord' });
+    const admin = await makeAuthedUser({ role: 'admin' });
+    const propertyId = await makeProperty(owner.user.id, { status: 'live' });
+    const listingId = await makeListing(owner.user.id, { property_id: propertyId, status: 'live', unit_count: 2 });
+    const [{ id: tenantId }] = await db('tenants').insert({
+      landlord_id: owner.user.id, listing_id: listingId, name: 'Test Tenant', phone: '0700000000', monthly_rent: 8000,
+    }).returning('id');
+    const [{ id: rentId }] = await db('rent_payments').insert({
+      landlord_id: owner.user.id, tenant_id: tenantId, amount: 8000, due_date: '2026-01-01', period: '2026-01',
+    }).returning('id');
+    const post = (who, action) => request(app).post(`/api/listings/${listingId}/${action}`)
+      .set('Authorization', `Bearer ${who.token}`);
+    expect(await landlordBillableUnits(db, owner.user.id)).toBe(2);
+    expect((await post(other, 'unlist')).status).toBe(403);
+    expect((await post(owner, 'unlist')).status).toBe(200);
+    expect((await request(app).get(`/api/listings/${listingId}`)).status).toBe(404);
+    expect(await landlordBillableUnits(db, owner.user.id)).toBe(0);
+    expect((await request(app).patch(`/api/admin/listings/${listingId}/status`)
+      .set('Authorization', `Bearer ${admin.token}`).send({ status: 'live' })).status).toBe(409);
+    expect((await post(owner, 'archive')).status).toBe(200);
+    expect((await request(app).get('/api/landlord/tenants').set('Authorization', `Bearer ${owner.token}`)).body
+      .some(row => row.id === tenantId && row.listing_id === listingId && row.status === 'active')).toBe(true);
+    expect((await request(app).get('/api/landlord/rent').set('Authorization', `Bearer ${owner.token}`)).body
+      .some(row => row.id === rentId && row.tenant_id === tenantId)).toBe(true);
+    expect((await post(owner, 'restore')).body.status).toBe('draft');
+    expect((await post(owner, 'submit')).status).toBe(200);
+    expect(await landlordBillableUnits(db, owner.user.id)).toBe(2);
+    expect((await db('listings').where({ id: listingId }).first()).status).toBe('pending');
+  });
+
   it('lets the owner add a unit-type listing to their own property', async () => {
     const { user, token } = await makeAuthedUser({ role: 'landlord' });
     const propertyId = await makeProperty(user.id);

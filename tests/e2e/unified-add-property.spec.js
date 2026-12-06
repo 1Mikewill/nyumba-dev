@@ -6,6 +6,53 @@ import { test, expect } from '@playwright/test';
 // below; the host-only single-unit / 'stay'-default path is covered in
 // host-dashboard.spec.js.
 test.describe('Landlord private save and platform listing flow', () => {
+  test('a landlord saves unit types privately and submits only the selected unit', async ({ page, request }) => {
+    const email = `ldp_private_units_${Date.now()}@example.com`;
+    const reg = await request.post('/api/auth/register', {
+      data: { name: 'Private Units Landlord', email, password: 'Omari9!Falcon2', terms_accepted: true, phone: '0700666777', role: 'landlord' },
+    }).then(r => r.json());
+    const auth = { Authorization: `Bearer ${reg.token}` };
+    const property = await request.post('/api/properties', {
+      headers: auth,
+      data: { title: 'Private Building', county: 'Nairobi', town: 'Kilimani', save_as_draft: true },
+    }).then(r => r.json());
+
+    await page.goto('/');
+    await page.evaluate(token => localStorage.setItem('omari_token', token), reg.token);
+    await page.goto('/landlord-dashboard');
+    await page.evaluate(() => window.openLandlordPortal(true));
+    await page.evaluate(() => window.ldpNav(null, 'ldp-properties'));
+    const building = page.locator('#ldp-props-full tr').filter({ hasText: 'Private Building' });
+    await expect(building).toBeVisible();
+    await building.getByText('+ Add Unit Type').click();
+    await page.locator('#m-add-building button:has-text("+ Add Unit Type")').click();
+    await page.locator('#m-add-building button:has-text("+ Add Unit Type")').click();
+    const cards = page.locator('#ab-unit-types > div');
+    await cards.nth(0).locator('input[placeholder="e.g. Bedsitter"]').fill('Private Bedsitter');
+    await cards.nth(0).locator('input[placeholder="e.g. 8000"]').fill('8000');
+    await cards.nth(1).locator('input[placeholder="e.g. Bedsitter"]').fill('Private One Bedroom');
+    await cards.nth(1).locator('input[placeholder="e.g. 8000"]').fill('12000');
+    await expect(cards.first()).toContainText('Private photo uploads are not available yet.');
+    await page.locator('#ab-submit-btn').click();
+    await expect(page.locator('#m-add-building')).not.toHaveClass(/op/, { timeout: 10000 });
+    const first = page.locator('#ldp-props-full tr').filter({ hasText: 'Private Bedsitter' });
+    await expect(first).toContainText('Saved privately');
+    await first.getByRole('button', { name: 'List on Platform' }).click();
+    await expect(first).toContainText('Pending Review');
+
+    const listings = await request.get('/api/listings/mine', { headers: auth }).then(r => r.json());
+    expect(listings.find(l => l.title === 'Private Bedsitter' && l.property_id === property.id).status).toBe('pending');
+    expect(listings.find(l => l.title === 'Private One Bedroom' && l.property_id === property.id).status).toBe('draft');
+
+    page.on('dialog', dialog => dialog.accept());
+    await first.getByRole('button', { name: 'Unlist' }).click();
+    await expect(first).toContainText('unlisted');
+    await first.getByRole('button', { name: 'Archive' }).click();
+    await expect(first).toContainText('archived');
+    await first.getByRole('button', { name: 'Restore' }).click();
+    await expect(first).toContainText('Saved privately');
+  });
+
   test('a landlord builds a real multi-unit building with a chosen type and full per-unit fields', async ({ page, request }) => {
     test.setTimeout(60000);
     const email = `ldp_build_${Date.now()}@example.com`;
