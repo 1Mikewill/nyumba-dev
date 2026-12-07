@@ -340,7 +340,7 @@
            starting price. Hidden (and "Service Needed" shown instead, exactly
            as before) for the majority of providers who haven't listed any
            items yet -- fully backward compatible. -->
-      <div class="fg" id="svcrq-item-wrap" style="display:none;"><label class="fl">What would you like to book?</label><select class="fs" id="svcrq-item"></select></div>
+      <div class="fg" id="svcrq-item-wrap" style="display:none;"><label class="fl">What would you like to book?</label><select class="fs" id="svcrq-item"></select><div id="svcrq-item-preview" class="svc-item-preview" style="display:none;"></div></div>
       <div class="fg" id="svcrq-category-wrap"><label class="fl">Service Needed</label><select class="fs" id="svcrq-category"></select></div>
       <div class="fg"><label class="fl">Describe the job</label><textarea class="ft" id="svcrq-description" style="min-height:65px;" placeholder="What needs to be done?"></textarea></div>
       <div class="fg"><label class="fl">Address / Location</label>
@@ -368,6 +368,24 @@
 </div></div>
 
 <!-- Provider Profile (create on first use, update afterwards) -->
+<!-- A provider's fixed-price service (pdOpenServiceForm() in
+     src/js/pages/provider-dashboard.js) -- reviewed by OMARI before
+     customers see it in the booking form. -->
+<div class="mo" id="m-provider-service"><div class="md" style="max-width:520px;">
+  <div class="mh"><div class="mt" id="pds-title">Add a service</div><button class="mx" onclick="CM('m-provider-service')">✕</button></div>
+  <div class="mb">
+    <div class="fg"><label class="fl">Service</label><input class="fi" id="pds-name" maxlength="80" placeholder="e.g. Fix a leaking tap"></div>
+    <div class="fg"><label class="fl">What's included <span style="font-weight:400;color:var(--stone);">(optional)</span></label><textarea class="ft" id="pds-desc" maxlength="500" style="min-height:70px;" placeholder="e.g. Replace washers and seals, test for leaks. Parts charged separately."></textarea></div>
+    <div class="fr">
+      <div class="fg"><label class="fl">Price (KES)</label><input class="fi" id="pds-price" type="number" min="1" placeholder="e.g. 1500"></div>
+      <div class="fg"><label class="fl">Per</label><select class="fs" id="pds-unit"></select></div>
+    </div>
+    <div class="fg"><label class="fl">Photos <span style="font-weight:400;color:var(--stone);">(optional, up to 10)</span></label><input class="fi" id="pds-photos" type="file" accept="image/jpeg,image/png,image/webp" multiple></div>
+    <div style="font-size:12px;color:var(--stone);margin-bottom:12px;" id="pds-note">OMARI reviews each service before customers see it.</div>
+    <button class="btn bp" style="width:100%;justify-content:center;" id="pds-save" onclick="pdSaveService()">Save service</button>
+  </div>
+</div></div>
+
 <div class="mo" id="m-provider-profile"><div class="md">
   <div class="mh"><div class="mt" id="pp-t">Update Profile</div><button class="mx" onclick="CM('m-provider-profile')">✕</button></div>
   <div class="mb">
@@ -887,7 +905,14 @@
     <div class="fg agent-only" style="display:none;"><label class="fl">Licence Number</label><input class="fi" id="su-license" type="text" placeholder="Licence #"></div>
     <div class="fg agent-only" style="display:none;"><label class="fl">Agency Name</label><input class="fi" id="su-agency" type="text" placeholder="Agency Ltd"></div>
     <div class="fg agent-only" style="display:none;"><label class="fl">County <span style="font-weight:400;color:var(--stone);">(where you're starting out -- you'll show up under your real listings' counties once you have any)</span></label><select class="fi" id="su-agent-county"><option value="" disabled selected>Select county</option><option>Baringo</option><option>Bomet</option><option>Bungoma</option><option>Busia</option><option>Elgeyo-Marakwet</option><option>Embu</option><option>Garissa</option><option>Homa Bay</option><option>Isiolo</option><option>Kajiado</option><option>Kakamega</option><option>Kericho</option><option>Kiambu</option><option>Kilifi</option><option>Kirinyaga</option><option>Kisii</option><option>Kisumu</option><option>Kitui</option><option>Kwale</option><option>Laikipia</option><option>Lamu</option><option>Machakos</option><option>Makueni</option><option>Mandera</option><option>Marsabit</option><option>Meru</option><option>Migori</option><option>Mombasa</option><option>Murang'a</option><option>Nairobi</option><option>Nakuru</option><option>Nandi</option><option>Narok</option><option>Nyamira</option><option>Nyandarua</option><option>Nyeri</option><option>Samburu</option><option>Siaya</option><option>Taita-Taveta</option><option>Tana River</option><option>Tharaka-Nithi</option><option>Trans-Nzoia</option><option>Turkana</option><option>Uasin Gishu</option><option>Vihiga</option><option>Wajir</option><option>West Pokot</option></select></div>
-    <div class="fg provider-only" style="display:none;"><label class="fl">Service Skills</label><input class="fi" id="su-skills" type="text" placeholder="Plumbing, Electrical, Cleaning"></div>
+    <!-- The same two pickers as the provider profile (shared/service-skills.js),
+         so a new provider is filed under real categories from day one. -->
+    <div class="fg provider-only" style="display:none;"><label class="fl">Services You Offer (choose up to 2)</label>
+      <div class="fr">
+        <div class="fg"><select class="fs" id="su-skill-1" onchange="suSkillChanged(1)"></select><input class="fi" id="su-skill-1-other" placeholder="Describe the service" style="display:none;margin-top:8px;"></div>
+        <div class="fg"><select class="fs" id="su-skill-2" onchange="suSkillChanged(2)"></select><input class="fi" id="su-skill-2-other" placeholder="Describe the service" style="display:none;margin-top:8px;"></div>
+      </div>
+    </div>
     <!-- Optional: most jobs are quoted after the provider sees them, so a
          provider who'd rather not commit to a figure leaves this blank and
          their card says "Quote after viewing". -->
