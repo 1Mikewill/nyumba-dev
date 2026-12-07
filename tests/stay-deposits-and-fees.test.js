@@ -43,7 +43,7 @@ const { initDB, initExtendedDB } = await import('../server/db.js');
 const axios = (await import('axios')).default;
 const {
   stayPriceBreakdown, daysBetween, nairobiDateString, isStayDepositPercent,
-  STAY_DEPOSIT_PERCENT_OPTIONS, MIN_STAY_DEPOSIT_PERCENT,
+  STAY_DEPOSIT_PERCENT_OPTIONS, MIN_STAY_DEPOSIT_PERCENT, STAY_BOOKING_FEE_SHARE_PERCENT,
 } = await import('../shared/stay-pricing.js');
 const { DEFAULT_STAY_COMMISSION_RATE, STAY_GUEST_SERVICE_FEE_RATE } = await import('../shared/commission-rates.js');
 const { stayPaymentState, guestStayMoneyFields, hostStayPaymentSummary } = await import('../src/js/stay-payment-state.js');
@@ -152,14 +152,25 @@ describe('stayPriceBreakdown', () => {
     expect(p).not.toHaveProperty('shortNotice');
   });
 
-  it('treats anything but the offered options as full payment', () => {
-    expect(STAY_DEPOSIT_PERCENT_OPTIONS).toEqual([100, 50, 30, 20]);
-    expect(MIN_STAY_DEPOSIT_PERCENT).toBe(20);
-    for (const bad of [10, 0, -30, 'abc', null, '', undefined, 99]) {
+  it('accepts any whole deposit from 0 to 100, and treats anything else as full payment', () => {
+    expect(STAY_DEPOSIT_PERCENT_OPTIONS).toEqual([100, 50, 30, 20, 0]);
+    expect(MIN_STAY_DEPOSIT_PERCENT).toBe(0);
+    for (const good of [0, 10, 37, 99, '45']) expect(isStayDepositPercent(good)).toBe(true);
+    for (const bad of [-30, 101, 2.5, 'abc', null, '', undefined, true]) {
+      expect(isStayDepositPercent(bad)).toBe(false);
       expect(stayPriceBreakdown({ ...base, depositPercent: bad })).toMatchObject({ depositPercent: 100, balance: 0 });
     }
-    expect(isStayDepositPercent('30')).toBe(true);
-    expect(isStayDepositPercent(null)).toBe(false);
+    expect(stayPriceBreakdown({ ...base, depositPercent: 37 })).toMatchObject({ depositPercent: 37, deposit: 6157, balance: 10483, feesOnly: false });
+  });
+
+  it('at 0%, or below OMARI\'s fees, the guest pays just the booking fee and the host\'s share at check-in', () => {
+    // OMARI's fees: 4% service fee + 4% commission on 16,000 = 1,280, about 8% of 16,640.
+    expect(STAY_BOOKING_FEE_SHARE_PERCENT).toBe(8);
+    for (const pct of [0, 5, 7]) {
+      expect(stayPriceBreakdown({ ...base, depositPercent: pct }))
+        .toMatchObject({ depositPercent: pct, deposit: 1280, balance: 15360, hostEarnings: 15360, feesOnly: true });
+    }
+    expect(stayPriceBreakdown({ ...base, depositPercent: 8 }).feesOnly).toBe(false);
   });
 
   it('counts days in Kenyan dates whatever the machine\'s time zone', () => {
@@ -188,6 +199,14 @@ describe('POST /api/bookings freezes the price split on a stay', () => {
     const b = await db('bookings').where({ id: bookingId }).first();
     expect([b.deposit_percent, Number(b.upfront_amount), Number(b.balance_amount), b.balance_status]).toEqual([30, 4992, 11648, 'due']);
     expect(created).toMatchObject({ upfront_amount: 4992, balance_amount: 11648, deposit_percent: 30 });
+  });
+
+  it('a host on 0% takes only OMARI\'s booking fee up front; the host\'s whole share is due at check-in', async () => {
+    const { bookingId, created } = await bookStay({ depositPercent: 0 });
+    const b = await db('bookings').where({ id: bookingId }).first();
+    // 15,000 nights + 1,000 cleaning = 16,000; fees 640 + 640.
+    expect([b.deposit_percent, Number(b.upfront_amount), Number(b.balance_amount), b.balance_status]).toEqual([0, 1280, 15360, 'due']);
+    expect(created).toMatchObject({ upfront_amount: 1280, balance_amount: 15360, deposit_percent: 0 });
   });
 
   it('a stay starting soon still takes the host\'s deposit', async () => {
@@ -238,6 +257,16 @@ describe('paying a stay booked with a deposit', () => {
     expect([b.payment_status, b.status, b.balance_status]).toEqual(['paid', 'confirmed', 'due']);
     expect(await balances('platform')).toEqual({ available: 0, pending: 1280 });
     expect(await balances('user', ctx.host.user.id)).toEqual({ available: 0, pending: 3712 });
+  });
+
+  it('on 0%, charges just OMARI\'s fees to confirm, and nothing reaches the host yet', async () => {
+    const ctx = await bookStay({ depositPercent: 0 });
+    await payDeposit(ctx);
+    expect(lastStkAmount()).toBe(1280);
+    const b = await db('bookings').where({ id: ctx.bookingId }).first();
+    expect([b.payment_status, b.status, b.balance_status]).toEqual(['paid', 'confirmed', 'due']);
+    expect(await balances('platform')).toEqual({ available: 0, pending: 1280 });
+    expect(await balances('user', ctx.host.user.id)).toEqual({ available: 0, pending: 0 });
   });
 
   it('refuses a balance payment before the deposit is paid', async () => {
@@ -418,20 +447,23 @@ describe('the host marks a balance paid in person', () => {
 });
 
 describe('host booking settings', () => {
-  it('default to full payment and only accept the offered options', async () => {
+  it('default to full payment and accept any whole percentage from 0 to 100', async () => {
     const host = await makeAuthedUser({ role: 'host' });
     const get = await request(app).get('/api/stays/ext/host-dashboard/booking-settings').set('Authorization', `Bearer ${host.token}`);
     expect(get.status).toBe(200);
-    expect(get.body).toMatchObject({ deposit_percent: 100, options: [100, 50, 30, 20], min_deposit_percent: 20, commission_rate: 0.04, service_fee_rate: 0.04 });
+    expect(get.body).toMatchObject({ deposit_percent: 100, options: [100, 50, 30, 20, 0], min_deposit_percent: 0, booking_fee_share_percent: 8, commission_rate: 0.04, service_fee_rate: 0.04 });
 
-    for (const bad of [10, 0, 75, 'abc', null]) {
+    for (const bad of [-1, 101, 12.5, 'abc', null]) {
       const res = await request(app).put('/api/stays/ext/host-dashboard/booking-settings').set('Authorization', `Bearer ${host.token}`).send({ deposit_percent: bad });
       expect(res.status).toBe(400);
+      expect(res.body.error).toBe('Choose a deposit from 0% to 100%, in whole numbers.');
     }
-    const ok = await request(app).put('/api/stays/ext/host-dashboard/booking-settings').set('Authorization', `Bearer ${host.token}`).send({ deposit_percent: 20 });
-    expect(ok.status).toBe(200);
-    const after = await request(app).get('/api/stays/ext/host-dashboard/booking-settings').set('Authorization', `Bearer ${host.token}`);
-    expect(after.body.deposit_percent).toBe(20);
+    for (const pct of [0, 75, 20]) {
+      const ok = await request(app).put('/api/stays/ext/host-dashboard/booking-settings').set('Authorization', `Bearer ${host.token}`).send({ deposit_percent: pct });
+      expect(ok.status).toBe(200);
+      const after = await request(app).get('/api/stays/ext/host-dashboard/booking-settings').set('Authorization', `Bearer ${host.token}`);
+      expect(after.body.deposit_percent).toBe(pct);
+    }
     expect((await request(app).get('/api/stays/ext/host-dashboard/booking-settings')).status).toBe(401);
   });
 
@@ -520,6 +552,16 @@ describe('stay-payment-state (what the guest and host views show)', () => {
     expect(guestStayMoneyFields(row({ ...dep, balance_status: 'paid_to_host' })))
       .toEqual([['Deposit Paid', 'KES 4,992'], ['Balance', 'Paid to your host']]);
     expect(stayPaymentState(row({ ...dep, balance_status: 'paid' })).balancePaidHow).toBe('app');
+  });
+
+  it('calls a fee-only upfront payment a booking fee, not a deposit', () => {
+    const fee = { upfront_amount: '1280.00', balance_amount: '15360.00', deposit_percent: 0, balance_status: 'due' };
+    expect(stayPaymentState(row(fee)).feesOnly).toBe(true);
+    expect(guestStayMoneyFields(row(fee))).toEqual([['Booking Fee Paid', 'KES 1,280'], ['Balance Due at Check-in', 'KES 15,360']]);
+    const host = hostStayPaymentSummary(row(fee));
+    expect(host.pill.label).toBe('Booking Fee Paid');
+    expect(host.lines[0]).toBe('Booking fee paid KES 1,280');
+    expect(stayPaymentState(row({ upfront_amount: '4992.00', balance_amount: '11648.00', deposit_percent: 30, balance_status: 'due' })).feesOnly).toBe(false);
   });
 
   it('a booking made before deposits existed still reads as before', () => {

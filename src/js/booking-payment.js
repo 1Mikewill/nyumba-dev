@@ -313,11 +313,14 @@ export function calcBookStay(){
   if(totEl){ totEl.dataset.amt=price.total; totEl.dataset.due=price.deposit; }
   var box=document.getElementById('bks-dep-box');
   if(box) box.style.display = withDeposit ? '' : 'none';
-  set('bks-dep-label','Pay now ('+price.depositPercent+'% deposit)');
+  // Below OMARI's fees (0% included) the guest pays just the booking fee now.
+  set('bks-dep-label', price.feesOnly ? 'Pay now (booking fee)' : 'Pay now ('+price.depositPercent+'% deposit)');
   set('bks-dep',kes(price.deposit));
   set('bks-bal',kes(price.balance));
   var btn=document.getElementById('bks-submit-btn');
-  if(btn && !btn.disabled) btn.textContent = withDeposit ? 'Pay '+kes(price.deposit)+' Deposit with M-Pesa' : 'Pay with M-Pesa';
+  if(btn && !btn.disabled) btn.textContent = !withDeposit ? 'Pay with M-Pesa'
+    : price.feesOnly ? 'Pay '+kes(price.deposit)+' Booking Fee with M-Pesa'
+    : 'Pay '+kes(price.deposit)+' Deposit with M-Pesa';
 }
 
 export async function startStayBooking(){
