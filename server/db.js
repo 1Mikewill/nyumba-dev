@@ -1,4 +1,5 @@
 import knex from 'knex';
+import { normalizeSkills } from '../shared/service-skills.js';
 import crypto from 'crypto';
 import { DEFAULT_STAY_COMMISSION_RATE } from './commissionRates.js';
 import { freePeriodEnd } from '../shared/plans.js';
@@ -777,6 +778,21 @@ export async function initExtendedDB() {
   // modeled as a provider-level feature, not a host-specific one -- any
   // provider with more than one distinct offering benefits the same way a
   // landlord with more than one unit type does.
+  // Skills saved before sign-up used the skill pickers were free text
+  // ("Plumbing, Electrical"). Turn any that name a real skill into its value
+  // (shared/service-skills.js), so those providers show under their
+  // category. Runs only on rows that still need it.
+  if (await has('service_providers') && await db.schema.hasColumn('service_providers', 'skills')) {
+    const rows = await db('service_providers').select('id', 'skills');
+    for (const row of rows) {
+      const before = Array.isArray(row.skills) ? row.skills : [];
+      const after = normalizeSkills(before, 10);
+      if (JSON.stringify(before) !== JSON.stringify(after)) {
+        await db('service_providers').where({ id: row.id }).update({ skills: JSON.stringify(after) });
+      }
+    }
+  }
+
   if (!await has('provider_services')) await db.schema.createTable('provider_services', t => {
     t.increments('id');
     t.integer('provider_id').notNullable();

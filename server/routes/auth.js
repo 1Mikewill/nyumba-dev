@@ -9,6 +9,7 @@ import { sendMail } from '../mailer.js';
 import { renderEmailHtml, escapeHtml } from '../emailTemplates.js';
 import { isValidKenyanPhone } from '../phone.js';
 import { normalizeProviderStartingPrice } from '../../shared/provider-pricing.js';
+import { normalizeSkills } from '../../shared/service-skills.js';
 import {
   EmailDomainVerificationUnavailableError,
   isDisposableEmailDomain,
@@ -168,7 +169,7 @@ router.post('/register', async (req, res) => {
           user_id: id,
           name,
           phone,
-          skills: JSON.stringify(Array.isArray(skills) ? skills : []),
+          skills: JSON.stringify(normalizeSkills(skills)),
           location: location || null,
           hourly_rate: 0,
           starting_price: providerPricing?.starting_price ?? null,
@@ -422,7 +423,7 @@ router.post('/google/complete', async (req, res) => {
           user_id: id,
           name,
           phone,
-          skills: JSON.stringify(Array.isArray(skills) ? skills : []),
+          skills: JSON.stringify(normalizeSkills(skills)),
           location: location || null,
           hourly_rate: 0,
           starting_price: providerPricing?.starting_price ?? null,
