@@ -2016,9 +2016,13 @@ function rqDetails(type){
 // its header comment there for why (landlord.js needed it too and the bare
 // identifier broke once that code no longer shared this module's scope).
 
+// "3-bed Apartment, Nairobi", "Land, Kiambu", "2-bed Cottage, Kwale" -- a
+// request with no property type is named by what kind of request it is.
+var REQUEST_NOUN = { buy:'Property to buy', rent:'Rental', land:'Land', commercial:'Commercial property', stay:'Stay' };
 function requestSummary(row){
-  if(!row.min_bedrooms && !row.property_type && !row.location) return 'Any property request';
-  var lead = (row.min_bedrooms ? row.min_bedrooms+'-bed ' : '') + (row.property_type || 'property');
+  var noun = row.property_type || REQUEST_NOUN[row.req_type] || 'Property';
+  if(!row.min_bedrooms && !row.property_type && !row.location) return noun === 'Property' ? 'Any property request' : noun + ', any area';
+  var lead = (row.min_bedrooms ? row.min_bedrooms+'-bed ' : '') + noun;
   return row.location ? lead+', '+row.location : lead;
 }
 
@@ -2086,6 +2090,15 @@ async function renderRequests(){
   var headingEl = document.getElementById('rq-list-heading');
   var isAgent = window.currentUser && window.currentUser.role === 'agent';
   if(headingEl) headingEl.textContent = isAgent ? 'Active Requests' : 'Your Requests';
+
+  // Opening /requests directly runs this before the saved session is
+  // restored, which showed a signed-in visitor "Sign in to see your
+  // requests". Wait for the restore when there's a session to restore.
+  if(!window.currentUser && localStorage.getItem('omari_token') && window.sessionRestorePromise){
+    try{ await window.sessionRestorePromise; }catch(e){ /* treat as signed out */ }
+    isAgent = window.currentUser && window.currentUser.role === 'agent';
+    if(headingEl) headingEl.textContent = isAgent ? 'Active Requests' : 'Your Requests';
+  }
 
   if(!window.currentUser){
     el.innerHTML = '<div style="background:var(--sur2);border-radius:var(--r);padding:16px;border:1px solid var(--bdr);font-size:13px;color:var(--stone);">Sign in to see your submitted requests and have agents reach out.</div>';

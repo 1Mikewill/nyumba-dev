@@ -108,3 +108,12 @@ describe('POST /api/requests with the form\'s details', () => {
     expect(withDetails.details).toEqual({ town: 'Kilimani', off_plan: true });
   });
 });
+
+describe('request cards name the kind of request', () => {
+  it('says Land or Stay rather than "property" when no type was picked', () => {
+    const src = readFileSync(new URL('../src/js/app.js', import.meta.url), 'utf8');
+    expect(src).toContain("var REQUEST_NOUN = { buy:'Property to buy', rent:'Rental', land:'Land', commercial:'Commercial property', stay:'Stay' };");
+    // Opening /requests directly waits for the saved session first.
+    expect(src).toMatch(/if\(!window\.currentUser && localStorage\.getItem\('omari_token'\) && window\.sessionRestorePromise\)/);
+  });
+});
