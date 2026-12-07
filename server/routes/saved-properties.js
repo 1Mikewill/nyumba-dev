@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { db } from '../db.js';
 import { requireAuth } from '../middleware/auth.js';
 import { reportError } from '../errors.js';
+import { attachStayExtras } from '../stayExtras.js';
 
 const router = Router();
 
@@ -15,6 +16,10 @@ router.get('/', requireAuth, async (req, res) => {
       .where(q => q.where('l.status', 'live').orWhere('l.agent_id', req.user.id))
       .orderBy('sp.created_at', 'desc')
       .select('l.*', 'u.name as agent_name', 'u.phone as agent_phone', 'u.avatar_url as agent_avatar_url', 'sp.created_at as saved_at');
+    // A stay's facilities, videos and deal, as every other listing feed
+    // sends them: the app keeps one copy of each listing, and a bare row
+    // from here used to replace the full one, emptying the stay's quick view.
+    await attachStayExtras(db, rows);
     res.json(rows);
   } catch (err) { reportError(err, { route: 'GET /api/saved-properties', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });

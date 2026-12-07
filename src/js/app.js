@@ -922,7 +922,7 @@ async function renderWish(){
       return;
     }
   }
-  realRows.forEach(function(r){ REAL_PROPERTIES_CACHE[r.id]=r; });
+  cacheListingRows(realRows);
   // No longer appends [...wishlist].map(pCard) -- wishlist is the legacy,
   // backend-less Set only the old demo property modal's own "Save" button
   // (tFav()) ever adds to; a real visitor's real saves live in realRows
@@ -959,6 +959,18 @@ function tFav(id){const sv=wishlist.has(id);sv?wishlist.delete(id):wishlist.add(
 // is always the same one.
 let REAL_PROPERTIES_CACHE = {};
 window.REAL_PROPERTIES_CACHE = REAL_PROPERTIES_CACHE;
+
+// Stores listing rows by id, merged over what's already there. Every feed
+// should send a stay's facilities, videos and deal, but if one ever sends a
+// bare row, the merge keeps what the fuller copy already had instead of
+// wiping it (that's how the quick view kept losing them).
+function cacheListingRows(rows){
+  (rows || []).forEach(function(r){
+    if(!r || r.id == null) return;
+    REAL_PROPERTIES_CACHE[r.id] = Object.assign({}, REAL_PROPERTIES_CACHE[r.id], r);
+  });
+}
+window.cacheListingRows = cacheListingRows;
 // SAVED_LISTING_IDS (and toggleSavedListing()/loadSavedListingIdsCache()/
 // refreshSavedHeartIcons() below) stay here too, for a different reason:
 // they're touched by handleSignOut()/persistAuthSession() (session
@@ -1786,7 +1798,7 @@ async function openCompare(){
   if(!rows){ T('We couldn\u2019t load your saved properties to compare. Check your connection and try again.'); return; }
   if(rows.length<2){ T('Save at least 2 properties with ♡ first'); return; }
   rows = rows.slice(0,3);
-  rows.forEach(function(r){ REAL_PROPERTIES_CACHE[r.id]=r; });
+  cacheListingRows(rows);
   // Only real, directly-stored fields -- no derived stat (e.g. price/m²)
   // invented on top of them the way the demo data had one pre-baked in.
   var fields=[
@@ -2307,7 +2319,7 @@ async function loadMapListings() {
   } catch (err) { console.error('Map Search listings fetch failed:', err); }
   // An empty map would read as "nothing listed here".
   if (!mapLoaded) T('We couldn\u2019t load the listings for the map. Check your connection, then open Map Search again.');
-  rows.forEach(function(row) { REAL_PROPERTIES_CACHE[row.id] = row; });
+  cacheListingRows(rows);
   MAP_LISTINGS.splice(0, MAP_LISTINGS.length);
   rows.forEach(function(row) {
     if (row.lat != null && row.lng != null) MAP_LISTINGS.push(row);
@@ -3010,7 +3022,7 @@ async function renderRecentlyViewed(){
   var sections=document.querySelectorAll('.rv-section');
   if(!sections.length)return;
   await loadRealRecentlyViewed();
-  REAL_RECENTLY_VIEWED_CACHE.forEach(function(r){ REAL_PROPERTIES_CACHE[r.id]=r; });
+  cacheListingRows(REAL_RECENTLY_VIEWED_CACHE);
   // No longer pads out short real history with entries from the legacy
   // `recentlyViewed` array -- trackView() (the only thing that ever adds to
   // it) explicitly refuses any id that isn't a demo PROPS key, so that array
