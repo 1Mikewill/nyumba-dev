@@ -214,3 +214,33 @@ test('an admin list that fails to load says so, with Try again', async ({ page, 
     await db.destroy();
   }
 });
+
+// Messages used to render behind every dashboard (toast z-index 999, portal
+// 9000), so nothing a dashboard said was ever seen. Checks the toast is the
+// top element where it sits, over each portal and over an open modal.
+test('messages show on top of every dashboard and modal', async ({ page, request }) => {
+  test.setTimeout(60000);
+  const db = knex({ client: 'pg', connection: process.env.DATABASE_URL });
+  const host = await register(request, 'host', 'toast');
+  try {
+    await signIn(page, host.token, '/host-dashboard');
+    await expect(page.locator('#host-portal')).toHaveClass(/open/, { timeout: 10000 });
+    const toastOnTop = () => page.evaluate(() => {
+      const t = document.getElementById('toast');
+      const r = t.getBoundingClientRect();
+      // The toast ignores clicks (pointer-events:none), which also hides it
+      // from elementFromPoint; switch that off just for the check.
+      t.style.pointerEvents = 'auto';
+      const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      t.style.pointerEvents = '';
+      return !!top && (top === t || t.contains(top));
+    });
+    await page.evaluate(() => window.T('Over the dashboard'));
+    await expect.poll(toastOnTop).toBe(true);
+    await page.evaluate(() => { window.OM2('m-add-facility'); window.T('Over a modal'); });
+    await expect.poll(toastOnTop).toBe(true);
+  } finally {
+    await db('users').where({ id: host.user.id }).delete();
+    await db.destroy();
+  }
+});

@@ -466,8 +466,10 @@ nav{position:fixed;top:0;left:0;right:0;z-index:300;background:var(--nav-bg);bac
 .calcres-item label{font-size:10px;color:var(--sl);display:block;margin-bottom:3px;text-transform:uppercase;letter-spacing:.04em;}
 .calcres-item span{font-size:15px;font-weight:700;font-family:'Playfair Display',serif;}
 /* Wraps instead of running off screen: failure messages name what went
-   wrong and what to do, which is often more than one line on a phone. */
-.toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%) translateY(16px);background:var(--dark);color:var(--cream);padding:12px 20px;border-radius:22px;font-size:13px;font-weight:500;line-height:1.45;z-index:999;opacity:0;transition:all .3s;pointer-events:none;white-space:normal;width:max-content;max-width:min(90vw,560px);text-align:center;}
+   wrong and what to do, which is often more than one line on a phone.
+   Above the dashboard portals (9000) and modals (9999): at 999 every
+   message inside a dashboard rendered behind it and was never seen. */
+.toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%) translateY(16px);background:var(--dark);color:var(--cream);padding:12px 20px;border-radius:22px;font-size:13px;font-weight:500;line-height:1.45;z-index:10050;opacity:0;transition:all .3s;pointer-events:none;white-space:normal;width:max-content;max-width:min(90vw,560px);text-align:center;}
 .toast.show{opacity:1;transform:translateX(-50%) translateY(0);}
 /* A list or panel that couldn't load (ui-primitives.js showLoadError). */
 .load-error{grid-column:1/-1;text-align:center;padding:28px 16px;color:var(--stone);font-size:13px;}
