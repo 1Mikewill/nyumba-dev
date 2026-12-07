@@ -48,7 +48,13 @@ router.get('/:id', async (req, res) => {
       .select('id', 'title', 'unit_type', 'type', 'price', 'price_unit',
         'bedrooms', 'bathrooms', 'size', 'unit_count', 'photos', 'cover_photo');
     if (!unit_types.length) return res.status(404).json({ error: 'Not found' });
-    res.json({ ...row, unit_types });
+    // The building's facilities, for its stay room types (same scope as the
+    // booking modal's add-ons).
+    const facilities = unit_types.some(u => u.type === 'stay')
+      ? await db('listing_facilities').where({ property_id: row.id, status: 'live' }).orderBy('id', 'asc')
+        .select('id', 'name', 'description', 'price', 'rate_unit')
+      : [];
+    res.json({ ...row, unit_types, facilities: facilities.map(f => ({ ...f, price: Number(f.price) })) });
   } catch (err) { reportError(err, { route: 'GET /api/properties/:id', userId: req.user?.id }); res.status(500).json({ error: err.message }); }
 });
 

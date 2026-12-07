@@ -64,7 +64,12 @@ export async function attachStayExtras(conn, rows) {
   const until = addDays(today, DEAL_ADVERTISE_DAYS);
   const ids = stays.map(r => r.id);
   const hostIds = [...new Set(stays.map(r => r.agent_id).filter(Boolean))];
-  const [deals, videos] = await Promise.all([
+  // A host's facilities (Spa, Pool, Go-Karting...) are offered on every
+  // stay of the property they were added to, or on the one stay they were
+  // added to directly -- the same scoping the booking modal's add-on list
+  // uses (GET /api/facilities/for-listing/:id). Live ones only.
+  const propertyIds = [...new Set(stays.map(r => r.property_id).filter(Boolean))];
+  const [deals, videos, facilities] = await Promise.all([
     conn('stay_deals')
       .where(function () {
         this.whereIn('listing_id', ids)
@@ -73,12 +78,22 @@ export async function attachStayExtras(conn, rows) {
       .where('ends_on', '>=', today)
       .where('starts_on', '<=', until),
     conn('listing_videos').whereIn('listing_id', ids).orderBy('created_at', 'asc'),
+    conn('listing_facilities')
+      .where({ status: 'live' })
+      .where(function () {
+        this.whereIn('listing_id', ids).orWhereIn('property_id', propertyIds.length ? propertyIds : [0]);
+      })
+      .orderBy('id', 'asc')
+      .select('id', 'listing_id', 'property_id', 'name', 'description', 'price', 'rate_unit', 'cover_photo'),
   ]);
   for (const row of stays) {
     const own = deals.filter(d => d.listing_id === row.id || (d.listing_id == null && d.host_id === row.agent_id)).map(dealRow);
     row.deal = advertisedDeal(own, baseRateOf(row), today);
     row.videos = videos.filter(v => v.listing_id === row.id)
       .map(v => ({ id: v.id, url: v.url, platform: v.platform, caption: v.caption || '' }));
+    row.facilities = facilities
+      .filter(f => (row.property_id ? f.property_id === row.property_id : f.listing_id === row.id))
+      .map(f => ({ id: f.id, name: f.name, description: f.description || '', price: Number(f.price), rate_unit: f.rate_unit, cover_photo: f.cover_photo || null }));
   }
   return rows;
 }

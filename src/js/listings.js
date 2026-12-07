@@ -144,6 +144,20 @@ export function showRealListingQuickView(id){
     videosEl.style.display = links.length ? '' : 'none';
     videosEl.innerHTML = links.join('');
   }
+  // The host's facilities (Spa, Pool, Go-Karting...), each with its price,
+  // so a guest knows what they can add before starting a booking.
+  var facEl = document.getElementById('rv-facilities');
+  if(facEl){
+    var facs = row.type==='stay' && Array.isArray(row.facilities) ? row.facilities : [];
+    var unitLabel = { per_booking:'per booking', per_night:'per night', per_guest:'per guest', per_session:'per session' };
+    facEl.style.display = facs.length ? '' : 'none';
+    facEl.innerHTML = facs.length
+      ? '<div class="rv-fac-title">✨ Facilities you can add</div>'+facs.map(function(f){
+          return '<div class="rv-fac"><span>'+escapeHtml(f.name)+(f.description ? '<small>'+escapeHtml(f.description)+'</small>' : '')+'</span>'
+            +'<b>KES '+Number(f.price).toLocaleString()+' '+escapeHtml(unitLabel[f.rate_unit] || String(f.rate_unit || ''))+'</b></div>';
+        }).join('')
+      : '';
+  }
   document.getElementById('rv-loc').textContent = '📍 '+(row.town||row.area||'')+(row.county?', '+row.county:'');
 
   var badgeText = row.type==='rent'?'For Rent':row.type==='land'?'Land':row.type==='stay'?'BnB & Stays':'For Sale';

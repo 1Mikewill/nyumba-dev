@@ -975,6 +975,15 @@ window.resetSavedListingIds = resetSavedListingIds;
 // asserted text is inside the function body, so the function has to
 // actually still live here. Same-family reasoning as ORealLand()/
 // submitLandEnquiry() staying below for the same test file.
+function facilitiesLineHtml(row){
+  var facs = row && row.type==='stay' && Array.isArray(row.facilities) ? row.facilities : [];
+  if(!facs.length) return '';
+  var names = facs.slice(0, 3).map(function(f){ return escapeHtml(f.name); }).join(' · ');
+  var more = facs.length > 3 ? ' +'+(facs.length - 3)+' more' : '';
+  return '<div class="pfac" title="Facilities you can add when booking">✨ '+names+more+'</div>';
+}
+window.facilitiesLineHtml = facilitiesLineHtml;
+
 function realPropCard(row){
   const id = safeInteger(row.id);
   if (id === null) return '';
@@ -1001,6 +1010,9 @@ function realPropCard(row){
   }
   var dealNoteHtml = deal ? '<div class="pdeal-note">🏷️ '+escapeHtml(deal.note)+'</div>' : '';
   var hasVideo = row.type==='stay' && Array.isArray(row.videos) && row.videos.length > 0;
+  // The host's facilities (server/stayExtras.js) as one line under the
+  // price, so a guest sees the Spa or Pool before opening the stay.
+  var facilitiesHtml = facilitiesLineHtml(row);
   // weekly_rate/monthly_rate only ever come from GET /api/stays/ext/listings
   // (the medium/long-term stays feed) -- absent for every other card, so
   // this is a no-op everywhere else. The nightly price above stays the
@@ -1044,6 +1056,7 @@ function realPropCard(row){
       +'<div class="plc">📍 '+loc+'</div>'
       +'<div class="pp">'+priceLabel+'</div>'
       +dealNoteHtml
+      +facilitiesHtml
       +stayRatesHtml
       +'<div class="ps">'+specs+'</div>'
       +'<div class="pf">'
@@ -1099,6 +1112,9 @@ function buildingPropCard(group){
       +'<div class="pn">'+title+'</div>'
       +'<div class="plc">📍 '+loc+'</div>'
       +'<div class="pp">'+priceLabel+'</div>'
+      // Facilities belong to the building, so every room type carries the
+      // same list; the first one's is the building's (server/stayExtras.js).
+      +facilitiesLineHtml(first)
       +'<div class="pf">'
         +'<span></span>'
         +'<button class="pcta" onclick="event.stopPropagation();showBuildingQuickView('+propertyId+')">View Unit Types</button>'
@@ -1145,6 +1161,15 @@ async function showBuildingQuickView(propertyId){
           +'</div>';
         }).join('')
       : '<div style="text-align:center;padding:20px;color:var(--stone);font-size:13px;">No unit types currently live.</div>';
+    // The building's facilities, priced, under its room types.
+    var facs = Array.isArray(building.facilities) ? building.facilities : [];
+    var unitLabel = { per_booking:'per booking', per_night:'per night', per_guest:'per guest', per_session:'per session' };
+    if(facs.length){
+      document.getElementById('bv-unit-types').innerHTML += '<div class="rv-facilities" style="margin-top:6px;"><div class="rv-fac-title">✨ Facilities you can add</div>'
+        + facs.map(function(f){
+            return '<div class="rv-fac"><span>'+escapeHtml(f.name)+(f.description ? '<small>'+escapeHtml(f.description)+'</small>' : '')+'</span><b>KES '+Number(f.price).toLocaleString()+' '+escapeHtml(unitLabel[f.rate_unit] || String(f.rate_unit || ''))+'</b></div>';
+          }).join('')+'</div>';
+    }
     OM2('m-building-view');
   } catch(err){
     console.error('Failed to load building:', err);
