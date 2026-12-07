@@ -161,6 +161,7 @@ import {
   sendOutcome, bulkOutcome, shortAgo, tenantBalance, lastReminderFor, tenantThreadList,
   tenantMessageTemplates, broadcastTemplates,
 } from './landlord-portal.js';
+import { paybillStatus, paymentReason, paymentStatus } from './rent-wording.js';
 import { fetchPlan, planCardHtml, startPlanPayment } from './plan-billing.js';
 import { planSummary } from './plan-state.js';
 
@@ -330,36 +331,40 @@ async function ldpLoadPaybill() {
     LDP_PAYBILL_RECEIPTS = [];
     LDP_PAYBILL_REVIEW = [];
     var state = document.getElementById('ldp-paybill-state');
-    if (state) state.textContent = 'Paybill information is unavailable right now.';
+    if (state) state.textContent = 'Your payment details can’t load right now. Please try again shortly.';
   }
   ldpRenderRentFull();
 }
 
+function ldpShow(id, visible) {
+  var el = document.getElementById(id);
+  if (el) el.style.display = visible ? '' : 'none';
+}
+
 function ldpRenderPaybill() {
   var account = LDP_PAYBILL_ACCOUNT;
+  var status = paybillStatus(account);
   var state = document.getElementById('ldp-paybill-state');
   var auto = document.getElementById('ldp-paybill-auto-allocate');
   var help = document.getElementById('ldp-paybill-registration-help');
   if (state) {
-    state.textContent = account
-      ? 'Paybill ' + account.shortcode + ' · Registration: ' + account.registration_status.replace(/_/g, ' ')
-        + ' · Verification: ' + account.verification_state
-      : 'No Paybill connected. Enter your Paybill shortcode and Daraja consumer credentials to begin.';
+    state.innerHTML = '<span class="ldp-pill '+status.tone+'"><span class="ldp-dot2"></span>'+escapeHtml(status.label)+'</span>'
+      + (account ? ' <span style="margin-left:8px;">Paybill '+escapeHtml(account.shortcode)+'</span>' : '');
+  }
+  if (help) {
+    help.textContent = status.detail;
+    if (status.canRetry) {
+      help.innerHTML += ' <button class="ldp-btn-outline" onclick="ldpRegisterPaybill()">Try again</button>';
+    }
   }
   if (auto) {
     auto.checked = !!account?.auto_allocate_enabled;
     auto.disabled = !account || account.verification_state !== 'verified';
   }
-  if (help) {
-    help.textContent = account?.registration_status === 'manual_required'
-      ? 'Safaricom reports callback URLs are already registered. In Daraja Portal → Self Services → URL Management, remove the old URLs, then choose Retry registration below.'
-      : account?.registration_status === 'failed'
-        ? 'Registration did not complete. Check the Paybill and credentials, then retry. Saved credentials are never shown again.'
-        : 'Choose a setup path; all paths keep your Daraja credentials inside OMARI and use the same callback.';
-    if (account && ['failed', 'manual_required', 'reconnect_requested'].includes(account.registration_status)) {
-      help.innerHTML += ' <button class="ldp-btn-outline" onclick="ldpRegisterPaybill()">Retry registration</button>';
-    }
-  }
+  ldpShow('ldp-paybill-setup', status.showSetup);
+  ldpShow('ldp-paybill-auto-wrap', account?.verification_state === 'verified');
+  ldpShow('ldp-paybill-payments-card', !!account || LDP_PAYBILL_RECEIPTS.length > 0);
+  ldpShow('ldp-paybill-review-card', LDP_PAYBILL_REVIEW.length > 0);
   ldpRenderPaybillReceipts();
   ldpRenderPaybillReview();
 }
@@ -378,43 +383,38 @@ export function ldpRenderPaybillReceipts() {
     return true;
   });
   if (!receipts.length) {
-    body.innerHTML = '<tr><td colspan="8" style="text-align:center;color:var(--stone);">No Paybill receipts to show.</td></tr>';
+    body.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--stone);">No payments to show yet.</td></tr>';
     return;
   }
   body.innerHTML = receipts.map(function(row) {
-    var date = row.trans_time ? new Date(row.trans_time).toLocaleString('en-KE') : new Date(row.created_at).toLocaleString('en-KE');
-    return '<tr><td>'+escapeHtml(date)+'</td>'
-      +'<td>KES '+Number(row.amount).toLocaleString()+'</td>'
-      +'<td>'+escapeHtml(row.receipt_number)+'</td>'
-      +'<td>'+escapeHtml(row.phone_masked||'—')+'</td>'
-      +'<td>'+escapeHtml(row.bill_ref_raw||'—')+'</td>'
-      +'<td>'+escapeHtml(String(row.status).replace(/_/g,' '))+'</td>'
-      +'<td>KES '+Number(row.allocated_amount||0).toLocaleString()+'</td>'
-      +'<td>KES '+Number(row.unallocated_amount||0).toLocaleString()+'</td></tr>';
+    var date = new Date(row.trans_time || row.created_at).toLocaleString('en-KE');
+    var status = paymentStatus(row);
+    return '<tr><td data-label="Date">'+escapeHtml(date)+'</td>'
+      +'<td data-label="Amount">KES '+Number(row.amount).toLocaleString()+'</td>'
+      +'<td data-label="Status"><span class="ldp-pill '+status.tone+'">'+escapeHtml(status.label)+'</span></td>'
+      +'<td data-label="Code typed">'+escapeHtml(row.bill_ref_raw||'—')+'</td>'
+      +'<td data-label="Paid from">'+escapeHtml(row.phone_masked||'—')+'</td>'
+      +'<td data-label="M-Pesa code">'+escapeHtml(row.receipt_number)+'</td></tr>';
   }).join('');
 }
 
 function ldpRenderPaybillReview() {
   var el = document.getElementById('ldp-paybill-review');
   if (!el) return;
-  if (!LDP_PAYBILL_REVIEW.length) {
-    el.innerHTML = '<div style="color:var(--stone);font-size:13px;">No receipts currently need review.</div>';
-    return;
-  }
   el.innerHTML = LDP_PAYBILL_REVIEW.map(function(receipt) {
     var controls = receipt.verification_state !== 'verified'
-      ? '<div style="font-size:12px;color:var(--stone);">Awaiting admin verification against the landlord statement before allocation is allowed.</div>'
+      ? ''
       : '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">'
-        +'<select id="ldp-paybill-invoice-'+receipt.id+'"><option value="">Select invoice…</option>'
+        +'<select class="fi" style="flex:1 1 220px;min-width:0;" id="ldp-paybill-invoice-'+receipt.id+'" aria-label="Which rent"><option value="">Which rent?</option>'
         +LDP_RENT.filter(function(rent) { return Number(rent.remaining_balance) > 0; }).map(function(rent) {
-          return '<option value="'+rent.id+'">'+escapeHtml(rent.tenant_name+' · '+rent.period+' · '+rent.payment_reference+' · remaining KES '+Number(rent.remaining_balance).toLocaleString())+'</option>';
+          return '<option value="'+rent.id+'">'+escapeHtml(rent.tenant_name+' · '+rent.period+' · '+rent.payment_reference+' · owes KES '+Number(rent.remaining_balance).toLocaleString())+'</option>';
         }).join('')
-        +'</select><input id="ldp-paybill-amount-'+receipt.id+'" type="number" min="0.01" max="'+Number(receipt.unallocated_amount)+'" step="0.01" value="'+Number(receipt.unallocated_amount)+'" aria-label="Allocation amount">'
-        +'<button class="ldp-btn-outline" onclick="ldpPaybillAllocate('+receipt.id+')">Assign to invoice</button></div>';
+        +'</select><input class="fi" style="width:130px;" id="ldp-paybill-amount-'+receipt.id+'" type="number" min="0.01" max="'+Number(receipt.unallocated_amount)+'" step="0.01" value="'+Number(receipt.unallocated_amount)+'" aria-label="Amount">'
+        +'<button class="ldp-btn-outline" onclick="ldpPaybillAllocate('+receipt.id+')">Match to rent</button></div>';
     return '<div style="padding:12px 0;border-bottom:1px solid var(--bdr);">'
-      +'<strong>'+escapeHtml(receipt.receipt_number)+'</strong> · KES '+Number(receipt.amount).toLocaleString()
-      +' · '+escapeHtml(receipt.bill_ref_raw||'No reference')
-      +'<div style="font-size:11px;color:var(--stone);margin:4px 0;">Reason: '+escapeHtml(String(receipt.review_reason||receipt.status).replace(/_/g,' '))+' · Unallocated: KES '+Number(receipt.unallocated_amount).toLocaleString()+'</div>'
+      +'<strong>KES '+Number(receipt.amount).toLocaleString()+'</strong> · '+escapeHtml(receipt.receipt_number)
+      +(receipt.bill_ref_raw ? ' · code typed: '+escapeHtml(receipt.bill_ref_raw) : ' · no code typed')
+      +'<div style="font-size:12px;color:var(--stone);margin-top:4px;">'+escapeHtml(paymentReason(receipt))+'</div>'
       +controls+'</div>';
   }).join('');
 }
@@ -435,7 +435,7 @@ export async function ldpSavePaybillAccount() {
       var field = document.getElementById(id); if (field) field.value = '';
     });
     await ldpLoadPaybill();
-    ldpToast('Paybill credentials saved. Registration status: '+data.account.registration_status);
+    ldpToast('Paybill saved: '+paybillStatus(data.account).label);
   } catch (err) {
     console.error('Failed to save Paybill account');
     ldpToast('Unable to connect Paybill — check your connection');
@@ -446,12 +446,12 @@ export async function ldpRegisterPaybill() {
   try {
     const res = await fetch('/api/landlord/mpesa/account/register', { method: 'POST', headers: crmAuthHeaders(), body: '{}' });
     const data = await res.json();
-    if (!res.ok) { ldpToast(data.error || 'Registration failed'); await ldpLoadPaybill(); return; }
+    if (!res.ok) { ldpToast(data.error || 'That did not work'); await ldpLoadPaybill(); return; }
     await ldpLoadPaybill();
-    ldpToast('Paybill callback registration updated');
+    ldpToast('Paybill connection updated');
   } catch (err) {
     console.error('Failed to register Paybill callback');
-    ldpToast('Unable to retry registration — check your connection');
+    ldpToast('Unable to try again — check your connection');
   }
 }
 
@@ -463,7 +463,7 @@ export async function ldpTogglePaybillAutoAllocate(enabled) {
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || 'Setting was not changed');
     if (LDP_PAYBILL_ACCOUNT) LDP_PAYBILL_ACCOUNT.auto_allocate_enabled = data.auto_allocate_enabled;
-    ldpToast(enabled ? 'Exact-match auto-allocation enabled' : 'Auto-allocation disabled');
+    ldpToast(enabled ? 'Automatic matching is on' : 'Automatic matching is off');
   } catch (err) {
     console.error('Failed to update Paybill auto-allocation:', err.message);
     ldpToast(err.message);
@@ -474,8 +474,8 @@ export async function ldpTogglePaybillAutoAllocate(enabled) {
 export async function ldpPaybillAllocate(receiptId) {
   var rentId = document.getElementById('ldp-paybill-invoice-'+receiptId)?.value;
   var amount = Number(document.getElementById('ldp-paybill-amount-'+receiptId)?.value);
-  if (!rentId || !Number.isFinite(amount) || amount <= 0) { ldpToast('Choose an invoice and a positive amount'); return; }
-  if (!confirm('Assign KES '+amount.toLocaleString()+' from this verified receipt to the selected rent invoice?')) return;
+  if (!rentId || !Number.isFinite(amount) || amount <= 0) { ldpToast('Choose which rent, and enter an amount'); return; }
+  if (!confirm('Match KES '+amount.toLocaleString()+' of this payment to the rent you chose?')) return;
   try {
     const res = await fetch('/api/landlord/mpesa/receipts/'+receiptId+'/allocate', {
       method: 'POST', headers: crmAuthHeaders(), body: JSON.stringify({ rent_payment_id: Number(rentId), amount }),
@@ -486,10 +486,10 @@ export async function ldpPaybillAllocate(receiptId) {
     await ldpLoadPaybill();
     ldpRenderRentFull();
     ldpUpdateSummaries();
-    ldpToast(data.message);
+    ldpToast('Payment matched to rent ✓');
   } catch (err) {
     console.error('Failed to allocate Paybill receipt');
-    ldpToast('Unable to allocate receipt — check your connection');
+    ldpToast('Unable to match the payment — check your connection');
   }
 }
 

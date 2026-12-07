@@ -1456,6 +1456,13 @@ button.ldp-card-act { background: none; border: none; padding: 0; font: inherit;
 .ldp-table th { text-align: left; font-size: 10px; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; color: var(--stone); padding: 0 13px 9px; }
 .ldp-table td { padding: 12px 13px; border-top: 1px solid var(--bdr); font-size: 12.5px; color: var(--text); transition: background .15s; }
 .ldp-table tr:hover td { background: var(--sur2); }
+@media (max-width: 640px) {
+  .ldp-pay-table thead { display: none; }
+  .ldp-pay-table, .ldp-pay-table tbody, .ldp-pay-table tr, .ldp-pay-table td { display: block; width: auto; min-width: 0; }
+  .ldp-pay-table tr { margin: 0 12px 10px; padding: 6px 0; border: 1px solid var(--bdr); border-radius: 10px; }
+  .ldp-pay-table td[data-label] { display: flex; justify-content: space-between; gap: 12px; border-top: 0; padding: 5px 12px; text-align: right; }
+  .ldp-pay-table td[data-label]::before { content: attr(data-label); color: var(--stone); text-align: left; }
+}
 .ldp-prop-name { font-weight: 500; color: var(--text); }
 .ldp-prop-loc { font-size: 11px; color: var(--stone); margin-top: 1px; }
 .ldp-pill { display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px; border-radius: 20px; font-size: 11px; font-weight: 500; }
