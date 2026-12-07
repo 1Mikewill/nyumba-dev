@@ -130,6 +130,7 @@ import {
   T, OM2, CM, navigate, normalizeKenyanPhone, crmAuthHeaders,
   getPropertyCache, getDemoProperties, fmtM, closePortalSidebar, unlockBodyScroll,
   setAvatarVerifiedRing, loadNotifications, renderNotifList,
+  showLoadError, balanceLoadFailed,
 } from './ui-primitives.js';
 import { escapeHtml } from './rendering.js';
 import { ldpTenantInitials } from './landlord.js';
@@ -767,12 +768,15 @@ export async function recordCommission() {
 async function commLoadBalance() {
   try {
     const res = await fetch('/api/payouts/balance', { headers: crmAuthHeaders() });
-    if (!res.ok) return;
+    if (!res.ok) { balanceLoadFailed(['comm-balance-available', 'comm-balance-pending']); return; }
     const bal = await res.json();
-    const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = 'KES ' + Number(v).toLocaleString(); };
+    const set = (id, v) => { const el = document.getElementById(id); if (el) { el.textContent = 'KES ' + Number(v).toLocaleString(); el.title = ''; } };
     set('comm-balance-available', bal.available);
     set('comm-balance-pending', bal.pending);
-  } catch (err) { console.error('Failed to load commission balance:', err); }
+  } catch (err) {
+    console.error('Failed to load commission balance:', err);
+    balanceLoadFailed(['comm-balance-available', 'comm-balance-pending']);
+  }
 }
 
 export async function commExportCsv() {
@@ -865,10 +869,13 @@ export async function submitEARBLicence() {
 async function loadEARBStatus() {
   try {
     const res = await fetch('/api/crm/licence', { headers: crmAuthHeaders() });
-    renderEARBStatus(res.ok ? await res.json() : { status: 'not_registered' });
+    if (!res.ok) throw new Error('Licence status request failed (' + res.status + ')');
+    renderEARBStatus(await res.json());
   } catch (err) {
+    // Not "not registered": an agent who already submitted would be asked to
+    // submit again. Say it couldn't be checked.
     console.error('Failed to load licence status:', err);
-    renderEARBStatus({ status: 'not_registered' });
+    earbStatusLoadFailed();
   }
 }
 
@@ -891,6 +898,11 @@ const EARB_STATUS_UI = {
   rejected:       { icon: '✕',  color: '#E63946', bg: '#FCEBEC',     label: 'Verification rejected',  sub: l => l.rejection_reason || 'Please review your details and resubmit' },
   expired:        { icon: '⚠',  color: '#E63946', bg: '#FCEBEC',     label: 'Licence expired',        sub: () => 'Please resubmit with updated dates' },
 };
+
+function earbStatusLoadFailed() {
+  const el = document.getElementById('earb-status-display');
+  if (el) showLoadError(el, 'your licence status', loadEARBStatus);
+}
 
 function renderEARBStatus(licence) {
   const el = document.getElementById('earb-status-display');

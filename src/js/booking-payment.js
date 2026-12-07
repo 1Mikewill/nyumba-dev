@@ -55,7 +55,7 @@
 // reassigned (only mutated in place), so window's copy and app.js's module
 // binding are always the same live object.
 
-import { OM2, CM, T, navigate, crmAuthHeaders } from './ui-primitives.js';
+import { OM2, CM, T, navigate, crmAuthHeaders, showLoadError } from './ui-primitives.js';
 import { escapeHtml } from './rendering.js';
 import { facilityThumbHtml, FACILITY_UNIT_LABEL } from './facility-photos.js';
 import { stayPriceBreakdown, stayLodging, daysBetween, nairobiDateString } from '../../shared/stay-pricing.js';
@@ -230,11 +230,21 @@ function showStayFacilitiesError(wrap, list){
 async function loadStayBookingTerms(listingId){
   try{
     const res = await fetch('/api/stays/ext/booking-terms/'+listingId);
-    if(!_activeBooking || _activeBooking.listingId!==listingId || !res.ok) return;
+    if(!_activeBooking || _activeBooking.listingId!==listingId) return;
+    if(!res.ok){ stayTermsUnavailable(); return; }
     const terms = await res.json();
     if(!_activeBooking || _activeBooking.listingId!==listingId) return;
     _activeBooking.terms = terms;
-  } catch(err){ console.error('Failed to load stay booking terms:', err); }
+  } catch(err){
+    console.error('Failed to load stay booking terms:', err);
+    if(_activeBooking && _activeBooking.listingId===listingId) stayTermsUnavailable();
+  }
+}
+
+// The preview then assumes full payment. Say so, because the host may take
+// a deposit and the amount actually charged is worked out when booking.
+function stayTermsUnavailable(){
+  T('We couldn\u2019t load this stay\u2019s deposit terms, so the price shown assumes you pay in full. The M-Pesa prompt on your phone shows the exact amount before you approve.');
 }
 
 // ── Stay: pay the total, or a deposit now and the rest at check-in ────────
@@ -604,11 +614,17 @@ export async function renderBookings(){
     if(emp){ emp.style.display='block'; emp.querySelector('div:nth-child(2)').textContent='Sign in to view your bookings'; }
     return;
   }
-  var rows=[];
+  var rows=null;
   try{
     var res=await fetch('/api/bookings',{headers:{Authorization:'Bearer '+token}});
     if(res.ok) rows=await res.json();
   } catch(err){ console.error('Failed to load bookings:',err); }
+  // Not "no bookings yet": they couldn't be fetched.
+  if(!rows){
+    if(emp) emp.style.display='none';
+    showLoadError(list, 'your bookings', renderBookings);
+    return;
+  }
   if(rows.length===0){
     list.innerHTML='';
     if(emp) emp.style.display='block';

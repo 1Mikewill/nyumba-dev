@@ -29,7 +29,7 @@ import { escapeHtml, safeAssetUrl, safeInteger, escapeInlineHandlerValue } from 
 import { REQUEST_LAYOUT, LAND_USES, STAY_CATEGORIES, STAY_DURATIONS, STAY_GUESTS, requestDetailChips } from '../../shared/request-options.js';
 import { getAIReply as buildAIReply } from './ai-assistant.js';
 import { subscriptionBanner, topbarFor } from './landlord-portal.js';
-import { OM2, CM, T, normalizeKenyanPhone, crmAuthHeaders, timeAgo, toggleTheme } from './ui-primitives.js';
+import { OM2, CM, T, normalizeKenyanPhone, crmAuthHeaders, timeAgo, toggleTheme, showLoadError, apiErrorText } from './ui-primitives.js';
 import { initCountyTypeahead } from './county-typeahead.js';
 import { ensureGoogleMapsLoaded } from './maps-loader.js';
 // Booking creation + M-Pesa payment (WI-19 extraction out of this file --
@@ -911,10 +911,16 @@ async function renderWish(){
   var realRows = [];
   var token = localStorage.getItem('omari_token');
   if(token){
+    var wishLoaded = false;
     try{
       var res = await fetch('/api/saved-properties', {headers:{Authorization:'Bearer '+token}});
-      if(res.ok) realRows = await res.json();
+      if(res.ok){ realRows = await res.json(); wishLoaded = true; }
     } catch(err){ console.error('Failed to load saved properties:', err); }
+    if(!wishLoaded){
+      if(em) em.style.display='none';
+      showLoadError(e, 'your saved properties', renderWish);
+      return;
+    }
   }
   realRows.forEach(function(r){ REAL_PROPERTIES_CACHE[r.id]=r; });
   // No longer appends [...wishlist].map(pCard) -- wishlist is the legacy,
@@ -1772,11 +1778,12 @@ document.querySelectorAll('.fln').forEach(l=>{
 async function openCompare(){
   if(!window.currentUser){ T('Sign in to save and compare properties'); window.SP('signin'); return; }
   var token = localStorage.getItem('omari_token');
-  var rows = [];
+  var rows = null;
   try{
     var res = await fetch('/api/saved-properties', {headers:{Authorization:'Bearer '+token}});
-    rows = res.ok ? await res.json() : [];
+    if(res.ok) rows = await res.json();
   } catch(err){ console.error('Failed to load saved properties for compare:', err); }
+  if(!rows){ T('We couldn\u2019t load your saved properties to compare. Check your connection and try again.'); return; }
   if(rows.length<2){ T('Save at least 2 properties with ♡ first'); return; }
   rows = rows.slice(0,3);
   rows.forEach(function(r){ REAL_PROPERTIES_CACHE[r.id]=r; });
@@ -2131,11 +2138,12 @@ async function renderRequests(){
     return;
   }
 
-  var rows = [];
+  var rows = null;
   try{
     var res = await fetch('/api/requests', { headers:{ Authorization:'Bearer '+localStorage.getItem('omari_token') } });
     if(res.ok) rows = await res.json();
   } catch(err){ console.error('Failed to load requests:', err); }
+  if(!rows){ showLoadError(el, isAgent ? 'the open requests' : 'your requests', renderRequests); return; }
   if(rows.length===0){
     el.innerHTML = '<div style="background:var(--sur2);border-radius:var(--r);padding:16px;border:1px solid var(--bdr);font-size:13px;color:var(--stone);">'
       + (isAgent ? 'No open requests right now.' : 'No requests yet — submit one and agents will be notified.')
@@ -2288,11 +2296,17 @@ function initOmariMap() {
 // all read a listing's real fields from there by id.
 async function loadMapListings() {
   var rows = [];
+  var mapLoaded = false;
   try {
     var res = await fetch('/api/listings?limit=200');
-    var data = res.ok ? await res.json() : { data: [] };
-    rows = Array.isArray(data.data) ? data.data : [];
+    if (res.ok) {
+      var data = await res.json();
+      rows = Array.isArray(data.data) ? data.data : [];
+      mapLoaded = true;
+    }
   } catch (err) { console.error('Map Search listings fetch failed:', err); }
+  // An empty map would read as "nothing listed here".
+  if (!mapLoaded) T('We couldn\u2019t load the listings for the map. Check your connection, then open Map Search again.');
   rows.forEach(function(row) { REAL_PROPERTIES_CACHE[row.id] = row; });
   MAP_LISTINGS.splice(0, MAP_LISTINGS.length);
   rows.forEach(function(row) {
@@ -3041,12 +3055,21 @@ async function renderRecentlyViewed(){
   });
 }
 
-function clearRecentlyViewed(){
-  recentlyViewed=[];
+async function clearRecentlyViewed(){
   var token = localStorage.getItem('omari_token');
   if(token){
-    fetch('/api/recently-viewed', {method:'DELETE', headers:{Authorization:'Bearer '+token}}).catch(function(err){ console.error('Failed to clear recently viewed:', err); });
+    // Cleared on the server first: clearing only the screen would bring the
+    // history back on the next visit while saying it was gone.
+    try{
+      var res = await fetch('/api/recently-viewed', {method:'DELETE', headers:{Authorization:'Bearer '+token}});
+      if(!res.ok) throw new Error('Clear recently viewed failed ('+res.status+')');
+    } catch(err){
+      console.error('Failed to clear recently viewed:', err);
+      T('We couldn\u2019t clear your history. Check your connection and try again.');
+      return;
+    }
   }
+  recentlyViewed=[];
   REAL_RECENTLY_VIEWED_CACHE = [];
   renderRecentlyViewed();
   T('Recently viewed cleared');
@@ -3504,6 +3527,24 @@ window.abRenderUnitTypes = abRenderUnitTypes;
 // the listing's own title/description come from the top-level fields (true
 // only for a true standalone listing -- there's no separate "unit" concept
 // for one) or from the unit's own label.
+// Uploads one listing's photos. Returns null when they saved, or a short
+// reason when they didn't, so the person is told instead of the listing
+// quietly going live with no pictures.
+async function abUploadListingPhotos(listingId, files){
+  try{
+    var form = new FormData();
+    files.forEach(function(f){ form.append('photos', f); });
+    var res = await fetch('/api/listings/'+listingId+'/photos', {
+      method:'POST', headers:{Authorization:'Bearer '+localStorage.getItem('omari_token')}, body: form,
+    });
+    if(res.ok) return null;
+    return await apiErrorText(res, 'the photo service did not respond');
+  } catch(err){
+    console.error('Photo upload failed for listing', listingId, err);
+    return 'the connection dropped';
+  }
+}
+
 async function submitBuilding(){
   var addingToExisting = !!AB_TARGET_PROPERTY_ID;
   var saveLandlordProperty = AB_SAVE_LANDLORD_PROPERTY;
@@ -3585,16 +3626,12 @@ async function submitBuilding(){
       });
       var listingData = await listingRes.json();
       if(!listingRes.ok){ T(listingData.error || 'Failed to submit listing'); return; }
-      if(unit.photos && unit.photos.length){
-        var photoForm = new FormData();
-        unit.photos.forEach(function(f){ photoForm.append('photos', f); });
-        var photoRes = await fetch('/api/listings/'+listingData.id+'/photos', {
-          method:'POST', headers:{Authorization:'Bearer '+localStorage.getItem('omari_token')}, body: photoForm,
-        });
-        if(!photoRes.ok) console.error('Photo upload failed for listing', listingData.id);
-      }
+      var singlePhotoError = unit.photos && unit.photos.length ? await abUploadListingPhotos(listingData.id, unit.photos) : null;
       CM('m-add-building');
-      T((type==='stay' ? 'Stay' : type==='land' ? 'Land listing' : 'Listing')+' submitted for review — you\'ll be notified once it\'s approved ✓');
+      var submittedWhat = type==='stay' ? 'Stay' : type==='land' ? 'Land listing' : 'Listing';
+      T(singlePhotoError
+        ? submittedWhat+' submitted for review, but its photos did not upload ('+singlePhotoError+'). It was saved without them.'
+        : submittedWhat+' submitted for review — you\'ll be notified once it\'s approved ✓');
     } else {
       var propertyId;
       if(addingToExisting){
@@ -3614,6 +3651,7 @@ async function submitBuilding(){
       // unit type, then its own photo upload), and a partial failure needs to
       // name exactly which unit type failed, not race several at once.
       var failedUnits = [];
+      var photoFailures = [];
       var successfulUnits = 0;
       for(var j=0;j<AB_UNIT_TYPES.length;j++){
         var u2 = AB_UNIT_TYPES[j];
@@ -3623,20 +3661,16 @@ async function submitBuilding(){
             headers:{'Content-Type':'application/json', Authorization:'Bearer '+localStorage.getItem('omari_token')},
             body: JSON.stringify(Object.assign(unitListingBody(u2, propertyId), AB_SAVE_PRIVATE_UNITS ? { save_as_draft:true } : {})),
           });
-          var ulData = await ulRes.json();
-          if(!ulRes.ok){ failedUnits.push(u2.unit_type); continue; }
+          var ulData = await ulRes.json().catch(function(){ return {}; });
+          if(!ulRes.ok){ failedUnits.push(u2.unit_type+' ('+(ulRes.status < 500 && ulData.error ? ulData.error : 'it could not be saved')+')'); continue; }
           successfulUnits++;
           if(u2.photos && u2.photos.length){
-            var pf = new FormData();
-            u2.photos.forEach(function(f){ pf.append('photos', f); });
-            var pRes = await fetch('/api/listings/'+ulData.id+'/photos', {
-              method:'POST', headers:{Authorization:'Bearer '+localStorage.getItem('omari_token')}, body: pf,
-            });
-            if(!pRes.ok) console.error('Photo upload failed for unit type', u2.unit_type);
+            var unitPhotoError = await abUploadListingPhotos(ulData.id, u2.photos);
+            if(unitPhotoError) photoFailures.push(u2.unit_type+' ('+unitPhotoError+')');
           }
         } catch(unitErr){
           console.error('Failed to submit unit type', u2.unit_type, unitErr);
-          failedUnits.push(u2.unit_type);
+          failedUnits.push(u2.unit_type+' (the connection dropped)');
         }
       }
 
@@ -3654,8 +3688,11 @@ async function submitBuilding(){
       }
 
       CM('m-add-building');
+      var photoNote = photoFailures.length ? ' Photos did not upload for: '+photoFailures.join(', ')+'. Those were saved without photos.' : '';
       if(failedUnits.length){
-        T((AB_SAVE_PRIVATE_UNITS ? 'Some unit types could not be saved: ' : addingToExisting ? 'Added, but these unit types failed: ' : 'Building submitted, but these unit types failed: ')+failedUnits.join(', '));
+        T((AB_SAVE_PRIVATE_UNITS ? 'Some unit types could not be saved: ' : addingToExisting ? 'Added, but these unit types failed: ' : 'Building submitted, but these unit types failed: ')+failedUnits.join(', ')+'.'+photoNote);
+      } else if(photoNote){
+        T((AB_SAVE_PRIVATE_UNITS ? 'Unit type(s) saved privately.' : addingToExisting ? 'Unit type(s) added for review.' : AB_SUBMIT_PROPERTY_FOR_REVIEW ? 'Property submitted for platform review.' : 'Building submitted for review.')+photoNote);
       } else if(AB_SAVE_PRIVATE_UNITS){
         T('Unit type(s) saved privately.');
       } else if(AB_SUBMIT_PROPERTY_FOR_REVIEW){
@@ -3722,8 +3759,10 @@ async function openAddFacilityModal(){
       fetch('/api/properties/mine', { headers:{ Authorization:'Bearer '+token } }),
       fetch('/api/listings/mine', { headers:{ Authorization:'Bearer '+token } }),
     ]);
-    var properties = resPair[0].ok ? await resPair[0].json() : [];
-    var listings = resPair[1].ok ? await resPair[1].json() : [];
+    // A failed fetch would otherwise read as "add a property first".
+    if(!resPair[0].ok || !resPair[1].ok) throw new Error('Facility targets failed ('+resPair[0].status+'/'+resPair[1].status+')');
+    var properties = await resPair[0].json();
+    var listings = await resPair[1].json();
     // Only a stay belongs under this -- a facility makes sense for a
     // resort/BnB, not a for-sale or rental building.
     var stayListings = listings.filter(function(l){ return l.type==='stay'; });
@@ -3736,6 +3775,8 @@ async function openAddFacilityModal(){
     });
   } catch(err){
     console.error('Failed to load facility targets:', err);
+    T('We couldn\u2019t load your properties. Check your connection and try again.');
+    return;
   }
 
   if(!FAC_TARGETS.length){
@@ -4832,8 +4873,13 @@ async function loadHostDashboard() {
     const res = await fetch('/api/stays/ext/host-dashboard', {
       headers: { Authorization: 'Bearer ' + localStorage.getItem('omari_token') },
     });
-    const data = await res.json();
-    if (!res.ok) { console.error('Failed to load host dashboard:', data.error); return; }
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      console.error('Failed to load host dashboard:', data.error);
+      // 401/403 is a visitor who isn't a host: the "—" placeholders are right.
+      if (res.status >= 500) hdStatsLoadFailed();
+      return;
+    }
     const s = data.stats || {};
     set('hs-gross-month', 'KES ' + Number(s.gross_month || 0).toLocaleString());
     set('hs-net-month',   'KES ' + Number(s.net_month || 0).toLocaleString());
@@ -4842,7 +4888,14 @@ async function loadHostDashboard() {
     hdSetTopbarStats(Number(s.bookings_month || 0), Number(s.occupancy_pct || 0));
   } catch (err) {
     console.error('Failed to load host dashboard:', err);
+    hdStatsLoadFailed();
   }
+}
+
+// The month's numbers stay "—" and the host is told why, rather than
+// reading the dashes as "no bookings yet".
+function hdStatsLoadFailed() {
+  T('We couldn\u2019t load this month\u2019s numbers. Check your connection and refresh to try again.');
 }
 
 async function fetchPricingSuggestion() {
@@ -5172,8 +5225,13 @@ async function renderOps() {
     var url = '/api/ops/work-items' + (_opsFilterZone ? ('?zone=' + encodeURIComponent(_opsFilterZone)) : '');
     var res = await fetch(url, { headers: { Authorization: 'Bearer ' + token } });
     if (res.status === 403) { board.innerHTML = '<div class="ops-empty">Admins only.</div>'; return; }
-    if (res.ok) items = await res.json();
-  } catch (err) { console.error('Failed to load work items:', err); }
+    if (!res.ok) { showLoadError(board, 'the work items', renderOps); return; }
+    items = await res.json();
+  } catch (err) {
+    console.error('Failed to load work items:', err);
+    showLoadError(board, 'the work items', renderOps);
+    return;
+  }
 
   board.innerHTML = OPS_STATUSES.map(function(col) {
     var colItems = items.filter(function(it) { return it.status === col.id; });

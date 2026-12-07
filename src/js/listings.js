@@ -331,7 +331,9 @@ export async function loadListingsGrid(gridId, mode, county, extra, emptyNoun){
       if(extra.destination) qs += '&destination='+encodeURIComponent(extra.destination);
     }
     var res = await fetch('/api/listings?'+qs);
-    var data = res.ok ? await res.json() : {data:[]};
+    // A server error goes to the catch below ("Unable to load"), not "No listings found".
+    if(!res.ok) throw new Error('Listings request failed ('+res.status+')');
+    var data = await res.json();
     var rows = data.data || [];
     var cache = getPropertyCache();
     rows.forEach(function(r){ cache[r.id]=r; });
@@ -374,7 +376,8 @@ export async function loadMediumStaysGrid(guest){
     var qs = 'category=medium,long&limit=50';
     if(guest && guest!=='all') qs += '&target_guest='+encodeURIComponent(guest);
     var res = await fetch('/api/stays/ext/listings?'+qs);
-    var data = res.ok ? await res.json() : {data:[]};
+    if(!res.ok) throw new Error('Stays request failed ('+res.status+')');
+    var data = await res.json();
     var rows = data.data || [];
     var cache = getPropertyCache();
     rows.forEach(function(r){ cache[r.id]=r; });

@@ -4,6 +4,7 @@
 // section module.
 
 import { escapeHtml } from './rendering.js';
+import { showLoadError } from './ui-primitives.js';
 import { adAuthHeaders, adminIsAuthError, adminShowAuthRequired, renderAdminListSummary, renderAdminTable } from './admin-ui.js';
 
 let ADMIN_AUDIT = [];
@@ -31,13 +32,15 @@ export async function loadAdminAudit() {
     });
     const res = await fetch(`/api/admin/audit-log?${qs}`, { headers: adAuthHeaders() });
     if (adminIsAuthError(res.status)) { adminShowAuthRequired('ad-audit'); return; }
-    const data = res.ok ? await res.json() : { data: [], total: 0, summary: {} };
+    if (!res.ok) { showLoadError(listEl, 'the audit log', loadAdminAudit); return; }
+    const data = await res.json();
     ADMIN_AUDIT = data.data || [];
     ADMIN_AUDIT_TOTAL = data.total || 0;
     ADMIN_AUDIT_SUMMARY = data.summary || {};
   } catch (err) {
     console.error('Failed to load audit log:', err);
-    ADMIN_AUDIT = []; ADMIN_AUDIT_TOTAL = 0; ADMIN_AUDIT_SUMMARY = {};
+    showLoadError(listEl, 'the audit log', loadAdminAudit);
+    return;
   }
   renderAdminAudit();
 }

@@ -4,6 +4,7 @@
 // section module.
 
 import { escapeHtml } from './rendering.js';
+import { showLoadError } from './ui-primitives.js';
 import { adAuthHeaders, adminIsAuthError, adminShowAuthRequired, fmtKES, renderAdminListSummary, renderAdminTable } from './admin-ui.js';
 
 let ADMIN_BOOKINGS = [];
@@ -28,13 +29,15 @@ export async function loadAdminBookings() {
     });
     const res = await fetch(`/api/admin/bookings?${qs}`, { headers: adAuthHeaders() });
     if (adminIsAuthError(res.status)) { adminShowAuthRequired('ad-bookings'); return; }
-    const data = res.ok ? await res.json() : { data: [], total: 0, summary: {} };
+    if (!res.ok) { showLoadError(listEl, 'bookings', loadAdminBookings); return; }
+    const data = await res.json();
     ADMIN_BOOKINGS = data.data || [];
     ADMIN_BOOKINGS_TOTAL = data.total || 0;
     ADMIN_BOOKINGS_SUMMARY = data.summary || {};
   } catch (err) {
     console.error('Failed to load bookings:', err);
-    ADMIN_BOOKINGS = []; ADMIN_BOOKINGS_TOTAL = 0; ADMIN_BOOKINGS_SUMMARY = {};
+    showLoadError(listEl, 'bookings', loadAdminBookings);
+    return;
   }
   renderAdminBookings();
 }
