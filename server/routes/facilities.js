@@ -4,6 +4,7 @@ import { v2 as cloudinary } from 'cloudinary';
 import { db } from '../db.js';
 import { requireAuth } from '../middleware/auth.js';
 import { reportError } from '../errors.js';
+import { sniffImageType } from './avatars.js';
 
 // Host-owned bookable extras (Sawela Resort's Spa, Go-Karting, a Conference
 // Room) -- see server/db.js's listing_facilities comment for why this is a
@@ -21,6 +22,7 @@ cloudinary.config({
   api_key: process.env.CLOUDINARY_API_KEY,
   api_secret: process.env.CLOUDINARY_API_SECRET,
 });
+const MAX_FACILITY_PHOTOS = 10;
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } });
 
 // OMARI REVIEWER finding (High, confirmed): rate_unit went straight from the
@@ -193,19 +195,34 @@ router.post('/:id/photos', requireAuth, upload.array('photos', 10), async (req, 
       return res.status(403).json({ error: 'Not your facility' });
     }
     if (!req.files || !req.files.length) return res.status(400).json({ error: 'No photos provided' });
+    // Check the bytes, not the browser's file type label: a renamed PDF or
+    // video says image/* but would show as a broken picture to guests.
+    if (req.files.some(f => !sniffImageType(f.buffer))) {
+      return res.status(400).json({ error: 'Every file must be a JPG, PNG or WebP image.' });
+    }
+    const existingPhotos = Array.isArray(facility.photos) ? facility.photos : [];
+    if (existingPhotos.length + req.files.length > MAX_FACILITY_PHOTOS) {
+      const left = Math.max(0, MAX_FACILITY_PHOTOS - existingPhotos.length);
+      return res.status(400).json({ error: left
+        ? `A facility can have up to ${MAX_FACILITY_PHOTOS} photos. You can add ${left} more.`
+        : `This facility already has ${MAX_FACILITY_PHOTOS} photos, the most it can have.` });
+    }
 
     const uploaded = await Promise.all(
       req.files.map(f => uploadToCloudinary(f.buffer, `omari/facilities/${facility.id}`))
     );
     const urls = uploaded.map(u => u.secure_url);
-    const existingPhotos = Array.isArray(facility.photos) ? facility.photos : [];
     const photos = existingPhotos.concat(urls);
     const coverPhoto = facility.cover_photo || urls[0];
     await db('listing_facilities').where({ id: facility.id }).update({
       photos: JSON.stringify(photos), cover_photo: coverPhoto,
     });
     res.json({ message: 'Photos uploaded', photos, cover_photo: coverPhoto });
-  } catch (err) { reportError(err, { route: 'POST /api/facilities/:id/photos', userId: req.user.id }); res.status(500).json({ error: err.message }); }
+  } catch (err) {
+    reportError(err, { route: 'POST /api/facilities/:id/photos', userId: req.user.id });
+    // The storage service's own error text means nothing to a host.
+    res.status(500).json({ error: 'The photos could not be saved right now. Please try again in a moment.' });
+  }
 });
 
 export default router;
