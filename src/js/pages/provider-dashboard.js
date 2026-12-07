@@ -633,6 +633,104 @@ function pdStatusLabel(status) {
   return `<span style="color:${colors[status] || '#666'};font-weight:700;">${escapeHtml(labels[status] || status)}</span>`;
 }
 
+// ── Getting ready to take jobs ──────────────────────────────────────────
+// The steps the welcome email lists, on the dashboard itself, each with the
+// button that does it. The card goes away once they're all done.
+let _pdItems = [];
+async function pdRenderSteps(provider) {
+  const card = document.getElementById('pd-steps-card');
+  const list = document.getElementById('pd-steps');
+  if (!card || !list) return;
+  let verification = null;
+  let portfolioPhotos = 0;
+  try {
+    const [vRes, pRes] = await Promise.all([
+      fetch('/api/services/market/providers/' + provider.id + '/verification', { headers: pdAuthHeaders() }),
+      fetch('/api/services/market/providers/me/portfolio', { headers: pdAuthHeaders() }),
+    ]);
+    verification = vRes.ok ? await vRes.json() : null;
+    portfolioPhotos = pRes.ok ? ((await pRes.json()).photos || []).length : 0;
+  } catch (_) { /* steps still render from what's known */ }
+  const hasPhoto = !!(window.currentUser && window.currentUser.avatar_url);
+  const steps = [
+    { done: (provider.skills || []).length > 0 && !!provider.location && !!provider.bio, label: 'Complete your profile (services, area and a short bio)', action: 'openProviderProfileModal()', cta: 'Edit profile' },
+    { done: hasPhoto, label: 'Add a profile photo', action: 'openAccountPanel()', cta: 'Add photo' },
+    { done: !!verification, label: verification && verification.status === 'rejected' ? 'Resubmit your verification document' : 'Send a verification document (ID, permit or certificate)', action: 'pdStartVerificationUpload()', cta: verification && verification.status === 'rejected' ? 'Resubmit' : 'Upload' },
+    { done: !!provider.verified, label: provider.verified ? 'Verified by OMARI' : 'Wait for OMARI to verify you (customers see you once verified)', action: '', cta: '' },
+    { done: portfolioPhotos > 0, label: 'Add photos of your work', action: "pdNav(null,'pd-portfolio')", cta: 'Add photos' },
+    { done: _pdItems.length > 0, label: 'Add a fixed-price service customers can book', action: 'pdOpenServiceForm()', cta: 'Add service' },
+  ];
+  const left = steps.filter(st => !st.done).length;
+  card.style.display = left ? '' : 'none';
+  const title = document.getElementById('pd-steps-title');
+  if (title) title.textContent = left === 1 ? '1 step left to get bookings' : left + ' steps left to get bookings';
+  list.innerHTML = steps.map(st => `<div class="pd-step${st.done ? ' done' : ''}"><span class="pd-step-mark">${st.done ? '✓' : ''}</span><b>${escapeHtml(st.label)}</b>${!st.done && st.action ? `<button class="btn bg" style="font-size:11.5px;padding:5px 10px;" onclick="${st.action}">${st.cta}</button>` : ''}</div>`).join('');
+}
+
+// ── Fixed-price services (provider_services) ────────────────────────────
+// Added and edited here; each goes to admin review before customers see
+// it, and goes back to review when it's changed.
+const PD_SERVICE_UNITS = [['job', 'per job'], ['visit', 'per visit'], ['hour', 'per hour'], ['day', 'per day'], ['session', 'per session'], ['event', 'per event']];
+let _pdEditingItemId = null;
+function pdOpenServiceForm(itemId) {
+  const item = itemId ? _pdItems.find(i => Number(i.id) === Number(itemId)) : null;
+  _pdEditingItemId = item ? item.id : null;
+  if (!_ppProviderId) { window.T('Complete your provider profile first'); return; }
+  document.getElementById('pds-title').textContent = item ? 'Edit service' : 'Add a service';
+  document.getElementById('pds-name').value = item ? item.name : '';
+  document.getElementById('pds-desc').value = item ? (item.description || '') : '';
+  document.getElementById('pds-price').value = item ? Math.round(Number(item.price)) : '';
+  document.getElementById('pds-unit').innerHTML = PD_SERVICE_UNITS.map(([v, l]) => `<option value="${v}">${l}</option>`).join('');
+  document.getElementById('pds-unit').value = item ? (item.rate_unit || 'job') : 'job';
+  document.getElementById('pds-photos').value = '';
+  document.getElementById('pds-note').textContent = item && item.status === 'live'
+    ? 'Changes go back to OMARI for review before customers see them.'
+    : 'OMARI reviews each service before customers see it.';
+  window.OM2('m-provider-service');
+}
+window.pdOpenServiceForm = pdOpenServiceForm;
+
+async function pdSaveService() {
+  const name = document.getElementById('pds-name').value.trim();
+  const description = document.getElementById('pds-desc').value.trim();
+  const price = Number(document.getElementById('pds-price').value);
+  const rate_unit = document.getElementById('pds-unit').value;
+  const files = Array.from(document.getElementById('pds-photos').files || []);
+  if (!name) { window.T('Give the service a name'); return; }
+  if (!(price > 0)) { window.T('Enter the price in KES'); return; }
+  if (files.some(f => !/^image\/(jpeg|png|webp)$/.test(f.type))) { window.T('Photos must be JPG, PNG or WebP'); return; }
+  const btn = document.getElementById('pds-save');
+  btn.disabled = true; btn.textContent = 'Saving…';
+  try {
+    const base = '/api/services/market/providers/' + _ppProviderId + '/items';
+    const res = await fetch(_pdEditingItemId ? base + '/' + _pdEditingItemId : base, {
+      method: _pdEditingItemId ? 'PUT' : 'POST', headers: pdAuthHeaders(),
+      body: JSON.stringify({ name, description, price, rate_unit }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) { window.T(data.error || 'Could not save the service'); return; }
+    const itemId = _pdEditingItemId || data.id;
+    let photoNote = '';
+    if (files.length) {
+      const body = new FormData();
+      files.forEach(f => body.append('photos', f));
+      const token = localStorage.getItem('omari_token');
+      const pRes = await fetch(base + '/' + itemId + '/photos', { method: 'POST', headers: token ? { Authorization: 'Bearer ' + token } : {}, body });
+      const pData = await pRes.json().catch(() => ({}));
+      if (!pRes.ok) photoNote = ' but the photos weren\'t added: ' + (pData.error || 'try again');
+    }
+    window.CM('m-provider-service');
+    window.T((_pdEditingItemId ? 'Service updated' : 'Service added') + photoNote + (photoNote ? '' : '. OMARI will review it shortly ✓'));
+    loadProviderDashboardData();
+  } catch (err) {
+    console.error('Failed to save service:', err);
+    window.T('Unable to reach the server — check your connection');
+  } finally {
+    btn.disabled = false; btn.textContent = 'Save service';
+  }
+}
+window.pdSaveService = pdSaveService;
+
 export async function loadProviderDashboardData() {
   const jobsEl = document.getElementById('pd-jobs-list');
   try {
@@ -655,6 +753,7 @@ export async function loadProviderDashboardData() {
     pdLoadPortfolio();
     pdLoadVerificationStatus();
     renderProviderServiceItems(provider.items || []);
+    pdRenderSteps(provider);
     const bookings = bookingsRes.ok ? await bookingsRes.json() : [];
 
     const upcoming = bookings.filter(b => ['pending', 'quoted', 'confirmed', 'in_progress'].includes(b.status));
@@ -671,7 +770,8 @@ export async function loadProviderDashboardData() {
     set('pd-balance-outstanding', 'KES ' + Number(provider.outstanding || 0).toLocaleString());
     set('pd-balance-monthly', 'KES ' + Number(provider.monthly_revenue || 0).toLocaleString());
     set('pd-active-clients', activeClients);
-    set('pd-rating', provider.rating ? Number(provider.rating).toFixed(1) : '—');
+    // rating comes back as "0.00" for a provider nobody has reviewed yet.
+    set('pd-rating', Number(provider.rating) > 0 ? Number(provider.rating).toFixed(1) : 'New');
 
     const skillsEl = document.getElementById('pd-skills-list');
     if (skillsEl) {
@@ -689,6 +789,7 @@ export async function loadProviderDashboardData() {
     }
 
     function renderProviderServiceItems(items) {
+      _pdItems = items;
       const el = document.getElementById('pd-service-items');
       if (!el) return;
       const statusStyles = {
@@ -699,13 +800,18 @@ export async function loadProviderDashboardData() {
       el.innerHTML = items.length
         ? items.map(item => {
           const style = statusStyles[item.status] || ['var(--sur2)', 'var(--stone)', item.status];
-          return `<div style="display:flex;justify-content:space-between;gap:12px;padding:12px;border-radius:10px;background:var(--sur2);">
+          const photos = (Array.isArray(item.photos) ? item.photos : []).map(u => safeAssetUrl(u)).filter(Boolean).slice(0, 4);
+          return `<div class="pd-svc-row">
             <div><div style="font-size:13px;font-weight:600;">${escapeHtml(item.name)}</div>
-              <div style="font-size:11px;color:var(--stone);">KES ${Number(item.price).toLocaleString()} / ${escapeHtml(item.rate_unit || 'hour')}</div></div>
+              <div style="font-size:11px;color:var(--stone);">KES ${Number(item.price).toLocaleString()} / ${escapeHtml(item.rate_unit || 'job')}</div>
+              ${item.description ? `<div style="font-size:11.5px;color:var(--stone);margin-top:3px;">${escapeHtml(item.description)}</div>` : ''}
+              ${photos.length ? `<div class="pd-svc-thumbs">${photos.map(u => `<img alt="" src="${escapeHtml(u)}">`).join('')}</div>` : ''}
+              <span class="ldp-card-act" style="display:inline-block;margin-top:6px;" onclick="pdOpenServiceForm(${Number(item.id)})">Edit</span>
+            </div>
             <span class="vbdg" style="background:${style[0]};color:${style[1]};">${escapeHtml(style[2])}</span>
           </div>`;
         }).join('')
-        : '<div style="color:var(--stone);font-size:13px;">No service listings yet.</div>';
+        : '<div style="color:var(--stone);font-size:13px;">No fixed-price services yet. Add one, like "Fix a leaking tap, KES 1,500 per job", so customers can book you at a set price.</div>';
     }
 
     if (jobsEl) {
@@ -811,6 +917,11 @@ export function renderProviderDashboardPage() {
 
           <!-- ── VIEW: DASHBOARD ── -->
           <div class="ldp-view active" id="pd-dashboard">
+            <div id="pd-steps-card" style="display:none;background:var(--sur);border:1px solid rgba(200,168,75,.45);border-radius:14px;padding:18px;margin-bottom:20px;">
+              <div style="font-size:14px;font-weight:700;margin-bottom:4px;" id="pd-steps-title">Get ready to take jobs</div>
+              <div style="font-size:12px;color:var(--stone);margin-bottom:12px;">Finish these so customers can find and book you.</div>
+              <div class="pd-steps" id="pd-steps"></div>
+            </div>
             <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:24px;">
               <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:18px;">
                 <div style="font-size:11px;color:var(--stone);text-transform:uppercase;letter-spacing:.08em;margin-bottom:10px;">Upcoming Jobs</div>
@@ -841,7 +952,7 @@ export function renderProviderDashboardPage() {
                 <div style="color:var(--stone);font-size:13px;padding:20px 0;">Loading…</div>
               </div>
               <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:20px;margin-top:18px;">
-                <div style="font-size:14px;font-weight:700;margin-bottom:12px;">My Service Listings</div>
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;gap:10px;"><div style="font-size:14px;font-weight:700;">My Service Listings</div><button class="btn bp" style="font-size:12px;padding:6px 12px;" onclick="pdOpenServiceForm()">＋ Add a service</button></div>
                 <div id="pd-service-items" style="display:flex;flex-direction:column;gap:10px;">Loading…</div>
               </div>
             </div>

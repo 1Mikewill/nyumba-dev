@@ -97,7 +97,7 @@ window.rvOpenShare = rvOpenShare;
 import {
   restoreSession, updateNavAuthButton, handleSignOut, initGoogleSignIn,
   togglePasswordVisibility, updatePasswordStrengthHint, handleSignIn,
-  handleForgotPassword, handleResetPassword, handleSignUp, toggleAgentFields,
+  handleForgotPassword, handleResetPassword, handleSignUp, toggleAgentFields, suSkillChanged,
   signupAs, cancelGoogleSignup, handleGoogleCredential, previewSignupPhoto, clearSignupPhoto,
 } from './auth.js';
 
@@ -113,6 +113,7 @@ window.handleForgotPassword = handleForgotPassword;
 window.handleResetPassword = handleResetPassword;
 window.handleSignOut = handleSignOut;
 window.toggleAgentFields = toggleAgentFields;
+window.suSkillChanged = suSkillChanged;
 window.signupAs = signupAs;
 window.cancelGoogleSignup = cancelGoogleSignup;
 // Google's own script calls this as its sign-in callback (initGoogleSignIn);

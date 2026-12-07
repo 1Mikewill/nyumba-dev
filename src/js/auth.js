@@ -75,6 +75,7 @@ import {
   resetSavedListingIds, updateProfileDisplay,
 } from './ui-primitives.js';
 import { escapeHtml } from './rendering.js';
+import { skillOptionsHtml } from './service-skills.js';
 import { dashboardPageForRole, personaEntryAction } from './routing.js';
 import { openAccountPanel } from './account-panel.js';
 import { pendingClaimInviteToken } from './tenant-invite.js';
@@ -502,7 +503,41 @@ export async function handleResetPassword(){
   } catch(err){ console.error(err); T('Unable to reset password — check your connection'); }
 }
 
+// The provider sign-up skill pickers -- the same choices and "Other" box as
+// the dashboard's profile pickers (shared/service-skills.js).
+function fillSignupSkillPickers(){
+  [1,2].forEach(function(n){
+    var sel=document.getElementById('su-skill-'+n);
+    if(sel && !sel.options.length) sel.innerHTML=skillOptionsHtml();
+  });
+}
+export function suSkillChanged(n){
+  var sel=document.getElementById('su-skill-'+n);
+  var other=document.getElementById('su-skill-'+n+'-other');
+  if(!sel||!other) return;
+  other.style.display = sel.value==='other' ? '' : 'none';
+  if(sel.value!=='other') other.value='';
+  var otherSel=document.getElementById('su-skill-'+(n===1?2:1));
+  if(sel.value && sel.value!=='other' && otherSel && sel.value===otherSel.value){
+    T('You already picked that service in the other slot');
+    sel.value='';
+  }
+}
+function readSignupSkills(){
+  var out=[];
+  [1,2].forEach(function(n){
+    var sel=document.getElementById('su-skill-'+n);
+    if(!sel||!sel.value) return;
+    if(sel.value==='other'){
+      var text=(document.getElementById('su-skill-'+n+'-other')||{}).value||'';
+      if(text.trim()) out.push(text.trim());
+    } else out.push(sel.value);
+  });
+  return out;
+}
+
 export function toggleAgentFields(role){
+  if(role==='provider') fillSignupSkillPickers();
   var agentEls=document.querySelectorAll('.agent-only');
   var providerEls=document.querySelectorAll('.provider-only');
   var proEls=document.querySelectorAll('.pro-only'); // agents and providers both: the profile photo field
@@ -542,7 +577,7 @@ export async function handleSignUp(){
   var role=document.getElementById('su-role')?.value || 'buyer';
   var license=document.getElementById('su-license')?.value.trim();
   var agency=document.getElementById('su-agency')?.value.trim();
-  var skills=document.getElementById('su-skills')?.value.trim().split(',').map(function(s){ return s.trim(); }).filter(Boolean);
+  var skills=readSignupSkills();
   var startPrice=(document.getElementById('su-start-price')?.value||'').trim();
   var priceUnit=document.getElementById('su-price-unit')?.value||'job';
   var location=document.getElementById('su-location')?.value.trim();
@@ -554,6 +589,7 @@ export async function handleSignUp(){
     if(!name){ T('Please enter your name'); return; }
   } else if(!name||!email||!password){ T('Name, email and password are required'); return; }
   if(!termsAccepted){ T('Please accept the Terms of Service and Privacy Policy'); return; }
+  if(role==='provider' && !skills.length){ T('Pick at least one service you offer'); return; }
   try {
     var body={ name, email, phone, role, license_number:license, agency_name:agency, password, terms_accepted:true };
     if(role==='provider'){

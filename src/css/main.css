@@ -2661,3 +2661,21 @@ button.ldp-card-act { background: none; border: none; padding: 0; font: inherit;
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* Provider fixed-price services (provider_services): the card's line, the
+   booking form's preview of the picked service, and the dashboard list. */
+.pro-services{font-size:12px;color:var(--gm);margin:6px 0 2px;}
+.svc-item-preview{margin-top:8px;}
+.svc-item-photos{display:flex;gap:6px;overflow-x:auto;}
+.svc-item-photos img{width:96px;height:72px;object-fit:cover;border-radius:8px;border:1px solid var(--bdr);flex:none;}
+.svc-item-desc{font-size:12.5px;color:var(--stone);margin-top:6px;line-height:1.5;}
+.pd-svc-row{display:flex;justify-content:space-between;gap:12px;padding:12px;border-radius:10px;background:var(--sur2);align-items:flex-start;}
+.pd-svc-row + .pd-svc-row{margin-top:8px;}
+.pd-svc-thumbs{display:flex;gap:4px;margin-top:6px;}
+.pd-svc-thumbs img{width:44px;height:34px;object-fit:cover;border-radius:6px;}
+.pd-steps{display:grid;gap:8px;}
+.pd-step{display:flex;align-items:center;gap:10px;font-size:13px;padding:10px 12px;border-radius:10px;background:var(--sur2);}
+.pd-step.done{opacity:.65;}
+.pd-step b{flex:1;font-weight:600;}
+.pd-step .pd-step-mark{width:22px;height:22px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:12px;background:var(--sur);border:1px solid var(--bdr);flex:none;}
+.pd-step.done .pd-step-mark{background:#2A9D8F;color:#fff;border-color:#2A9D8F;}
