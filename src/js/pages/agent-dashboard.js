@@ -251,10 +251,11 @@ export function renderAgentDashboardPage() {
                   <div style="font-size:13px;font-weight:700;margin-bottom:14px;">📅 Schedule a Viewing</div>
                   <div style="display:flex;flex-direction:column;gap:10px;">
                     <div class="fg"><label class="fl">Lead</label>
-                      <select class="fi" id="view-lead-id" style="font-size:13px;"><option value="">Select lead…</option></select>
+                      <select class="fi" id="view-lead-id" style="font-size:13px;" onchange="onViewingLeadChange()"><option value="">Select lead…</option></select>
                     </div>
-                    <div class="fg"><label class="fl">Listing ID</label>
-                      <input class="fi" id="view-listing-id" placeholder="e.g. 12" style="font-size:13px;">
+                    <div class="fg"><label class="fl" for="view-listing-id">Listing</label>
+                      <select class="fi" id="view-listing-id" style="font-size:13px;"><option value="">Loading your listings…</option></select>
+                      <div style="font-size:11.5px;color:var(--stone);margin-top:4px;">Filled in from the listing the lead enquired about, when there is one.</div>
                     </div>
                     <div class="fg"><label class="fl">Date & Time</label>
                       <input class="fi" id="view-datetime" type="datetime-local" style="font-size:13px;">

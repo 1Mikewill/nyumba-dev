@@ -245,7 +245,7 @@ window.ldpAutosizeInput = ldpAutosizeInput;
 import {
   setCRMTab, closeAgentPortal, agpSearchLeads, renderKanban, moveLeadForward,
   waLeadChat, renderLeadsList, filterLeads, filterLeadsByStage, filterLeadsBySource,
-  openLeadDetail, openAddLeadModal, submitNewLead, renderViewings, scheduleViewing,
+  openLeadDetail, openAddLeadModal, submitNewLead, renderViewings, scheduleViewing, onViewingLeadChange,
   claimPropertyRequest, releasePropertyRequest, openRequestConversation,
   agpToggleNotifications, agpCloseNotifications,
   markViewingStatus, calcCommissionPreview, renderCommissions, recordCommission,
@@ -277,6 +277,7 @@ window.openAddLeadModal = openAddLeadModal;
 window.submitNewLead = submitNewLead;
 window.renderViewings = renderViewings;
 window.scheduleViewing = scheduleViewing;
+window.onViewingLeadChange = onViewingLeadChange;
 window.markViewingStatus = markViewingStatus;
 window.calcCommissionPreview = calcCommissionPreview;
 window.renderCommissions = renderCommissions;
@@ -4902,7 +4903,7 @@ function hdStatsLoadFailed() {
 
 async function fetchPricingSuggestion() {
   const id = document.getElementById('dp-listing-id')?.value.trim();
-  if (!id) { T('Enter a listing ID to check pricing'); return; }
+  if (!id) { T('Choose one of your stays to check its pricing'); return; }
   const set = (elId,v) => { const el=document.getElementById(elId); if(el) el.textContent=v; };
   try {
     const res = await fetch('/api/stays/ext/pricing-suggestion/' + encodeURIComponent(id), {

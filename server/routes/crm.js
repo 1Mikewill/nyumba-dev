@@ -158,6 +158,12 @@ router.post('/viewings', requireAuth, requireRole('agent', 'admin'), agentPro, a
     }
     const lead = await db('leads').where({ id: lead_id, agent_id: req.user.id }).first();
     if (!lead) return res.status(404).json({ error: 'Lead not found' });
+    // The form picks from the agent's listings, but the API still takes an id:
+    // a viewing for a listing that doesn't exist is never useful.
+    const listingId = Number(listing_id);
+    const listing = Number.isSafeInteger(listingId) && listingId > 0 && listingId <= 2147483647
+      ? await db('listings').where({ id: listingId }).first('id') : null;
+    if (!listing) return res.status(404).json({ error: 'That listing doesn\u2019t exist. Choose one of your listings.' });
     const [{ id }] = await db('viewings').insert({
       lead_id, listing_id, agent_id: req.user.id,
       scheduled_at, deposit_amount, status: 'pending',

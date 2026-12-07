@@ -19,6 +19,7 @@
 
 import { escapeHtml, avatarHtml } from '../rendering.js';
 import { canShareFiles, preparePhotoFiles, sharePhotoSources, sharePhotosNative } from '../share-photos.js';
+import { pricingListingOptions } from '../listing-pickers.js';
 import { T, navigate, unlockBodyScroll, closePortalSidebar, loadNotifications, renderNotifList, showLoadError, balanceLoadFailed } from '../ui-primitives.js';
 import { DEFAULT_STAY_COMMISSION_RATE, STAY_GUEST_SERVICE_FEE_RATE, formatRatePct } from '../../../shared/commission-rates.js';
 import {
@@ -311,7 +312,7 @@ export function renderHostDashboardPage() {
                   <div style="font-weight:700;font-size:14px;margin-bottom:4px;">💹 Dynamic Pricing Suggestions</div>
                   <div style="font-size:12.5px;color:var(--stone);margin-bottom:14px;">See how your rate compares to comparable properties nearby</div>
                   <div style="display:flex;gap:8px;margin-bottom:12px;">
-                    <input class="fi" id="dp-listing-id" placeholder="Enter listing ID" style="flex:1;font-size:12.5px;">
+                    <select class="fi" id="dp-listing-id" style="flex:1;font-size:12.5px;" onchange="fetchPricingSuggestion()" aria-label="Your stay"><option value="">Loading your stays…</option></select>
                     <button class="btn bg" style="font-size:12.5px;" onclick="fetchPricingSuggestion()">Check →</button>
                   </div>
                   <div id="dp-result" style="display:none;">
@@ -1043,6 +1044,7 @@ export async function loadAndRenderHostLinkPicker() {
     const res = await fetch('/api/listings/mine', { headers: { Authorization: 'Bearer ' + token } });
     if (!res.ok) throw new Error('Listings request failed (' + res.status + ')');
     HOST_LINK_LISTINGS = await res.json();
+    renderPricingListingPicker();
     if (!HOST_LINK_LISTINGS.length) {
       sel.innerHTML = '<option value="">No listings yet — add a property first</option>';
       renderDirectLinkDisplay(null);
@@ -1057,9 +1059,23 @@ export async function loadAndRenderHostLinkPicker() {
     console.error('Failed to load listings for the direct link picker:', err);
     sel.innerHTML = '<option value="">Couldn\u2019t load your listings. Refresh to try again.</option>';
     renderDirectLinkDisplay(null);
+    const dp = document.getElementById('dp-listing-id');
+    if (dp) dp.innerHTML = '<option value="">Couldn\u2019t load your stays. Refresh to try again.</option>';
   }
 }
 window.loadAndRenderHostLinkPicker = loadAndRenderHostLinkPicker;
+
+// Dynamic Pricing's stay picker: the host chooses one of their own stays
+// rather than typing its listing id. With one stay it's picked for them.
+function renderPricingListingPicker() {
+  const sel = document.getElementById('dp-listing-id');
+  if (!sel) return;
+  const keep = sel.value;
+  const opts = pricingListingOptions(HOST_LINK_LISTINGS);
+  sel.innerHTML = opts.html;
+  if (keep && sel.querySelector('option[value="' + keep + '"]')) sel.value = keep;
+  else if (opts.selected) sel.value = opts.selected;
+}
 
 export function onHostLinkListingChange() {
   const sel = document.getElementById('host-link-listing');
