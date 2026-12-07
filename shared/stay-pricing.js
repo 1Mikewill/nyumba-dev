@@ -20,11 +20,9 @@ export const DEFAULT_STAY_DEPOSIT_PERCENT = 100;
 // from the deposit. 20% covers them with room to spare.
 export const MIN_STAY_DEPOSIT_PERCENT = 20;
 
-// A stay starting within this many days is paid in full, whatever the host's
-// deposit setting. There's no time between booking and arrival for a deposit
-// to do its job, and a last-minute no-show would leave the host holding only
-// the deposit.
-export const STAY_FULL_PAYMENT_WITHIN_DAYS = 7;
+// The host's deposit applies to every booking, however soon the stay starts
+// (there used to be a rule forcing full payment within 7 days of check-in;
+// the owner removed it on 2026-12-07 so a host's choice always applies).
 
 export function isStayDepositPercent(value) {
   return value !== null && value !== '' && STAY_DEPOSIT_PERCENT_OPTIONS.includes(Number(value));
@@ -120,7 +118,6 @@ export function stayPriceBreakdown({
   commissionRate = DEFAULT_STAY_COMMISSION_RATE,
   serviceFeeRate = STAY_GUEST_SERVICE_FEE_RATE,
   depositPercent = DEFAULT_STAY_DEPOSIT_PERCENT,
-  daysUntilCheckIn = null,
 }) {
   // lodgingTotal is the nights' price after seasonal deals (stayLodging());
   // without it every night is at the full nightly rate.
@@ -133,11 +130,7 @@ export function stayPriceBreakdown({
   const total = money(subtotal + serviceFee);
   const platformFees = serviceFee + commission;
 
-  const requested = isStayDepositPercent(depositPercent) ? Number(depositPercent) : DEFAULT_STAY_DEPOSIT_PERCENT;
-  const shortNotice = requested < 100
-    && daysUntilCheckIn !== null && daysUntilCheckIn !== undefined
-    && Number(daysUntilCheckIn) < STAY_FULL_PAYMENT_WITHIN_DAYS;
-  const percent = shortNotice ? 100 : requested;
+  const percent = isStayDepositPercent(depositPercent) ? Number(depositPercent) : DEFAULT_STAY_DEPOSIT_PERCENT;
 
   // Whole shillings, rounded up, and never less than OMARI's fees.
   let deposit = percent >= 100 ? total : Math.ceil((total * percent) / 100);
@@ -157,6 +150,5 @@ export function stayPriceBreakdown({
     depositPercent: balance > 0 ? percent : 100,
     deposit,
     balance,
-    shortNotice,
   };
 }

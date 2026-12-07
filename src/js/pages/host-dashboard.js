@@ -21,7 +21,7 @@ import { escapeHtml, avatarHtml } from '../rendering.js';
 import { T, navigate, unlockBodyScroll, closePortalSidebar, loadNotifications, renderNotifList, showLoadError, balanceLoadFailed } from '../ui-primitives.js';
 import { DEFAULT_STAY_COMMISSION_RATE, STAY_GUEST_SERVICE_FEE_RATE, formatRatePct } from '../../../shared/commission-rates.js';
 import {
-  STAY_DEPOSIT_PERCENT_OPTIONS, DEFAULT_STAY_DEPOSIT_PERCENT, MIN_STAY_DEPOSIT_PERCENT, STAY_FULL_PAYMENT_WITHIN_DAYS,
+  STAY_DEPOSIT_PERCENT_OPTIONS, DEFAULT_STAY_DEPOSIT_PERCENT, MIN_STAY_DEPOSIT_PERCENT,
 } from '../../../shared/stay-pricing.js';
 import { hostStayPaymentSummary, kes } from '../stay-payment-state.js';
 import { dealDates, dealOffer, videoPlatformLabel } from '../stay-deals.js';
@@ -289,7 +289,7 @@ export function renderHostDashboardPage() {
                   <div class="hd-advice-title">Our advice</div>
                   <p>Keep <strong>full payment</strong> if most of your stays are one or two nights. A guest who doesn't turn up has already paid for the whole stay.</p>
                   <p>If guests usually stay a week or longer, <strong>30%</strong> works well. A smaller amount up front makes a long stay easier to book, and the balance is collected before or at check-in. If a guest doesn't turn up, the deposit is all you'll have been paid.</p>
-                  <p class="hd-advice-foot">Stays starting within ${STAY_FULL_PAYMENT_WITHIN_DAYS} days are always paid in full. OMARI's fees (your ${COMMISSION_PCT} commission and the guest's ${GUEST_FEE_PCT} service fee) come out of the deposit, so ${MIN_STAY_DEPOSIT_PERCENT}% is the lowest option. Changes apply to new bookings only.</p>
+                  <p class="hd-advice-foot">Your choice applies to every booking, however soon the stay starts. OMARI's fees (your ${COMMISSION_PCT} commission and the guest's ${GUEST_FEE_PCT} service fee) come out of the deposit, so ${MIN_STAY_DEPOSIT_PERCENT}% is the lowest option. Changes apply to new bookings only.</p>
                 </div>
               </div>
               <div class="hd-card">

@@ -94,13 +94,13 @@ test.describe('stay deposits', () => {
       await expect(guestPage.locator('#bks-tot-label')).toHaveText('Total');
       await expect(guestPage.locator('#bks-submit-btn')).toHaveText('Pay KES 4,992 Deposit with M-Pesa');
 
-      // A stay starting this week is paid in full.
-      await guestPage.fill('#bks-in', ymdPlus(2));
-      await guestPage.fill('#bks-out', ymdPlus(5));
-      await expect(guestPage.locator('#bks-dep-box')).toBeHidden();
-      await expect(guestPage.locator('#bks-short-note')).toHaveText('Stays starting within 7 days are paid in full when you book.');
-      await expect(guestPage.locator('#bks-tot-label')).toHaveText('Total Due');
-      await expect(guestPage.locator('#bks-submit-btn')).toHaveText('Pay with M-Pesa');
+      // A stay starting today still takes the host's deposit (the old rule
+      // forcing full payment within 7 days of check-in is gone).
+      await guestPage.fill('#bks-in', ymdPlus(0));
+      await guestPage.fill('#bks-out', ymdPlus(3));
+      await expect(guestPage.locator('#bks-dep-box')).toBeVisible();
+      await expect(guestPage.locator('#bks-dep-label')).toHaveText('Pay now (30% deposit)');
+      await expect(guestPage.locator('#bks-submit-btn')).toHaveText('Pay KES 4,992 Deposit with M-Pesa');
       await guestPage.close();
     } finally {
       await cleanup(db, ctx);

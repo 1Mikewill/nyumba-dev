@@ -43,7 +43,7 @@ const { initDB, initExtendedDB } = await import('../server/db.js');
 const axios = (await import('axios')).default;
 const {
   stayPriceBreakdown, daysBetween, nairobiDateString, isStayDepositPercent,
-  STAY_DEPOSIT_PERCENT_OPTIONS, MIN_STAY_DEPOSIT_PERCENT, STAY_FULL_PAYMENT_WITHIN_DAYS,
+  STAY_DEPOSIT_PERCENT_OPTIONS, MIN_STAY_DEPOSIT_PERCENT,
 } = await import('../shared/stay-pricing.js');
 const { DEFAULT_STAY_COMMISSION_RATE, STAY_GUEST_SERVICE_FEE_RATE } = await import('../shared/commission-rates.js');
 const { stayPaymentState, guestStayMoneyFields, hostStayPaymentSummary } = await import('../src/js/stay-payment-state.js');
@@ -119,7 +119,7 @@ describe('stayPriceBreakdown', () => {
     const p = stayPriceBreakdown(base);
     expect(p).toMatchObject({
       lodging: 15000, subtotal: 16000, serviceFee: 640, commission: 640, total: 16640,
-      platformFees: 1280, hostEarnings: 15360, depositPercent: 100, deposit: 16640, balance: 0, shortNotice: false,
+      platformFees: 1280, hostEarnings: 15360, depositPercent: 100, deposit: 16640, balance: 0,
     });
   });
 
@@ -145,14 +145,11 @@ describe('stayPriceBreakdown', () => {
     expect(p.balance).toBe(7500);
   });
 
-  it('asks for full payment when the stay starts within a week', () => {
-    expect(STAY_FULL_PAYMENT_WITHIN_DAYS).toBe(7);
-    expect(stayPriceBreakdown({ ...base, depositPercent: 30, daysUntilCheckIn: 6 }))
-      .toMatchObject({ shortNotice: true, depositPercent: 100, deposit: 16640, balance: 0 });
-    expect(stayPriceBreakdown({ ...base, depositPercent: 30, daysUntilCheckIn: 7 }))
-      .toMatchObject({ shortNotice: false, depositPercent: 30, deposit: 4992 });
-    // Full payment was already the setting: nothing to override.
-    expect(stayPriceBreakdown({ ...base, depositPercent: 100, daysUntilCheckIn: 1 }).shortNotice).toBe(false);
+  it('applies the host\'s deposit however soon the stay starts', () => {
+    // There used to be a rule forcing full payment within 7 days of check-in.
+    const p = stayPriceBreakdown({ ...base, depositPercent: 30 });
+    expect(p).toMatchObject({ depositPercent: 30, deposit: 4992, balance: 11648 });
+    expect(p).not.toHaveProperty('shortNotice');
   });
 
   it('treats anything but the offered options as full payment', () => {
@@ -193,10 +190,12 @@ describe('POST /api/bookings freezes the price split on a stay', () => {
     expect(created).toMatchObject({ upfront_amount: 4992, balance_amount: 11648, deposit_percent: 30 });
   });
 
-  it('a stay starting within a week is paid in full even on a deposit setting', async () => {
-    const { bookingId } = await bookStay({ depositPercent: 30, checkInInDays: 3 });
-    const b = await db('bookings').where({ id: bookingId }).first();
-    expect([b.deposit_percent, Number(b.upfront_amount), Number(b.balance_amount), b.balance_status]).toEqual([100, 16640, 0, 'none']);
+  it('a stay starting soon still takes the host\'s deposit', async () => {
+    for (const checkInInDays of [0, 3]) {
+      const { bookingId } = await bookStay({ depositPercent: 30, checkInInDays });
+      const b = await db('bookings').where({ id: bookingId }).first();
+      expect([b.deposit_percent, Number(b.upfront_amount), Number(b.balance_amount), b.balance_status]).toEqual([30, 4992, 11648, 'due']);
+    }
   });
 
   it('uses the listing\'s own commission rate when it has one', async () => {
@@ -423,7 +422,7 @@ describe('host booking settings', () => {
     const host = await makeAuthedUser({ role: 'host' });
     const get = await request(app).get('/api/stays/ext/host-dashboard/booking-settings').set('Authorization', `Bearer ${host.token}`);
     expect(get.status).toBe(200);
-    expect(get.body).toMatchObject({ deposit_percent: 100, options: [100, 50, 30, 20], min_deposit_percent: 20, full_payment_within_days: 7, commission_rate: 0.04, service_fee_rate: 0.04 });
+    expect(get.body).toMatchObject({ deposit_percent: 100, options: [100, 50, 30, 20], min_deposit_percent: 20, commission_rate: 0.04, service_fee_rate: 0.04 });
 
     for (const bad of [10, 0, 75, 'abc', null]) {
       const res = await request(app).put('/api/stays/ext/host-dashboard/booking-settings').set('Authorization', `Bearer ${host.token}`).send({ deposit_percent: bad });
@@ -447,7 +446,7 @@ describe('host booking settings', () => {
     const ctx = await bookStay({ depositPercent: 50 });
     const res = await request(app).get(`/api/stays/ext/booking-terms/${ctx.listingId}`);
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ deposit_percent: 50, service_fee_rate: 0.04, full_payment_within_days: 7, deals: [] });
+    expect(res.body).toEqual({ deposit_percent: 50, service_fee_rate: 0.04, deals: [] });
     expect((await request(app).get('/api/stays/ext/booking-terms/999999')).status).toBe(404);
   });
 });

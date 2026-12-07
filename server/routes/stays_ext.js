@@ -6,7 +6,7 @@ import {
   commissionRateByBooking, totalCommission, bookingHostGross, bookingCommission,
 } from '../commissionRates.js';
 import {
-  STAY_DEPOSIT_PERCENT_OPTIONS, MIN_STAY_DEPOSIT_PERCENT, STAY_FULL_PAYMENT_WITHIN_DAYS, isStayDepositPercent,
+  STAY_DEPOSIT_PERCENT_OPTIONS, MIN_STAY_DEPOSIT_PERCENT, isStayDepositPercent,
   nairobiDateString,
 } from '../../shared/stay-pricing.js';
 import { hostDepositPercent, setHostDepositPercent } from '../stayPayments.js';
@@ -434,7 +434,6 @@ router.get('/booking-terms/:listing_id', async (req, res) => {
     res.json({
       deposit_percent: await hostDepositPercent(db, listing.agent_id),
       service_fee_rate: STAY_GUEST_SERVICE_FEE_RATE,
-      full_payment_within_days: STAY_FULL_PAYMENT_WITHIN_DAYS,
       deals: await dealsForListing(db, listing, today, addDays(today, 730)),
     });
   } catch (err) { reportError(err, { route: 'GET /api/stays/ext/booking-terms/:listing_id', userId: req.user?.id }); res.status(500).json({ error: err.message }); }
@@ -449,7 +448,6 @@ function bookingSettingsBody(depositPercent) {
     deposit_percent: depositPercent,
     options: STAY_DEPOSIT_PERCENT_OPTIONS,
     min_deposit_percent: MIN_STAY_DEPOSIT_PERCENT,
-    full_payment_within_days: STAY_FULL_PAYMENT_WITHIN_DAYS,
     commission_rate: DEFAULT_STAY_COMMISSION_RATE,
     service_fee_rate: STAY_GUEST_SERVICE_FEE_RATE,
   };
