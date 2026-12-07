@@ -57,6 +57,7 @@
 
 import { OM2, CM, T, navigate, crmAuthHeaders } from './ui-primitives.js';
 import { escapeHtml } from './rendering.js';
+import { facilityThumbHtml, FACILITY_UNIT_LABEL } from './facility-photos.js';
 import { stayPriceBreakdown, stayLodging, daysBetween, nairobiDateString } from '../../shared/stay-pricing.js';
 import { formatRatePct, STAY_GUEST_SERVICE_FEE_RATE } from '../../shared/commission-rates.js';
 import { stayPaymentState, guestStayMoneyFields, kes } from './stay-payment-state.js';
@@ -187,7 +188,7 @@ async function loadStayFacilities(listingId){
     // truth for which stay the modal is currently open for; if it's moved
     // on by the time this resolves, the response is simply stale.
     if(!_activeBooking || _activeBooking.listingId!==listingId) return;
-    if(!res.ok) return;
+    if(!res.ok){ showStayFacilitiesError(wrap, list); return; }
     _stayFacilities = await res.json();
     if(_activeBooking.listingId!==listingId) return;
     if(!_stayFacilities.length) return;
@@ -196,17 +197,28 @@ async function loadStayFacilities(listingId){
     // server check is the real fix for the stored-XSS this closed (OMARI
     // REVIEWER finding, High: this exact field reached innerHTML unescaped),
     // this is what stops a future regression there from reopening it here.
-    const unitLabel = { per_booking:'per booking', per_night:'per night', per_guest:'per guest', per_session:'per session' };
+    const unitLabel = FACILITY_UNIT_LABEL;
     list.innerHTML = _stayFacilities.map(function(f){
       var safeUnit = escapeHtml(String(f.rate_unit));
       return '<label style="display:flex;align-items:center;gap:8px;padding:8px 0;font-size:13px;cursor:pointer;">'
         +'<input type="checkbox" value="'+f.id+'" data-rate-unit="'+safeUnit+'" data-price="'+Number(f.price)+'" onchange="calcBookStay()">'
+        +facilityThumbHtml(f, 36)
         +'<span style="flex:1;">'+escapeHtml(f.name)+'</span>'
         +'<span style="color:var(--stone);">KES '+Number(f.price).toLocaleString()+' '+(unitLabel[f.rate_unit]||safeUnit)+'</span>'
       +'</label>';
     }).join('');
     wrap.style.display = '';
-  } catch(err){ console.error('Failed to load stay facilities:', err); }
+  } catch(err){
+    console.error('Failed to load stay facilities:', err);
+    if(_activeBooking && _activeBooking.listingId===listingId) showStayFacilitiesError(wrap, list);
+  }
+}
+
+// The add-ons couldn't load. Say so in the form, so a guest doesn't book
+// thinking the stay has no Spa or Pool to add.
+function showStayFacilitiesError(wrap, list){
+  list.innerHTML = '<div style="font-size:12.5px;color:var(--stone);padding:6px 0;">We couldn\'t load this stay\'s extra facilities. Close this form and open it again to see them.</div>';
+  wrap.style.display = '';
 }
 
 // The host's deposit setting and OMARI's guest fee for the stay the modal is

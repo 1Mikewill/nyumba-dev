@@ -4,6 +4,7 @@ import { v2 as cloudinary } from 'cloudinary';
 import { db } from '../db.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { reportError } from '../errors.js';
+import { publicFacility } from '../stayExtras.js';
 
 const router = Router();
 
@@ -52,9 +53,9 @@ router.get('/:id', async (req, res) => {
     // booking modal's add-ons).
     const facilities = unit_types.some(u => u.type === 'stay')
       ? await db('listing_facilities').where({ property_id: row.id, status: 'live' }).orderBy('id', 'asc')
-        .select('id', 'name', 'description', 'price', 'rate_unit')
+        .select('id', 'name', 'description', 'price', 'rate_unit', 'photos', 'cover_photo')
       : [];
-    res.json({ ...row, unit_types, facilities: facilities.map(f => ({ ...f, price: Number(f.price) })) });
+    res.json({ ...row, unit_types, facilities: facilities.map(publicFacility) });
   } catch (err) { reportError(err, { route: 'GET /api/properties/:id', userId: req.user?.id }); res.status(500).json({ error: err.message }); }
 });
 

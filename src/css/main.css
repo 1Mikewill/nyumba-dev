@@ -2667,7 +2667,18 @@ button.ldp-card-act { background: none; border: none; padding: 0; font: inherit;
 .pfac{font-size:11.5px;color:var(--gm);margin:2px 0 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 .rv-facilities{background:var(--sur2);border:1px solid var(--bdr);border-radius:var(--r);padding:10px 12px;margin:0 0 14px;}
 .rv-fac-title{font-size:12px;font-weight:700;color:var(--text);margin-bottom:6px;}
-.rv-fac{display:flex;justify-content:space-between;gap:10px;font-size:12.5px;padding:5px 0;border-top:1px solid var(--bdr);color:var(--text);}
+.rv-fac{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:12.5px;padding:5px 0;border-top:1px solid var(--bdr);color:var(--text);}
+.rv-fac > span{flex:1;min-width:0;}
 .rv-fac-title + .rv-fac{border-top:0;}
 .rv-fac small{display:block;color:var(--stone);font-size:11px;}
 .rv-fac b{white-space:nowrap;font-weight:600;}
+/* Facility photo thumbnail (src/js/facility-photos.js): tap to open the
+   photos full size. The number is how many photos there are. */
+.fac-thumb{position:relative;flex-shrink:0;padding:0;border:1px solid var(--bdr);border-radius:8px;overflow:hidden;background:var(--sur2);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;font-size:18px;}
+.fac-thumb img{width:100%;height:100%;object-fit:cover;display:block;}
+.fac-thumb:focus-visible{outline:2px solid var(--gm);outline-offset:2px;}
+.fac-thumb-n{position:absolute;right:2px;bottom:2px;background:rgba(0,0,0,.65);color:#fff;font-size:9.5px;font-weight:700;line-height:1;padding:2px 4px;border-radius:6px;}
+.fac-thumb-empty{border-style:dashed;color:var(--stone);}
+/* An error shown inside a form, where it stays until fixed, unlike a toast. */
+.form-error{background:#FDECEC;border:1px solid #F5C2C2;color:#9B1C1C;border-radius:var(--r);padding:10px 12px;font-size:12.5px;line-height:1.45;margin:0 0 12px;}
+[data-theme="dark"] .form-error{background:#3A1A1A;border-color:#6B2A2A;color:#F5B5B5;}

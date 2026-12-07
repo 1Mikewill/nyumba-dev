@@ -70,14 +70,16 @@ window.confirmCancelBooking = confirmCancelBooking;
 // there).
 import {
   loadRealProperties, loadListingsGrid, showRealListingQuickView,
-  openRealPropertyGallery, rvOpenGallery, rvOpenShare, loadMediumStaysGrid,
+  openRealPropertyGallery, openPhotoGallery, rvOpenGallery, rvOpenShare, loadMediumStaysGrid,
 } from './listings.js';
+import { facilityListHtml } from './facility-photos.js';
 
 // Same reasoning as the booking-payment.js block above: these are referenced
 // from inline onclick="" markup (index.html and template strings built in
 // this file), which always resolves against the global scope.
 window.showRealListingQuickView = showRealListingQuickView;
 window.openRealPropertyGallery = openRealPropertyGallery;
+window.openPhotoGallery = openPhotoGallery;
 window.rvOpenGallery = rvOpenGallery;
 window.rvOpenShare = rvOpenShare;
 
@@ -1161,14 +1163,10 @@ async function showBuildingQuickView(propertyId){
           +'</div>';
         }).join('')
       : '<div style="text-align:center;padding:20px;color:var(--stone);font-size:13px;">No unit types currently live.</div>';
-    // The building's facilities, priced, under its room types.
+    // The building's facilities, priced, with their photos, under its room types.
     var facs = Array.isArray(building.facilities) ? building.facilities : [];
-    var unitLabel = { per_booking:'per booking', per_night:'per night', per_guest:'per guest', per_session:'per session' };
     if(facs.length){
-      document.getElementById('bv-unit-types').innerHTML += '<div class="rv-facilities" style="margin-top:6px;"><div class="rv-fac-title">✨ Facilities you can add</div>'
-        + facs.map(function(f){
-            return '<div class="rv-fac"><span>'+escapeHtml(f.name)+(f.description ? '<small>'+escapeHtml(f.description)+'</small>' : '')+'</span><b>KES '+Number(f.price).toLocaleString()+' '+escapeHtml(unitLabel[f.rate_unit] || String(f.rate_unit || ''))+'</b></div>';
-          }).join('')+'</div>';
+      document.getElementById('bv-unit-types').innerHTML += '<div class="rv-facilities" style="margin-top:6px;">'+facilityListHtml(facs)+'</div>';
     }
     OM2('m-building-view');
   } catch(err){
@@ -3617,6 +3615,7 @@ var FAC_RATE_UNITS = [
 async function openAddFacilityModal(){
   if(!window.currentUser){ T('Please sign in'); window.SP('signin'); return; }
   FAC_ITEMS = []; FAC_NEXT_ID = 1; FAC_TARGETS = [];
+  facShowFormError('');
   var noTarget = document.getElementById('fac-no-target');
   var formBody = document.getElementById('fac-form-body');
   var targetSel = document.getElementById('fac-target');
@@ -3676,9 +3675,11 @@ window.facUpdateItem = facUpdateItem;
 function facHandlePhotos(id, files){
   var u = FAC_ITEMS.find(function(x){ return x.id===id; });
   if(!u) return;
-  u.photos = Array.prototype.slice.call(files).slice(0,10);
+  var chosen = Array.prototype.slice.call(files);
+  u.photos = chosen.slice(0,10);
   var countEl = document.getElementById('fac-photo-count-'+id);
   if(countEl) countEl.textContent = u.photos.length + ' photo' + (u.photos.length===1?'':'s');
+  if(chosen.length > 10) T('A facility can have up to 10 photos. Only the first 10 will be added.');
 }
 window.facHandlePhotos = facHandlePhotos;
 
@@ -3700,7 +3701,7 @@ function facRenderItems(){
         +FAC_RATE_UNITS.map(function(ru){ return '<option value="'+ru.value+'"'+(u.rate_unit===ru.value?' selected':'')+'>'+ru.label+'</option>'; }).join('')
       +'</select></div>'
       +'<div class="fg"><label class="fl">Photos (up to 10)</label>'
-        +'<input type="file" accept="image/*" multiple style="display:none;" id="fac-photo-input-'+u.id+'" onchange="facHandlePhotos('+u.id+',this.files)">'
+        +'<input type="file" accept="image/jpeg,image/png,image/webp" multiple style="display:none;" id="fac-photo-input-'+u.id+'" onchange="facHandlePhotos('+u.id+',this.files)">'
         +'<button class="btn bg" style="font-size:12px;" onclick="document.getElementById(\'fac-photo-input-'+u.id+'\').click()">📷 Choose Photos</button>'
         +'<span style="font-size:11.5px;color:var(--stone);margin-left:8px;" id="fac-photo-count-'+u.id+'">'+u.photos.length+' photo'+(u.photos.length===1?'':'s')+'</span>'
       +'</div>'
@@ -3726,10 +3727,13 @@ async function submitFacility(){
 
     // Sequential, not Promise.all -- same reasoning as submitBuilding(): a
     // real write per facility, then its own photo upload, and a partial
-    // failure needs to name exactly which facility failed.
-    var failedItems = [];
+    // failure needs to name exactly which facility failed, and why.
+    var failedItems = [];   // not created: stays in the form to fix and retry
+    var photoFailures = []; // created, but its photos didn't save
+    var added = 0;
     for(var j=0;j<FAC_ITEMS.length;j++){
       var item = FAC_ITEMS[j];
+      var itemData = null;
       try{
         var itemRes = await fetch('/api/facilities', {
           method:'POST',
@@ -3738,33 +3742,73 @@ async function submitFacility(){
             name: item.name.trim(), price: parseFloat(item.price), rate_unit: item.rate_unit,
           })),
         });
-        var itemData = await itemRes.json();
-        if(!itemRes.ok){ failedItems.push(item.name); continue; }
-        if(item.photos && item.photos.length){
+        itemData = await itemRes.json().catch(function(){ return {}; });
+        if(!itemRes.ok){ failedItems.push({ item:item, reason:itemData.error || 'it could not be saved' }); continue; }
+      } catch(itemErr){
+        console.error('Failed to add facility', item.name, itemErr);
+        failedItems.push({ item:item, reason:'the connection dropped' });
+        continue;
+      }
+      added++;
+      if(item.photos && item.photos.length){
+        try{
           var photoForm = new FormData();
           item.photos.forEach(function(f){ photoForm.append('photos', f); });
           var photoRes = await fetch('/api/facilities/'+itemData.id+'/photos', {
             method:'POST', headers:{Authorization:'Bearer '+localStorage.getItem('omari_token')}, body: photoForm,
           });
-          if(!photoRes.ok) console.error('Photo upload failed for facility', item.name);
+          if(!photoRes.ok){
+            var photoData = await photoRes.json().catch(function(){ return {}; });
+            photoFailures.push({ name:item.name, reason:photoData.error || 'they could not be uploaded' });
+          }
+        } catch(photoErr){
+          console.error('Photo upload failed for facility', item.name, photoErr);
+          photoFailures.push({ name:item.name, reason:'the connection dropped' });
         }
-      } catch(itemErr){
-        console.error('Failed to add facility', item.name, itemErr);
-        failedItems.push(item.name);
       }
     }
 
+    if(added && typeof loadAndRenderHostFacilities==='function') loadAndRenderHostFacilities();
+    var photoNote = photoFailures.length
+      ? ' Photos for '+photoFailures.map(function(p){ return p.name+' ('+p.reason+')'; }).join(', ')
+        +' did not upload. Use "Add photos" on that facility to try again.'
+      : '';
+    if(failedItems.length){
+      // Keep only the ones that failed, so the host fixes them and presses
+      // Add Facilities again instead of typing everything a second time.
+      FAC_ITEMS = failedItems.map(function(f){ return f.item; });
+      facRenderItems();
+      facShowFormError('Not added: '+failedItems.map(function(f){ return f.item.name+' ('+f.reason+')'; }).join(', ')+'.'
+        +(added ? ' The other '+(added===1?'facility was':added+' were')+' added.' : '')
+        +photoNote);
+      return;
+    }
     CM('m-add-facility');
-    T(failedItems.length
-      ? 'Added, but these facilities failed: '+failedItems.join(', ')
-      : 'Facilities added ✓');
-    if(typeof loadAndRenderHostFacilities==='function') loadAndRenderHostFacilities();
+    T(photoFailures.length ? 'Facilities added.'+photoNote : 'Facilities added ✓');
   } catch(err){
     console.error('Failed to add facility:', err);
-    T('Unable to submit — check your connection');
+    T('Unable to submit. Check your connection and try again.');
   } finally {
     if(btn){ btn.disabled = false; btn.textContent = 'Add Facilities'; }
   }
+}
+
+// A message inside the Add a Facility form itself: a toast disappears in a
+// few seconds, too fast to read which facility failed and why.
+function facShowFormError(msg){
+  var el = document.getElementById('fac-form-error');
+  if(!el && !msg) return;
+  if(!el){
+    var items = document.getElementById('fac-items');
+    if(!items) { T(msg); return; }
+    el = document.createElement('div');
+    el.id = 'fac-form-error';
+    el.className = 'form-error';
+    el.setAttribute('role', 'alert');
+    items.parentNode.insertBefore(el, items);
+  }
+  el.textContent = msg;
+  el.style.display = msg ? '' : 'none';
 }
 window.submitFacility = submitFacility;
 

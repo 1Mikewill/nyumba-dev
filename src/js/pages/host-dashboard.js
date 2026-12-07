@@ -27,6 +27,7 @@ import { hostStayPaymentSummary, kes } from '../stay-payment-state.js';
 import { dealDates, dealOffer, videoPlatformLabel } from '../stay-deals.js';
 import { nairobiDateString } from '../../../shared/stay-pricing.js';
 import { kraYearRange } from './stays.js';
+import { facilityThumbHtml, facilityPhotoUrls } from '../facility-photos.js';
 
 const COMMISSION_PCT = formatRatePct(DEFAULT_STAY_COMMISSION_RATE);
 const GUEST_FEE_PCT = formatRatePct(STAY_GUEST_SERVICE_FEE_RATE);
@@ -884,10 +885,15 @@ export async function loadAndRenderHostFacilities() {
         const rateLabels = { per_booking: 'per booking', per_night: 'per night', per_guest: 'per guest', per_session: 'per session' };
         const rateLabel = 'KES ' + Number(it.price).toLocaleString() + ' ' + (rateLabels[it.rate_unit] || escapeHtml(String(it.rate_unit)));
         const safeStatus = it.status === 'live' ? 'live' : 'hidden';
-        return '<tr><td>' + escapeHtml(it.name) + '</td>'
+        const photoCount = facilityPhotoUrls(it).length;
+        const thumb = facilityThumbHtml(it, 44)
+          || '<button type="button" class="fac-thumb fac-thumb-empty" style="width:44px;height:44px;" onclick="facAddPhotos(' + it.id + ')" aria-label="Add photos of ' + escapeHtml(it.name) + '" title="Add photos">📷</button>';
+        return '<tr><td style="width:56px;">' + thumb + '</td>'
+          + '<td>' + escapeHtml(it.name) + '<div style="font-size:11.5px;color:var(--stone);">' + (photoCount ? photoCount + ' photo' + (photoCount === 1 ? '' : 's') : 'No photos yet') + '</div></td>'
           + '<td>' + rateLabel + '</td>'
           + '<td><span class="ldp-pill ' + (safeStatus === 'live' ? 'high' : 'mid') + '"><span class="ldp-dot2"></span>' + (safeStatus === 'live' ? 'Visible' : 'Hidden') + '</span></td>'
           + '<td><span class="ldp-card-act" onclick="facToggleStatus(' + it.id + ',\'' + safeStatus + '\')">' + (safeStatus === 'live' ? 'Hide' : 'Unhide') + '</span>'
+          + ' &nbsp;<span class="ldp-card-act" onclick="facAddPhotos(' + it.id + ')">Add photos</span>'
           + ' &nbsp;<span class="ldp-card-act" onclick="facDeleteItem(' + it.id + ')">Delete</span></td>'
         + '</tr>';
       }).join('');
@@ -917,7 +923,7 @@ export async function facToggleStatus(id, currentStatus) {
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
       body: JSON.stringify({ status: nextStatus }),
     });
-    if (!res.ok) { T('Unable to update — check your connection'); return; }
+    if (!res.ok) { T(await facErrorText(res, 'That facility could not be updated. Please try again.')); return; }
     loadAndRenderHostFacilities();
   } catch (err) {
     console.error('Failed to update facility status:', err);
@@ -930,7 +936,7 @@ export async function facDeleteItem(id) {
   const token = localStorage.getItem('omari_token');
   try {
     const res = await fetch('/api/facilities/' + id, { method: 'DELETE', headers: { Authorization: 'Bearer ' + token } });
-    if (!res.ok) { T('Unable to delete — check your connection'); return; }
+    if (!res.ok) { T(await facErrorText(res, 'That facility could not be deleted. Please try again.')); return; }
     loadAndRenderHostFacilities();
   } catch (err) {
     console.error('Failed to delete facility:', err);
@@ -938,6 +944,52 @@ export async function facDeleteItem(id) {
   }
 }
 window.facDeleteItem = facDeleteItem;
+
+// The server's own reason when it gave one (a 400 says exactly what was
+// wrong), otherwise the fallback.
+async function facErrorText(res, fallback) {
+  try { const data = await res.json(); if (data && typeof data.error === 'string' && data.error) return data.error; } catch { /* not JSON */ }
+  return fallback;
+}
+
+// "Add photos" on a facility row: also how a host retries after the
+// photos chosen in "Add a Facility" failed to upload.
+export function facAddPhotos(id) {
+  let input = document.getElementById('fac-add-photos-input');
+  if (!input) {
+    input = document.createElement('input');
+    input.type = 'file';
+    input.id = 'fac-add-photos-input';
+    input.accept = 'image/jpeg,image/png,image/webp';
+    input.multiple = true;
+    input.style.display = 'none';
+    document.body.appendChild(input);
+  }
+  input.value = '';
+  input.onchange = function () { facUploadPhotos(id, input.files); };
+  input.click();
+}
+window.facAddPhotos = facAddPhotos;
+
+export async function facUploadPhotos(id, files) {
+  const list = Array.from(files || []);
+  if (!list.length) return;
+  if (list.length > 10) { T('Choose up to 10 photos at a time.'); return; }
+  const form = new FormData();
+  list.forEach(function (f) { form.append('photos', f); });
+  T('Uploading ' + list.length + ' photo' + (list.length === 1 ? '' : 's') + '…');
+  try {
+    const res = await fetch('/api/facilities/' + id + '/photos', {
+      method: 'POST', headers: { Authorization: 'Bearer ' + localStorage.getItem('omari_token') }, body: form,
+    });
+    if (!res.ok) { T(await facErrorText(res, 'The photos could not be uploaded. Please try again.')); return; }
+    T('Photos added ✓');
+    loadAndRenderHostFacilities();
+  } catch (err) {
+    console.error('Failed to upload facility photos:', err);
+    T('The photos could not be uploaded. Check your connection and try again.');
+  }
+}
 window.loadAndRenderHostFacilities = loadAndRenderHostFacilities;
 
 // ── Share & Activate a Listing ──────────────────────────────────────────
