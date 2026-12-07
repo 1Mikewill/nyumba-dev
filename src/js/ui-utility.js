@@ -127,6 +127,7 @@ import {
   openPropertyDetail, runFullSearch,
 } from './ui-primitives.js';
 import { escapeHtml, safeAssetUrl } from './rendering.js';
+import { SITE_HOST, SITE_URL } from '../../shared/site.js';
 
 // ═══ CURRENCY SWITCHER (top-right nav dropdown, Diaspora) ═══
 // KES is the canonical currency everywhere in PROPS/rendered markup; other
@@ -187,7 +188,7 @@ if(document.readyState === 'loading') {
 // ══════════════════════════════════════════════════
 // SOCIAL SHARE SYSTEM
 // ══════════════════════════════════════════════════
-var APP_URL='https://omari.co.ke';
+var APP_URL=SITE_URL;
 var _sharePropId=null, _shareTab='short', _shareIsReal=false;
 
 var AD_COPY={
@@ -196,7 +197,7 @@ var AD_COPY={
   },
   full:function(p,ag){
     var feats=(p.feat||[]).slice(0,5).map(function(f){return '• '+f;}).join('\n');
-    return '🏠 *PROPERTY FOR '+(p.t==='rent'?'RENT':p.t==='stay'?'BNB & STAY':'SALE')+' — '+p.l.toUpperCase()+'*\n\n*'+p.n+'*\n📍 '+p.l+'\n💰 *'+p.p+(p.s||'')+'*\n\n'+(p.beds?'🛏 '+p.beds+' Bedrooms\n':'')+(p.baths?'🚿 '+p.baths+' Bathrooms\n':'')+'📐 Size: '+p.sz+'\n\n✨ *Key Features:*\n'+feats+'\n\n✅ Verified Listing\n\n👤 *Agent:* '+ag.n+'\n📞 '+(ag.phone||'+254 797 330 662')+'\n\n🔗 Full details: '+APP_URL+'/listing\n📲 Book viewing: '+APP_URL+'\n\n_OMARI · omari.co.ke · M-Pesa Accepted_';
+    return '🏠 *PROPERTY FOR '+(p.t==='rent'?'RENT':p.t==='stay'?'BNB & STAY':'SALE')+' — '+p.l.toUpperCase()+'*\n\n*'+p.n+'*\n📍 '+p.l+'\n💰 *'+p.p+(p.s||'')+'*\n\n'+(p.beds?'🛏 '+p.beds+' Bedrooms\n':'')+(p.baths?'🚿 '+p.baths+' Bathrooms\n':'')+'📐 Size: '+p.sz+'\n\n✨ *Key Features:*\n'+feats+'\n\n✅ Verified Listing\n\n👤 *Agent:* '+ag.n+'\n📞 '+(ag.phone||'+254 797 330 662')+'\n\n🔗 Full details: '+APP_URL+'/listing\n📲 Book viewing: '+APP_URL+'\n\n_OMARI · '+SITE_HOST+' · M-Pesa Accepted_';
   },
   diaspora:function(p,ag){
     var usd=p.raw?'(approx. USD '+Math.round(p.raw/130).toLocaleString()+')':'';
@@ -218,7 +219,7 @@ var REAL_AD_COPY={
     var typeLabel=row.type==='rent'?'RENT':row.type==='stay'?'BNB & STAY':'SALE';
     var feats=Array.isArray(row.features)?row.features:[];
     var body=feats.length ? feats.slice(0,6).map(function(f){return '✓ '+f;}).join('\n') : (row.description||'');
-    return '🏠 *PROPERTY FOR '+typeLabel+' — '+((row.town||row.area||'')+', '+row.county).toUpperCase()+'*\n\n*'+row.title+'*\n📍 '+(row.town||row.area||'')+', '+row.county+'\n💰 *'+priceLabel+'*\n\n'+(row.bedrooms?'🛏 '+row.bedrooms+' Bedrooms\n':'')+(row.bathrooms?'🚿 '+row.bathrooms+' Bathrooms\n':'')+(row.size?'📐 Size: '+row.size+'\n':'')+'\n✨ *Details:*\n'+body+'\n\n'+(row.verification_tier==='verified'?'✅ Verified Listing\n\n':'')+'👤 *Agent:* '+(row.agent_name||'OMARI Agent')+'\n📞 '+(row.agent_phone||'')+'\n\n🔗 '+APP_URL+'\n\n_OMARI · omari.co.ke · M-Pesa Accepted_';
+    return '🏠 *PROPERTY FOR '+typeLabel+' — '+((row.town||row.area||'')+', '+row.county).toUpperCase()+'*\n\n*'+row.title+'*\n📍 '+(row.town||row.area||'')+', '+row.county+'\n💰 *'+priceLabel+'*\n\n'+(row.bedrooms?'🛏 '+row.bedrooms+' Bedrooms\n':'')+(row.bathrooms?'🚿 '+row.bathrooms+' Bathrooms\n':'')+(row.size?'📐 Size: '+row.size+'\n':'')+'\n✨ *Details:*\n'+body+'\n\n'+(row.verification_tier==='verified'?'✅ Verified Listing\n\n':'')+'👤 *Agent:* '+(row.agent_name||'OMARI Agent')+'\n📞 '+(row.agent_phone||'')+'\n\n🔗 '+APP_URL+'\n\n_OMARI · '+SITE_HOST+' · M-Pesa Accepted_';
   },
   diaspora:function(row){
     var priceLabel='KES '+Number(row.price).toLocaleString()+(row.type==='rent'?'/mo':row.type==='stay'?'/night':'');
