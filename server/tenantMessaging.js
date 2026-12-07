@@ -25,9 +25,9 @@
 //             ever recorded as 'opened'.
 //
 // Rent reminders are always per tenant and cover every charge that tenant
-// still owes, each listed with its own Paybill account number, because the
-// Paybill reconciliation flow allocates a receipt by exact invoice reference
-// (server/routes/landlord-mpesa.js). The amounts come from addRentBalances(),
+// still owes. They give the tenant's permanent payment code (rentCodes.js) as
+// the Paybill account number, or each month's own number when none is set.
+// The amounts come from addRentBalances(),
 // the same balance the Rent view shows, so a partly paid charge is reminded
 // for what's left, not its full amount.
 
@@ -128,14 +128,16 @@ export function chargeState(dueDate, today) {
   return `due ${dayLabel(due)}`;
 }
 
-export function rentReminderText({ tenantName, landlordName, property, charges, paybillShortcode, today }) {
+export function rentReminderText({ tenantName, landlordName, property, charges, paybillShortcode, rentCode, today }) {
   const total = charges.reduce((sum, charge) => sum + Number(charge.remaining_balance || 0), 0);
   const lines = charges.map(charge => {
-    const account = paybillShortcode && charge.payment_reference ? `, account no. ${charge.payment_reference}` : '';
+    const account = paybillShortcode && !rentCode && charge.payment_reference ? `, account no. ${charge.payment_reference}` : '';
     return `- ${periodLabel(charge.period)}: ${formatKes(charge.remaining_balance)}, ${chargeState(charge.due_date, today)}${account}`;
   });
   const howToPay = paybillShortcode
-    ? `Pay by M-Pesa to Paybill ${paybillShortcode}, using the account number shown for each month.`
+    ? rentCode
+      ? `Pay by M-Pesa to Paybill ${paybillShortcode}, account number ${rentCode}.`
+      : `Pay by M-Pesa to Paybill ${paybillShortcode}, using the account number shown for each month.`
     : 'Please pay as usual and keep your M-Pesa confirmation message.';
   return [
     `Hi ${firstName(tenantName) || 'there'}, this is a rent reminder from ${landlordName || 'your landlord'} for ${property}.`,
@@ -471,6 +473,7 @@ export function reminderForPlan(plan, { landlordName, paybillShortcode }) {
     property: propertyLabel(plan.listingTitle, plan.tenant.unit_label),
     charges: plan.charges,
     paybillShortcode,
+    rentCode: plan.tenant.rent_code,
     today: plan.today,
   });
   return { text, amountDue, rentPaymentIds: plan.charges.map(charge => charge.id) };
