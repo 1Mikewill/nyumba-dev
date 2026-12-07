@@ -1630,6 +1630,206 @@ export function ldpListSavedProperty(propertyId) {
   window.openLandlordListPropertyModal(property.id, property.title, property.county, property.town);
 }
 
+export function ldpAddUnitType(propertyId) {
+  var property = LDP_BUILDINGS.find(function(building) { return Number(building.id) === Number(propertyId); });
+  if (!property || property.status === 'archived' || typeof window.openAddUnitTypeModal !== 'function') {
+    ldpToast('Unable to add a unit type to this property.');
+    return;
+  }
+  window.openAddUnitTypeModal(property.id, property.title, property.county, property.town);
+}
+
+export async function ldpSubmitPrivateUnit(listingId) {
+  try {
+    const res = await fetch('/api/listings/' + Number(listingId) + '/submit', {
+      method: 'POST', headers: crmAuthHeaders(),
+    });
+    const data = await res.json();
+    if (!res.ok) { ldpToast(data.error || 'Unable to submit unit type'); return; }
+    await refreshLandlordListings();
+    ldpToast(data.message);
+  } catch (err) {
+    console.error('Unable to submit unit type:', err);
+    ldpToast('Unable to submit unit type — check your connection');
+  }
+}
+
+export async function ldpChangeUnitStatus(listingId, action) {
+  const messages = {
+    unlist: 'Unlist this unit? It will disappear from public listings. Your existing tenants and records will remain. This can change the number of units counted for billing.',
+    archive: 'Archive this unit? It will disappear from public listings. Your existing tenants and records will remain. This can change the number of units counted for billing.',
+    restore: 'Restore this unit privately? You can submit it for review when ready.',
+  };
+  if (!messages[action] || !window.confirm(messages[action])) return;
+  try {
+    const res = await fetch('/api/listings/' + Number(listingId) + '/' + action, {
+      method: 'POST', headers: crmAuthHeaders(),
+    });
+    const data = await res.json();
+    if (!res.ok) { ldpToast(data.error || 'Unable to change unit status'); return; }
+    await refreshLandlordListings();
+    ldpToast(data.message);
+  } catch (err) {
+    console.error('Unable to change unit status:', err);
+    ldpToast('Unable to change unit status — check your connection');
+  }
+}
+
+export async function ldpChangePropertyStatus(propertyId, action) {
+  const messages = {
+    archive: 'Archive this property? Every unit type under it will be archived too and disappear from public listings. Your existing tenants and records will remain.',
+    restore: 'Restore this property privately? Its unit types stay archived until you restore each one you want to relist.',
+  };
+  if (!messages[action] || !window.confirm(messages[action])) return;
+  try {
+    const res = await fetch('/api/properties/' + Number(propertyId) + '/' + action, {
+      method: 'POST', headers: crmAuthHeaders(),
+    });
+    const data = await res.json();
+    if (!res.ok) { ldpToast(data.error || 'Unable to change property status'); return; }
+    await refreshLandlordListings();
+    ldpToast(data.message);
+  } catch (err) {
+    console.error('Unable to change property status:', err);
+    ldpToast('Unable to change property status — check your connection');
+  }
+}
+
+// ── Edit (unit type or property) ──────────────────────────────────────────
+// One shared modal (index.html's #m-ldp-edit) for both PUT /api/listings/:id
+// and PUT /api/properties/:id -- the two routes accept different field sets
+// (a unit has rent/quantity, a property has county/town/area), so the modal
+// just shows/hides the group that doesn't apply to the current target.
+var LDP_EDIT_TARGET = null; // { kind: 'unit' | 'property', id }
+var LDP_EDIT_NEW_PHOTOS = [];
+
+function ldpOpenEditModal(kind, item, existingPhotoCount) {
+  LDP_EDIT_TARGET = { kind, id: Number(item.id) };
+  LDP_EDIT_NEW_PHOTOS = [];
+  document.getElementById('ldp-edit-modal-title').textContent = kind === 'unit' ? 'Edit Unit Type' : 'Edit Property';
+  document.getElementById('ldp-edit-title').value = item.title || item.unit_type || '';
+  document.getElementById('ldp-edit-desc').value = item.description || '';
+  document.getElementById('ldp-edit-unit-fields').style.display = kind === 'unit' ? '' : 'none';
+  document.getElementById('ldp-edit-property-fields').style.display = kind === 'property' ? '' : 'none';
+  if (kind === 'unit') {
+    document.getElementById('ldp-edit-price').value = item.price || '';
+    document.getElementById('ldp-edit-unit-count').value = item.unit_count || 1;
+  } else {
+    document.getElementById('ldp-edit-county').value = item.county || '';
+    document.getElementById('ldp-edit-town').value = item.town || '';
+    document.getElementById('ldp-edit-area').value = item.area || '';
+  }
+  var count = existingPhotoCount || 0;
+  document.getElementById('ldp-edit-photo-count').textContent = count + ' existing photo' + (count === 1 ? '' : 's') + ' -- new ones are added alongside them, not replacing them.';
+  document.getElementById('ldp-edit-new-photo-count').textContent = '';
+  window.OM2('m-ldp-edit');
+}
+
+// photos comes back as a real array -- server/db.js declares the column
+// t.json('photos'), which pg/Knex parses on the way out, same as every
+// other reader of this field elsewhere in this file.
+function ldpPhotoCount(row) { return Array.isArray(row.photos) ? row.photos.length : 0; }
+
+export function ldpEditUnit(listingId) {
+  var unit = LDP_PROPERTIES.find(function (p) { return Number(p.id) === Number(listingId); });
+  if (!unit) { ldpToast('Unable to open this unit type for editing.'); return; }
+  if (unit.status === 'archived') { ldpToast('Restore this unit type before editing it.'); return; }
+  ldpOpenEditModal('unit', unit, ldpPhotoCount(unit));
+}
+
+export function ldpEditProperty(propertyId) {
+  var property = LDP_BUILDINGS.find(function (b) { return Number(b.id) === Number(propertyId); });
+  if (!property) { ldpToast('Unable to open this property for editing.'); return; }
+  if (property.status === 'archived') { ldpToast('Restore this property before editing it.'); return; }
+  ldpOpenEditModal('property', property, ldpPhotoCount(property));
+}
+
+export function ldpEditHandlePhotos(files) {
+  LDP_EDIT_NEW_PHOTOS = Array.prototype.slice.call(files).slice(0, 10);
+  var el = document.getElementById('ldp-edit-new-photo-count');
+  if (el) el.textContent = LDP_EDIT_NEW_PHOTOS.length ? '+' + LDP_EDIT_NEW_PHOTOS.length + ' new' : '';
+}
+
+export async function ldpSubmitEdit() {
+  if (!LDP_EDIT_TARGET) return;
+  var kind = LDP_EDIT_TARGET.kind, id = LDP_EDIT_TARGET.id;
+  var btn = document.getElementById('ldp-edit-submit-btn');
+  var body = {
+    title: document.getElementById('ldp-edit-title').value.trim(),
+    description: document.getElementById('ldp-edit-desc').value.trim(),
+  };
+  if (kind === 'unit') {
+    body.price = Number(document.getElementById('ldp-edit-price').value);
+    body.unit_count = Number(document.getElementById('ldp-edit-unit-count').value) || 1;
+  } else {
+    body.county = document.getElementById('ldp-edit-county').value.trim();
+    body.town = document.getElementById('ldp-edit-town').value.trim();
+    body.area = document.getElementById('ldp-edit-area').value.trim();
+  }
+  if (btn) { btn.disabled = true; btn.textContent = 'Saving…'; }
+  try {
+    var base = kind === 'unit' ? '/api/listings/' : '/api/properties/';
+    var res = await fetch(base + id, {
+      method: 'PUT',
+      headers: crmAuthHeaders(),
+      body: JSON.stringify(body),
+    });
+    var data = await res.json();
+    if (!res.ok) { ldpToast(data.error || 'Unable to save changes'); if (btn) { btn.disabled = false; btn.textContent = 'Save Changes'; } return; }
+    if (LDP_EDIT_NEW_PHOTOS.length) {
+      var form = new FormData();
+      LDP_EDIT_NEW_PHOTOS.forEach(function (f) { form.append('photos', f); });
+      // No Content-Type here -- a FormData upload needs the browser to set
+      // its own multipart boundary, which crmAuthHeaders()'s JSON content
+      // type would break (same reasoning as this file's ldpUploadDocument).
+      var editToken = localStorage.getItem('omari_token');
+      var photoRes = await fetch(base + id + '/photos', {
+        method: 'POST', headers: editToken ? { Authorization: 'Bearer ' + editToken } : {}, body: form,
+      });
+      if (!photoRes.ok) {
+        var photoErr = await photoRes.json().catch(function () { return {}; });
+        ldpToast('Saved, but photos failed to upload: ' + (photoErr.error || 'unknown error'));
+        window.CM('m-ldp-edit');
+        await refreshLandlordListings();
+        if (btn) { btn.disabled = false; btn.textContent = 'Save Changes'; }
+        return;
+      }
+    }
+    window.CM('m-ldp-edit');
+    await refreshLandlordListings();
+    ldpToast('Changes saved ✓');
+  } catch (err) {
+    console.error('Unable to save changes:', err);
+    ldpToast('Unable to save changes — check your connection');
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = 'Save Changes'; }
+  }
+}
+
+function ldpUnitActions(p) {
+  var id = Number(p.id);
+  var actions = '';
+  if (p.status !== 'archived') {
+    actions += '<span class="ldp-card-act" onclick="ldpEditUnit('+id+')">✏️ Edit</span> ';
+  }
+  if (p.status === 'draft' || p.status === 'unlisted') {
+    actions += '<button class="ldp-btn-outline" type="button" onclick="ldpSubmitPrivateUnit('+id+')">List on Platform</button> ';
+  } else if (p.status === 'live' || p.status === 'pending') {
+    actions += '<button class="ldp-btn-outline" type="button" onclick="ldpChangeUnitStatus('+id+',\'unlist\')">Unlist</button> ';
+    if (p.status === 'live') actions += '<span class="ldp-card-act" onclick="openShareModal('+id+')">📢 Share</span> ';
+  }
+  if (p.status === 'archived') {
+    actions += '<button class="ldp-btn-outline" type="button" onclick="ldpChangeUnitStatus('+id+',\'restore\')">Restore</button>';
+  } else {
+    actions += '<button class="ldp-btn-outline" type="button" onclick="ldpChangeUnitStatus('+id+',\'archive\')">Archive</button>';
+  }
+  return actions;
+}
+
+function ldpUnitStatus(status) {
+  return status === 'live' ? 'Active' : status === 'pending' ? 'Pending Review' : status === 'draft' ? 'Saved privately' : escapeHtml(status);
+}
+
 export async function refreshLandlordListings() {
   try {
     const [listingsRes, buildingsRes] = await Promise.all([
@@ -1654,7 +1854,7 @@ export async function refreshLandlordListings() {
 // working changes for a landlord with no multi-unit-type buildings.
 function ldpRenderStandaloneRow(p) {
   var occupied = LDP_TENANTS.some(function(t) { return t.listing_id === p.id && t.status === 'active'; });
-  var st = p.status === 'live' ? 'Active' : p.status === 'pending' ? 'Pending Review' : p.status;
+  var st = ldpUnitStatus(p.status);
   var tier = p.verification_tier;
   var verifyCell = tier === 'verified'
     ? '<span class="ldp-pill high"><span class="ldp-dot2"></span>Verified</span>'
@@ -1668,7 +1868,7 @@ function ldpRenderStandaloneRow(p) {
     +'<td><span class="ldp-pill '+(occupied ? 'high' : 'low')+'"><span class="ldp-dot2"></span>'+(occupied ? 'Occupied' : 'Vacant')+'</span></td>'
     +'<td>KES '+Number(p.price).toLocaleString()+'</td>'
     +'<td><span class="ldp-pill '+(p.status==='live'?'high':'mid')+'">'+st+'</span></td>'
-    +'<td>'+verifyCell+' <span class="ldp-card-act" onclick="openShareModal('+p.id+')">📢 Share</span></td>'
+    +'<td>'+verifyCell+' '+ldpUnitActions(p)+'</td>'
   +'</tr>';
 }
 
@@ -1682,26 +1882,33 @@ function ldpRenderBuildingRows(building, units) {
   var title = building ? building.title : 'Building';
   // Only real, loaded buildings (not the building:null fallback case) get the
   // add-unit-type action -- there's no property id to add against otherwise.
-  var addUnitBtn = building?.status === 'draft'
-    ? '<button class="ldp-btn-outline" type="button" onclick="ldpListSavedProperty('+Number(building.id)+')">List on Platform</button>'
-    : building
-    ? '<span class="ldp-card-act" onclick="openAddUnitTypeModal('+building.id+',\''+escapeHtml(title).replace(/'/g,"\\'")+'\',\''+escapeHtml(building.county||'')+'\',\''+escapeHtml(building.town||'')+'\')">+ Add Unit Type</span>'
+  var addUnitBtn = building && building.status !== 'archived'
+    ? '<span class="ldp-card-act" onclick="ldpAddUnitType('+Number(building.id)+')">+ Add Unit Type</span>'
+      + (building.status === 'draft' && !units.length ? ' <button class="ldp-btn-outline" type="button" onclick="ldpListSavedProperty('+Number(building.id)+')">List on Platform</button>' : '')
+    : '';
+  var editBtn = building && building.status !== 'archived'
+    ? '<span class="ldp-card-act" onclick="ldpEditProperty('+Number(building.id)+')">✏️ Edit</span>'
+    : '';
+  var archiveBtn = building
+    ? (building.status === 'archived'
+      ? '<button class="ldp-btn-outline" type="button" onclick="ldpChangePropertyStatus('+Number(building.id)+',\'restore\')">Restore</button>'
+      : '<button class="ldp-btn-outline" type="button" onclick="ldpChangePropertyStatus('+Number(building.id)+',\'archive\')">Archive</button>')
     : '';
   var buildingStatus = building
-    ? '<span class="ldp-pill '+(building.status==='live'?'high':'mid')+'">'+(building.status==='draft'?'Saved privately':building.status==='live'?'Active':building.status==='pending'?'Pending Review':escapeHtml(building.status))+'</span>'
+    ? '<span class="ldp-pill '+(building.status==='live'?'high':'mid')+'">'+(building.status==='draft'?'Saved privately':building.status==='live'?'Active':building.status==='pending'?'Pending Review':building.status==='archived'?'Archived':escapeHtml(building.status))+'</span>'
     : '';
-  var heading = '<tr style="background:var(--sur2);"><td colspan="5"><div style="display:flex;justify-content:space-between;align-items:center;"><div><div class="ldp-prop-name">🏢 '+escapeHtml(title)+'</div><div class="ldp-prop-loc">📍 '+escapeHtml(loc)+'</div></div><div style="display:flex;align-items:center;gap:10px;">'+buildingStatus+addUnitBtn+'</div></div></td></tr>';
+  var heading = '<tr style="background:var(--sur2);"><td colspan="5"><div style="display:flex;justify-content:space-between;align-items:center;"><div><div class="ldp-prop-name">🏢 '+escapeHtml(title)+'</div><div class="ldp-prop-loc">📍 '+escapeHtml(loc)+'</div></div><div style="display:flex;align-items:center;gap:10px;">'+buildingStatus+editBtn+' '+addUnitBtn+' '+archiveBtn+'</div></div></td></tr>';
   var rows = units.length ? units.map(function(p) {
     var occupiedCount = LDP_TENANTS.filter(function(t) { return t.listing_id === p.id && t.status === 'active'; }).length;
     var capacity = p.unit_count || 1;
-    var st = p.status === 'live' ? 'Active' : p.status === 'pending' ? 'Pending Review' : p.status;
+    var st = ldpUnitStatus(p.status);
     var fillPill = occupiedCount >= capacity ? 'high' : occupiedCount > 0 ? 'mid' : 'low';
     return '<tr>'
       +'<td style="padding-left:28px;"><div class="ldp-prop-name">'+escapeHtml(p.unit_type || p.title)+'</div></td>'
       +'<td><span class="ldp-pill '+fillPill+'"><span class="ldp-dot2"></span>'+occupiedCount+' of '+capacity+' occupied</span></td>'
       +'<td>KES '+Number(p.price).toLocaleString()+'</td>'
       +'<td><span class="ldp-pill '+(p.status==='live'?'high':'mid')+'">'+st+'</span></td>'
-      +'<td><span class="ldp-card-act" onclick="openShareModal('+p.id+')">📢 Share</span></td>'
+      +'<td>'+ldpUnitActions(p)+'</td>'
     +'</tr>';
   }).join('') : '<tr><td style="padding-left:28px;color:var(--stone);">No listing details yet</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>';
   return heading + rows;

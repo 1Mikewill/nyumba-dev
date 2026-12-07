@@ -24,7 +24,7 @@ router.get('/properties', async (req, res) => {
       .select('p.*', 'u.name as agent_name', 'u.email as agent_email', 'u.phone as agent_phone');
     const propertyIds = rows.map(property => property.id);
     const unitTypes = propertyIds.length
-      ? await db('listings').whereIn('property_id', propertyIds)
+      ? await db('listings').whereIn('property_id', propertyIds).whereIn('status', VALID_STATUSES)
         .orderBy('id', 'asc')
         .select('id', 'property_id', 'title', 'unit_type', 'type', 'price', 'price_unit', 'bedrooms', 'bathrooms', 'unit_count', 'status')
       : [];
@@ -59,8 +59,8 @@ router.patch('/properties/:id/status', async (req, res) => {
     // of draft, since that's the only place the ownership and "at least one
     // unit type" checks are enforced. Without this gate, admin could push an
     // unsubmitted draft straight to pending/live, bypassing both checks.
-    if (property.status === 'draft') {
-      return res.status(409).json({ error: 'This property is still a private draft and has not been submitted for review' });
+    if (property.status === 'draft' || property.status === 'archived') {
+      return res.status(409).json({ error: 'This property is not submitted for review' });
     }
     await db('properties').where({ id: req.params.id }).update({ status, updated_at: new Date() });
     await logAdminAction(db, req.user.id, 'property.status', 'property', property.id, { from: property.status, to: status });

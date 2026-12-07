@@ -1346,6 +1346,38 @@
   </div>
 </div></div>
 
+<!-- ═══ EDIT (LANDLORD PORTAL) -- one shared modal for both a unit type
+     (src/js/landlord.js's ldpEditUnit, PUT /api/listings/:id) and a property
+     (ldpEditProperty, PUT /api/properties/:id). ldpOpenEditModal toggles
+     which field groups show since the two PUT routes accept different
+     fields (a unit has rent/quantity, a property has county/town/area; title
+     and description are common to both). New photos are only ever appended,
+     never removed -- the backend has no removal endpoint today. ═══ -->
+<div class="mo" id="m-ldp-edit"><div class="md" style="max-width:480px;">
+  <div class="mh"><div class="mt" id="ldp-edit-modal-title">Edit</div><button class="mx" onclick="CM('m-ldp-edit')">✕</button></div>
+  <div class="mb">
+    <div class="fg"><label class="fl">Title</label><input class="fi" id="ldp-edit-title"></div>
+    <div id="ldp-edit-unit-fields">
+      <div class="fg"><label class="fl">Rent (KES)</label><input class="fi" type="number" id="ldp-edit-price"></div>
+      <div class="fg"><label class="fl">Quantity</label><input class="fi" type="number" min="1" id="ldp-edit-unit-count"></div>
+    </div>
+    <div id="ldp-edit-property-fields">
+      <div class="fg"><label class="fl">County</label><input class="fi" id="ldp-edit-county"></div>
+      <div class="fg"><label class="fl">Town</label><input class="fi" id="ldp-edit-town"></div>
+      <div class="fg"><label class="fl">Area <span style="font-weight:400;color:var(--stone);">(optional)</span></label><input class="fi" id="ldp-edit-area"></div>
+    </div>
+    <div class="fg"><label class="fl">Description</label><textarea class="fi" id="ldp-edit-desc" rows="3" style="resize:vertical;"></textarea></div>
+    <div class="fg">
+      <label class="fl">Photos</label>
+      <div style="font-size:11.5px;color:var(--stone);margin-bottom:6px;" id="ldp-edit-photo-count"></div>
+      <input type="file" accept="image/*" multiple style="display:none;" id="ldp-edit-photo-input" onchange="ldpEditHandlePhotos(this.files)">
+      <button class="btn bg" type="button" style="font-size:12px;" onclick="document.getElementById('ldp-edit-photo-input').click()">📷 Add Photos</button>
+      <span style="font-size:11.5px;color:var(--stone);margin-left:8px;" id="ldp-edit-new-photo-count"></span>
+    </div>
+    <button class="btn bp" id="ldp-edit-submit-btn" style="width:100%;justify-content:center;padding:13px;font-size:14px;margin-top:14px;" onclick="ldpSubmitEdit()">Save Changes</button>
+  </div>
+</div></div>
+
 <!-- ═══ ADD A FACILITY -- a host's bookable corporate facilities (meeting
      rooms, event spaces), mirroring the Add a Building modal's own "skip
      the shell fields if it already exists" pattern exactly: if the caller
