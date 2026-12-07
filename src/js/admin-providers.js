@@ -4,6 +4,7 @@
 // section module.
 
 import { escapeHtml } from './rendering.js';
+import { showLoadError } from './ui-primitives.js';
 import { adAuthHeaders, adminIsAuthError, adminShowAuthRequired, renderAdminListSummary, renderAdminTable } from './admin-ui.js';
 
 let ADMIN_PROVIDERS = [];
@@ -26,13 +27,15 @@ export async function loadAdminProviders() {
     });
     const res = await fetch(`/api/admin/service-providers?${qs}`, { headers: adAuthHeaders() });
     if (adminIsAuthError(res.status)) { adminShowAuthRequired('ad-providers'); return; }
-    const data = res.ok ? await res.json() : { data: [], total: 0, summary: {} };
+    if (!res.ok) { showLoadError(listEl, 'service providers', loadAdminProviders); return; }
+    const data = await res.json();
     ADMIN_PROVIDERS = data.data || [];
     ADMIN_PROVIDERS_TOTAL = data.total || 0;
     ADMIN_PROVIDERS_SUMMARY = data.summary || {};
   } catch (err) {
     console.error('Failed to load service providers:', err);
-    ADMIN_PROVIDERS = []; ADMIN_PROVIDERS_TOTAL = 0; ADMIN_PROVIDERS_SUMMARY = {};
+    showLoadError(listEl, 'service providers', loadAdminProviders);
+    return;
   }
   renderAdminProviders();
 }
@@ -133,13 +136,15 @@ export async function loadAdminProviderVerifications(status) {
     const qs = new URLSearchParams({ status: ADMIN_PROVIDER_VERIFICATION_STATUS_FILTER, limit: ADMIN_PROVIDER_VERIFICATIONS_LIMIT, offset: ADMIN_PROVIDER_VERIFICATIONS_OFFSET });
     const res = await fetch(`/api/admin/provider-verifications?${qs}`, { headers: adAuthHeaders() });
     if (adminIsAuthError(res.status)) { adminShowAuthRequired('ad-provider-verifications'); return; }
-    const data = res.ok ? await res.json() : { data: [], total: 0, summary: {} };
+    if (!res.ok) { showLoadError(listEl, 'provider verifications', loadAdminProviderVerifications); return; }
+    const data = await res.json();
     ADMIN_PROVIDER_VERIFICATIONS = data.data || [];
     ADMIN_PROVIDER_VERIFICATIONS_TOTAL = data.total || 0;
     ADMIN_PROVIDER_VERIFICATIONS_SUMMARY = data.summary || {};
   } catch (err) {
     console.error('Failed to load provider verifications:', err);
-    ADMIN_PROVIDER_VERIFICATIONS = []; ADMIN_PROVIDER_VERIFICATIONS_TOTAL = 0; ADMIN_PROVIDER_VERIFICATIONS_SUMMARY = {};
+    showLoadError(listEl, 'provider verifications', loadAdminProviderVerifications);
+    return;
   }
   renderAdminProviderVerifications();
   const badge = document.getElementById('ad-provider-verification-pending-count');

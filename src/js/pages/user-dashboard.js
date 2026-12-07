@@ -341,7 +341,9 @@ async function loadDashboardActivityCounts() {
   if (requestsEl) {
     try {
       const res = await fetch('/api/requests', { headers: crmAuthHeaders() });
-      const rows = res.ok ? await res.json() : [];
+      // "—" rather than a 0 that would read as "none".
+      if (!res.ok) throw new Error('Requests count failed (' + res.status + ')');
+      const rows = await res.json();
       requestsEl.textContent = String(Array.isArray(rows) ? rows.length : 0);
     } catch {
       requestsEl.textContent = '—';
@@ -352,7 +354,8 @@ async function loadDashboardActivityCounts() {
   if (enquiriesEl) {
     try {
       const res = await fetch('/api/enquiries/property', { headers: crmAuthHeaders() });
-      const rows = res.ok ? await res.json() : [];
+      if (!res.ok) throw new Error('Enquiries count failed (' + res.status + ')');
+      const rows = await res.json();
       enquiriesEl.textContent = String(Array.isArray(rows) ? rows.length : 0);
     } catch {
       enquiriesEl.textContent = '—';

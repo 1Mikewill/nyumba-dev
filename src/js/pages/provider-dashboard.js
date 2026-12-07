@@ -1,4 +1,4 @@
-import { navigate, unlockBodyScroll, closePortalSidebar, setAvatarVerifiedRing, CM } from '../ui-primitives.js';
+import { navigate, unlockBodyScroll, closePortalSidebar, setAvatarVerifiedRing, CM, showLoadError, balanceLoadFailed } from '../ui-primitives.js';
 import { avatarHtml, safeAssetUrl, cloudinarySized } from '../rendering.js';
 import { escapeHtml } from '../rendering.js';
 import { SKILL_OPTIONS as PROVIDER_SKILL_OPTIONS, skillsByCategory } from '../service-skills.js';
@@ -14,12 +14,15 @@ function pdAuthHeaders() {
 export async function pdLoadBalance() {
   try {
     const res = await fetch('/api/payouts/balance', { headers: pdAuthHeaders() });
-    if (!res.ok) return;
+    if (!res.ok) { balanceLoadFailed(['pd-earnings-month', 'pd-balance-pending']); return; }
     const bal = await res.json();
-    const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = 'KES ' + Number(v).toLocaleString(); };
+    const set = (id, v) => { const el = document.getElementById(id); if (el) { el.textContent = 'KES ' + Number(v).toLocaleString(); el.title = ''; } };
     set('pd-earnings-month', bal.available);
     set('pd-balance-pending', bal.pending);
-  } catch (err) { console.error('Failed to load provider balance:', err); }
+  } catch (err) {
+    console.error('Failed to load provider balance:', err);
+    balanceLoadFailed(['pd-earnings-month', 'pd-balance-pending']);
+  }
 }
 
 async function pdWithdraw() {
@@ -217,17 +220,22 @@ function pdVerificationStatusHtml(row) {
   return '<span class="vbdg" style="background:#FFF6E0;color:#9C6B1F;">Pending Review</span>';
 }
 
-async function pdLoadVerificationStatus() {
+export async function pdLoadVerificationStatus() {
   const el = document.getElementById('pd-verification-status');
   if (!el || !_ppProviderId) return;
   try {
     const res = await fetch('/api/services/market/providers/' + _ppProviderId + '/verification', { headers: pdAuthHeaders() });
-    const row = res.ok ? await res.json() : null;
-    el.innerHTML = pdVerificationStatusHtml(row);
+    // Nothing submitted yet comes back as 200 with null. A failure must not
+    // read as "Not submitted".
+    if (!res.ok) throw new Error('Verification status request failed (' + res.status + ')');
+    el.innerHTML = pdVerificationStatusHtml(await res.json());
   } catch (err) {
     console.error('Failed to load provider verification status:', err);
+    el.innerHTML = '<span class="vbdg" style="background:var(--sur2);color:var(--stone);">Couldn\u2019t check</span> '
+      + '<span class="ldp-card-act" onclick="pdLoadVerificationStatus()">Try again</span>';
   }
 }
+window.pdLoadVerificationStatus = pdLoadVerificationStatus;
 
 async function submitProviderProfile() {
   const skills = readPpSkills();
@@ -518,9 +526,16 @@ function pdPortfolioAuth() {
 async function pdLoadPortfolio() {
   try {
     const res = await fetch('/api/services/market/providers/me/portfolio', { headers: pdPortfolioAuth() });
+    // 404 is a provider with no profile yet (pdRenderPortfolio(null) says so).
+    // Anything else failed, and must not read as "complete your profile".
+    if (!res.ok && res.status !== 404) throw new Error('Portfolio request failed (' + res.status + ')');
     pdRenderPortfolio(res.ok ? await res.json() : null);
   } catch (err) {
-    pdRenderPortfolio(null);
+    console.error('Failed to load portfolio:', err);
+    const photosEl = document.getElementById('pd-pf-photos');
+    if (photosEl) showLoadError(photosEl, 'your work photos and videos', pdLoadPortfolio);
+    const videosEl = document.getElementById('pd-pf-videos');
+    if (videosEl) videosEl.textContent = '';
   }
 }
 

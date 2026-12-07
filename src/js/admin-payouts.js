@@ -5,6 +5,7 @@
 
 import { adAuthHeaders, adminIsAuthError, adminShowAuthRequired, fmtKES, renderAdminListSummary, renderAdminTable } from './admin-ui.js';
 import { escapeHtml } from './rendering.js';
+import { showLoadError } from './ui-primitives.js';
 
 let ADMIN_PAYOUTS = [];
 let ADMIN_PAYOUTS_TOTAL = 0;
@@ -21,13 +22,15 @@ export async function loadAdminPayouts(status) {
     const qs = new URLSearchParams({ status: ADMIN_PAYOUT_STATUS_FILTER, limit: ADMIN_PAYOUTS_LIMIT, offset: ADMIN_PAYOUTS_OFFSET });
     const res = await fetch(`/api/admin/payouts?${qs}`, { headers: adAuthHeaders() });
     if (adminIsAuthError(res.status)) { adminShowAuthRequired('ad-payouts'); return; }
-    const data = res.ok ? await res.json() : { data: [], total: 0, summary: {} };
+    if (!res.ok) { showLoadError(listEl, 'payouts', loadAdminPayouts); return; }
+    const data = await res.json();
     ADMIN_PAYOUTS = data.data || [];
     ADMIN_PAYOUTS_TOTAL = data.total || 0;
     ADMIN_PAYOUTS_SUMMARY = data.summary || {};
   } catch (err) {
     console.error('Failed to load payouts:', err);
-    ADMIN_PAYOUTS = []; ADMIN_PAYOUTS_TOTAL = 0; ADMIN_PAYOUTS_SUMMARY = {};
+    showLoadError(listEl, 'payouts', loadAdminPayouts);
+    return;
   }
   renderAdminPayouts();
   const badge = document.getElementById('ad-payout-pending-count');

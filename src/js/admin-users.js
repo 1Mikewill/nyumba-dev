@@ -4,6 +4,7 @@
 // section module.
 
 import { escapeHtml } from './rendering.js';
+import { showLoadError } from './ui-primitives.js';
 import { adAuthHeaders, adminIsAuthError, adminShowAuthRequired, renderAdminListSummary, renderAdminTable } from './admin-ui.js';
 
 export const USER_ROLES = ['buyer', 'agent', 'landlord', 'provider', 'host', 'admin'];
@@ -29,13 +30,15 @@ export async function loadAdminUsers() {
     });
     const res = await fetch(`/api/admin/users?${qs}`, { headers: adAuthHeaders() });
     if (adminIsAuthError(res.status)) { adminShowAuthRequired('ad-users'); return; }
-    const data = res.ok ? await res.json() : { data: [], total: 0, summary: {} };
+    if (!res.ok) { showLoadError(listEl, 'users', loadAdminUsers); return; }
+    const data = await res.json();
     ADMIN_USERS = data.data || [];
     ADMIN_USERS_TOTAL = data.total || 0;
     ADMIN_USERS_SUMMARY = data.summary || {};
   } catch (err) {
     console.error('Failed to load users:', err);
-    ADMIN_USERS = []; ADMIN_USERS_TOTAL = 0; ADMIN_USERS_SUMMARY = {};
+    showLoadError(listEl, 'users', loadAdminUsers);
+    return;
   }
   renderAdminUsers();
 }

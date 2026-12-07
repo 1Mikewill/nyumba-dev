@@ -72,7 +72,7 @@
 import {
   T, CM, navigate,
   resetSessionScopedCaches, loadSavedListingIdsCache, refreshSavedHeartIcons,
-  resetSavedListingIds, updateProfileDisplay,
+  resetSavedListingIds, updateProfileDisplay, apiErrorText,
 } from './ui-primitives.js';
 import { escapeHtml } from './rendering.js';
 import { dashboardPageForRole, personaEntryAction } from './routing.js';
@@ -159,6 +159,8 @@ export async function restoreSession(attempt){
       // a manual refresh. Retry a couple of times before giving up.
       await new Promise(r => setTimeout(r, 1000));
       return restoreSession(attempt + 1);
+    } else {
+      sessionRestoreFailed();
     }
   } catch(err) {
     if(attempt < 2){
@@ -166,7 +168,14 @@ export async function restoreSession(attempt){
       return restoreSession(attempt + 1);
     }
     console.error('Session restore failed:', err);
+    sessionRestoreFailed();
   }
+}
+
+// The token is kept (this wasn't a "log out" answer), so a refresh tries
+// again. Without this the person just looked signed out, with no reason.
+function sessionRestoreFailed(){
+  T('We couldn\u2019t reach OMARI to sign you back in. Check your connection and refresh the page.');
 }
 
 export function updateNavAuthButton(){
@@ -369,7 +378,7 @@ export function initGoogleSignIn(retriesLeft){
   const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
   if (!clientId) return; // not configured yet -- button containers just stay empty
   if (!window.google?.accounts?.id) {
-    if (retriesLeft <= 0) return;
+    if (retriesLeft <= 0) { googleSignInUnavailable(); return; }
     setTimeout(() => initGoogleSignIn(retriesLeft - 1), 100);
     return;
   }
@@ -391,7 +400,19 @@ export function initGoogleSignIn(retriesLeft){
     });
   } catch (err) {
     console.error('Google Sign-In failed to initialize:', err);
+    googleSignInUnavailable();
   }
+}
+
+// Google's button didn't load (blocked script, no connection to Google).
+// Say so where the button should be, rather than leaving a blank space.
+function googleSignInUnavailable(){
+  ['google-signin-btn', 'google-signup-btn'].forEach(function(containerId){
+    var container = document.getElementById(containerId);
+    if (container && !container.querySelector('iframe')) {
+      container.innerHTML = '<div class="google-unavailable">Google sign-in isn\u2019t available right now. Use your email and password instead.</div>';
+    }
+  });
 }
 
 export function togglePasswordVisibility(inputId, btn){
@@ -466,12 +487,22 @@ export async function handleForgotPassword(){
   const btn = document.getElementById('fp-submit-btn');
   if(btn){ btn.disabled = true; btn.textContent = 'Sending…'; }
   try {
-    await fetch('/api/auth/forgot-password', {
+    const res = await fetch('/api/auth/forgot-password', {
       method: 'POST', headers: {'Content-Type':'application/json'},
       body: JSON.stringify({ email }),
     });
+    // The server answers the same for every account, so what differs here
+    // is only a request it couldn't process: a mistyped or disposable email
+    // (it says which), too many tries, or a server error. None of these
+    // reveals whether the email has an account.
+    if(!res.ok){
+      T(res.status === 429 ? 'Too many reset requests. Wait a few minutes, then try again.' : await apiErrorText(res, 'We couldn\u2019t send the reset link right now. Please try again in a moment.'));
+      return;
+    }
   } catch(err) {
     console.error('Forgot-password request failed:', err);
+    T('We couldn\u2019t send the reset link. Check your connection and try again.');
+    return;
   } finally {
     if(btn){ btn.disabled = false; btn.textContent = 'Send Reset Link'; }
   }
