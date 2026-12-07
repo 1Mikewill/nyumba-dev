@@ -379,6 +379,12 @@ export async function initDB() {
   if (await has('requests') && !await db.schema.hasColumn('requests', 'claimed_at')) {
     await db.schema.alterTable('requests', t => { t.timestamp('claimed_at'); });
   }
+  // What a request asks for beyond type, bedrooms, budget and county -- the
+  // town, land use, stay category and the rest, by kind of request
+  // (shared/request-options.js).
+  if (await has('requests') && !await db.schema.hasColumn('requests', 'details')) {
+    await db.schema.alterTable('requests', t => { t.json('details'); });
+  }
 
   // Audit trail for POST/DELETE /api/requests/:id/claim -- also what the
   // per-agent claim-rate limit counts against. Found necessary after a

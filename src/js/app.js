@@ -26,6 +26,7 @@ import { renderServicesPage } from './pages/services.js';
 // only things here that used them.
 import { slugifyCounty, unslugifyCounty, PAGE_META, updatePageMeta, dashboardPageForRole, dashboardLabelForRole } from './routing.js';
 import { escapeHtml, safeAssetUrl, safeInteger, escapeInlineHandlerValue } from './rendering.js';
+import { REQUEST_LAYOUT, LAND_USES, STAY_CATEGORIES, STAY_DURATIONS, STAY_GUESTS, requestDetailChips } from '../../shared/request-options.js';
 import { getAIReply as buildAIReply } from './ai-assistant.js';
 import { subscriptionBanner, topbarFor } from './landlord-portal.js';
 import { OM2, CM, T, normalizeKenyanPhone, crmAuthHeaders, timeAgo, toggleTheme } from './ui-primitives.js';
@@ -1942,6 +1943,75 @@ window.openDecorBooking=openDecorBooking;
 // ══════════════════════════════════════════════════
 var REQUEST_TYPE_MAP = {'Buy':'buy','Rent':'rent','Land':'land','Commercial':'commercial','Stay':'stay'};
 
+function rqCurrentType(){
+  var el = document.querySelector('input[name="req-type"]:checked');
+  if(!el) return 'buy';
+  return el.value && REQUEST_LAYOUT[el.value] ? el.value : (REQUEST_TYPE_MAP[el.parentElement.textContent.trim()] || 'buy');
+}
+
+// The request form takes the same shape as the Add a Property form for the
+// kind of property asked for (shared/request-options.js): Buy and Rent get
+// the listing property types, Land gets land use and plot size, a Stay gets
+// stay type, category, booking length and guest type, and the budget is
+// priced per month or per night where that's how those listings are priced.
+function rqTypeChanged(){
+  var type = rqCurrentType();
+  var L = REQUEST_LAYOUT[type] || REQUEST_LAYOUT.buy;
+  var ptypeWrap = document.getElementById('rq-ptype-wrap');
+  var ptype = document.getElementById('rq-ptype');
+  if(ptypeWrap) ptypeWrap.style.display = L.ptypes ? '' : 'none';
+  if(ptype){
+    var keep = ptype.value;
+    var opts = L.ptypes || [];
+    ptype.innerHTML = '<option>Any</option>' + opts.map(function(o){ return '<option>'+escapeHtml(o)+'</option>'; }).join('');
+    ptype.value = opts.indexOf(keep) !== -1 ? keep : (L.defaultPtype || 'Any');
+  }
+  var ptypeLabel = document.getElementById('rq-ptype-label'); if(ptypeLabel) ptypeLabel.textContent = type==='stay' ? 'Stay Type' : 'Property Type';
+  var bedsWrap = document.getElementById('rq-beds-wrap'); if(bedsWrap) bedsWrap.style.display = L.bedrooms ? '' : 'none';
+  var unit = L.budgetUnit ? ' (KES'+L.budgetUnit+')' : ' (KES)';
+  var minLabel = document.getElementById('rq-budget-min-label'); if(minLabel) minLabel.textContent = 'Budget Min'+unit;
+  var maxLabel = document.getElementById('rq-budget-max-label'); if(maxLabel) maxLabel.textContent = 'Budget Max'+unit;
+  var minIn = document.getElementById('rq-budget-min'); if(minIn) minIn.placeholder = L.budgetPh[0];
+  var maxIn = document.getElementById('rq-budget-max'); if(maxIn) maxIn.placeholder = L.budgetPh[1];
+  var extras = document.getElementById('rq-extras'); if(!extras) return;
+  var select = function(id, label, list){
+    return '<div class="fg"><label class="fl">'+label+' <span style="font-weight:400;color:var(--stone);">(optional)</span></label><select class="fs" id="'+id+'"><option value="">Any</option>'
+      + list.map(function(o){ var v = typeof o==='string' ? o : o.value; var t = typeof o==='string' ? o : o.label; return '<option value="'+escapeHtml(v)+'">'+escapeHtml(t)+'</option>'; }).join('')
+      + '</select></div>';
+  };
+  var html = '';
+  L.extras.forEach(function(key){
+    if(key==='off_plan') html += '<label style="display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--text);margin-bottom:12px;cursor:pointer;"><input type="checkbox" id="rq-offplan"> Open to off-plan / pre-construction</label>';
+    if(key==='zoning') html += select('rq-zoning', 'Land Use / Zoning', LAND_USES);
+    if(key==='plot_size') html += '<div class="fg"><label class="fl">Minimum Plot Size (acres) <span style="font-weight:400;color:var(--stone);">(optional)</span></label><input class="fi" type="number" step="0.001" min="0" id="rq-plot" placeholder="e.g. 0.125"></div>';
+    if(key==='stay_vibe') html += select('rq-vibe', 'Stay Category', STAY_CATEGORIES);
+    if(key==='booking_duration') html += select('rq-duration', 'Booking Duration', STAY_DURATIONS);
+    if(key==='target_guest') html += select('rq-guest', 'Best Suited For', STAY_GUESTS);
+  });
+  extras.innerHTML = html;
+}
+window.rqTypeChanged = rqTypeChanged;
+// The form's markup is static, so it can take its Buy shape as soon as the
+// page is parsed.
+if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', rqTypeChanged);
+else rqTypeChanged();
+
+function rqDetails(type){
+  var v = function(id){ var el = document.getElementById(id); return el ? String(el.value || '').trim() : ''; };
+  var d = {};
+  if(v('rq-town')) d.town = v('rq-town');
+  var L = REQUEST_LAYOUT[type] || REQUEST_LAYOUT.buy;
+  L.extras.forEach(function(key){
+    if(key==='off_plan'){ var c = document.getElementById('rq-offplan'); if(c && c.checked) d.off_plan = true; }
+    if(key==='zoning' && v('rq-zoning')) d.zoning = v('rq-zoning');
+    if(key==='plot_size' && v('rq-plot')) d.plot_size = Number(v('rq-plot'));
+    if(key==='stay_vibe' && v('rq-vibe')) d.stay_vibe = v('rq-vibe');
+    if(key==='booking_duration' && v('rq-duration')) d.booking_duration = v('rq-duration');
+    if(key==='target_guest' && v('rq-guest')) d.target_guest = v('rq-guest');
+  });
+  return d;
+}
+
 // timeAgo() moved to ui-primitives.js during a WI-22 code-review fix -- see
 // its header comment there for why (landlord.js needed it too and the bare
 // identifier broke once that code no longer shared this module's scope).
@@ -1952,8 +2022,16 @@ function requestSummary(row){
   return row.location ? lead+', '+row.location : lead;
 }
 
+function requestChipsHtml(row){
+  var chips = requestDetailChips(row);
+  if(!chips.length) return '';
+  return '<div style="display:flex;gap:5px;flex-wrap:wrap;margin:6px 0;">'+chips.map(function(c){
+    return '<span style="font-size:10.5px;padding:2px 8px;border-radius:20px;background:var(--sur2);color:var(--text);border:1px solid var(--bdr);">'+escapeHtml(c)+'</span>';
+  }).join('')+'</div>';
+}
+
 function requestBudgetLabel(row){
-  var suffix = row.req_type==='rent' ? '/mo' : '';
+  var suffix = (REQUEST_LAYOUT[row.req_type] || {}).budgetUnit || '';
   if(row.budget_min && row.budget_max) return 'KES '+fmtM(Number(row.budget_min))+'–'+fmtM(Number(row.budget_max))+suffix;
   if(row.budget_min) return 'KES '+fmtM(Number(row.budget_min))+'+'+suffix;
   if(row.budget_max) return 'Under KES '+fmtM(Number(row.budget_max))+suffix;
@@ -1962,12 +2040,12 @@ function requestBudgetLabel(row){
 
 async function submitRequest(){
   if(!window.currentUser){ T('Please sign in to submit a request'); window.SP('signin'); return; }
-  var typeEl = document.querySelector('input[name="req-type"]:checked');
-  var reqType = REQUEST_TYPE_MAP[typeEl ? typeEl.parentElement.textContent.trim() : 'Buy'] || 'buy';
+  var reqType = rqCurrentType();
+  var layout = REQUEST_LAYOUT[reqType] || REQUEST_LAYOUT.buy;
   var ptypeVal = (document.getElementById('rq-ptype')||{}).value;
-  var propertyType = ptypeVal==='Any' ? null : ptypeVal;
+  var propertyType = (!layout.ptypes || !ptypeVal || ptypeVal==='Any') ? null : ptypeVal;
   var bedsVal = (document.getElementById('rq-beds')||{}).value;
-  var minBedrooms = (!bedsVal||bedsVal==='Any') ? null : (parseInt(bedsVal,10) || null);
+  var minBedrooms = (!layout.bedrooms || !bedsVal || bedsVal==='Any') ? null : (parseInt(bedsVal,10) || null);
   var budgetMin = parseFloat((document.getElementById('rq-budget-min')||{}).value) || null;
   var budgetMax = parseFloat((document.getElementById('rq-budget-max')||{}).value) || null;
   var location = (document.getElementById('rq-location')||{}).value.trim() || null;
@@ -1986,16 +2064,17 @@ async function submitRequest(){
       headers:{'Content-Type':'application/json', Authorization:'Bearer '+localStorage.getItem('omari_token')},
       body: JSON.stringify({ req_type:reqType, property_type:propertyType, min_bedrooms:minBedrooms,
         budget_min:budgetMin, budget_max:budgetMax, location:location, features:features,
-        contact_name:contactName, contact_phone:contactPhone, notes:notes }),
+        contact_name:contactName, contact_phone:contactPhone, notes:notes, details:rqDetails(reqType) }),
     });
     var data = await res.json();
     if(!res.ok){ T(data.error || 'Failed to submit request'); return; }
     T('Request submitted! Matching agents will contact you within 24 hours ✓');
-    ['rq-budget-min','rq-budget-max','rq-location','rq-features','rq-name','rq-phone','rq-notes'].forEach(function(id){
+    ['rq-budget-min','rq-budget-max','rq-location','rq-town','rq-features','rq-name','rq-phone','rq-notes'].forEach(function(id){
       var el = document.getElementById(id); if(el) el.value = '';
     });
     var ptypeEl = document.getElementById('rq-ptype'); if(ptypeEl) ptypeEl.selectedIndex = 0;
     var bedsEl = document.getElementById('rq-beds'); if(bedsEl) bedsEl.selectedIndex = 0;
+    rqTypeChanged();
     renderRequests();
   } catch(err){ console.error('Failed to submit request:', err); T('Unable to submit — check your connection'); }
   finally{ if(btn){ btn.disabled = false; btn.textContent = 'Submit Request to Agents'; } }
@@ -2035,6 +2114,7 @@ async function renderRequests(){
         +'<span style="font-size:10px;padding:2px 8px;border-radius:20px;background:var(--sur2);color:var(--stone);border:1px solid var(--bdr);">'+r.req_type.toUpperCase()+'</span>'
       +'</div>'
       +'<div style="font-size:12px;color:var(--stone);margin-bottom:3px;">💰 Budget: '+requestBudgetLabel(r)+'</div>'
+      +requestChipsHtml(r)
       +'<div style="font-size:11.5px;color:var(--stone);margin-bottom:10px;">'+timeAgo(r.created_at)+' · By: '+r.contact_name+'</div>'
       +'<div style="display:flex;gap:7px;">'+waBtn+'</div>'
     +'</div>';
@@ -2045,6 +2125,7 @@ window.renderRequests = renderRequests;
 // other leaf module reaches an app.js-owned function -- these two are pure
 // formatting helpers with no reason to duplicate.
 window.requestSummary = requestSummary;
+window.requestChipsHtml = requestChipsHtml;
 window.requestBudgetLabel = requestBudgetLabel;
 
 // BOOKING_STATUS_PILL/BOOKING_STATUS_LABEL, bookingFields()/bookingActions(),

@@ -3,6 +3,7 @@ import { db } from '../db.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { reportError } from '../errors.js';
 import { notifyUser } from '../notify.js';
+import { REQUEST_LAYOUT, cleanRequestDetails } from '../../shared/request-options.js';
 import { planForUser, requestRepliesThisMonth } from '../billing.js';
 import { FREE_AGENT_REQUEST_REPLIES_PER_MONTH } from '../../shared/plans.js';
 
@@ -167,9 +168,20 @@ router.post('/', requireAuth, async (req, res) => {
     if (!req_type || !contact_name || !contact_phone) {
       return res.status(400).json({ error: 'req_type, contact_name and contact_phone required' });
     }
+    // The request form follows the Add a Property form's choices for each
+    // kind of request; anything outside them is refused rather than stored
+    // under a label no listing uses (shared/request-options.js).
+    const cleaned = cleanRequestDetails(req_type, req.body.details);
+    if (cleaned.error) return res.status(400).json({ error: cleaned.error });
+    const layout = REQUEST_LAYOUT[req_type];
+    if (property_type && !(layout.ptypes || []).includes(property_type)) {
+      return res.status(400).json({ error: `property_type for a ${req_type} request must be one of: ${(layout.ptypes || []).join(', ') || 'none'}` });
+    }
     const [{ id }] = await db('requests').insert({
-      user_id: req.user.id, req_type, property_type, min_bedrooms,
+      user_id: req.user.id, req_type, property_type: property_type || null,
+      min_bedrooms: layout.bedrooms ? min_bedrooms : null,
       budget_min, budget_max, location, features, contact_name, contact_phone, notes,
+      details: JSON.stringify(cleaned.details),
       status: 'open',
     }).returning('id');
     res.status(201).json({ id, message: 'Request submitted' });

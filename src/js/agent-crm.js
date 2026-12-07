@@ -566,6 +566,7 @@ export async function renderAgentRequests() {
         <div>
           <div style="font-size:13px;font-weight:600;">${escapeHtml(window.requestSummary(r))}</div>
           <div style="font-size:12px;color:var(--stone);">💰 ${escapeHtml(window.requestBudgetLabel(r))} · By ${escapeHtml(r.contact_name)}</div>
+          ${window.requestChipsHtml ? window.requestChipsHtml(r) : ''}
         </div>
         <span style="font-size:10px;padding:2px 8px;border-radius:20px;background:var(--sur2);color:var(--stone);border:1px solid var(--bdr);">${escapeHtml(r.req_type.toUpperCase())}</span>
       </div>
