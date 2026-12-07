@@ -16,6 +16,7 @@ import { parseVideoLinkFor, STAY_VIDEO_HOSTS } from '../videoLinks.js';
 import { addDays } from '../../shared/plans.js';
 import { ymdOf } from '../billing.js';
 import { reportError } from '../errors.js';
+import { OPEN_INSPECTION_STATUSES, INSPECTION_NOTE_MAX } from '../../shared/inspection-requests.js';
 import { getNotificationPreferences, setNotificationPreferences, HOST_PREFERENCE_KEYS } from '../notificationPreferences.js';
 import { upsertStayListingMeta } from '../stayListingMeta.js';
 import { STAY_DESTINATIONS, whereInDestination } from '../stayDestinations.js';
@@ -454,6 +455,47 @@ function bookingSettingsBody(depositPercent) {
     service_fee_rate: STAY_GUEST_SERVICE_FEE_RATE,
   };
 }
+// POST/GET /api/stays/ext/host-dashboard/inspection-requests -- a host asks
+// OMARI to inspect one of their stays for the OMARI Verified badge, and sees
+// where each request stands. One open request per stay. Every admin gets a
+// notification, and the request waits in the admin dashboard's queue.
+router.post('/host-dashboard/inspection-requests', requireAuth, async (req, res) => {
+  try {
+    const listingId = Number(req.body?.listing_id);
+    if (!Number.isInteger(listingId) || listingId <= 0) return res.status(400).json({ error: 'Choose which stay to inspect.' });
+    const note = typeof req.body?.note === 'string' ? req.body.note.trim() : '';
+    if (note.length > INSPECTION_NOTE_MAX) return res.status(400).json({ error: `Keep the note under ${INSPECTION_NOTE_MAX} characters.` });
+    const listing = await db('listings').where({ id: listingId }).first('id', 'title', 'type', 'agent_id', 'town', 'county');
+    if (!listing || listing.agent_id !== req.user.id) return res.status(404).json({ error: 'That stay was not found on your account.' });
+    if (listing.type !== 'stay') return res.status(400).json({ error: 'Only stays can be inspected for a Verified badge.' });
+    const open = await db('stay_inspection_requests').where({ listing_id: listingId }).whereIn('status', OPEN_INSPECTION_STATUSES).first('id');
+    if (open) return res.status(409).json({ error: 'This stay already has an inspection request with OMARI.' });
+
+    const [row] = await db('stay_inspection_requests')
+      .insert({ host_id: req.user.id, listing_id: listingId, note: note || null })
+      .returning(['id', 'listing_id', 'note', 'status', 'created_at']);
+    const host = await db('users').where({ id: req.user.id }).first('name');
+    const admins = await db('users').where({ role: 'admin' }).select('id');
+    for (const admin of admins) {
+      try {
+        await notifyUser(db, { userId: admin.id, type: 'inspection_request', link: 'admin-dashboard',
+          text: `${host?.name || 'A host'} asked for an inspection of "${listing.title}"${listing.town ? ' in ' + listing.town : ''}.` });
+      } catch (err) { reportError(err, { route: 'inspection request admin notification', userId: admin.id }); }
+    }
+    res.status(201).json({ ...row, listing_title: listing.title, message: 'Inspection requested. OMARI will contact you to arrange it.' });
+  } catch (err) { reportError(err, { route: 'POST /api/stays/ext/host-dashboard/inspection-requests', userId: req.user.id }); res.status(500).json({ error: 'The request could not be sent right now. Please try again in a moment.' }); }
+});
+router.get('/host-dashboard/inspection-requests', requireAuth, async (req, res) => {
+  try {
+    const rows = await db('stay_inspection_requests as r')
+      .join('listings as l', 'l.id', 'r.listing_id')
+      .where('r.host_id', req.user.id)
+      .orderBy('r.created_at', 'desc')
+      .select('r.id', 'r.listing_id', 'r.note', 'r.status', 'r.admin_note', 'r.created_at', 'r.handled_at', 'l.title as listing_title');
+    res.json(rows);
+  } catch (err) { reportError(err, { route: 'GET /api/stays/ext/host-dashboard/inspection-requests', userId: req.user.id }); res.status(500).json({ error: err.message }); }
+});
+
 router.get('/host-dashboard/booking-settings', requireAuth, async (req, res) => {
   try {
     res.json(bookingSettingsBody(await hostDepositPercent(db, req.user.id)));

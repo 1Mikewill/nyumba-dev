@@ -27,6 +27,7 @@ import { hostStayPaymentSummary, kes } from '../stay-payment-state.js';
 import { dealDates, dealOffer, videoPlatformLabel } from '../stay-deals.js';
 import { nairobiDateString } from '../../../shared/stay-pricing.js';
 import { kraYearRange } from './stays.js';
+import { INSPECTION_STATUS_LABEL } from '../../../shared/inspection-requests.js';
 import { facilityThumbHtml, facilityPhotoUrls } from '../facility-photos.js';
 
 const COMMISSION_PCT = formatRatePct(DEFAULT_STAY_COMMISSION_RATE);
@@ -357,7 +358,18 @@ export function renderHostDashboardPage() {
                       </div>
                     </div>
                   </div>
-                  <button class="btn bg" style="width:100%;justify-content:center;margin-top:14px;font-size:12.5px;" onclick="T('Verification request submitted! Our team will contact you within 48 hours.')">Request Property Inspection →</button>
+                  <!-- A real request now (hdRequestInspection below): it waits in
+                       the admin dashboard's Inspection Requests queue, and the
+                       host sees where it stands here. -->
+                  <div class="hd-insp" id="hd-insp">
+                    <div class="hd-insp-title">Ask OMARI to inspect a stay</div>
+                    <label class="fl" for="hd-insp-listing">Which stay</label>
+                    <select class="fi" id="hd-insp-listing"></select>
+                    <label class="fl" for="hd-insp-note" style="margin-top:8px;">Anything we should know (optional)</label>
+                    <textarea class="fi" id="hd-insp-note" rows="2" maxlength="500" placeholder="e.g. Best days to visit, or who will meet the inspector"></textarea>
+                    <button class="btn bp" id="hd-insp-btn" style="width:100%;justify-content:center;margin-top:10px;font-size:12.5px;" onclick="hdRequestInspection()">Request Property Inspection →</button>
+                    <div id="hd-insp-list" class="hd-insp-list"></div>
+                  </div>
                 </div>
               </div>
               <div>
@@ -402,6 +414,7 @@ function hdNav(navEl, viewId) {
   const target = document.getElementById(viewId);
   if (target) target.classList.add('active');
   if (viewId === 'hd-payments') loadAndRenderHostPayments();
+  if (viewId === 'hd-pricing') loadAndRenderHostInspections();
   if (viewId === 'hd-promote') loadAndRenderHostPromote();
 
   const titles = {
@@ -1010,6 +1023,75 @@ export async function facUploadPhotos(id, files) {
   }
 }
 window.loadAndRenderHostFacilities = loadAndRenderHostFacilities;
+
+// ── Inspection requests (OMARI Verified) ──────────────────────────────────
+// The host picks a stay and asks OMARI to inspect it; the request waits in
+// the admin dashboard's Inspection Requests queue. Each request's status
+// shows here, so the host knows it was received and what happened next.
+export async function loadAndRenderHostInspections() {
+  const sel = document.getElementById('hd-insp-listing');
+  const list = document.getElementById('hd-insp-list');
+  if (!sel || !list) return;
+  try {
+    const token = localStorage.getItem('omari_token');
+    const headers = { Authorization: 'Bearer ' + token };
+    const [listingsRes, requestsRes] = await Promise.all([
+      fetch('/api/listings/mine', { headers }),
+      fetch('/api/stays/ext/host-dashboard/inspection-requests', { headers }),
+    ]);
+    if (!listingsRes.ok || !requestsRes.ok) throw new Error('Inspection data request failed (' + listingsRes.status + '/' + requestsRes.status + ')');
+    const stays = (await listingsRes.json()).filter(l => l.type === 'stay');
+    const requests = await requestsRes.json();
+    const keep = sel.value;
+    sel.innerHTML = stays.length
+      ? stays.map(l => '<option value="' + Number(l.id) + '">' + escapeHtml(l.unit_type || l.title) + '</option>').join('')
+      : '<option value="">No stays yet. Add one first.</option>';
+    if (keep && stays.some(l => String(l.id) === keep)) sel.value = keep;
+    const btn = document.getElementById('hd-insp-btn');
+    if (btn) btn.disabled = !stays.length;
+    list.innerHTML = requests.length
+      ? '<div class="hd-insp-list-title">Your requests</div>' + requests.map(function (r) {
+          const tone = r.status === 'done' ? 'high' : r.status === 'declined' ? 'low' : 'mid';
+          return '<div class="hd-insp-item" data-request-id="' + Number(r.id) + '">'
+            + '<div style="flex:1;min-width:0;"><div class="hd-insp-stay">' + escapeHtml(r.listing_title) + '</div>'
+            + '<div class="hd-insp-sub">Asked ' + new Date(r.created_at).toLocaleDateString('en-KE', { day: 'numeric', month: 'short', year: 'numeric' })
+            + (r.admin_note ? ' · ' + escapeHtml(r.admin_note) : '') + '</div></div>'
+            + '<span class="ldp-pill ' + tone + '"><span class="ldp-dot2"></span>' + escapeHtml(INSPECTION_STATUS_LABEL[r.status] || r.status) + '</span>'
+          + '</div>';
+        }).join('')
+      : '';
+  } catch (err) {
+    console.error('Failed to load inspection requests:', err);
+    showLoadError(list, 'your inspection requests', loadAndRenderHostInspections);
+  }
+}
+window.loadAndRenderHostInspections = loadAndRenderHostInspections;
+
+export async function hdRequestInspection() {
+  const sel = document.getElementById('hd-insp-listing');
+  const noteEl = document.getElementById('hd-insp-note');
+  const btn = document.getElementById('hd-insp-btn');
+  const listingId = Number(sel && sel.value);
+  if (!listingId) { T('Choose which stay to inspect'); return; }
+  if (btn) { btn.disabled = true; btn.textContent = 'Sending…'; }
+  try {
+    const res = await fetch('/api/stays/ext/host-dashboard/inspection-requests', {
+      method: 'POST', headers: hdAuthHeaders(),
+      body: JSON.stringify({ listing_id: listingId, note: noteEl ? noteEl.value : '' }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) { T(data.error || 'The request could not be sent. Please try again.'); return; }
+    if (noteEl) noteEl.value = '';
+    T(data.message || 'Inspection requested.');
+    await loadAndRenderHostInspections();
+  } catch (err) {
+    console.error('Failed to request an inspection:', err);
+    T('The request could not be sent. Check your connection and try again.');
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = 'Request Property Inspection →'; }
+  }
+}
+window.hdRequestInspection = hdRequestInspection;
 
 // ── Share & Activate a Listing ──────────────────────────────────────────
 // Replaces two cards that used to live on the public Stays page's Host tab

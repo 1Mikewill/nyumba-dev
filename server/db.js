@@ -975,6 +975,25 @@ export async function initExtendedDB() {
   // host, read when a stay booking is created and frozen onto that booking,
   // so changing it never touches bookings already made. No row means the
   // default: full payment up front, exactly as before deposits existed.
+  // A host asking OMARI to inspect one of their stays for the OMARI Verified
+  // badge (Host Dashboard -> Pricing & Reports). Admins see the queue in the
+  // admin dashboard and move each request along; the host sees its status.
+  if (!await has('stay_inspection_requests')) {
+    await db.schema.createTable('stay_inspection_requests', t => {
+      t.increments('id');
+      t.integer('host_id').notNullable().references('id').inTable('users').onDelete('CASCADE');
+      t.integer('listing_id').notNullable().references('id').inTable('listings').onDelete('CASCADE');
+      t.text('note');
+      t.string('status').notNullable().defaultTo('pending'); // pending, scheduled, done, declined
+      t.text('admin_note');
+      t.integer('handled_by').references('id').inTable('users').onDelete('SET NULL');
+      t.timestamp('handled_at');
+      t.timestamps(true, true);
+      t.index(['status', 'created_at']);
+      t.index(['host_id']);
+    });
+  }
+
   if (!await has('host_booking_settings')) {
     await db.schema.createTable('host_booking_settings', t => {
       t.increments('id');

@@ -1310,6 +1310,15 @@ button.ldp-card-act { background: none; border: none; padding: 0; font: inherit;
 .hd-promo-title { font-weight: 600; font-size: 13px; color: var(--dark); display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .hd-promo-sub { font-size: 11.5px; color: var(--stone); margin-top: 2px; }
 .hd-promo-empty { font-size: 12.5px; color: var(--stone); padding: 6px 2px; }
+/* Host Pricing & Reports: ask OMARI to inspect a stay (OMARI Verified). */
+.hd-insp { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--bdr); }
+.hd-insp-title { font-weight: 600; font-size: 13px; margin-bottom: 8px; }
+.hd-insp textarea.fi { resize: vertical; min-height: 54px; }
+.hd-insp-list { margin-top: 12px; }
+.hd-insp-list-title { font-size: 11px; color: var(--stone); text-transform: uppercase; letter-spacing: .06em; margin-bottom: 4px; }
+.hd-insp-item { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--bdr); }
+.hd-insp-stay { font-size: 13px; font-weight: 600; }
+.hd-insp-sub { font-size: 11.5px; color: var(--stone); }
 @media (max-width: 900px) { .hd-pay-grid { grid-template-columns: 1fr; } }
 
 /* Agent and landlord plans (plan-billing.js). */
