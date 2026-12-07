@@ -76,4 +76,12 @@ test.describe('provider journey', () => {
       await db.destroy();
     }
   });
+
+  test('a provider list that fails to load says so, not "no providers"', async ({ page }) => {
+    await page.route('**/api/services/market/providers?**', route => route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"boom"}' }));
+    await page.goto('/services');
+    await page.locator('#svc-cat-chips .fc', { hasText: 'Repairs & Installations' }).click();
+    await expect(page.locator('#g-svc')).toContainText('Unable to load providers', { timeout: 10000 });
+    await expect(page.locator('#g-svc')).not.toContainText('No providers match');
+  });
 });

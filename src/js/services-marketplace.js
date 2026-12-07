@@ -300,7 +300,9 @@ export async function loadBookProviders() {
     if (SVC_BOOK_FILTERS.skill) qs.set('skill', SVC_BOOK_FILTERS.skill);
     else if (SVC_BOOK_FILTERS.category) qs.set('category', SVC_BOOK_FILTERS.category);
     const res = await fetch('/api/services/market/providers?' + qs.toString());
-    const providers = res.ok ? await res.json() : [];
+    // A server error goes to the catch below, not "No providers match yet".
+    if (!res.ok) throw new Error('Providers request failed (' + res.status + ')');
+    const providers = await res.json();
     if (seq !== _bookProvidersReqSeq) return;
     renderProviders(providers, 'g-svc');
   } catch (err) {
@@ -629,7 +631,7 @@ async function loadServiceItemPickerForProvider(providerId) {
   if (preview) { preview.style.display = 'none'; preview.innerHTML = ''; }
   try {
     const res = await fetch('/api/services/market/providers/' + providerId);
-    if (!res.ok) return;
+    if (!res.ok) throw new Error('Provider request failed (' + res.status + ')');
     const fresh = await res.json();
     const items = fresh.items || [];
     if (items.length) {
@@ -642,7 +644,11 @@ async function loadServiceItemPickerForProvider(providerId) {
       itemWrap.style.display = '';
       catWrap.style.display = 'none';
     }
-  } catch (err) { console.error('Failed to load provider items:', err); }
+  } catch (err) {
+    // The form still works by category; say why the priced list is missing.
+    console.error('Failed to load provider items:', err);
+    T('We couldn\u2019t load this provider\u2019s services and prices. You can still request the job by category.');
+  }
 }
 
 export function bookProvider(p) {
