@@ -4,6 +4,7 @@
 // section module.
 
 import { escapeHtml } from './rendering.js';
+import { showLoadError } from './ui-primitives.js';
 import { adAuthHeaders, adminIsAuthError, adminShowAuthRequired, renderAdminListSummary, renderAdminTable } from './admin-ui.js';
 
 let ADMIN_VERIFICATIONS = [];
@@ -21,13 +22,15 @@ export async function loadAdminVerifications(status) {
     const qs = new URLSearchParams({ status: ADMIN_VERIFICATION_STATUS_FILTER, limit: ADMIN_VERIFICATIONS_LIMIT, offset: ADMIN_VERIFICATIONS_OFFSET });
     const res = await fetch(`/api/admin/listing-verifications?${qs}`, { headers: adAuthHeaders() });
     if (adminIsAuthError(res.status)) { adminShowAuthRequired('ad-verifications'); return; }
-    const data = res.ok ? await res.json() : { data: [], total: 0, summary: {} };
+    if (!res.ok) { showLoadError(listEl, 'listing verifications', loadAdminVerifications); return; }
+    const data = await res.json();
     ADMIN_VERIFICATIONS = data.data || [];
     ADMIN_VERIFICATIONS_TOTAL = data.total || 0;
     ADMIN_VERIFICATIONS_SUMMARY = data.summary || {};
   } catch (err) {
     console.error('Failed to load listing verifications:', err);
-    ADMIN_VERIFICATIONS = []; ADMIN_VERIFICATIONS_TOTAL = 0; ADMIN_VERIFICATIONS_SUMMARY = {};
+    showLoadError(listEl, 'listing verifications', loadAdminVerifications);
+    return;
   }
   renderAdminVerifications();
   const badge = document.getElementById('ad-verification-pending-count');

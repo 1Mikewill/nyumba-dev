@@ -18,7 +18,7 @@
 // this page reuses those exact ids rather than duplicating that fetch.
 
 import { escapeHtml, avatarHtml } from '../rendering.js';
-import { T, navigate, unlockBodyScroll, closePortalSidebar, loadNotifications, renderNotifList } from '../ui-primitives.js';
+import { T, navigate, unlockBodyScroll, closePortalSidebar, loadNotifications, renderNotifList, showLoadError, balanceLoadFailed } from '../ui-primitives.js';
 import { DEFAULT_STAY_COMMISSION_RATE, STAY_GUEST_SERVICE_FEE_RATE, formatRatePct } from '../../../shared/commission-rates.js';
 import {
   STAY_DEPOSIT_PERCENT_OPTIONS, DEFAULT_STAY_DEPOSIT_PERCENT, MIN_STAY_DEPOSIT_PERCENT, STAY_FULL_PAYMENT_WITHIN_DAYS,
@@ -27,6 +27,7 @@ import { hostStayPaymentSummary, kes } from '../stay-payment-state.js';
 import { dealDates, dealOffer, videoPlatformLabel } from '../stay-deals.js';
 import { nairobiDateString } from '../../../shared/stay-pricing.js';
 import { kraYearRange } from './stays.js';
+import { facilityThumbHtml, facilityPhotoUrls } from '../facility-photos.js';
 
 const COMMISSION_PCT = formatRatePct(DEFAULT_STAY_COMMISSION_RATE);
 const GUEST_FEE_PCT = formatRatePct(STAY_GUEST_SERVICE_FEE_RATE);
@@ -551,7 +552,9 @@ export async function loadAndRenderHostBookings() {
     ]);
     const prefCb = document.getElementById('hd-pref-new_booking_received');
     if (prefCb && prefRes.ok) prefCb.checked = (await prefRes.json()).new_booking_received !== false;
-    const bookings = res.ok ? await res.json() : [];
+    // A server error goes to the catch below, not "No bookings yet".
+    if (!res.ok) throw new Error('Host bookings request failed (' + res.status + ')');
+    const bookings = await res.json();
     if (!bookings.length) {
       el.innerHTML = '<div style="text-align:center;padding:40px;color:var(--stone);font-size:13px;">No bookings yet.</div>';
       return;
@@ -619,15 +622,26 @@ export async function loadAndRenderHostPayments() {
       fetch('/api/payouts/balance', { headers: hdAuthHeaders() }),
     ]);
     if (settingsRes.ok) hdRenderDepositChoice((await settingsRes.json()).deposit_percent);
+    // The default shown above would otherwise look like the host's saved choice.
+    else hdDepositLoadFailed();
     if (balanceRes.ok) {
       const bal = await balanceRes.json();
-      const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = kes(v); };
+      const set = (id, v) => { const el = document.getElementById(id); if (el) { el.textContent = kes(v); el.title = ''; } };
       set('hd-bal-available', bal.available);
       set('hd-bal-pending', bal.pending);
+    } else {
+      balanceLoadFailed(['hd-bal-available', 'hd-bal-pending']);
     }
   } catch (err) {
     console.error('Failed to load host payments:', err);
+    hdDepositLoadFailed();
+    balanceLoadFailed(['hd-bal-available', 'hd-bal-pending']);
   }
+}
+
+function hdDepositLoadFailed() {
+  const msg = document.getElementById('hd-dep-msg');
+  if (msg) msg.textContent = 'We couldn\u2019t load your saved deposit setting, so the choice above may not be yours. Refresh to try again before changing it.';
 }
 window.loadAndRenderHostPayments = loadAndRenderHostPayments;
 
@@ -696,7 +710,8 @@ window.hdMarkBalanceReceived = hdMarkBalanceReceived;
 
 async function hdStayListings() {
   const res = await fetch('/api/listings/mine', { headers: hdAuthHeaders() });
-  const rows = res.ok ? await res.json() : [];
+  if (!res.ok) throw new Error('Listings request failed (' + res.status + ')');
+  const rows = await res.json();
   return rows.filter(l => l.type === 'stay');
 }
 
@@ -748,10 +763,15 @@ export async function loadAndRenderHostPromote() {
     ]);
     hdFillListingSelect('hd-deal-listing', listings, true);
     hdFillListingSelect('hd-video-listing', listings, false);
-    hdRenderDeals(dealsRes.ok ? await dealsRes.json() : []);
-    hdRenderVideos(videosRes.ok ? await videosRes.json() : []);
+    // "No deals yet" would be wrong when they just couldn't be fetched.
+    if (dealsRes.ok) hdRenderDeals(await dealsRes.json());
+    else showLoadError('hd-deals-list', 'your deals', loadAndRenderHostPromote);
+    if (videosRes.ok) hdRenderVideos(await videosRes.json());
+    else showLoadError('hd-videos-list', 'your videos', loadAndRenderHostPromote);
   } catch (err) {
     console.error('Failed to load deals and videos:', err);
+    showLoadError('hd-deals-list', 'your deals', loadAndRenderHostPromote);
+    showLoadError('hd-videos-list', 'your videos', loadAndRenderHostPromote);
   }
 }
 window.loadAndRenderHostPromote = loadAndRenderHostPromote;
@@ -884,10 +904,15 @@ export async function loadAndRenderHostFacilities() {
         const rateLabels = { per_booking: 'per booking', per_night: 'per night', per_guest: 'per guest', per_session: 'per session' };
         const rateLabel = 'KES ' + Number(it.price).toLocaleString() + ' ' + (rateLabels[it.rate_unit] || escapeHtml(String(it.rate_unit)));
         const safeStatus = it.status === 'live' ? 'live' : 'hidden';
-        return '<tr><td>' + escapeHtml(it.name) + '</td>'
+        const photoCount = facilityPhotoUrls(it).length;
+        const thumb = facilityThumbHtml(it, 44)
+          || '<button type="button" class="fac-thumb fac-thumb-empty" style="width:44px;height:44px;" onclick="facAddPhotos(' + it.id + ')" aria-label="Add photos of ' + escapeHtml(it.name) + '" title="Add photos">📷</button>';
+        return '<tr><td style="width:56px;">' + thumb + '</td>'
+          + '<td>' + escapeHtml(it.name) + '<div style="font-size:11.5px;color:var(--stone);">' + (photoCount ? photoCount + ' photo' + (photoCount === 1 ? '' : 's') : 'No photos yet') + '</div></td>'
           + '<td>' + rateLabel + '</td>'
           + '<td><span class="ldp-pill ' + (safeStatus === 'live' ? 'high' : 'mid') + '"><span class="ldp-dot2"></span>' + (safeStatus === 'live' ? 'Visible' : 'Hidden') + '</span></td>'
           + '<td><span class="ldp-card-act" onclick="facToggleStatus(' + it.id + ',\'' + safeStatus + '\')">' + (safeStatus === 'live' ? 'Hide' : 'Unhide') + '</span>'
+          + ' &nbsp;<span class="ldp-card-act" onclick="facAddPhotos(' + it.id + ')">Add photos</span>'
           + ' &nbsp;<span class="ldp-card-act" onclick="facDeleteItem(' + it.id + ')">Delete</span></td>'
         + '</tr>';
       }).join('');
@@ -917,7 +942,7 @@ export async function facToggleStatus(id, currentStatus) {
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
       body: JSON.stringify({ status: nextStatus }),
     });
-    if (!res.ok) { T('Unable to update — check your connection'); return; }
+    if (!res.ok) { T(await facErrorText(res, 'That facility could not be updated. Please try again.')); return; }
     loadAndRenderHostFacilities();
   } catch (err) {
     console.error('Failed to update facility status:', err);
@@ -930,7 +955,7 @@ export async function facDeleteItem(id) {
   const token = localStorage.getItem('omari_token');
   try {
     const res = await fetch('/api/facilities/' + id, { method: 'DELETE', headers: { Authorization: 'Bearer ' + token } });
-    if (!res.ok) { T('Unable to delete — check your connection'); return; }
+    if (!res.ok) { T(await facErrorText(res, 'That facility could not be deleted. Please try again.')); return; }
     loadAndRenderHostFacilities();
   } catch (err) {
     console.error('Failed to delete facility:', err);
@@ -938,6 +963,52 @@ export async function facDeleteItem(id) {
   }
 }
 window.facDeleteItem = facDeleteItem;
+
+// The server's own reason when it gave one (a 400 says exactly what was
+// wrong), otherwise the fallback.
+async function facErrorText(res, fallback) {
+  try { const data = await res.json(); if (data && typeof data.error === 'string' && data.error) return data.error; } catch { /* not JSON */ }
+  return fallback;
+}
+
+// "Add photos" on a facility row: also how a host retries after the
+// photos chosen in "Add a Facility" failed to upload.
+export function facAddPhotos(id) {
+  let input = document.getElementById('fac-add-photos-input');
+  if (!input) {
+    input = document.createElement('input');
+    input.type = 'file';
+    input.id = 'fac-add-photos-input';
+    input.accept = 'image/jpeg,image/png,image/webp';
+    input.multiple = true;
+    input.style.display = 'none';
+    document.body.appendChild(input);
+  }
+  input.value = '';
+  input.onchange = function () { facUploadPhotos(id, input.files); };
+  input.click();
+}
+window.facAddPhotos = facAddPhotos;
+
+export async function facUploadPhotos(id, files) {
+  const list = Array.from(files || []);
+  if (!list.length) return;
+  if (list.length > 10) { T('Choose up to 10 photos at a time.'); return; }
+  const form = new FormData();
+  list.forEach(function (f) { form.append('photos', f); });
+  T('Uploading ' + list.length + ' photo' + (list.length === 1 ? '' : 's') + '…');
+  try {
+    const res = await fetch('/api/facilities/' + id + '/photos', {
+      method: 'POST', headers: { Authorization: 'Bearer ' + localStorage.getItem('omari_token') }, body: form,
+    });
+    if (!res.ok) { T(await facErrorText(res, 'The photos could not be uploaded. Please try again.')); return; }
+    T('Photos added ✓');
+    loadAndRenderHostFacilities();
+  } catch (err) {
+    console.error('Failed to upload facility photos:', err);
+    T('The photos could not be uploaded. Check your connection and try again.');
+  }
+}
 window.loadAndRenderHostFacilities = loadAndRenderHostFacilities;
 
 // ── Share & Activate a Listing ──────────────────────────────────────────
@@ -969,7 +1040,8 @@ export async function loadAndRenderHostLinkPicker() {
   try {
     const token = localStorage.getItem('omari_token');
     const res = await fetch('/api/listings/mine', { headers: { Authorization: 'Bearer ' + token } });
-    HOST_LINK_LISTINGS = res.ok ? await res.json() : [];
+    if (!res.ok) throw new Error('Listings request failed (' + res.status + ')');
+    HOST_LINK_LISTINGS = await res.json();
     if (!HOST_LINK_LISTINGS.length) {
       sel.innerHTML = '<option value="">No listings yet — add a property first</option>';
       renderDirectLinkDisplay(null);
@@ -980,7 +1052,10 @@ export async function loadAndRenderHostLinkPicker() {
     }).join('');
     renderDirectLinkDisplay(HOST_LINK_LISTINGS[0]);
   } catch (err) {
+    // Not "No listings yet -- add a property first".
     console.error('Failed to load listings for the direct link picker:', err);
+    sel.innerHTML = '<option value="">Couldn\u2019t load your listings. Refresh to try again.</option>';
+    renderDirectLinkDisplay(null);
   }
 }
 window.loadAndRenderHostLinkPicker = loadAndRenderHostLinkPicker;
@@ -1099,15 +1174,21 @@ export function hdCloseNotifications() {
 // matters here, unlike the Landlord Portal's five-checkbox Settings panel, so
 // this saves immediately on change rather than needing its own Save button.
 export async function hdToggleBookingNotifPref(checked) {
+  const box = document.getElementById('hd-pref-new_booking_received');
   try {
     const token = localStorage.getItem('omari_token');
-    await fetch('/api/stays/ext/host-dashboard/notification-preferences', {
+    const res = await fetch('/api/stays/ext/host-dashboard/notification-preferences', {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
       body: JSON.stringify({ new_booking_received: checked }),
     });
+    if (!res.ok) throw new Error('Saving the preference failed (' + res.status + ')');
+    T(checked ? 'You\u2019ll be notified of new bookings' : 'New-booking alerts turned off');
   } catch (err) {
+    // Put the box back so it shows what is actually saved.
     console.error('Failed to save booking notification preference:', err);
+    if (box) box.checked = !checked;
+    T('We couldn\u2019t save that setting. Check your connection and try again.');
   }
 }
 window.hdToggleBookingNotifPref = hdToggleBookingNotifPref;

@@ -4,6 +4,7 @@
 // section module.
 
 import { escapeHtml } from './rendering.js';
+import { showLoadError } from './ui-primitives.js';
 import { adAuthHeaders, adminIsAuthError, adminShowAuthRequired, fmtKES, renderAdminListSummary, renderAdminTable } from './admin-ui.js';
 
 let ADMIN_MPESA = [];
@@ -26,13 +27,15 @@ export async function loadAdminMpesa() {
     });
     const res = await fetch(`/api/admin/mpesa-transactions?${qs}`, { headers: adAuthHeaders() });
     if (adminIsAuthError(res.status)) { adminShowAuthRequired('ad-mpesa'); return; }
-    const data = res.ok ? await res.json() : { data: [], total: 0, summary: {} };
+    if (!res.ok) { showLoadError(listEl, 'M-Pesa transactions', loadAdminMpesa); return; }
+    const data = await res.json();
     ADMIN_MPESA = data.data || [];
     ADMIN_MPESA_TOTAL = data.total || 0;
     ADMIN_MPESA_SUMMARY = data.summary || {};
   } catch (err) {
     console.error('Failed to load M-Pesa transactions:', err);
-    ADMIN_MPESA = []; ADMIN_MPESA_TOTAL = 0; ADMIN_MPESA_SUMMARY = {};
+    showLoadError(listEl, 'M-Pesa transactions', loadAdminMpesa);
+    return;
   }
   renderAdminMpesa();
 }

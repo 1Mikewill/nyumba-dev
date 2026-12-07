@@ -6,6 +6,113 @@ import { test, expect } from '@playwright/test';
 // below; the host-only single-unit / 'stay'-default path is covered in
 // host-dashboard.spec.js.
 test.describe('Landlord private save and platform listing flow', () => {
+  test('a landlord saves unit types privately and submits only the selected unit', async ({ page, request }) => {
+    const email = `ldp_private_units_${Date.now()}@example.com`;
+    const reg = await request.post('/api/auth/register', {
+      data: { name: 'Private Units Landlord', email, password: 'Omari9!Falcon2', terms_accepted: true, phone: '0700666777', role: 'landlord' },
+    }).then(r => r.json());
+    const auth = { Authorization: `Bearer ${reg.token}` };
+    const property = await request.post('/api/properties', {
+      headers: auth,
+      data: { title: 'Private Building', county: 'Nairobi', town: 'Kilimani', save_as_draft: true },
+    }).then(r => r.json());
+
+    await page.goto('/');
+    await page.evaluate(token => localStorage.setItem('omari_token', token), reg.token);
+    await page.goto('/landlord-dashboard');
+    await page.evaluate(() => window.openLandlordPortal(true));
+    await page.evaluate(() => window.ldpNav(null, 'ldp-properties'));
+    const building = page.locator('#ldp-props-full tr').filter({ hasText: 'Private Building' });
+    await expect(building).toBeVisible();
+    await building.getByText('+ Add Unit Type').click();
+    await page.locator('#m-add-building button:has-text("+ Add Unit Type")').click();
+    await page.locator('#m-add-building button:has-text("+ Add Unit Type")').click();
+    const cards = page.locator('#ab-unit-types > div');
+    await cards.nth(0).locator('input[placeholder="e.g. Bedsitter"]').fill('Private Bedsitter');
+    await cards.nth(0).locator('input[placeholder="e.g. 8000"]').fill('8000');
+    await cards.nth(1).locator('input[placeholder="e.g. Bedsitter"]').fill('Private One Bedroom');
+    await cards.nth(1).locator('input[placeholder="e.g. 8000"]').fill('12000');
+    await expect(cards.first().getByText('Choose Photos')).toBeVisible();
+    await page.locator('#ab-submit-btn').click();
+    await expect(page.locator('#m-add-building')).not.toHaveClass(/op/, { timeout: 10000 });
+    const first = page.locator('#ldp-props-full tr').filter({ hasText: 'Private Bedsitter' });
+    await expect(first).toContainText('Saved privately');
+    await first.getByRole('button', { name: 'List on Platform' }).click();
+    await expect(first).toContainText('Pending Review');
+
+    const listings = await request.get('/api/listings/mine', { headers: auth }).then(r => r.json());
+    expect(listings.find(l => l.title === 'Private Bedsitter' && l.property_id === property.id).status).toBe('pending');
+    expect(listings.find(l => l.title === 'Private One Bedroom' && l.property_id === property.id).status).toBe('draft');
+
+    page.on('dialog', dialog => dialog.accept());
+    await first.getByRole('button', { name: 'Unlist' }).click();
+    await expect(first).toContainText('unlisted');
+    await first.getByRole('button', { name: 'Archive' }).click();
+    await expect(first).toContainText('archived');
+    await first.getByRole('button', { name: 'Restore' }).click();
+    await expect(first).toContainText('Saved privately');
+  });
+
+  test('a landlord edits a unit type and a property, then archiving the property cascades to its unit', async ({ page, request }) => {
+    const email = `ldp_edit_${Date.now()}@example.com`;
+    const reg = await request.post('/api/auth/register', {
+      data: { name: 'Edit Flow Landlord', email, password: 'Omari9!Falcon2', terms_accepted: true, phone: '0700666778', role: 'landlord' },
+    }).then(r => r.json());
+    const auth = { Authorization: `Bearer ${reg.token}` };
+    // Left at their default 'pending' status (no save_as_draft/admin
+    // approval needed) -- editing only ever cares that the item isn't
+    // archived, not that it's live yet.
+    const property = await request.post('/api/properties', {
+      headers: auth,
+      data: { title: 'Edit Flow Building', county: 'Nairobi', town: 'Kilimani' },
+    }).then(r => r.json());
+    // No unit_type: the building-row renderer shows unit_type over title when
+    // both are set (ldpRenderBuildingRows), so leaving it out keeps this
+    // test's locator matching the same title used to create the listing.
+    const unit = await request.post('/api/listings', {
+      headers: auth,
+      data: { title: 'Edit Flow Bedsitter', type: 'rent', county: 'Nairobi', town: 'Kilimani',
+        price: 7000, property_id: property.id, unit_count: 1 },
+    }).then(r => r.json());
+
+    await page.goto('/');
+    await page.evaluate(token => localStorage.setItem('omari_token', token), reg.token);
+    await page.goto('/landlord-dashboard');
+    await page.evaluate(() => window.openLandlordPortal(true));
+    await page.evaluate(() => window.ldpNav(null, 'ldp-properties'));
+
+    const unitRow = page.locator('#ldp-props-full tr').filter({ hasText: 'Edit Flow Bedsitter' });
+    await expect(unitRow).toBeVisible();
+    await unitRow.getByText('✏️ Edit').click();
+    await expect(page.locator('#ldp-edit-modal-title')).toHaveText('Edit Unit Type');
+    await page.locator('#ldp-edit-price').fill('9500');
+    await page.locator('#ldp-edit-unit-count').fill('3');
+    await page.locator('#ldp-edit-submit-btn').click();
+    await expect(page.locator('#m-ldp-edit')).not.toHaveClass(/op/, { timeout: 10000 });
+    await expect(unitRow).toContainText('KES 9,500');
+
+    const updatedUnit = await request.get(`/api/listings/mine`, { headers: auth }).then(r => r.json());
+    const savedUnit = updatedUnit.find(l => l.id === unit.id);
+    expect(Number(savedUnit.price)).toBe(9500);
+    expect(savedUnit.unit_count).toBe(3);
+
+    const buildingHeading = page.locator('#ldp-props-full tr').filter({ hasText: 'Edit Flow Building' }).first();
+    await buildingHeading.getByText('✏️ Edit').click();
+    await expect(page.locator('#ldp-edit-modal-title')).toHaveText('Edit Property');
+    await page.locator('#ldp-edit-town').fill('Westlands');
+    await page.locator('#ldp-edit-submit-btn').click();
+    await expect(page.locator('#m-ldp-edit')).not.toHaveClass(/op/, { timeout: 10000 });
+
+    const updatedProperty = await request.get('/api/properties/mine', { headers: auth }).then(r => r.json());
+    expect(updatedProperty.find(p => p.id === property.id).town).toBe('Westlands');
+
+    page.on('dialog', dialog => dialog.accept());
+    await buildingHeading.getByRole('button', { name: 'Archive' }).click();
+    await expect(buildingHeading).toContainText('Archived');
+    await expect(unitRow).toContainText('archived');
+    await expect(unitRow.getByText('✏️ Edit')).toHaveCount(0);
+  });
+
   test('a landlord builds a real multi-unit building with a chosen type and full per-unit fields', async ({ page, request }) => {
     test.setTimeout(60000);
     const email = `ldp_build_${Date.now()}@example.com`;

@@ -151,7 +151,7 @@ import { avatarHtml } from './rendering.js';
 import {
   T, navigate, crmAuthHeaders, getPropertyCache,
   loadNotifications, renderNotifList, unlockBodyScroll, closePortalSidebar,
-  timeAgo,
+  timeAgo, balanceLoadFailed,
 } from './ui-primitives.js';
 import { escapeHtml } from './rendering.js';
 import { startStkPayment } from './booking-payment.js';
@@ -161,6 +161,7 @@ import {
   sendOutcome, bulkOutcome, shortAgo, tenantBalance, lastReminderFor, tenantThreadList,
   tenantMessageTemplates, broadcastTemplates,
 } from './landlord-portal.js';
+import { paybillStatus, paymentReason, paymentStatus } from './rent-wording.js';
 import { fetchPlan, planCardHtml, startPlanPayment } from './plan-billing.js';
 import { planSummary } from './plan-state.js';
 
@@ -330,36 +331,40 @@ async function ldpLoadPaybill() {
     LDP_PAYBILL_RECEIPTS = [];
     LDP_PAYBILL_REVIEW = [];
     var state = document.getElementById('ldp-paybill-state');
-    if (state) state.textContent = 'Paybill information is unavailable right now.';
+    if (state) state.textContent = 'Your payment details can’t load right now. Please try again shortly.';
   }
   ldpRenderRentFull();
 }
 
+function ldpShow(id, visible) {
+  var el = document.getElementById(id);
+  if (el) el.style.display = visible ? '' : 'none';
+}
+
 function ldpRenderPaybill() {
   var account = LDP_PAYBILL_ACCOUNT;
+  var status = paybillStatus(account);
   var state = document.getElementById('ldp-paybill-state');
   var auto = document.getElementById('ldp-paybill-auto-allocate');
   var help = document.getElementById('ldp-paybill-registration-help');
   if (state) {
-    state.textContent = account
-      ? 'Paybill ' + account.shortcode + ' · Registration: ' + account.registration_status.replace(/_/g, ' ')
-        + ' · Verification: ' + account.verification_state
-      : 'No Paybill connected. Enter your Paybill shortcode and Daraja consumer credentials to begin.';
+    state.innerHTML = '<span class="ldp-pill '+status.tone+'"><span class="ldp-dot2"></span>'+escapeHtml(status.label)+'</span>'
+      + (account ? ' <span style="margin-left:8px;">Paybill '+escapeHtml(account.shortcode)+'</span>' : '');
+  }
+  if (help) {
+    help.textContent = status.detail;
+    if (status.canRetry) {
+      help.innerHTML += ' <button class="ldp-btn-outline" onclick="ldpRegisterPaybill()">Try again</button>';
+    }
   }
   if (auto) {
     auto.checked = !!account?.auto_allocate_enabled;
     auto.disabled = !account || account.verification_state !== 'verified';
   }
-  if (help) {
-    help.textContent = account?.registration_status === 'manual_required'
-      ? 'Safaricom reports callback URLs are already registered. In Daraja Portal → Self Services → URL Management, remove the old URLs, then choose Retry registration below.'
-      : account?.registration_status === 'failed'
-        ? 'Registration did not complete. Check the Paybill and credentials, then retry. Saved credentials are never shown again.'
-        : 'Choose a setup path; all paths keep your Daraja credentials inside OMARI and use the same callback.';
-    if (account && ['failed', 'manual_required', 'reconnect_requested'].includes(account.registration_status)) {
-      help.innerHTML += ' <button class="ldp-btn-outline" onclick="ldpRegisterPaybill()">Retry registration</button>';
-    }
-  }
+  ldpShow('ldp-paybill-setup', status.showSetup);
+  ldpShow('ldp-paybill-auto-wrap', account?.verification_state === 'verified');
+  ldpShow('ldp-paybill-payments-card', !!account || LDP_PAYBILL_RECEIPTS.length > 0);
+  ldpShow('ldp-paybill-review-card', LDP_PAYBILL_REVIEW.length > 0);
   ldpRenderPaybillReceipts();
   ldpRenderPaybillReview();
 }
@@ -378,43 +383,38 @@ export function ldpRenderPaybillReceipts() {
     return true;
   });
   if (!receipts.length) {
-    body.innerHTML = '<tr><td colspan="8" style="text-align:center;color:var(--stone);">No Paybill receipts to show.</td></tr>';
+    body.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--stone);">No payments to show yet.</td></tr>';
     return;
   }
   body.innerHTML = receipts.map(function(row) {
-    var date = row.trans_time ? new Date(row.trans_time).toLocaleString('en-KE') : new Date(row.created_at).toLocaleString('en-KE');
-    return '<tr><td>'+escapeHtml(date)+'</td>'
-      +'<td>KES '+Number(row.amount).toLocaleString()+'</td>'
-      +'<td>'+escapeHtml(row.receipt_number)+'</td>'
-      +'<td>'+escapeHtml(row.phone_masked||'—')+'</td>'
-      +'<td>'+escapeHtml(row.bill_ref_raw||'—')+'</td>'
-      +'<td>'+escapeHtml(String(row.status).replace(/_/g,' '))+'</td>'
-      +'<td>KES '+Number(row.allocated_amount||0).toLocaleString()+'</td>'
-      +'<td>KES '+Number(row.unallocated_amount||0).toLocaleString()+'</td></tr>';
+    var date = new Date(row.trans_time || row.created_at).toLocaleString('en-KE');
+    var status = paymentStatus(row);
+    return '<tr><td data-label="Date">'+escapeHtml(date)+'</td>'
+      +'<td data-label="Amount">KES '+Number(row.amount).toLocaleString()+'</td>'
+      +'<td data-label="Status"><span class="ldp-pill '+status.tone+'">'+escapeHtml(status.label)+'</span></td>'
+      +'<td data-label="Code typed">'+escapeHtml(row.bill_ref_raw||'—')+'</td>'
+      +'<td data-label="Paid from">'+escapeHtml(row.phone_masked||'—')+'</td>'
+      +'<td data-label="M-Pesa code">'+escapeHtml(row.receipt_number)+'</td></tr>';
   }).join('');
 }
 
 function ldpRenderPaybillReview() {
   var el = document.getElementById('ldp-paybill-review');
   if (!el) return;
-  if (!LDP_PAYBILL_REVIEW.length) {
-    el.innerHTML = '<div style="color:var(--stone);font-size:13px;">No receipts currently need review.</div>';
-    return;
-  }
   el.innerHTML = LDP_PAYBILL_REVIEW.map(function(receipt) {
     var controls = receipt.verification_state !== 'verified'
-      ? '<div style="font-size:12px;color:var(--stone);">Awaiting admin verification against the landlord statement before allocation is allowed.</div>'
+      ? ''
       : '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">'
-        +'<select id="ldp-paybill-invoice-'+receipt.id+'"><option value="">Select invoice…</option>'
+        +'<select class="fi" style="flex:1 1 220px;min-width:0;" id="ldp-paybill-invoice-'+receipt.id+'" aria-label="Which rent"><option value="">Which rent?</option>'
         +LDP_RENT.filter(function(rent) { return Number(rent.remaining_balance) > 0; }).map(function(rent) {
-          return '<option value="'+rent.id+'">'+escapeHtml(rent.tenant_name+' · '+rent.period+' · '+rent.payment_reference+' · remaining KES '+Number(rent.remaining_balance).toLocaleString())+'</option>';
+          return '<option value="'+rent.id+'">'+escapeHtml(rent.tenant_name+' · '+rent.period+' · '+rent.payment_reference+' · owes KES '+Number(rent.remaining_balance).toLocaleString())+'</option>';
         }).join('')
-        +'</select><input id="ldp-paybill-amount-'+receipt.id+'" type="number" min="0.01" max="'+Number(receipt.unallocated_amount)+'" step="0.01" value="'+Number(receipt.unallocated_amount)+'" aria-label="Allocation amount">'
-        +'<button class="ldp-btn-outline" onclick="ldpPaybillAllocate('+receipt.id+')">Assign to invoice</button></div>';
+        +'</select><input class="fi" style="width:130px;" id="ldp-paybill-amount-'+receipt.id+'" type="number" min="0.01" max="'+Number(receipt.unallocated_amount)+'" step="0.01" value="'+Number(receipt.unallocated_amount)+'" aria-label="Amount">'
+        +'<button class="ldp-btn-outline" onclick="ldpPaybillAllocate('+receipt.id+')">Match to rent</button></div>';
     return '<div style="padding:12px 0;border-bottom:1px solid var(--bdr);">'
-      +'<strong>'+escapeHtml(receipt.receipt_number)+'</strong> · KES '+Number(receipt.amount).toLocaleString()
-      +' · '+escapeHtml(receipt.bill_ref_raw||'No reference')
-      +'<div style="font-size:11px;color:var(--stone);margin:4px 0;">Reason: '+escapeHtml(String(receipt.review_reason||receipt.status).replace(/_/g,' '))+' · Unallocated: KES '+Number(receipt.unallocated_amount).toLocaleString()+'</div>'
+      +'<strong>KES '+Number(receipt.amount).toLocaleString()+'</strong> · '+escapeHtml(receipt.receipt_number)
+      +(receipt.bill_ref_raw ? ' · code typed: '+escapeHtml(receipt.bill_ref_raw) : ' · no code typed')
+      +'<div style="font-size:12px;color:var(--stone);margin-top:4px;">'+escapeHtml(paymentReason(receipt))+'</div>'
       +controls+'</div>';
   }).join('');
 }
@@ -435,7 +435,7 @@ export async function ldpSavePaybillAccount() {
       var field = document.getElementById(id); if (field) field.value = '';
     });
     await ldpLoadPaybill();
-    ldpToast('Paybill credentials saved. Registration status: '+data.account.registration_status);
+    ldpToast('Paybill saved: '+paybillStatus(data.account).label);
   } catch (err) {
     console.error('Failed to save Paybill account');
     ldpToast('Unable to connect Paybill — check your connection');
@@ -446,12 +446,12 @@ export async function ldpRegisterPaybill() {
   try {
     const res = await fetch('/api/landlord/mpesa/account/register', { method: 'POST', headers: crmAuthHeaders(), body: '{}' });
     const data = await res.json();
-    if (!res.ok) { ldpToast(data.error || 'Registration failed'); await ldpLoadPaybill(); return; }
+    if (!res.ok) { ldpToast(data.error || 'That did not work'); await ldpLoadPaybill(); return; }
     await ldpLoadPaybill();
-    ldpToast('Paybill callback registration updated');
+    ldpToast('Paybill connection updated');
   } catch (err) {
     console.error('Failed to register Paybill callback');
-    ldpToast('Unable to retry registration — check your connection');
+    ldpToast('Unable to try again — check your connection');
   }
 }
 
@@ -463,7 +463,7 @@ export async function ldpTogglePaybillAutoAllocate(enabled) {
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || 'Setting was not changed');
     if (LDP_PAYBILL_ACCOUNT) LDP_PAYBILL_ACCOUNT.auto_allocate_enabled = data.auto_allocate_enabled;
-    ldpToast(enabled ? 'Exact-match auto-allocation enabled' : 'Auto-allocation disabled');
+    ldpToast(enabled ? 'Automatic matching is on' : 'Automatic matching is off');
   } catch (err) {
     console.error('Failed to update Paybill auto-allocation:', err.message);
     ldpToast(err.message);
@@ -474,8 +474,8 @@ export async function ldpTogglePaybillAutoAllocate(enabled) {
 export async function ldpPaybillAllocate(receiptId) {
   var rentId = document.getElementById('ldp-paybill-invoice-'+receiptId)?.value;
   var amount = Number(document.getElementById('ldp-paybill-amount-'+receiptId)?.value);
-  if (!rentId || !Number.isFinite(amount) || amount <= 0) { ldpToast('Choose an invoice and a positive amount'); return; }
-  if (!confirm('Assign KES '+amount.toLocaleString()+' from this verified receipt to the selected rent invoice?')) return;
+  if (!rentId || !Number.isFinite(amount) || amount <= 0) { ldpToast('Choose which rent, and enter an amount'); return; }
+  if (!confirm('Match KES '+amount.toLocaleString()+' of this payment to the rent you chose?')) return;
   try {
     const res = await fetch('/api/landlord/mpesa/receipts/'+receiptId+'/allocate', {
       method: 'POST', headers: crmAuthHeaders(), body: JSON.stringify({ rent_payment_id: Number(rentId), amount }),
@@ -486,10 +486,10 @@ export async function ldpPaybillAllocate(receiptId) {
     await ldpLoadPaybill();
     ldpRenderRentFull();
     ldpUpdateSummaries();
-    ldpToast(data.message);
+    ldpToast('Payment matched to rent ✓');
   } catch (err) {
     console.error('Failed to allocate Paybill receipt');
-    ldpToast('Unable to allocate receipt — check your connection');
+    ldpToast('Unable to match the payment — check your connection');
   }
 }
 
@@ -1001,15 +1001,23 @@ function ldpRenderTenants() {
         +'<div class="ldp-tenant-row">Rent: <span>KES '+Number(t.monthly_rent).toLocaleString()+'</span></div>'
         +'<div class="ldp-tenant-row" style="margin-top:2px;">Lease: <span>'+escapeHtml(String(t.lease_start || '—'))+' – '+escapeHtml(String(t.lease_end || 'ongoing'))+'</span></div>'
         +'<div class="ldp-tenant-row" style="margin-top:2px;">Email: <span>'+(t.email ? escapeHtml(t.email) : 'none on file')+'</span></div>'
+        +(current ? '<div class="ldp-tenant-row" style="margin-top:2px;">Payment code: <span>'+escapeHtml(t.rent_code || 'not set')+'</span> <button class="ldp-link-btn" onclick="event.stopPropagation();ldpEditRentCode('+t.id+')">'+(t.rent_code ? 'Change' : 'Set')+'</button></div>' : '')
         +'<div style="display:flex;gap:6px;margin-top:7px;flex-wrap:wrap;align-items:center;">'
           +(rs ? '<span style="font-size:10.5px;font-weight:600;padding:2px 9px;border-radius:20px;background:'+statusColor[rs]+'1F;color:'+statusColor[rs]+'">'+statusLabel[rs]+'</span>' : '<span style="font-size:10.5px;color:#8B8880;">No charge this period</span>')
           +(current ? '<button class="ldp-remind-btn" onclick="event.stopPropagation();ldpMessageTenant('+t.id+')">💬 Message</button>' : '')
           +(owes > 0 ? '<button class="ldp-remind-btn" onclick="event.stopPropagation();ldpRemindTenant('+t.id+')">🔔 Remind</button>' : '')
+          +(current && t.rent_code && ldpRegisteredPaybill() ? '<button class="ldp-remind-btn" onclick="event.stopPropagation();ldpSendPaymentInstructions('+t.id+')">📲 Payment instructions</button>' : '')
           +(waDigits ? '<button class="ldp-wa-btn" onclick="event.stopPropagation();window.open(\'https://wa.me/'+waDigits+'\',\'_blank\')">WhatsApp</button>' : '')
         +'</div>'
       +'</div>'
     +'</div>';
   }).join('');
+}
+
+// The tenant's permanent code, or the single month's number when none is set.
+function ldpPayCode(rent) {
+  var tenant = LDP_TENANTS.find(function(t) { return t.id === rent.tenant_id; });
+  return (tenant && tenant.status !== 'ended' && tenant.rent_code) || rent.payment_reference;
 }
 
 export async function ldpSubmitTenant() {
@@ -1018,19 +1026,20 @@ export async function ldpSubmitTenant() {
   var phone = document.getElementById('ldp-nt-phone')?.value.trim();
   var email = document.getElementById('ldp-nt-email')?.value.trim() || null;
   var unit_label = document.getElementById('ldp-nt-unit')?.value.trim();
+  var rent_code = document.getElementById('ldp-nt-code')?.value.trim() || null;
   var monthly_rent = Number(document.getElementById('ldp-nt-rent')?.value);
   var lease_start = document.getElementById('ldp-nt-lease-start')?.value || null;
   if (!listing_id || !name || !phone || !monthly_rent) { ldpToast('Property, name, phone and rent are required'); return; }
   try {
     const res = await fetch('/api/landlord/tenants', {
       method: 'POST', headers: crmAuthHeaders(),
-      body: JSON.stringify({ listing_id, name, phone, email, unit_label, monthly_rent, lease_start }),
+      body: JSON.stringify({ listing_id, name, phone, email, unit_label, rent_code, monthly_rent, lease_start }),
     });
     const data = await res.json();
     if (!res.ok) { ldpToast(data.error || 'Failed to add tenant'); return; }
-    ldpToast('Tenant added ✓');
+    ldpToast(data.rent_code ? 'Tenant added ✓ Payment code: ' + data.rent_code : 'Tenant added ✓ Set their payment code on the tenant card.');
     document.getElementById('ldp-tenant-form').style.display = 'none';
-    ['ldp-nt-name', 'ldp-nt-phone', 'ldp-nt-email', 'ldp-nt-unit', 'ldp-nt-rent', 'ldp-nt-lease-start'].forEach(function(id) {
+    ['ldp-nt-name', 'ldp-nt-phone', 'ldp-nt-email', 'ldp-nt-unit', 'ldp-nt-code', 'ldp-nt-rent', 'ldp-nt-lease-start'].forEach(function(id) {
       var input = document.getElementById(id); if (input) input.value = '';
     });
     await ldpLoadAll(true);
@@ -1123,7 +1132,7 @@ function ldpRenderRentFull() {
       +(!settled&&!Number(p.allocated_amount)?'<button class="ldp-remind-btn" onclick="ldpMarkRentPaid('+p.id+')">✓ Mark Paid</button>':'')
       +(!settled&&tenantIsCurrent?'<button class="ldp-remind-btn" style="margin-left:6px;" onclick="ldpRemindTenant('+p.tenant_id+')">🔔 Remind</button>':'')
       +'<div class="ldp-pay-amt">KES '+due.toLocaleString()+' due'
-      +(p.payment_reference?'<div style="font-size:10px;color:var(--stone);">Paybill reference: '+escapeHtml(p.payment_reference)+'</div>':'')
+      +(ldpPayCode(p)?'<div style="font-size:10px;color:var(--stone);">Payment code: '+escapeHtml(ldpPayCode(p))+'</div>':'')
       +(reminded?'<div style="font-size:10px;color:var(--stone);">Reminded '+escapeHtml(shortAgo(reminded))+'</div>':'')
       +'</div>'
     +'</div>';
@@ -1187,12 +1196,15 @@ export function ldpCollectRentMpesa(id) {
 export async function ldpLoadBalance() {
   try {
     const res = await fetch('/api/payouts/balance', { headers: crmAuthHeaders() });
-    if (!res.ok) return;
+    if (!res.ok) { balanceLoadFailed(['ldp-balance-available', 'ldp-balance-pending']); return; }
     const bal = await res.json();
-    const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = 'KES ' + Number(v).toLocaleString(); };
+    const set = (id, v) => { const el = document.getElementById(id); if (el) { el.textContent = 'KES ' + Number(v).toLocaleString(); el.title = ''; } };
     set('ldp-balance-available', bal.available);
     set('ldp-balance-pending', bal.pending);
-  } catch (err) { console.error('Failed to load balance:', err); }
+  } catch (err) {
+    console.error('Failed to load balance:', err);
+    balanceLoadFailed(['ldp-balance-available', 'ldp-balance-pending']);
+  }
 }
 
 export async function ldpWithdraw() {
@@ -1630,6 +1642,206 @@ export function ldpListSavedProperty(propertyId) {
   window.openLandlordListPropertyModal(property.id, property.title, property.county, property.town);
 }
 
+export function ldpAddUnitType(propertyId) {
+  var property = LDP_BUILDINGS.find(function(building) { return Number(building.id) === Number(propertyId); });
+  if (!property || property.status === 'archived' || typeof window.openAddUnitTypeModal !== 'function') {
+    ldpToast('Unable to add a unit type to this property.');
+    return;
+  }
+  window.openAddUnitTypeModal(property.id, property.title, property.county, property.town);
+}
+
+export async function ldpSubmitPrivateUnit(listingId) {
+  try {
+    const res = await fetch('/api/listings/' + Number(listingId) + '/submit', {
+      method: 'POST', headers: crmAuthHeaders(),
+    });
+    const data = await res.json();
+    if (!res.ok) { ldpToast(data.error || 'Unable to submit unit type'); return; }
+    await refreshLandlordListings();
+    ldpToast(data.message);
+  } catch (err) {
+    console.error('Unable to submit unit type:', err);
+    ldpToast('Unable to submit unit type — check your connection');
+  }
+}
+
+export async function ldpChangeUnitStatus(listingId, action) {
+  const messages = {
+    unlist: 'Unlist this unit? It will disappear from public listings. Your existing tenants and records will remain. This can change the number of units counted for billing.',
+    archive: 'Archive this unit? It will disappear from public listings. Your existing tenants and records will remain. This can change the number of units counted for billing.',
+    restore: 'Restore this unit privately? You can submit it for review when ready.',
+  };
+  if (!messages[action] || !window.confirm(messages[action])) return;
+  try {
+    const res = await fetch('/api/listings/' + Number(listingId) + '/' + action, {
+      method: 'POST', headers: crmAuthHeaders(),
+    });
+    const data = await res.json();
+    if (!res.ok) { ldpToast(data.error || 'Unable to change unit status'); return; }
+    await refreshLandlordListings();
+    ldpToast(data.message);
+  } catch (err) {
+    console.error('Unable to change unit status:', err);
+    ldpToast('Unable to change unit status — check your connection');
+  }
+}
+
+export async function ldpChangePropertyStatus(propertyId, action) {
+  const messages = {
+    archive: 'Archive this property? Every unit type under it will be archived too and disappear from public listings. Your existing tenants and records will remain.',
+    restore: 'Restore this property privately? Its unit types stay archived until you restore each one you want to relist.',
+  };
+  if (!messages[action] || !window.confirm(messages[action])) return;
+  try {
+    const res = await fetch('/api/properties/' + Number(propertyId) + '/' + action, {
+      method: 'POST', headers: crmAuthHeaders(),
+    });
+    const data = await res.json();
+    if (!res.ok) { ldpToast(data.error || 'Unable to change property status'); return; }
+    await refreshLandlordListings();
+    ldpToast(data.message);
+  } catch (err) {
+    console.error('Unable to change property status:', err);
+    ldpToast('Unable to change property status — check your connection');
+  }
+}
+
+// ── Edit (unit type or property) ──────────────────────────────────────────
+// One shared modal (index.html's #m-ldp-edit) for both PUT /api/listings/:id
+// and PUT /api/properties/:id -- the two routes accept different field sets
+// (a unit has rent/quantity, a property has county/town/area), so the modal
+// just shows/hides the group that doesn't apply to the current target.
+var LDP_EDIT_TARGET = null; // { kind: 'unit' | 'property', id }
+var LDP_EDIT_NEW_PHOTOS = [];
+
+function ldpOpenEditModal(kind, item, existingPhotoCount) {
+  LDP_EDIT_TARGET = { kind, id: Number(item.id) };
+  LDP_EDIT_NEW_PHOTOS = [];
+  document.getElementById('ldp-edit-modal-title').textContent = kind === 'unit' ? 'Edit Unit Type' : 'Edit Property';
+  document.getElementById('ldp-edit-title').value = item.title || item.unit_type || '';
+  document.getElementById('ldp-edit-desc').value = item.description || '';
+  document.getElementById('ldp-edit-unit-fields').style.display = kind === 'unit' ? '' : 'none';
+  document.getElementById('ldp-edit-property-fields').style.display = kind === 'property' ? '' : 'none';
+  if (kind === 'unit') {
+    document.getElementById('ldp-edit-price').value = item.price || '';
+    document.getElementById('ldp-edit-unit-count').value = item.unit_count || 1;
+  } else {
+    document.getElementById('ldp-edit-county').value = item.county || '';
+    document.getElementById('ldp-edit-town').value = item.town || '';
+    document.getElementById('ldp-edit-area').value = item.area || '';
+  }
+  var count = existingPhotoCount || 0;
+  document.getElementById('ldp-edit-photo-count').textContent = count + ' existing photo' + (count === 1 ? '' : 's') + ' -- new ones are added alongside them, not replacing them.';
+  document.getElementById('ldp-edit-new-photo-count').textContent = '';
+  window.OM2('m-ldp-edit');
+}
+
+// photos comes back as a real array -- server/db.js declares the column
+// t.json('photos'), which pg/Knex parses on the way out, same as every
+// other reader of this field elsewhere in this file.
+function ldpPhotoCount(row) { return Array.isArray(row.photos) ? row.photos.length : 0; }
+
+export function ldpEditUnit(listingId) {
+  var unit = LDP_PROPERTIES.find(function (p) { return Number(p.id) === Number(listingId); });
+  if (!unit) { ldpToast('Unable to open this unit type for editing.'); return; }
+  if (unit.status === 'archived') { ldpToast('Restore this unit type before editing it.'); return; }
+  ldpOpenEditModal('unit', unit, ldpPhotoCount(unit));
+}
+
+export function ldpEditProperty(propertyId) {
+  var property = LDP_BUILDINGS.find(function (b) { return Number(b.id) === Number(propertyId); });
+  if (!property) { ldpToast('Unable to open this property for editing.'); return; }
+  if (property.status === 'archived') { ldpToast('Restore this property before editing it.'); return; }
+  ldpOpenEditModal('property', property, ldpPhotoCount(property));
+}
+
+export function ldpEditHandlePhotos(files) {
+  LDP_EDIT_NEW_PHOTOS = Array.prototype.slice.call(files).slice(0, 10);
+  var el = document.getElementById('ldp-edit-new-photo-count');
+  if (el) el.textContent = LDP_EDIT_NEW_PHOTOS.length ? '+' + LDP_EDIT_NEW_PHOTOS.length + ' new' : '';
+}
+
+export async function ldpSubmitEdit() {
+  if (!LDP_EDIT_TARGET) return;
+  var kind = LDP_EDIT_TARGET.kind, id = LDP_EDIT_TARGET.id;
+  var btn = document.getElementById('ldp-edit-submit-btn');
+  var body = {
+    title: document.getElementById('ldp-edit-title').value.trim(),
+    description: document.getElementById('ldp-edit-desc').value.trim(),
+  };
+  if (kind === 'unit') {
+    body.price = Number(document.getElementById('ldp-edit-price').value);
+    body.unit_count = Number(document.getElementById('ldp-edit-unit-count').value) || 1;
+  } else {
+    body.county = document.getElementById('ldp-edit-county').value.trim();
+    body.town = document.getElementById('ldp-edit-town').value.trim();
+    body.area = document.getElementById('ldp-edit-area').value.trim();
+  }
+  if (btn) { btn.disabled = true; btn.textContent = 'Saving…'; }
+  try {
+    var base = kind === 'unit' ? '/api/listings/' : '/api/properties/';
+    var res = await fetch(base + id, {
+      method: 'PUT',
+      headers: crmAuthHeaders(),
+      body: JSON.stringify(body),
+    });
+    var data = await res.json();
+    if (!res.ok) { ldpToast(data.error || 'Unable to save changes'); if (btn) { btn.disabled = false; btn.textContent = 'Save Changes'; } return; }
+    if (LDP_EDIT_NEW_PHOTOS.length) {
+      var form = new FormData();
+      LDP_EDIT_NEW_PHOTOS.forEach(function (f) { form.append('photos', f); });
+      // No Content-Type here -- a FormData upload needs the browser to set
+      // its own multipart boundary, which crmAuthHeaders()'s JSON content
+      // type would break (same reasoning as this file's ldpUploadDocument).
+      var editToken = localStorage.getItem('omari_token');
+      var photoRes = await fetch(base + id + '/photos', {
+        method: 'POST', headers: editToken ? { Authorization: 'Bearer ' + editToken } : {}, body: form,
+      });
+      if (!photoRes.ok) {
+        var photoErr = await photoRes.json().catch(function () { return {}; });
+        ldpToast('Saved, but photos failed to upload: ' + (photoErr.error || 'unknown error'));
+        window.CM('m-ldp-edit');
+        await refreshLandlordListings();
+        if (btn) { btn.disabled = false; btn.textContent = 'Save Changes'; }
+        return;
+      }
+    }
+    window.CM('m-ldp-edit');
+    await refreshLandlordListings();
+    ldpToast('Changes saved ✓');
+  } catch (err) {
+    console.error('Unable to save changes:', err);
+    ldpToast('Unable to save changes — check your connection');
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = 'Save Changes'; }
+  }
+}
+
+function ldpUnitActions(p) {
+  var id = Number(p.id);
+  var actions = '';
+  if (p.status !== 'archived') {
+    actions += '<span class="ldp-card-act" onclick="ldpEditUnit('+id+')">✏️ Edit</span> ';
+  }
+  if (p.status === 'draft' || p.status === 'unlisted') {
+    actions += '<button class="ldp-btn-outline" type="button" onclick="ldpSubmitPrivateUnit('+id+')">List on Platform</button> ';
+  } else if (p.status === 'live' || p.status === 'pending') {
+    actions += '<button class="ldp-btn-outline" type="button" onclick="ldpChangeUnitStatus('+id+',\'unlist\')">Unlist</button> ';
+    if (p.status === 'live') actions += '<span class="ldp-card-act" onclick="openShareModal('+id+')">📢 Share</span> ';
+  }
+  if (p.status === 'archived') {
+    actions += '<button class="ldp-btn-outline" type="button" onclick="ldpChangeUnitStatus('+id+',\'restore\')">Restore</button>';
+  } else {
+    actions += '<button class="ldp-btn-outline" type="button" onclick="ldpChangeUnitStatus('+id+',\'archive\')">Archive</button>';
+  }
+  return actions;
+}
+
+function ldpUnitStatus(status) {
+  return status === 'live' ? 'Active' : status === 'pending' ? 'Pending Review' : status === 'draft' ? 'Saved privately' : escapeHtml(status);
+}
+
 export async function refreshLandlordListings() {
   try {
     const [listingsRes, buildingsRes] = await Promise.all([
@@ -1654,7 +1866,7 @@ export async function refreshLandlordListings() {
 // working changes for a landlord with no multi-unit-type buildings.
 function ldpRenderStandaloneRow(p) {
   var occupied = LDP_TENANTS.some(function(t) { return t.listing_id === p.id && t.status === 'active'; });
-  var st = p.status === 'live' ? 'Active' : p.status === 'pending' ? 'Pending Review' : p.status;
+  var st = ldpUnitStatus(p.status);
   var tier = p.verification_tier;
   var verifyCell = tier === 'verified'
     ? '<span class="ldp-pill high"><span class="ldp-dot2"></span>Verified</span>'
@@ -1668,7 +1880,7 @@ function ldpRenderStandaloneRow(p) {
     +'<td><span class="ldp-pill '+(occupied ? 'high' : 'low')+'"><span class="ldp-dot2"></span>'+(occupied ? 'Occupied' : 'Vacant')+'</span></td>'
     +'<td>KES '+Number(p.price).toLocaleString()+'</td>'
     +'<td><span class="ldp-pill '+(p.status==='live'?'high':'mid')+'">'+st+'</span></td>'
-    +'<td>'+verifyCell+' <span class="ldp-card-act" onclick="openShareModal('+p.id+')">📢 Share</span></td>'
+    +'<td>'+verifyCell+' '+ldpUnitActions(p)+'</td>'
   +'</tr>';
 }
 
@@ -1682,26 +1894,33 @@ function ldpRenderBuildingRows(building, units) {
   var title = building ? building.title : 'Building';
   // Only real, loaded buildings (not the building:null fallback case) get the
   // add-unit-type action -- there's no property id to add against otherwise.
-  var addUnitBtn = building?.status === 'draft'
-    ? '<button class="ldp-btn-outline" type="button" onclick="ldpListSavedProperty('+Number(building.id)+')">List on Platform</button>'
-    : building
-    ? '<span class="ldp-card-act" onclick="openAddUnitTypeModal('+building.id+',\''+escapeHtml(title).replace(/'/g,"\\'")+'\',\''+escapeHtml(building.county||'')+'\',\''+escapeHtml(building.town||'')+'\')">+ Add Unit Type</span>'
+  var addUnitBtn = building && building.status !== 'archived'
+    ? '<span class="ldp-card-act" onclick="ldpAddUnitType('+Number(building.id)+')">+ Add Unit Type</span>'
+      + (building.status === 'draft' && !units.length ? ' <button class="ldp-btn-outline" type="button" onclick="ldpListSavedProperty('+Number(building.id)+')">List on Platform</button>' : '')
+    : '';
+  var editBtn = building && building.status !== 'archived'
+    ? '<span class="ldp-card-act" onclick="ldpEditProperty('+Number(building.id)+')">✏️ Edit</span>'
+    : '';
+  var archiveBtn = building
+    ? (building.status === 'archived'
+      ? '<button class="ldp-btn-outline" type="button" onclick="ldpChangePropertyStatus('+Number(building.id)+',\'restore\')">Restore</button>'
+      : '<button class="ldp-btn-outline" type="button" onclick="ldpChangePropertyStatus('+Number(building.id)+',\'archive\')">Archive</button>')
     : '';
   var buildingStatus = building
-    ? '<span class="ldp-pill '+(building.status==='live'?'high':'mid')+'">'+(building.status==='draft'?'Saved privately':building.status==='live'?'Active':building.status==='pending'?'Pending Review':escapeHtml(building.status))+'</span>'
+    ? '<span class="ldp-pill '+(building.status==='live'?'high':'mid')+'">'+(building.status==='draft'?'Saved privately':building.status==='live'?'Active':building.status==='pending'?'Pending Review':building.status==='archived'?'Archived':escapeHtml(building.status))+'</span>'
     : '';
-  var heading = '<tr style="background:var(--sur2);"><td colspan="5"><div style="display:flex;justify-content:space-between;align-items:center;"><div><div class="ldp-prop-name">🏢 '+escapeHtml(title)+'</div><div class="ldp-prop-loc">📍 '+escapeHtml(loc)+'</div></div><div style="display:flex;align-items:center;gap:10px;">'+buildingStatus+addUnitBtn+'</div></div></td></tr>';
+  var heading = '<tr style="background:var(--sur2);"><td colspan="5"><div style="display:flex;justify-content:space-between;align-items:center;"><div><div class="ldp-prop-name">🏢 '+escapeHtml(title)+'</div><div class="ldp-prop-loc">📍 '+escapeHtml(loc)+'</div></div><div style="display:flex;align-items:center;gap:10px;">'+buildingStatus+editBtn+' '+addUnitBtn+' '+archiveBtn+'</div></div></td></tr>';
   var rows = units.length ? units.map(function(p) {
     var occupiedCount = LDP_TENANTS.filter(function(t) { return t.listing_id === p.id && t.status === 'active'; }).length;
     var capacity = p.unit_count || 1;
-    var st = p.status === 'live' ? 'Active' : p.status === 'pending' ? 'Pending Review' : p.status;
+    var st = ldpUnitStatus(p.status);
     var fillPill = occupiedCount >= capacity ? 'high' : occupiedCount > 0 ? 'mid' : 'low';
     return '<tr>'
       +'<td style="padding-left:28px;"><div class="ldp-prop-name">'+escapeHtml(p.unit_type || p.title)+'</div></td>'
       +'<td><span class="ldp-pill '+fillPill+'"><span class="ldp-dot2"></span>'+occupiedCount+' of '+capacity+' occupied</span></td>'
       +'<td>KES '+Number(p.price).toLocaleString()+'</td>'
       +'<td><span class="ldp-pill '+(p.status==='live'?'high':'mid')+'">'+st+'</span></td>'
-      +'<td><span class="ldp-card-act" onclick="openShareModal('+p.id+')">📢 Share</span></td>'
+      +'<td>'+ldpUnitActions(p)+'</td>'
     +'</tr>';
   }).join('') : '<tr><td style="padding-left:28px;color:var(--stone);">No listing details yet</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>';
   return heading + rows;
@@ -2086,7 +2305,7 @@ function ldpRenderTenantConversation() {
   if (e.compose) e.compose.style.display = '';
   if (e.input) e.input.placeholder = 'Message ' + first + '…';
   if (e.templates) {
-    var templates = tenantMessageTemplates({ tenantName: tenant.name, landlordName: window.currentUser && window.currentUser.name, property: ldpTenantPlace(tenant) });
+    var templates = ldpTenantTemplates(tenant);
     e.templates.innerHTML = (bal.total ? '<button class="ldp-tpl-chip' + (_ldpCompose.kind === 'rent_reminder' ? ' active' : '') + '" onclick="ldpLoadReminder(' + tenant.id + ')">🔔 Rent reminder</button>' : '')
       + templates.map(function(t) { return '<button class="ldp-tpl-chip" onclick="ldpUseTemplate(\'' + t.id + '\')">' + escapeHtml(t.label) + '</button>'; }).join('');
   }
@@ -2116,7 +2335,7 @@ function ldpRenderComposeMode() {
       ? '<div class="ldp-msg-mode warn">Already reminded in the last 24 hours. You can send this one by WhatsApp or SMS now, or wait until after ' + escapeHtml(ldpMsgTime(p.cooldown_until)) + ' to remind again this way.</div>'
       : '')
     + (!p.paybill
-      ? '<div class="ldp-msg-mode muted">Reminders include your Paybill and each month\'s account number once your Paybill is connected and registered under Rent Collection.</div>'
+      ? '<div class="ldp-msg-mode muted">Reminders include your Paybill and the tenant\'s payment code once your Paybill is connected and registered under Rent Collection.</div>'
       : '');
 }
 
@@ -2146,6 +2365,40 @@ function ldpRenderTenantActions(tenant, contact, digits) {
   }
 }
 
+function ldpRegisteredPaybill() {
+  return LDP_PAYBILL_ACCOUNT?.registration_status === 'registered' ? LDP_PAYBILL_ACCOUNT.shortcode : null;
+}
+
+function ldpTenantTemplates(tenant) {
+  return tenantMessageTemplates({
+    tenantName: tenant.name, landlordName: window.currentUser && window.currentUser.name, property: ldpTenantPlace(tenant),
+    paybill: ldpRegisteredPaybill(), rentCode: tenant.rent_code, amountDue: tenantBalance(LDP_RENT, tenant.id).total,
+  });
+}
+
+export function ldpSendPaymentInstructions(tenantId) {
+  ldpMessageTenant(tenantId);
+  ldpUseTemplate('pay');
+}
+
+export async function ldpEditRentCode(tenantId) {
+  var tenant = LDP_TENANTS.find(function(t) { return t.id === Number(tenantId); });
+  if (!tenant) return;
+  var code = window.prompt('Payment code for ' + tenant.name + ' (what they type as the Paybill account number):', tenant.rent_code || tenant.unit_label || '');
+  if (code === null) return;
+  try {
+    const res = await fetch('/api/landlord/tenants/' + tenant.id, {
+      method: 'PUT', headers: crmAuthHeaders(), body: JSON.stringify({ rent_code: code }),
+    });
+    const data = await res.json();
+    if (!res.ok) { ldpToast(data.error || 'Could not save the payment code'); return; }
+    await ldpLoadAll(true);
+    ldpRenderTenants();
+    ldpRenderRentFull();
+    ldpToast(code.trim() ? 'Payment code saved. Send them the new instructions.' : 'Payment code removed');
+  } catch (err) { console.error(err); ldpToast('Unable to save the payment code — check your connection'); }
+}
+
 export function ldpUseTemplate(id) {
   var e = ldpMsgEls();
   var list;
@@ -2154,7 +2407,7 @@ export function ldpUseTemplate(id) {
   } else {
     var tenant = LDP_TENANTS.find(function(t) { return t.id === _ldpActiveTenantId; });
     if (!tenant) return;
-    list = tenantMessageTemplates({ tenantName: tenant.name, landlordName: window.currentUser && window.currentUser.name, property: ldpTenantPlace(tenant) });
+    list = ldpTenantTemplates(tenant);
   }
   var tpl = list.find(function(t) { return t.id === id; });
   if (!tpl || !e.input) return;

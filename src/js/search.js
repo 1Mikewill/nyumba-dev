@@ -22,6 +22,7 @@
 // its own separate cleanup (WI-43), not this file's concern.
 import { navigate, renderPropertyCard, getPropertyCache, applyCurrency, getHeroMode } from './ui-primitives.js';
 import { renderProviders } from './services-marketplace.js';
+import { escapeHtml } from './rendering.js';
 
 // Matches the hero's #hs-price <select> options exactly (home.js) -- not
 // imported from anywhere since that markup has no shared source today.
@@ -79,11 +80,16 @@ export async function runGlobalSearch(query, opts) {
   // takes `type` at all).
   if (opts.type)     listingsQs.set('type', opts.type);
 
+  // A section whose request failed is marked FAILED, so it says it couldn't
+  // search rather than "No properties match".
+  const FAILED = { failed: true };
+  const fetchOr = (url) => fetch(url).then(r => (r.ok ? r.json() : FAILED)).catch(() => FAILED);
   const [listingsData, agents, providers] = await Promise.all([
-    fetch('/api/listings?' + listingsQs.toString()).then(r => r.ok ? r.json() : { data: [] }).catch(() => ({ data: [] })),
-    fetch('/api/agents?q=' + encodeURIComponent(q) + '&limit=12').then(r => r.ok ? r.json() : []).catch(() => []),
-    fetch('/api/services/market/providers?q=' + encodeURIComponent(q) + '&limit=12').then(r => r.ok ? r.json() : []).catch(() => []),
+    fetchOr('/api/listings?' + listingsQs.toString()),
+    fetchOr('/api/agents?q=' + encodeURIComponent(q) + '&limit=12'),
+    fetchOr('/api/services/market/providers?q=' + encodeURIComponent(q) + '&limit=12'),
   ]);
+  const failedMsg = (what) => `We couldn't search ${what} just now. Check your connection and search again.`;
 
   // One real endpoint covers every property type at once (omitting `type`
   // searches across buy/rent/land/stay together) -- split client-side so
@@ -103,14 +109,15 @@ export async function runGlobalSearch(query, opts) {
   if (propSectionEl)  propSectionEl.style.display  = opts.type === 'stay' ? 'none' : '';
   if (staysSectionEl) staysSectionEl.style.display = opts.type && opts.type !== 'stay' ? 'none' : '';
 
+  const listingsFailed = listingsData === FAILED;
   const propEl = document.getElementById('search-properties');
   if (propEl) propEl.innerHTML = properties.map(renderPropertyCard).join('');
-  if (!properties.length) showEmpty('search-properties', `No properties match "${q}".`);
+  if (!properties.length) showEmpty('search-properties', listingsFailed ? failedMsg('properties') : `No properties match "${escapeHtml(q)}".`);
   setCount('search-count-properties', properties.length);
 
   const staysEl = document.getElementById('search-stays');
   if (staysEl) staysEl.innerHTML = stays.map(renderPropertyCard).join('');
-  if (!stays.length) showEmpty('search-stays', `No stays match "${q}".`);
+  if (!stays.length) showEmpty('search-stays', listingsFailed ? failedMsg('stays') : `No stays match "${escapeHtml(q)}".`);
   setCount('search-count-stays', stays.length);
 
   const agentList = Array.isArray(agents) ? agents : [];
@@ -120,11 +127,12 @@ export async function runGlobalSearch(query, opts) {
       ? agentList.map(a => window.renderAgentCard(a, false)).join('')
       : '';
   }
-  if (!agentList.length) showEmpty('search-agents', `No agents match "${q}".`);
+  if (!agentList.length) showEmpty('search-agents', agents === FAILED ? failedMsg('agents') : `No agents match "${escapeHtml(q)}".`);
   setCount('search-count-agents', agentList.length);
 
   // renderProviders() already handles its own empty state.
-  renderProviders(Array.isArray(providers) ? providers : [], 'search-providers');
+  if (providers === FAILED) showEmpty('search-providers', failedMsg('service providers'));
+  else renderProviders(Array.isArray(providers) ? providers : [], 'search-providers');
   setCount('search-count-providers', Array.isArray(providers) ? providers.length : 0);
 
   applyCurrency();

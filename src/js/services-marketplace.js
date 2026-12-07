@@ -224,9 +224,10 @@ import {
 import { escapeHtml } from './rendering.js';
 import { closeLandlordPortal, ldpNav } from './landlord.js';
 import { startStkPayment } from './booking-payment.js';
-import { skillsByCategory } from './service-skills.js';
+import { skillsByCategory, skillLabel } from './service-skills.js';
 import { ensureGoogleMapsLoaded } from './maps-loader.js';
 import { startProviderConversation } from './messages.js';
+import { providerPriceText } from '../../shared/provider-pricing.js';
 
 // ══════════════════════════════════════════════════════════════
 // SERVICES MARKETPLACE — Providers, Bookings, Emergency
@@ -243,7 +244,7 @@ let PROV_FILTERS = { q: '', skill: '', location: '', top_pro: false };
 // comment for why the old early-in-app.js declaration workaround (needed to
 // dodge a `let` temporal-dead-zone against renderAll()'s boot-time call to
 // loadBookProviders()) is no longer needed now that both live in this module.
-let SVC_BOOK_FILTERS = { skill: '' };
+let SVC_BOOK_FILTERS = { skill: '', category: '' };
 
 // Stale-response guards for loadProviders()/loadBookProviders() below --
 // each call captures the current counter, and only renders if it's still
@@ -272,7 +273,9 @@ export async function loadProviders() {
     if (PROV_FILTERS.location) qs.set('location', PROV_FILTERS.location);
     if (PROV_FILTERS.top_pro) qs.set('top_pro', 'true');
     const res = await fetch('/api/services/market/providers?' + qs.toString());
-    const providers = res.ok ? await res.json() : [];
+    // A server error goes to the catch below, not "No providers match yet".
+    if (!res.ok) throw new Error('Providers request failed (' + res.status + ')');
+    const providers = await res.json();
     if (seq !== _providersReqSeq) return; // a newer call already superseded this one
     renderProviders(providers, 'g-provs');
   } catch (err) {
@@ -294,9 +297,14 @@ export async function loadBookProviders() {
   el.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:40px;color:var(--stone);">Loading…</div>';
   try {
     const qs = new URLSearchParams();
+    // A skill chip narrows to that one skill; a category chip on its own
+    // shows every provider with any skill in that category.
     if (SVC_BOOK_FILTERS.skill) qs.set('skill', SVC_BOOK_FILTERS.skill);
+    else if (SVC_BOOK_FILTERS.category) qs.set('category', SVC_BOOK_FILTERS.category);
     const res = await fetch('/api/services/market/providers?' + qs.toString());
-    const providers = res.ok ? await res.json() : [];
+    // A server error goes to the catch below, not "No providers match yet".
+    if (!res.ok) throw new Error('Providers request failed (' + res.status + ')');
+    const providers = await res.json();
     if (seq !== _bookProvidersReqSeq) return;
     renderProviders(providers, 'g-svc');
   } catch (err) {
@@ -320,7 +328,8 @@ export function renderProviders(providers, targetId) {
       ...raw,
       name: escapeHtml(raw.name),
       location: escapeHtml(raw.location || ''),
-      skills: (Array.isArray(raw.skills) ? raw.skills : []).map(escapeHtml),
+      // Skill labels ("Plumbing"), not stored values ("plumbing").
+      skills: (Array.isArray(raw.skills) ? raw.skills : []).map(sk => escapeHtml(skillLabel(sk))),
       bio: escapeHtml(raw.bio || ''),
     };
     const messageButton = Number.isSafeInteger(providerId) && providerId > 0
@@ -352,15 +361,16 @@ export function renderProviders(providers, targetId) {
         <div class="pro-info">
           <div class="pro-name">${p.name}</div>
           <div class="pro-sub">${p.skills.join(', ')}${p.location ? ' · '+p.location : ''}</div>
-          <div class="pro-meta">⭐ ${Number(p.rating||0).toFixed(1)} · ${p.jobs_completed||0} jobs</div>
+          <div class="pro-meta">${Number(p.rating) > 0 ? `⭐ ${Number(p.rating).toFixed(1)} · ${p.jobs_completed||0} jobs` : `New on OMARI · ${p.jobs_completed||0} jobs`}</div>
           ${workButton}
           ${p.top_pro ? '<div class="pro-badge">TOP PRO</div>' : ''}
           ${raw.avatar_url && raw.user_id ? `<span role="button" class="pro-report" onclick="reportProfilePhoto(${Number(raw.user_id)})">Report photo</span>` : ''}
         </div>
       </div>
       ${p.bio ? `<div class="pro-bio">${p.bio}</div>` : ''}
+      ${Number(raw.services_count) > 0 ? `<div class="pro-services">📋 ${Number(raw.services_count)} fixed-price service${Number(raw.services_count) === 1 ? '' : 's'} from KES ${Number(raw.services_from).toLocaleString()}</div>` : ''}
       <div class="pro-row">
-        <span class="pro-rate">From KES ${Number(p.hourly_rate||0).toLocaleString()}/hr</span>
+        <span class="pro-rate">${escapeHtml(providerPriceText(raw))}</span>
         <span class="pro-pill ${status.cls}">${status.label}</span>
       </div>
       <div class="pro-actions">
@@ -499,12 +509,11 @@ export function filterTopPros(checked) {
   PROV_FILTERS.top_pro = checked;
   loadProviders();
 }
-// Top-level category chips (#svc-cat-chips) -- picking one reveals that
-// category's real skills as a second row of chips (#svc-skill-chips)
-// instead of filtering directly, since a category is several real skill
-// values at once (e.g. Repairs & Installations is 12 of them) and the
-// provider-search endpoint filters on exactly one skill= at a time. "All
-// Services" collapses the skill row and clears any active filter.
+// Top-level category chips (#svc-cat-chips) -- picking one shows only the
+// providers with a skill in that category (GET /providers?category=) and
+// reveals that category's skills as a second row of chips (#svc-skill-chips)
+// to narrow further. "All Services" collapses the skill row and clears any
+// active filter.
 export function selectSvcCategory(el, category) {
   document.querySelectorAll('#svc-cat-chips .fc').forEach(f => f.classList.remove('on'));
   el.classList.add('on');
@@ -514,13 +523,18 @@ export function selectSvcCategory(el, category) {
     skillWrap.style.display = 'none';
     skillWrap.innerHTML = '';
     SVC_BOOK_FILTERS.skill = '';
+    SVC_BOOK_FILTERS.category = '';
     loadBookProviders();
     return;
   }
   const group = skillsByCategory().find(g => g.category === category);
-  skillWrap.innerHTML = (group ? group.skills : [])
-    .map(s => `<div class="fc" onclick="filterSvcs(this,'${s.value}')">${s.icon} ${s.label}</div>`).join('');
+  skillWrap.innerHTML = '<div class="fc on" onclick="filterSvcs(this,\'\')">All ' + escapeHtml(category) + '</div>'
+    + (group ? group.skills : [])
+      .map(s => `<div class="fc" onclick="filterSvcs(this,'${s.value}')">${s.icon} ${s.label}</div>`).join('');
   skillWrap.style.display = '';
+  SVC_BOOK_FILTERS.category = category;
+  SVC_BOOK_FILTERS.skill = '';
+  loadBookProviders();
 }
 
 // Second-row skill chips -- a real skill value straight from
@@ -592,6 +606,21 @@ let _rqAutocompleteInited = false;
 // tests/no-fake-payment-flow.test.js both regex-match that literal text
 // (`/export\s+function\s+bookProvider\s*\(/`), which an `async` keyword
 // inserted between export and function would silently break.
+// The picked service's photos and description under the picker, so a
+// customer sees what they're booking at that price.
+let _rqItems = [];
+function showServiceItemPreview() {
+  const box = document.getElementById('svcrq-item-preview');
+  const sel = document.getElementById('svcrq-item');
+  if (!box || !sel) return;
+  const it = _rqItems.find(x => String(x.id) === sel.value);
+  const photos = it && Array.isArray(it.photos) ? it.photos.map(u => safeAssetUrl(u)).filter(Boolean).slice(0, 4) : [];
+  if (!it || (!photos.length && !it.description)) { box.style.display = 'none'; box.innerHTML = ''; return; }
+  box.innerHTML = (photos.length ? `<div class="svc-item-photos">${photos.map(u => `<img alt="" loading="lazy" src="${escapeHtml(cloudinarySized(u, 'c_fill,w_200,h_150,q_auto,f_auto'))}">`).join('')}</div>` : '')
+    + (it.description ? `<div class="svc-item-desc">${escapeHtml(it.description)}</div>` : '');
+  box.style.display = '';
+}
+
 async function loadServiceItemPickerForProvider(providerId) {
   const itemWrap = document.getElementById('svcrq-item-wrap');
   const catWrap = document.getElementById('svcrq-category-wrap');
@@ -599,19 +628,29 @@ async function loadServiceItemPickerForProvider(providerId) {
   itemWrap.style.display = 'none';
   catWrap.style.display = '';
   itemSel.innerHTML = '';
+  _rqItems = [];
+  const preview = document.getElementById('svcrq-item-preview');
+  if (preview) { preview.style.display = 'none'; preview.innerHTML = ''; }
   try {
     const res = await fetch('/api/services/market/providers/' + providerId);
-    if (!res.ok) return;
+    if (!res.ok) throw new Error('Provider request failed (' + res.status + ')');
     const fresh = await res.json();
     const items = fresh.items || [];
     if (items.length) {
       itemSel.innerHTML = items.map(it =>
         `<option value="${it.id}">${escapeHtml(it.name)} — KES ${Number(it.price).toLocaleString()}/${escapeHtml(it.rate_unit)}</option>`
       ).join('');
+      _rqItems = items;
+      itemSel.onchange = showServiceItemPreview;
+      showServiceItemPreview();
       itemWrap.style.display = '';
       catWrap.style.display = 'none';
     }
-  } catch (err) { console.error('Failed to load provider items:', err); }
+  } catch (err) {
+    // The form still works by category; say why the priced list is missing.
+    console.error('Failed to load provider items:', err);
+    T('We couldn\u2019t load this provider\u2019s services and prices. You can still request the job by category.');
+  }
 }
 
 export function bookProvider(p) {
@@ -628,7 +667,7 @@ export function bookProvider(p) {
 
   document.getElementById('svcrq-avatar').innerHTML = avatarHtml(p.name || '?', p.avatar_url);
   document.getElementById('svcrq-provider-name').textContent = p.name;
-  document.getElementById('svcrq-provider-meta').textContent = (p.location ? p.location + ' · ' : '') + 'From KES ' + Number(p.hourly_rate || 0).toLocaleString() + '/hr';
+  document.getElementById('svcrq-provider-meta').textContent = (p.location ? p.location + ' · ' : '') + providerPriceText(p);
 
   const skills = Array.isArray(p.skills) ? p.skills : [];
   const catSel = document.getElementById('svcrq-category');
@@ -978,8 +1017,8 @@ export async function loadMyServiceBookings() {
   el.innerHTML = '<div style="text-align:center;padding:40px;color:var(--stone);">Loading…</div>';
   try {
     var res = await fetch('/api/services/market/bookings', { headers: { Authorization: 'Bearer ' + localStorage.getItem('omari_token') } });
-    var rows = res.ok ? await res.json() : [];
-    renderMyServiceBookings(rows);
+    if (!res.ok) throw new Error('Service bookings request failed (' + res.status + ')');
+    renderMyServiceBookings(await res.json());
   } catch (err) {
     console.error('Failed to load service bookings:', err);
     el.innerHTML = '<div style="text-align:center;padding:40px;color:var(--stone);">Unable to load your bookings — check your connection.</div>';
@@ -1304,11 +1343,17 @@ export async function openTracking(bookingId) {
     // response would overwrite the map/status/provider card the customer is
     // currently looking at with the wrong booking's data. Same guard shape
     // as the live-socket handlers just below use for the same reason.
-    if (res.ok && _trackingBookingId === bookingId) {
+    if (_trackingBookingId !== bookingId) return;
+    if (res.ok) {
       applyTrackStatus({ bookingId: bookingId, status: b.status, provider: b.provider });
       initTrackMap(b);
+    } else {
+      T(b.error && res.status < 500 ? b.error : 'We couldn\u2019t load this booking\u2019s live status. Close this and try again.');
     }
-  } catch (err) { console.error('Failed to load booking for tracking:', err); }
+  } catch (err) {
+    console.error('Failed to load booking for tracking:', err);
+    if (_trackingBookingId === bookingId) T('We couldn\u2019t load this booking\u2019s live status. Check your connection and try again.');
+  }
 }
 
 export function closeTracking() {
@@ -1389,7 +1434,7 @@ export function stopProviderLocationSharing() {
 // to the call to this function.
 export function resetServicesMarketplaceCaches(){
   PROV_FILTERS = { q: '', skill: '', top_pro: false };
-  SVC_BOOK_FILTERS = { skill: '' };
+  SVC_BOOK_FILTERS = { skill: '', category: '' };
   _rqProvider = null;
   _rqBookingId = null;
   _rqQuotedAmount = null;
