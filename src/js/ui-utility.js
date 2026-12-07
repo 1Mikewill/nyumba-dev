@@ -128,6 +128,8 @@ import {
 } from './ui-primitives.js';
 import { escapeHtml, safeAssetUrl } from './rendering.js';
 import { SITE_HOST, SITE_URL } from '../../shared/site.js';
+import { listingShareUrl } from '../../shared/share-photos.js';
+import { canShareFiles, downloadSharePhotos, preparePhotoFiles, sharePhotoSources, sharePhotosNative } from './share-photos.js';
 
 // ═══ CURRENCY SWITCHER (top-right nav dropdown, Diaspora) ═══
 // KES is the canonical currency everywhere in PROPS/rendered markup; other
@@ -201,7 +203,7 @@ var AD_COPY={
   },
   diaspora:function(p,ag){
     var usd=p.raw?'(approx. USD '+Math.round(p.raw/130).toLocaleString()+')':'';
-    return '🇰🇪 *Investing in Kenya from Abroad?*\n\n*'+p.n+'*\n📍 '+p.l+'\n💰 '+p.p+(p.s||'')+' '+usd+'\n\n🏠 '+(p.beds?p.beds+' Bed · ':'')+( p.baths?p.baths+' Bath · ':'')+p.sz+'\n\n✅ Verified listing · Title deed confirmed\n📹 Virtual tour available — explore remotely\n📅 Live video call with agent available\n💳 USD/GBP/SWIFT payments accepted\n📜 Legal escrow & conveyancing support\n\n👤 *Agent:* '+ag.n+'\n📞 '+(ag.phone||'+254 797 330 662')+'\n\n🔗 '+APP_URL+'/listing\n\n_OMARI — Trusted by the Kenyan Diaspora_';
+    return '🇰🇪 *Investing in Kenya from Abroad?*\n\n*'+p.n+'*\n📍 '+p.l+'\n💰 '+p.p+(p.s||'')+' '+usd+'\n\n🏠 '+(p.beds?p.beds+' Bed · ':'')+( p.baths?p.baths+' Bath · ':'')+p.sz+'\n\n📹 Ask the agent for a video walkthrough\n✈️ OMARI diaspora tools (USD/GBP payments, live video viewings): coming soon\n\n👤 *Agent:* '+ag.n+'\n📞 '+(ag.phone||'+254 797 330 662')+'\n\n🔗 '+APP_URL+'/listing\n\n_OMARI · '+SITE_HOST+'_';
   }
 };
 
@@ -212,18 +214,18 @@ var REAL_AD_COPY={
   short:function(row){
     var priceLabel='KES '+Number(row.price).toLocaleString()+(row.type==='rent'?'/mo':row.type==='stay'?'/night':'');
     var specs=(row.bedrooms?'🛏 '+row.bedrooms+' Beds   ':'')+(row.bathrooms?'🚿 '+row.bathrooms+' Baths   ':'')+(row.size?'📐 '+row.size:'');
-    return '🏠 *'+row.title+'*\n📍 '+(row.town||row.area||'')+', '+row.county+'\n💰 '+priceLabel+'\n'+specs+'\n\n👤 '+(row.agent_name||'OMARI Agent')+' · '+(row.agent_phone||'')+'\n🔗 '+APP_URL+'\n\n_OMARI — Kenya\'s Trusted Real Estate Platform_';
+    return '🏠 *'+row.title+'*\n📍 '+(row.town||row.area||'')+', '+row.county+'\n💰 '+priceLabel+'\n'+specs+'\n\n👤 '+(row.agent_name||'OMARI Agent')+' · '+(row.agent_phone||'')+'\n🔗 '+listingShareUrl(row.id)+'\n\n_OMARI — Kenya\'s Trusted Real Estate Platform_';
   },
   full:function(row){
     var priceLabel='KES '+Number(row.price).toLocaleString()+(row.type==='rent'?'/mo':row.type==='stay'?'/night':'');
     var typeLabel=row.type==='rent'?'RENT':row.type==='stay'?'BNB & STAY':'SALE';
     var feats=Array.isArray(row.features)?row.features:[];
     var body=feats.length ? feats.slice(0,6).map(function(f){return '✓ '+f;}).join('\n') : (row.description||'');
-    return '🏠 *PROPERTY FOR '+typeLabel+' — '+((row.town||row.area||'')+', '+row.county).toUpperCase()+'*\n\n*'+row.title+'*\n📍 '+(row.town||row.area||'')+', '+row.county+'\n💰 *'+priceLabel+'*\n\n'+(row.bedrooms?'🛏 '+row.bedrooms+' Bedrooms\n':'')+(row.bathrooms?'🚿 '+row.bathrooms+' Bathrooms\n':'')+(row.size?'📐 Size: '+row.size+'\n':'')+'\n✨ *Details:*\n'+body+'\n\n'+(row.verification_tier==='verified'?'✅ Verified Listing\n\n':'')+'👤 *Agent:* '+(row.agent_name||'OMARI Agent')+'\n📞 '+(row.agent_phone||'')+'\n\n🔗 '+APP_URL+'\n\n_OMARI · '+SITE_HOST+' · M-Pesa Accepted_';
+    return '🏠 *PROPERTY FOR '+typeLabel+' — '+((row.town||row.area||'')+', '+row.county).toUpperCase()+'*\n\n*'+row.title+'*\n📍 '+(row.town||row.area||'')+', '+row.county+'\n💰 *'+priceLabel+'*\n\n'+(row.bedrooms?'🛏 '+row.bedrooms+' Bedrooms\n':'')+(row.bathrooms?'🚿 '+row.bathrooms+' Bathrooms\n':'')+(row.size?'📐 Size: '+row.size+'\n':'')+'\n✨ *Details:*\n'+body+'\n\n'+(row.verification_tier==='verified'?'✅ Verified Listing\n\n':'')+'👤 *Agent:* '+(row.agent_name||'OMARI Agent')+'\n📞 '+(row.agent_phone||'')+'\n\n🔗 '+listingShareUrl(row.id)+'\n\n_OMARI · '+SITE_HOST+' · M-Pesa Accepted_';
   },
   diaspora:function(row){
     var priceLabel='KES '+Number(row.price).toLocaleString()+(row.type==='rent'?'/mo':row.type==='stay'?'/night':'');
-    return '🇰🇪 *Investing in Kenya from Abroad?*\n\n*'+row.title+'*\n📍 '+(row.town||row.area||'')+', '+row.county+'\n💰 '+priceLabel+'\n\n🏠 '+(row.bedrooms?row.bedrooms+' Bed · ':'')+(row.bathrooms?row.bathrooms+' Bath · ':'')+(row.size||'')+'\n\n'+(row.verification_tier==='verified'?'✅ Verified listing · Ownership document confirmed\n':'')+'📅 Live video call with agent available\n💳 USD/GBP/SWIFT payments accepted\n\n👤 *Agent:* '+(row.agent_name||'OMARI Agent')+'\n📞 '+(row.agent_phone||'')+'\n\n🔗 '+APP_URL+'\n\n_OMARI — Trusted by the Kenyan Diaspora_';
+    return '🇰🇪 *Investing in Kenya from Abroad?*\n\n*'+row.title+'*\n📍 '+(row.town||row.area||'')+', '+row.county+'\n💰 '+priceLabel+'\n\n🏠 '+(row.bedrooms?row.bedrooms+' Bed · ':'')+(row.bathrooms?row.bathrooms+' Bath · ':'')+(row.size||'')+'\n\n'+(row.verification_tier==='verified'?'✅ Verified listing · Ownership document confirmed\n':'')+'📹 Ask the agent for a video walkthrough\n✈️ OMARI diaspora tools (USD/GBP payments, live video viewings): coming soon\n\n👤 *Agent:* '+(row.agent_name||'OMARI Agent')+'\n📞 '+(row.agent_phone||'')+'\n\n🔗 '+listingShareUrl(row.id)+'\n\n_OMARI · '+SITE_HOST+'_';
   }
 };
 
@@ -248,12 +250,14 @@ export function openShareModal(propId){
     document.getElementById('sh-ag-info').textContent=(real.verification_tier==='verified'?'✓ OMARI Verified · ':'')+(real.agent_phone||'');
     document.querySelectorAll('.stab').forEach(function(t){t.classList.remove('on');});
     var rfirstTab=document.querySelector('.stab');if(rfirstTab)rfirstTab.classList.add('on');
+    renderSharePhotos(real);
     updateShareCopy();
     OM2('m-share');
     return;
   }
   _shareIsReal=false;
   var p=getDemoProperties()[propId];if(!p)return;
+  renderSharePhotos(null);
   var ag=getDemoAgents()[p.ag];if(!ag)return;
   _sharePropId=propId; _shareTab='short';
   // Preview card
@@ -275,6 +279,37 @@ export function openShareModal(propId){
   var firstTab=document.querySelector('.stab');if(firstTab)firstTab.classList.add('on');
   updateShareCopy();
   OM2('m-share');
+}
+
+// The photos that go out with a share: a thumbnail strip under the preview
+// card, and the download starts now so they're ready the moment someone taps
+// WhatsApp or Instagram (see src/js/share-photos.js for why). The WhatsApp
+// button's subtitle says what it will actually send on this device.
+function renderSharePhotos(row){
+  var strip=document.getElementById('sh-photos');
+  var waSub=document.getElementById('sh-wa-sub');
+  var saveBtn=document.getElementById('sh-save-photos');
+  var urls=row?sharePhotoSources(row):[];
+  var native=!!row&&urls.length>0&&canShareFiles();
+  if(waSub) waSub.textContent=native?'Photos + details, via your share menu':'Direct message or status';
+  if(saveBtn) saveBtn.style.display=urls.length?'':'none';
+  var nativeBtn=document.getElementById('sh-native-btn');
+  if(nativeBtn) nativeBtn.style.display=native?'':'none';
+  if(!strip) return;
+  if(!urls.length){ strip.style.display='none'; strip.innerHTML=''; return; }
+  strip.style.display='';
+  strip.innerHTML='<div class="sh-photos-row">'+urls.map(function(u,i){
+    return '<div class="sh-photo" style="background-image:url(\''+escapeHtml(u)+'\')" role="img" aria-label="Photo '+(i+1)+'"></div>';
+  }).join('')+'</div><div class="sh-photos-note">📷 '+urls.length+' photo'+(urls.length===1?'':'s')+' go'+(urls.length===1?'es':'')+' with your share</div>';
+  preparePhotoFiles(row);
+}
+
+function currentShareRow(){
+  return _shareIsReal ? getPropertyCache()[_sharePropId] : null;
+}
+
+function currentShareLink(){
+  return _shareIsReal ? listingShareUrl(_sharePropId) : APP_URL;
 }
 
 export function setShareTab(el,tab){
@@ -306,36 +341,76 @@ export function copyShareText(){
 }
 
 export function copyPropertyLink(){
-  var link=APP_URL+'/listing/'+_sharePropId;
+  var link=currentShareLink();
   if(navigator.clipboard){navigator.clipboard.writeText(link).then(function(){T('Link copied ✓');});}
   else{T('Copy: '+link);}
   CM('m-share');
 }
 
-export function shareToWhatsApp(){
+// On a device that can share files, WhatsApp gets the listing photos plus the
+// ad text through the share sheet (wa.me links can only carry text). Anywhere
+// else it opens wa.me with the text, whose listing link previews with the
+// listing's photos.
+export async function shareToWhatsApp(){
   updateShareCopy();
   var text=document.getElementById('sh-copy').value;
+  var real=currentShareRow();
+  if(real&&sharePhotoSources(real).length&&canShareFiles()){
+    var outcome=await sharePhotosNative(real,text);
+    if(outcome==='shared'||outcome==='cancelled') return;
+    if(outcome==='retry'){ T('Photos are ready. Tap WhatsApp again to send them.'); return; }
+  }
   window.open('https://wa.me/?text='+encodeURIComponent(text),'_blank');
-  T('Opening WhatsApp…');
+  T(real?'Opening WhatsApp. The listing link shows its photos in the chat.':'Opening WhatsApp…');
+}
+
+// The share sheet on its own, for any app on the phone (Telegram, email,
+// Messages...). Shown only where the device can share files.
+export async function shareWithPhotos(){
+  var real=currentShareRow(); if(!real) return;
+  updateShareCopy();
+  var outcome=await sharePhotosNative(real,document.getElementById('sh-copy').value);
+  if(outcome==='retry') T('Photos are ready. Tap again to share them.');
+  else if(outcome==='no-photos') T('This listing has no photos to share yet.');
+  else if(outcome==='unsupported'||outcome==='failed') T('This device can\'t share photos directly. Use Save Photos and attach them.');
+}
+
+export async function saveSharePhotos(){
+  var real=currentShareRow(); if(!real) return;
+  T('Saving photos…');
+  var saved=await downloadSharePhotos(real);
+  T(saved?saved+' photo'+(saved===1?'':'s')+' saved. Attach them to your post or message.':'Couldn\'t download the photos. Try again in a moment.');
 }
 export function shareToFacebook(){
-  var link=encodeURIComponent(APP_URL+'/listing/'+_sharePropId);
+  var link=encodeURIComponent(currentShareLink());
   window.open('https://www.facebook.com/sharer/sharer.php?u='+link,'_blank','width=600,height=500');
   T('Opening Facebook share…');
 }
-export function shareToInstagram(){
+// Instagram posts are photos, so the caption goes to the clipboard and the
+// photos go through the share sheet (pick Instagram there) or, where a device
+// can't share files, are saved for posting from the Instagram app.
+export async function shareToInstagram(){
   updateShareCopy();
   var text=document.getElementById('sh-copy').value;
-  if(navigator.clipboard){
-    navigator.clipboard.writeText(text).then(function(){T('Caption copied — open Instagram and paste ✓');});
-  } else { T('Copy the ad text above and paste into Instagram'); }
+  var real=currentShareRow();
+  if(navigator.clipboard){ try{ await navigator.clipboard.writeText(text); }catch(_){ /* caption stays in the box above */ } }
+  if(real&&sharePhotoSources(real).length){
+    if(canShareFiles()){
+      var outcome=await sharePhotosNative(real,text);
+      if(outcome==='shared'||outcome==='cancelled'){ T('Caption copied. Paste it into your Instagram post.'); return; }
+      if(outcome==='retry'){ T('Photos are ready. Tap Instagram again.'); return; }
+    }
+    var saved=await downloadSharePhotos(real);
+    if(saved){ T('Caption copied and '+saved+' photo'+(saved===1?'':'s')+' saved. Post them from Instagram.'); return; }
+  }
+  T(navigator.clipboard?'Caption copied — open Instagram and paste ✓':'Copy the ad text above and paste into Instagram');
   CM('m-share');
 }
 export function shareToX(){
   var tweet;
   if(_shareIsReal){
     var real=getPropertyCache()[_sharePropId];if(!real)return;
-    tweet='🏠 '+real.title+' — '+(real.town||real.area||'')+', '+real.county+'\n💰 KES '+Number(real.price).toLocaleString()+(real.type==='rent'?'/mo':real.type==='stay'?'/night':'')+'\n'+(real.bedrooms?'🛏 '+real.bedrooms+' ':'')+(real.bathrooms?'🚿 '+real.bathrooms+' ':'')+(real.size||'')+'\n\nListed on OMARI '+APP_URL+' #KenyaRealEstate #NairobiHomes #KenyaProperty';
+    tweet='🏠 '+real.title+' — '+(real.town||real.area||'')+', '+real.county+'\n💰 KES '+Number(real.price).toLocaleString()+(real.type==='rent'?'/mo':real.type==='stay'?'/night':'')+'\n'+(real.bedrooms?'🛏 '+real.bedrooms+' ':'')+(real.bathrooms?'🚿 '+real.bathrooms+' ':'')+(real.size||'')+'\n\nListed on OMARI '+listingShareUrl(_sharePropId)+' #KenyaRealEstate #NairobiHomes #KenyaProperty';
   } else {
     var p=getDemoProperties()[_sharePropId];if(!p)return;
     tweet='🏠 '+p.n+' — '+p.l+'\n💰 '+p.p+(p.s||'')+'\n'+(p.beds?'🛏 '+p.beds+' ':('' ))+(p.baths?'🚿 '+p.baths+' ':'')+p.sz+'\n\nListed on OMARI '+APP_URL+' #KenyaRealEstate #NairobiHomes #KenyaProperty';
@@ -347,7 +422,7 @@ export function shareToSMS(){
   var sms;
   if(_shareIsReal){
     var real=getPropertyCache()[_sharePropId];if(!real)return;
-    sms=real.title+' - '+(real.town||real.area||'')+', '+real.county+' - KES '+Number(real.price).toLocaleString()+(real.type==='rent'?'/mo':real.type==='stay'?'/night':'')+'. Contact '+(real.agent_name||'OMARI')+': '+(real.agent_phone||'')+'. OMARI: '+APP_URL;
+    sms=real.title+' - '+(real.town||real.area||'')+', '+real.county+' - KES '+Number(real.price).toLocaleString()+(real.type==='rent'?'/mo':real.type==='stay'?'/night':'')+'. Contact '+(real.agent_name||'OMARI')+': '+(real.agent_phone||'')+'. Photos & details: '+listingShareUrl(_sharePropId);
     window.location.href='sms:?body='+encodeURIComponent(sms);
     T('Opening SMS…');
     return;

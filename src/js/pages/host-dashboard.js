@@ -18,6 +18,7 @@
 // this page reuses those exact ids rather than duplicating that fetch.
 
 import { escapeHtml, avatarHtml } from '../rendering.js';
+import { canShareFiles, preparePhotoFiles, sharePhotoSources, sharePhotosNative } from '../share-photos.js';
 import { T, navigate, unlockBodyScroll, closePortalSidebar, loadNotifications, renderNotifList, showLoadError, balanceLoadFailed } from '../ui-primitives.js';
 import { DEFAULT_STAY_COMMISSION_RATE, STAY_GUEST_SERVICE_FEE_RATE, formatRatePct } from '../../../shared/commission-rates.js';
 import {
@@ -1065,6 +1066,8 @@ export function onHostLinkListingChange() {
   if (!sel) return;
   const listing = HOST_LINK_LISTINGS.find(function(l) { return String(l.id) === sel.value; });
   renderDirectLinkDisplay(listing || null);
+  // Fetch its photos now, so "Share on WhatsApp" can send them on the tap.
+  if (listing && canShareFiles()) preparePhotoFiles(listing);
 }
 window.onHostLinkListingChange = onHostLinkListingChange;
 
@@ -1127,11 +1130,20 @@ export function copyDirectLink() {
 }
 window.copyDirectLink = copyDirectLink;
 
-export function shareDirectLinkWA() {
+// Same photo sharing as the listing share modal (src/js/share-photos.js): on
+// a device that can share files the stay's photos go with the link through
+// the share sheet; elsewhere wa.me carries the link, which previews with the
+// stay's photos.
+export async function shareDirectLinkWA() {
   const listing = selectedLinkListing();
   if (!listing || !listing.direct_booking_link) { T('Configure this listing for stays first to get its link'); return; }
-  const text = encodeURIComponent('Book my stay directly at ' + listing.direct_booking_link + ' — M-Pesa accepted, instant confirmation');
-  window.open('https://wa.me/?text=' + text, '_blank');
+  const message = 'Book my stay directly at ' + listing.direct_booking_link + ' — M-Pesa accepted, instant confirmation';
+  if (sharePhotoSources(listing).length && canShareFiles()) {
+    const outcome = await sharePhotosNative(listing, message);
+    if (outcome === 'shared' || outcome === 'cancelled') return;
+    if (outcome === 'retry') { T('Photos are ready. Tap again to send them.'); return; }
+  }
+  window.open('https://wa.me/?text=' + encodeURIComponent(message), '_blank');
 }
 
 // Host Dashboard bell dropdown (WI-42) -- same NOTIFS/loadNotifications()/

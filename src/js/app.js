@@ -328,7 +328,7 @@ import { dealDisplay } from './stay-deals.js';
 // against window -- the window.X lines for these stay where they were.
 import {
   openShareModal, setShareTab, updateShareCopy, copyShareText, copyPropertyLink,
-  shareToWhatsApp, shareToFacebook, shareToInstagram, shareToX, shareToSMS,
+  shareToWhatsApp, shareToFacebook, shareToInstagram, shareToX, shareToSMS, shareWithPhotos, saveSharePhotos,
   applyCurrencyToPrices, toggleCurrencyMenu, setCurrency,
   openAbout, openPrivacyPolicy, openTermsOfService, openSocialComingSoon,
   initSearchOverlay,
@@ -4653,6 +4653,8 @@ window.updateShareCopy=updateShareCopy;
 window.copyShareText=copyShareText;
 window.copyPropertyLink=copyPropertyLink;
 window.shareToWhatsApp=shareToWhatsApp;
+window.shareWithPhotos=shareWithPhotos;
+window.saveSharePhotos=saveSharePhotos;
 window.shareToFacebook=shareToFacebook;
 window.shareToInstagram=shareToInstagram;
 window.shareToX=shareToX;
