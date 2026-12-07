@@ -10,6 +10,7 @@ import { isValidKenyanPhone } from '../phone.js';
 import { releaseEntriesForSource, postLedgerTransaction } from '../ledger.js';
 import { reportError } from '../errors.js';
 import { csvRow, sendCsv } from '../csv.js';
+import { normalizeProviderStartingPrice } from '../../shared/provider-pricing.js';
 
 const router = Router();
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -33,6 +34,28 @@ const SERVICE_CATEGORIES = [
   { id: 'pool',        icon: '🏊', name: 'Pool Maintenance',   desc: 'Cleaning, chemicals, pump service',      rate_min: 1800, rate_max: 4000,  deposit_amount: 200 },
   { id: 'moving',      icon: '🚛', name: 'Moving & Removals',  desc: 'Packing, transport, unpacking',          rate_min: 3000, rate_max: 12000, deposit_amount: 300 },
 ];
+
+// A provider's skills use the profile picker's values (service-skills.js),
+// which name three categories differently from SERVICE_CATEGORIES above.
+const SKILL_TO_CATEGORY = { pest_control: 'pest', security_cctv: 'security', pool_maintenance: 'pool' };
+
+// The typical price range for a provider's first skill that has one, shown
+// on their card only when they haven't set a starting price of their own.
+// Skills typed at sign-up are free text ("Pest Control"), so they're
+// normalized to the picker's snake_case form before matching.
+export function priceHintForSkills(skills) {
+  const list = Array.isArray(skills) ? skills : [];
+  for (const raw of list) {
+    const key = String(raw || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
+    const category = SERVICE_CATEGORIES.find(c => c.id === (SKILL_TO_CATEGORY[key] || key));
+    if (category) return { category: category.id, min: category.rate_min, max: category.rate_max };
+  }
+  return null;
+}
+
+function withPriceHint(provider) {
+  return { ...provider, price_hint: priceHintForSkills(provider.skills) };
+}
 const DEFAULT_DEPOSIT_AMOUNT = 200; // a category not in the list above (shouldn't happen from the real UI) still gets a real, if generic, filter fee
 
 // Provider-services (catalog item) photos are public marketplace images --
@@ -177,7 +200,7 @@ router.get('/providers', async (req, res) => {
     // fixed: whereLike() only ever worked under this project's earlier SQLite
     // mode, where a json column silently degrades to text).
     if (skill) query = query.whereRaw('sp.skills::text ilike ?', [`%${skill}%`]);
-    res.json(await query);
+    res.json((await query).map(withPriceHint));
   } catch (err) { reportError(err, { route: 'GET /api/services/market/providers', userId: req.user?.id }); res.status(500).json({ error: err.message }); }
 });
 
@@ -243,17 +266,19 @@ router.get('/providers/:id', async (req, res) => {
     // busy only, never which job -- the customer side just needs to know the
     // provider can't take a booking right now.
     const busy = !!(await activeJobQuery(db, provider.id).first('id'));
-    res.json({ ...provider, busy, recent_reviews, items });
+    res.json({ ...withPriceHint(provider), busy, recent_reviews, items });
   } catch (err) { reportError(err, { route: 'GET /api/services/market/providers/:id', userId: req.user?.id }); res.status(500).json({ error: err.message }); }
 });
 
 // POST /api/services/market/providers — register as service provider
 router.post('/providers', requireAuth, async (req, res) => {
   try {
-    const { name, phone, skills, location, hourly_rate, bio } = req.body;
+    const { name, phone, skills, location, bio } = req.body;
     if (!name || !phone || !skills) {
       return res.status(400).json({ error: 'name, phone, and skills required' });
     }
+    const pricing = normalizeProviderStartingPrice(req.body.starting_price, req.body.price_unit);
+    if (pricing.error) return res.status(400).json({ error: pricing.error });
     // This phone is what the real Contact-a-provider WhatsApp/Call/SMS links
     // get built from -- required, so it also has to actually be a phone.
     if (!isValidKenyanPhone(phone)) {
@@ -264,7 +289,7 @@ router.post('/providers', requireAuth, async (req, res) => {
     const [{ id }] = await db('service_providers').insert({
       user_id: req.user.id, name, phone,
       skills: JSON.stringify(Array.isArray(skills) ? skills : [skills]),
-      location, hourly_rate, bio,
+      location, bio, starting_price: pricing.starting_price, price_unit: pricing.price_unit,
     }).returning('id');
     res.status(201).json({ id, message: 'Provider profile created — pending verification' });
   } catch (err) { reportError(err, { route: 'POST /api/services/market/providers', userId: req.user.id }); res.status(500).json({ error: err.message }); }
@@ -278,9 +303,25 @@ router.put('/providers/:id', requireAuth, async (req, res) => {
     if (provider.user_id !== req.user.id && req.user.role !== 'admin') {
       return res.status(403).json({ error: 'Not your profile' });
     }
-    const allowed = ['bio','hourly_rate','location','available','skills'];
+    const allowed = ['bio','location','available','skills'];
     const update = {};
     allowed.forEach(k => { if (req.body[k] !== undefined) update[k] = req.body[k]; });
+    // Starting price and unit are validated together. Sending starting_price
+    // as null or '' clears it, so the card goes back to "Quote after viewing".
+    // An old dashboard bundle that still sends hourly_rate updates the
+    // starting price per hour instead of a column nothing displays any more.
+    if (req.body.starting_price !== undefined || req.body.price_unit !== undefined) {
+      const pricing = normalizeProviderStartingPrice(
+        req.body.starting_price !== undefined ? req.body.starting_price : provider.starting_price,
+        req.body.price_unit !== undefined ? req.body.price_unit : provider.price_unit,
+      );
+      if (pricing.error) return res.status(400).json({ error: pricing.error });
+      Object.assign(update, pricing);
+    } else if (req.body.hourly_rate !== undefined) {
+      const pricing = normalizeProviderStartingPrice(req.body.hourly_rate, 'hour');
+      if (pricing.error) return res.status(400).json({ error: pricing.error });
+      Object.assign(update, pricing);
+    }
     // sp.skills is a json column -- pg needs it pre-serialized, same as the
     // POST route above; nothing called this with an array until now, so this
     // 500 (invalid input syntax for type json) went undetected until then.

@@ -543,7 +543,8 @@ export async function handleSignUp(){
   var license=document.getElementById('su-license')?.value.trim();
   var agency=document.getElementById('su-agency')?.value.trim();
   var skills=document.getElementById('su-skills')?.value.trim().split(',').map(function(s){ return s.trim(); }).filter(Boolean);
-  var hourly_rate=parseFloat(document.getElementById('su-hourly-rate')?.value||0);
+  var startPrice=(document.getElementById('su-start-price')?.value||'').trim();
+  var priceUnit=document.getElementById('su-price-unit')?.value||'job';
   var location=document.getElementById('su-location')?.value.trim();
   var agentCounty=document.getElementById('su-agent-county')?.value;
   var password=document.getElementById('su-password')?.value;
@@ -557,7 +558,8 @@ export async function handleSignUp(){
     var body={ name, email, phone, role, license_number:license, agency_name:agency, password, terms_accepted:true };
     if(role==='provider'){
       body.skills=skills;
-      body.hourly_rate=hourly_rate;
+      // Optional -- blank means the provider quotes after seeing the job.
+      if(startPrice){ body.starting_price=Number(startPrice); body.price_unit=priceUnit; }
       body.location=location;
     }
     if(role==='agent' && agentCounty){
