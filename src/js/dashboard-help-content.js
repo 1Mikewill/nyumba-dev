@@ -12,7 +12,7 @@
 // Only describe what a button really does. A button that is still a
 // placeholder is left out rather than explained as if it worked.
 
-import { MIN_STAY_DEPOSIT_PERCENT, STAY_FULL_PAYMENT_WITHIN_DAYS } from '../../shared/stay-pricing.js';
+import { MIN_STAY_DEPOSIT_PERCENT } from '../../shared/stay-pricing.js';
 
 export const DASHBOARD_HELP = {
   landlord: {
@@ -232,7 +232,7 @@ export const DASHBOARD_HELP = {
         items: [
           ['Full payment', 'Guests pay everything when they book.'],
           ['A deposit', `Guests pay part now (as little as ${MIN_STAY_DEPOSIT_PERCENT}%) and the rest by check-in. Our advice, beside the choices, says which suits your stays.`],
-          [`Stays starting within ${STAY_FULL_PAYMENT_WITHIN_DAYS} days`, 'Always paid in full, whatever you choose.'],
+          ['Every booking', 'Your choice applies to every booking, however soon the stay starts.'],
         ],
       },
       balance: {
