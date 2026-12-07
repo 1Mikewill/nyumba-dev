@@ -300,6 +300,9 @@ router.put('/:id', requireAuth, async (req, res) => {
     if (row.agent_id !== req.user.id && !isAdmin) {
       return res.status(403).json({ error: 'Not your listing' });
     }
+    if (row.status === 'archived' && !isAdmin) {
+      return res.status(409).json({ error: 'This unit type is archived — restore it first' });
+    }
     const allowed = ['title','price','description','features','photos','cover_photo','deposit_amount',
       'property_id','unit_type','unit_count'];
     if (isAdmin) allowed.push('status');
@@ -324,8 +327,8 @@ router.post('/:id/photos', requireAuth, upload.array('photos', 20), async (req, 
     if (listing.agent_id !== req.user.id && req.user.role !== 'admin') {
       return res.status(403).json({ error: 'Not your listing' });
     }
-    if (listing.status === 'draft') {
-      return res.status(409).json({ error: 'Private photo uploads are not available yet' });
+    if (listing.status === 'archived') {
+      return res.status(409).json({ error: 'This unit type is archived — restore it first' });
     }
     if (!req.files || !req.files.length) return res.status(400).json({ error: 'No photos provided' });
 

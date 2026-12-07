@@ -4,12 +4,26 @@
 // /api/listings. Every existing listings-ownership test keeps covering the
 // standalone-listing path unchanged; this file is specifically the new,
 // grouped path.
-import { describe, it, expect, beforeAll, beforeEach } from 'vitest';
+import { describe, it, expect, beforeAll, beforeEach, vi } from 'vitest';
 import request from 'supertest';
 import { app } from './helpers/app.js';
 import { ensureTestSchema, truncateAll, db } from './helpers/db.js';
 import { makeAuthedUser } from './helpers/auth.js';
 import { landlordBillableUnits } from '../server/billing.js';
+
+// Cloudinary is replaced with a stub (same shape as profile-photos.test.js's):
+// no real uploads happen in tests, and the listings photo route only ever
+// reads secure_url off the result.
+vi.mock('cloudinary', () => ({
+  v2: {
+    config: () => {},
+    uploader: {
+      upload_stream: (_opts, cb) => ({
+        end: () => cb(null, { secure_url: 'https://res.cloudinary.com/demo/image/upload/omari/listings/photo.jpg' }),
+      }),
+    },
+  },
+}));
 
 beforeAll(async () => { await ensureTestSchema(); });
 beforeEach(async () => { await truncateAll(); });
@@ -216,10 +230,30 @@ describe('POST /api/listings with property_id -- grouping a unit type under a bu
     const adminChange = await request(app).patch(`/api/admin/listings/${created.body.id}/status`)
       .set('Authorization', `Bearer ${admin.token}`).send({ status: 'live' });
     expect(adminChange.status).toBe(409);
+    // A private draft is still only visible to its owner, but photos are a
+    // real part of "editing" a unit type before it's ever submitted -- the
+    // 404 above already keeps them from the public either way.
     const upload = await request(app).post(`/api/listings/${created.body.id}/photos`)
       .set('Authorization', `Bearer ${owner.token}`)
-      .attach('photos', Buffer.from('not uploaded'), 'private.jpg');
+      .attach('photos', Buffer.from('not a real image'), 'private.jpg');
+    expect(upload.status).toBe(200);
+    expect((await db('listings').where({ id: created.body.id }).first()).photos[0]).toContain('res.cloudinary.com');
+  });
+
+  it('blocks photo uploads and edits to an archived unit type until it is restored', async () => {
+    const owner = await makeAuthedUser({ role: 'landlord' });
+    const propertyId = await makeProperty(owner.user.id, { status: 'live' });
+    const listingId = await makeListing(owner.user.id, { property_id: propertyId, status: 'live' });
+    await request(app).post(`/api/listings/${listingId}/archive`).set('Authorization', `Bearer ${owner.token}`);
+
+    const upload = await request(app).post(`/api/listings/${listingId}/photos`)
+      .set('Authorization', `Bearer ${owner.token}`)
+      .attach('photos', Buffer.from('not a real image'), 'photo.jpg');
     expect(upload.status).toBe(409);
+
+    const edit = await request(app).put(`/api/listings/${listingId}`)
+      .set('Authorization', `Bearer ${owner.token}`).send({ price: 9000 });
+    expect(edit.status).toBe(409);
   });
 
   it('does not expose a private unit through moderation duplicate flags', async () => {
@@ -284,6 +318,45 @@ describe('POST /api/listings with property_id -- grouping a unit type under a bu
     expect((await post(owner, 'submit')).status).toBe(200);
     expect(await landlordBillableUnits(db, owner.user.id)).toBe(2);
     expect((await db('listings').where({ id: listingId }).first()).status).toBe('pending');
+  });
+
+  it('archives a property and cascades to its unit types, preserving tenant and rent records', async () => {
+    const owner = await makeAuthedUser({ role: 'landlord' });
+    const other = await makeAuthedUser({ role: 'landlord' });
+    const propertyId = await makeProperty(owner.user.id, { status: 'live' });
+    const listingId = await makeListing(owner.user.id, { property_id: propertyId, status: 'live', unit_count: 2 });
+    const [{ id: tenantId }] = await db('tenants').insert({
+      landlord_id: owner.user.id, listing_id: listingId, name: 'Test Tenant', phone: '0700000001', monthly_rent: 8000,
+    }).returning('id');
+    expect(await landlordBillableUnits(db, owner.user.id)).toBe(2);
+
+    expect((await request(app).post(`/api/properties/${propertyId}/archive`)
+      .set('Authorization', `Bearer ${other.token}`)).status).toBe(403);
+    expect((await request(app).post(`/api/properties/${propertyId}/archive`)
+      .set('Authorization', `Bearer ${owner.token}`)).status).toBe(200);
+    expect((await db('properties').where({ id: propertyId }).first()).status).toBe('archived');
+    expect((await db('listings').where({ id: listingId }).first()).status).toBe('archived');
+    expect(await landlordBillableUnits(db, owner.user.id)).toBe(0);
+    expect((await request(app).get('/api/landlord/tenants').set('Authorization', `Bearer ${owner.token}`)).body
+      .some(row => row.id === tenantId && row.status === 'active')).toBe(true);
+
+    expect((await request(app).post(`/api/properties/${propertyId}/archive`)
+      .set('Authorization', `Bearer ${owner.token}`)).status).toBe(409);
+    expect((await request(app).put(`/api/properties/${propertyId}`)
+      .set('Authorization', `Bearer ${owner.token}`).send({ title: 'New Title' })).status).toBe(409);
+    expect((await request(app).post('/api/listings').set('Authorization', `Bearer ${owner.token}`).send({
+      title: 'New Unit', type: 'rent', county: 'Nairobi', town: 'Westlands', price: 5000, property_id: propertyId,
+    })).status).toBe(409);
+
+    expect((await request(app).post(`/api/properties/${propertyId}/restore`)
+      .set('Authorization', `Bearer ${owner.token}`)).status).toBe(200);
+    expect((await db('properties').where({ id: propertyId }).first()).status).toBe('draft');
+    // Restoring the property doesn't reach back into its already-archived
+    // unit types -- each one is restored individually when the landlord is
+    // ready to relist it.
+    expect((await db('listings').where({ id: listingId }).first()).status).toBe('archived');
+    expect((await request(app).post(`/api/properties/${propertyId}/restore`)
+      .set('Authorization', `Bearer ${owner.token}`)).status).toBe(409);
   });
 
   it('lets the owner add a unit-type listing to their own property', async () => {

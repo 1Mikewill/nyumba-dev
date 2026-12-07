@@ -146,7 +146,8 @@ import {
   ldpOpenThread, ldpCloseMobileThread, ldpSendMsg,
   resetLandlordPortalCaches, getLandlordAIContext, refreshLandlordListings, ldpLoadBalance,
 ldpRefreshActivity, ldpToggleVacantOnly,
-ldpListSavedProperty, ldpAddUnitType, ldpSubmitPrivateUnit, ldpChangeUnitStatus,
+ldpListSavedProperty, ldpAddUnitType, ldpSubmitPrivateUnit, ldpChangeUnitStatus, ldpChangePropertyStatus,
+ldpEditUnit, ldpEditProperty, ldpEditHandlePhotos, ldpSubmitEdit,
 } from './landlord.js';
 
 // Same reasoning as the booking-payment.js/listings.js/auth.js blocks above:
@@ -163,6 +164,11 @@ window.ldpListSavedProperty = ldpListSavedProperty;
 window.ldpAddUnitType = ldpAddUnitType;
 window.ldpSubmitPrivateUnit = ldpSubmitPrivateUnit;
 window.ldpChangeUnitStatus = ldpChangeUnitStatus;
+window.ldpChangePropertyStatus = ldpChangePropertyStatus;
+window.ldpEditUnit = ldpEditUnit;
+window.ldpEditProperty = ldpEditProperty;
+window.ldpEditHandlePhotos = ldpEditHandlePhotos;
+window.ldpSubmitEdit = ldpSubmitEdit;
 window.ldpSubmitTenant = ldpSubmitTenant;
 window.ldpSubmitMaintenance = ldpSubmitMaintenance;
 window.ldpSaveNotificationPreferences = ldpSaveNotificationPreferences;
@@ -3238,7 +3244,6 @@ function abRenderUnitTypes(){
   var emptyMsg = document.getElementById('ab-unit-types-empty');
   if(emptyMsg) emptyMsg.style.display = (isLand || AB_UNIT_TYPES.length) ? 'none' : '';
   var photoField = function(u, label){
-    if(AB_SAVE_PRIVATE_UNITS) return '<div class="fg" style="font-size:12px;color:var(--stone);">Private photo uploads are not available yet.</div>';
     return '<div class="fg"><label class="fl">'+label+'</label>'
       +'<input type="file" accept="image/*" multiple style="display:none;" id="ab-photo-input-'+u.id+'" onchange="abHandlePhotos('+u.id+',this.files)">'
       +'<button class="btn bg" style="font-size:12px;" onclick="document.getElementById(\'ab-photo-input-'+u.id+'\').click()">📷 Choose Photos</button>'

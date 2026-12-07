@@ -104,6 +104,40 @@ router.post('/:id/submit', requireAuth, async (req, res) => {
   } catch (err) { reportError(err, { route: 'POST /api/properties/:id/submit', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
+// Archiving a property archives every one of its unit types along with it --
+// a building that's gone (sold, demolished, taken off the market) can't be
+// left with live or pending listings still pointing at it. Each unit type
+// can still be restored and resubmitted individually later; restoring the
+// property itself only ever returns the property to draft, same granularity
+// as server/routes/listings.js's own restore.
+router.post('/:id/archive', requireAuth, requireRole('landlord'), async (req, res) => {
+  try {
+    const result = await db.transaction(async trx => {
+      const property = await trx('properties').where({ id: req.params.id }).forUpdate().first();
+      if (!property) return { status: 404, error: 'Property not found' };
+      if (property.agent_id !== req.user.id) return { status: 403, error: 'Not your property' };
+      if (property.status === 'archived') return { status: 409, error: 'This property is already archived' };
+      await trx('properties').where({ id: property.id }).update({ status: 'archived', updated_at: new Date() });
+      await trx('listings').where({ property_id: property.id }).whereNot({ status: 'archived' })
+        .update({ status: 'archived', updated_at: new Date() });
+      return { status: 200 };
+    });
+    if (result.status !== 200) return res.status(result.status).json({ error: result.error });
+    res.json({ message: 'Property and its unit types archived', status: 'archived' });
+  } catch (err) { reportError(err, { route: 'POST /api/properties/:id/archive', userId: req.user.id }); res.status(500).json({ error: err.message }); }
+});
+
+router.post('/:id/restore', requireAuth, requireRole('landlord'), async (req, res) => {
+  try {
+    const property = await db('properties').where({ id: req.params.id }).first();
+    if (!property) return res.status(404).json({ error: 'Property not found' });
+    if (property.agent_id !== req.user.id) return res.status(403).json({ error: 'Not your property' });
+    if (property.status !== 'archived') return res.status(409).json({ error: 'This property is not archived' });
+    await db('properties').where({ id: property.id }).update({ status: 'draft', updated_at: new Date() });
+    res.json({ message: 'Property restored privately', status: 'draft' });
+  } catch (err) { reportError(err, { route: 'POST /api/properties/:id/restore', userId: req.user.id }); res.status(500).json({ error: err.message }); }
+});
+
 // PUT /api/properties/:id
 router.put('/:id', requireAuth, async (req, res) => {
   try {
@@ -112,6 +146,9 @@ router.put('/:id', requireAuth, async (req, res) => {
     const isAdmin = req.user.role === 'admin';
     if (row.agent_id !== req.user.id && !isAdmin) {
       return res.status(403).json({ error: 'Not your property' });
+    }
+    if (row.status === 'archived' && !isAdmin) {
+      return res.status(409).json({ error: 'This property is archived — restore it first' });
     }
     const allowed = ['title', 'county', 'town', 'area', 'description', 'photos', 'cover_photo', 'lat', 'lng'];
     if (isAdmin) allowed.push('status');
