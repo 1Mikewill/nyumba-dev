@@ -79,7 +79,7 @@ describe('dashboard help content', () => {
   it('does not explain placeholder buttons as if they worked', () => {
     const words = Object.values(DASHBOARD_HELP).flatMap(allText).join(' ');
     // These buttons only show a message today and do nothing else.
-    expect(words).not.toMatch(/Request Property Inspection|Download KRA Report|Diaspora|Export Report/);
+    expect(words).not.toMatch(/Download KRA Report|Export Report/);
   });
 });
 

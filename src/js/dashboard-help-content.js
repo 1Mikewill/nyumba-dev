@@ -259,6 +259,7 @@ export const DASHBOARD_HELP = {
         items: [
           ['Dynamic Pricing Check', 'Enter a listing to compare your nightly rate with similar stays nearby and see a suggested rate.'],
           ['Verification Tiers', 'What the Listed, Verified and Select badges mean for guests.'],
+          ['Request Property Inspection', 'Asks OMARI to inspect one of your stays for the Verified badge. Pick the stay and add a note if you like. Your requests and where they stand show underneath.'],
           ['KRA Tax Report', 'Pick a year and Generate to get your rental income for that year, for KRA self-assessment.'],
         ],
       },
