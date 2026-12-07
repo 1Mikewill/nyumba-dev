@@ -32,7 +32,11 @@ export function escapeHtml(s) {
 // any user-controlled values itself with escapeHtml above before
 // interpolating them in) -- same convention server/seo.js already uses for
 // injecting untrusted values into HTML it builds.
-export function renderEmailHtml({ preheader = '', heading, bodyHtml, ctaText, ctaUrl }) {
+// footerHtml replaces the default "doesn't read replies" line for the one kind
+// of email where replies do reach a person: a landlord's message to a tenant
+// (server/tenantMessaging.js), sent with the landlord as Reply-To. Trusted
+// markup, same rule as heading/bodyHtml.
+export function renderEmailHtml({ preheader = '', heading, bodyHtml, ctaText, ctaUrl, footerHtml }) {
   const cta = ctaText && ctaUrl ? `
                 <tr>
                   <td align="center" style="padding:28px 0 4px;">
@@ -75,7 +79,7 @@ export function renderEmailHtml({ preheader = '', heading, bodyHtml, ctaText, ct
           <tr>
             <td align="center" style="padding-top:24px;font-size:12px;color:${STONE};line-height:1.6;font-family:'DM Sans',Arial,sans-serif;">
               OMARI Platform &middot; Nairobi, Kenya<br>
-              This is an automated message from a system that doesn't read replies.
+              ${footerHtml || "This is an automated message from a system that doesn't read replies."}
             </td>
           </tr>
         </table>

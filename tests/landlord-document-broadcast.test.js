@@ -71,7 +71,7 @@ describe('POST /api/landlord/documents/:id/send', () => {
       .set('Authorization', `Bearer ${token}`).send({ scope: 'all' });
 
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ sent: 2, skipped: 1, failed: 0, devMode: 0 });
+    expect(res.body).toEqual({ sent: 2, skipped: 1, failed: 0, devMode: 0, shared: 3 });
     expect(sendMail).toHaveBeenCalledTimes(2);
     const doc = await db('documents').where({ id: docId }).first();
     expect(doc.last_broadcast_at).toBeTruthy();
@@ -89,7 +89,7 @@ describe('POST /api/landlord/documents/:id/send', () => {
       .set('Authorization', `Bearer ${token}`).send({ scope: 'listing', listing_id: listingA });
 
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ sent: 1, skipped: 0, failed: 0, devMode: 0 });
+    expect(res.body).toEqual({ sent: 1, skipped: 0, failed: 0, devMode: 0, shared: 1 });
   });
 
   it('includes a tenant on notice, not just active, since they still live in the unit', async () => {
@@ -104,7 +104,7 @@ describe('POST /api/landlord/documents/:id/send', () => {
       .set('Authorization', `Bearer ${token}`).send({ scope: 'all' });
 
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ sent: 2, skipped: 0, failed: 0, devMode: 0 });
+    expect(res.body).toEqual({ sent: 2, skipped: 0, failed: 0, devMode: 0, shared: 2 });
   });
 
   it('dedupes two tenant rows that share the same email, counting the extra as skipped', async () => {
@@ -119,7 +119,7 @@ describe('POST /api/landlord/documents/:id/send', () => {
       .set('Authorization', `Bearer ${token}`).send({ scope: 'all' });
 
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ sent: 1, skipped: 1, failed: 0, devMode: 0 });
+    expect(res.body).toEqual({ sent: 1, skipped: 1, failed: 0, devMode: 0, shared: 2 });
     expect(sendMail).toHaveBeenCalledTimes(1);
   });
 
@@ -149,7 +149,7 @@ describe('POST /api/landlord/documents/:id/send', () => {
       .set('Authorization', `Bearer ${token}`).send({ scope: 'all' });
 
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ sent: 0, skipped: 1, failed: 0, devMode: 0 });
+    expect(res.body).toEqual({ sent: 0, skipped: 1, failed: 0, devMode: 0, shared: 1 });
     const doc = await db('documents').where({ id: docId }).first();
     expect(doc.last_broadcast_at).toBeNull();
   });
@@ -225,7 +225,7 @@ describe('POST /api/landlord/documents/:id/send', () => {
       .set('Authorization', `Bearer ${token}`).send({ scope: 'all' });
 
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ sent: 0, skipped: 1, failed: 1, devMode: 0 });
+    expect(res.body).toEqual({ sent: 0, skipped: 1, failed: 1, devMode: 0, shared: 2 });
   });
 
   it('counts a logged-only send (no SMTP configured) as devMode, never as sent, and leaves the Sent stamp off', async () => {
@@ -242,7 +242,7 @@ describe('POST /api/landlord/documents/:id/send', () => {
       .set('Authorization', `Bearer ${token}`).send({ scope: 'all' });
 
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ sent: 0, skipped: 0, failed: 0, devMode: 1 });
+    expect(res.body).toEqual({ sent: 0, skipped: 0, failed: 0, devMode: 1, shared: 1 });
     const doc = await db('documents').where({ id: docId }).first();
     expect(doc.last_broadcast_at).toBeNull();
   });
