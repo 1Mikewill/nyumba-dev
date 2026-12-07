@@ -12,7 +12,10 @@
 // Only describe what a button really does. A button that is still a
 // placeholder is left out rather than explained as if it worked.
 
-import { MIN_STAY_DEPOSIT_PERCENT } from '../../shared/stay-pricing.js';
+import { DEFAULT_STAY_COMMISSION_RATE, STAY_GUEST_SERVICE_FEE_RATE } from '../../shared/commission-rates.js';
+
+// OMARI's fees as a share of what the guest pays, always paid when booking.
+const BOOKING_FEE_SHARE = Math.ceil(((DEFAULT_STAY_COMMISSION_RATE + STAY_GUEST_SERVICE_FEE_RATE) / (1 + STAY_GUEST_SERVICE_FEE_RATE)) * 100);
 
 export const DASHBOARD_HELP = {
   landlord: {
@@ -228,11 +231,12 @@ export const DASHBOARD_HELP = {
       },
       deposit: {
         title: 'Deposit to book',
-        intro: 'How much a guest pays when they book. The rest is due by check-in.',
+        intro: 'How much a guest pays through OMARI when they book. The rest is due by check-in, in the app or to you in person.',
         items: [
           ['Full payment', 'Guests pay everything when they book.'],
-          ['A deposit', `Guests pay part now (as little as ${MIN_STAY_DEPOSIT_PERCENT}%) and the rest by check-in. Our advice, beside the choices, says which suits your stays.`],
-          ['Every booking', 'Your choice applies to every booking, however soon the stay starts.'],
+          ['50%, 30%, 20% or your own', 'Guests pay that share now and the rest by check-in. Type any whole number from 0 to 100 in the box to choose your own.'],
+          ['0%', `Guests pay only OMARI’s booking fee (about ${BOOKING_FEE_SHARE}% of the total) to book, and everything you earn is due at check-in. If a guest doesn’t turn up, you’re paid nothing.`],
+          ['Every booking', 'Your choice applies to every booking, however soon the stay starts. Changes apply to new bookings only.'],
         ],
       },
       balance: {
