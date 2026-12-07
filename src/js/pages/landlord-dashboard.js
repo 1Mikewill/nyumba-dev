@@ -297,7 +297,7 @@ export function renderLandlordDashboardPage() {
             <div class="ldp-card" style="margin-bottom:16px;" id="ldp-paybill-card">
               <div class="ldp-card-hdr">
                 <div>
-                  <div class="ldp-card-title">Your M-Pesa Paybill</div>
+                  <div class="ldp-card-title" data-help="paybill">Your M-Pesa Paybill</div>
                   <div class="ldp-card-sub">Rent goes straight to your Paybill. OMARI only records it and never holds your money.</div>
                 </div>
               </div>
@@ -327,7 +327,7 @@ export function renderLandlordDashboardPage() {
             </div>
             <div class="ldp-card" style="margin-bottom:16px;display:none;" id="ldp-paybill-payments-card">
               <div class="ldp-card-hdr">
-                <div><div class="ldp-card-title">Payments received</div><div class="ldp-card-sub">OMARI checks each payment against your M-Pesa statement before it counts.</div></div>
+                <div><div class="ldp-card-title" data-help="payments">Payments received</div><div class="ldp-card-sub">OMARI checks each payment against your M-Pesa statement before it counts.</div></div>
                 <select id="ldp-paybill-filter" onchange="ldpRenderPaybillReceipts()" aria-label="Show payments" style="margin-left:auto;">
                   <option value="all">All payments</option><option value="review">Needs attention</option><option value="allocated">Matched to rent</option><option value="unallocated">Not fully matched</option>
                 </select>
@@ -340,7 +340,7 @@ export function renderLandlordDashboardPage() {
               </div>
             </div>
             <div class="ldp-card" style="margin-bottom:16px;">
-              <div class="ldp-card-hdr"><div class="ldp-card-title">Balance Overview</div></div>
+              <div class="ldp-card-hdr"><div class="ldp-card-title" data-help="balance">Balance Overview</div></div>
               <div class="ldp-card-body" style="display:flex;align-items:center;gap:28px;flex-wrap:wrap;">
                 <div><div style="font-size:11px;color:var(--stone);text-transform:uppercase;letter-spacing:.06em;">Available</div><div style="font-size:22px;font-weight:700;color:#2A9D8F;" id="ldp-balance-available">—</div></div>
                 <div><div style="font-size:11px;color:var(--stone);text-transform:uppercase;letter-spacing:.06em;">Pending (held)</div><div style="font-size:22px;font-weight:700;color:var(--dark);" id="ldp-balance-pending">—</div></div>

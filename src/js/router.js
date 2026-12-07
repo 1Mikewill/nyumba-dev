@@ -48,6 +48,7 @@ import { renderLandlordDashboardPage } from './pages/landlord-dashboard.js';
 import { renderHostDashboardPage, loadAndRenderHostProperties, loadAndRenderHostFacilities, loadAndRenderHostLinkPicker, loadAndRenderHostBookings, loadAndRenderHostPayments } from './pages/host-dashboard.js';
 import { renderAdminDashboardPage } from './pages/admin-dashboard.js';
 import { renderStaysPage } from './pages/stays.js';
+import { showDashboardHelp } from './dashboard-help.js';
 import { openLandlordPortal } from './landlord.js';
 import { setCRMTab } from './agent-crm.js';
 import { ensureGoogleMapsLoaded } from './maps-loader.js';
@@ -134,7 +135,7 @@ function SP(id,btn){
   if(id==='messages')        { if(typeof window.renderMsgThreads==='function') window.renderMsgThreads(); }
   if(id==='property-enquiries') renderPropertyEnquiriesPage();
   if(id==='requests')        { if(typeof window.renderRequests==='function') window.renderRequests(); }
-  if(id==='user-dashboard')  { if(typeof renderUserDashboardPage==='function') renderUserDashboardPage(); }
+  if(id==='user-dashboard')  { if(typeof renderUserDashboardPage==='function') renderUserDashboardPage(); showDashboardHelp('buyer'); }
   if(id==='agent-dashboard') {
     if(typeof window.watchOwnerDecisionUpdates==='function') window.watchOwnerDecisionUpdates();
     if(typeof renderAgentDashboardPage==='function') renderAgentDashboardPage();
@@ -143,6 +144,7 @@ function SP(id,btn){
     // unless .open is present -- the .page/.act toggle alone doesn't show it.
     var agentPortal = document.getElementById('agent-portal');
     if (agentPortal) agentPortal.classList.add('open');
+    showDashboardHelp('agent');
     document.body.classList.add('agent-mode');
     window.lockBodyScroll();
     // Every visit to the agent dashboard should reflect current data (a lead
@@ -169,6 +171,7 @@ function SP(id,btn){
     // unless .open is present -- the .page/.act toggle alone doesn't show it.
     var portal = document.getElementById('landlord-portal');
     if (portal) portal.classList.add('open');
+    showDashboardHelp('landlord');
     document.body.classList.add('landlord-mode');
     window.lockBodyScroll();
   }
@@ -188,6 +191,7 @@ function SP(id,btn){
     if(typeof loadAndRenderHostPayments==='function') loadAndRenderHostPayments();
     var hostPortal = document.getElementById('host-portal');
     if (hostPortal) hostPortal.classList.add('open');
+    showDashboardHelp('host');
     document.body.classList.add('host-mode');
     window.lockBodyScroll();
   }
@@ -231,6 +235,7 @@ function SP(id,btn){
     // unless .open is present -- the .page/.act toggle alone doesn't show it.
     var providerPortal = document.getElementById('provider-portal');
     if (providerPortal) providerPortal.classList.add('open');
+    showDashboardHelp('provider');
     document.body.classList.add('provider-mode');
     window.lockBodyScroll();
     // renderProviderDashboardPage() only loads real data on its very first

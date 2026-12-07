@@ -169,7 +169,7 @@ export function renderHostDashboardPage() {
 
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;flex-wrap:wrap;gap:10px;">
               <div style="font-family:'Playfair Display',serif;font-size:19px;font-weight:700;color:var(--dark);">My Properties</div>
-              <button class="btn bg" style="background:var(--sur2);" onclick="openAddBuildingModal()">🏢 Add a Property</button>
+              <button class="btn bg" style="background:var(--sur2);" onclick="openAddBuildingModal()">🏢 Add BnBs/Stays</button>
             </div>
             <div id="host-props-full"></div>
           </div>
@@ -278,7 +278,7 @@ export function renderHostDashboardPage() {
           <div class="ldp-view" id="hd-payments">
             <div class="hd-pay-grid">
               <div class="hd-card">
-                <div class="hd-card-title">💳 Deposit to book</div>
+                <div class="hd-card-title" data-help="deposit">💳 Deposit to book</div>
                 <div class="hd-card-sub">How much guests pay through OMARI when they book. The rest is due at check-in: they pay it in the app before they arrive, or to you in person.</div>
                 <div class="hd-dep-options" id="hd-dep-options" role="radiogroup" aria-label="Deposit to book">
                   ${STAY_DEPOSIT_PERCENT_OPTIONS.map(p => `<button type="button" class="hd-dep-opt" role="radio" aria-checked="false" data-pct="${p}" onclick="hdSetDepositPercent(${p})">${p === 100 ? 'Full payment' : p + '%'}</button>`).join('')}
@@ -292,7 +292,7 @@ export function renderHostDashboardPage() {
                 </div>
               </div>
               <div class="hd-card">
-                <div class="hd-card-title">💰 Your balance</div>
+                <div class="hd-card-title" data-help="balance">💰 Your balance</div>
                 <div class="hd-bal-row"><span>Available to withdraw</span><strong id="hd-bal-available">—</strong></div>
                 <div class="hd-bal-row"><span>Held until check-in</span><strong id="hd-bal-pending">—</strong></div>
                 <button class="btn bp" style="width:100%;justify-content:center;margin-top:12px;font-size:13px;" onclick="hdWithdraw()">↗ Withdraw to M-Pesa</button>
@@ -480,7 +480,7 @@ export async function loadAndRenderHostProperties() {
     const standalone = listings.filter(function(l) { return !l.property_id; });
 
     if (!buildings.length && !standalone.length) {
-      el.innerHTML = '<div style="text-align:center;padding:40px;color:var(--stone);font-size:13px;">No properties yet. Use "Add a Property" to list your first one.</div>';
+      el.innerHTML = '<div style="text-align:center;padding:40px;color:var(--stone);font-size:13px;">No BnBs or stays yet. Use "Add BnBs/Stays" to list your first one.</div>';
       return;
     }
 
