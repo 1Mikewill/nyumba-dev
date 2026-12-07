@@ -48,3 +48,43 @@ test('a working Paybill hides setup and shows payments as cards on a phone', asy
   });
   expect(overflow).toBeLessThanOrEqual(1);
 });
+
+test('a landlord sees the house code, is stopped from reusing it, and gets payment instructions ready to send', async ({ page, request }) => {
+  const reg = await request.post('/api/auth/register', {
+    data: { name: 'Code Landlord', email: `rent_code_${Date.now()}@example.com`, password: 'Omari9!Falcon2', terms_accepted: true, phone: '0700555222', role: 'landlord' },
+  }).then(r => r.json());
+  const auth = { Authorization: `Bearer ${reg.token}` };
+  const listing = await request.post('/api/listings', {
+    headers: auth, data: { title: 'Code Block', type: 'rent', county: 'Nairobi', town: 'Kilimani', price: 8000 },
+  }).then(r => r.json());
+  for (const [name, unit_label] of [['John Otieno', 'B4'], ['Mary Wanjiru', 'C2']]) {
+    const added = await request.post('/api/landlord/tenants', {
+      headers: auth, data: { listing_id: listing.id, name, phone: '0700111222', monthly_rent: 8000, unit_label },
+    });
+    expect(added.ok()).toBeTruthy();
+  }
+  await page.route('**/api/landlord/mpesa/account', route => route.fulfill({
+    json: { account: { id: 1, shortcode: '600123', registration_status: 'registered', verification_state: 'verified' } },
+  }));
+  await page.goto('/');
+  await page.evaluate(token => localStorage.setItem('omari_token', token), reg.token);
+  await page.goto('/landlord-dashboard');
+  await page.evaluate(() => window.openLandlordPortal(true));
+  await page.evaluate(() => window.ldpNav(null, 'ldp-tenants'));
+
+  const john = page.locator('.ldp-tenant-card').filter({ hasText: 'John Otieno' });
+  const mary = page.locator('.ldp-tenant-card').filter({ hasText: 'Mary Wanjiru' });
+  await expect(john).toContainText('Payment code: B4');
+
+  page.once('dialog', dialog => dialog.accept('b-4'));
+  await mary.getByRole('button', { name: 'Change' }).click();
+  await expect(page.getByText('Another tenant already uses')).toBeVisible();
+  await expect(mary).toContainText('Payment code: C2');
+
+  page.once('dialog', dialog => dialog.accept('a-c2'));
+  await mary.getByRole('button', { name: 'Change' }).click();
+  await expect(mary).toContainText('Payment code: A-C2');
+
+  await john.getByRole('button', { name: /Payment instructions/ }).click();
+  await expect(page.locator('#ldp-msg-input')).toHaveValue(/Business number: 600123\. Account number: B4\./);
+});

@@ -279,6 +279,7 @@ export function renderLandlordDashboardPage() {
                 <input id="ldp-nt-phone" placeholder="Phone" style="background:var(--sur2);border:1px solid var(--bdr);border-radius:8px;padding:9px 12px;color:var(--dark);font-size:13px;">
                 <input id="ldp-nt-email" type="email" placeholder="Email (for messages and rent reminders)" style="background:var(--sur2);border:1px solid var(--bdr);border-radius:8px;padding:9px 12px;color:var(--dark);font-size:13px;">
                 <input id="ldp-nt-unit" placeholder="Unit label (e.g. 3A)" style="background:var(--sur2);border:1px solid var(--bdr);border-radius:8px;padding:9px 12px;color:var(--dark);font-size:13px;">
+                <input id="ldp-nt-code" placeholder="Payment code (uses unit label if empty)" style="background:var(--sur2);border:1px solid var(--bdr);border-radius:8px;padding:9px 12px;color:var(--dark);font-size:13px;">
                 <input id="ldp-nt-rent" type="number" placeholder="Monthly rent (KES)" style="background:var(--sur2);border:1px solid var(--bdr);border-radius:8px;padding:9px 12px;color:var(--dark);font-size:13px;">
                 <input id="ldp-nt-lease-start" type="date" style="background:var(--sur2);border:1px solid var(--bdr);border-radius:8px;padding:9px 12px;color:var(--dark);font-size:13px;">
               </div>
@@ -315,7 +316,7 @@ export function renderLandlordDashboardPage() {
                 <div id="ldp-paybill-auto-wrap" style="display:none;margin-top:14px;">
                   <label style="display:flex;align-items:flex-start;gap:8px;font-size:12.5px;">
                     <input id="ldp-paybill-auto-allocate" type="checkbox" disabled onchange="ldpTogglePaybillAutoAllocate(this.checked)">
-                    Match payments to rent automatically when the tenant types the payment code exactly.
+                    Match payments to rent automatically using each tenant’s payment code, oldest month first.
                   </label>
                 </div>
               </div>

@@ -3,6 +3,7 @@ import crypto from 'crypto';
 import { DEFAULT_STAY_COMMISSION_RATE } from './commissionRates.js';
 import { freePeriodEnd } from '../shared/plans.js';
 import { nairobiDateString } from '../shared/stay-pricing.js';
+import { CODE_HOLD_DAYS, cleanRentCode, releaseRentCodes } from './rentCodes.js';
 
 const DATABASE_URL = process.env.DATABASE_URL;
 if (!DATABASE_URL) {
@@ -1035,6 +1036,46 @@ export async function initExtendedDB() {
   // another table.
   if (await has('tenants') && !await db.schema.hasColumn('tenants', 'linked_user_id')) {
     await db.schema.alterTable('tenants', t => { t.integer('linked_user_id'); });
+  }
+
+  // Permanent rent payment codes (server/rentCodes.js). rent_code is what the
+  // tenant is shown; rent_code_key is what a typed account number is matched on.
+  if (!await has('rent_code_releases')) await db.schema.createTable('rent_code_releases', t => {
+    t.increments('id');
+    t.integer('landlord_id').notNullable();
+    t.integer('tenant_id').notNullable();
+    t.string('code_key').notNullable();
+    t.timestamp('released_at').notNullable().defaultTo(db.fn.now());
+    t.index(['landlord_id', 'code_key']);
+  });
+  if (await has('tenants') && !await db.schema.hasColumn('tenants', 'rent_code')) {
+    // One transaction, so a failed backfill is retried whole on the next boot.
+    await db.transaction(async trx => {
+      await trx.schema.alterTable('tenants', t => { t.string('rent_code'); t.string('rent_code_key'); });
+      // Only current tenants whose house number is theirs alone get a code.
+      // Anyone sharing one is left blank for the landlord to settle.
+      const current = await trx('tenants').whereNot({ status: 'ended' }).select('id', 'landlord_id', 'unit_label');
+      const byHouse = new Map();
+      for (const tenant of current) {
+        const cleaned = cleanRentCode(tenant.unit_label);
+        if (!cleaned.ok) continue;
+        const house = `${tenant.landlord_id}:${cleaned.key}`;
+        byHouse.set(house, [...(byHouse.get(house) || []), { id: tenant.id, ...cleaned }]);
+      }
+      for (const matches of byHouse.values()) {
+        if (matches.length !== 1) continue;
+        const [{ id, code, key }] = matches;
+        await trx('tenants').where({ id }).update({ rent_code: code, rent_code_key: key });
+      }
+      const recentlyEnded = await trx('tenants')
+        .where({ status: 'ended' })
+        .where('updated_at', '>=', new Date(Date.now() - CODE_HOLD_DAYS * 24 * 60 * 60 * 1000));
+      for (const tenant of recentlyEnded) await releaseRentCodes(trx, tenant, [tenant.unit_label]);
+    });
+  }
+  if (await has('tenants')) {
+    await db.raw(`CREATE UNIQUE INDEX IF NOT EXISTS tenants_current_rent_code_unique
+      ON tenants (landlord_id, rent_code_key) WHERE status <> 'ended' AND rent_code_key IS NOT NULL`);
   }
 
   // Landlord portal: rent collection

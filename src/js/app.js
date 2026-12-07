@@ -154,7 +154,7 @@ import {
   resetLandlordPortalCaches, getLandlordAIContext, refreshLandlordListings, ldpLoadBalance,
 ldpRefreshActivity, ldpToggleVacantOnly,
 ldpListSavedProperty, ldpAddUnitType, ldpSubmitPrivateUnit, ldpChangeUnitStatus, ldpChangePropertyStatus,
-ldpEditUnit, ldpEditProperty, ldpEditHandlePhotos, ldpSubmitEdit,
+ldpEditUnit, ldpEditProperty, ldpEditHandlePhotos, ldpSubmitEdit, ldpEditRentCode, ldpSendPaymentInstructions,
 } from './landlord.js';
 
 // Same reasoning as the booking-payment.js/listings.js/auth.js blocks above:
@@ -176,6 +176,8 @@ window.ldpEditUnit = ldpEditUnit;
 window.ldpEditProperty = ldpEditProperty;
 window.ldpEditHandlePhotos = ldpEditHandlePhotos;
 window.ldpSubmitEdit = ldpSubmitEdit;
+window.ldpEditRentCode = ldpEditRentCode;
+window.ldpSendPaymentInstructions = ldpSendPaymentInstructions;
 window.ldpSubmitTenant = ldpSubmitTenant;
 window.ldpSubmitMaintenance = ldpSubmitMaintenance;
 window.ldpSaveNotificationPreferences = ldpSaveNotificationPreferences;

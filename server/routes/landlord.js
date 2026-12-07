@@ -13,6 +13,7 @@ import { csvRow, sendCsv } from '../csv.js';
 import { getNotificationPreferences, setNotificationPreferences, LANDLORD_PREFERENCE_KEYS } from '../notificationPreferences.js';
 import { reportError } from '../errors.js';
 import { addRentBalances, rentPaymentReference } from '../rentPayments.js';
+import { cleanRentCode, currentTenantUsingCode, releaseRentCodes, suggestedRentCode } from '../rentCodes.js';
 import { sendMail } from '../mailer.js';
 import { notifyUser } from '../notify.js';
 import { cleanTenantEmail, dateOnly, nairobiDate } from '../tenantMessaging.js';
@@ -96,6 +97,11 @@ router.get('/overview', async (req, res) => {
 });
 
 // ── TENANTS ──────────────────────────────────────────────────────────────────
+const RENT_CODE_INDEX = 'tenants_current_rent_code_unique';
+const codeTaken = (res, code) => res.status(409).json({
+  error: `Another tenant already uses ${code ? 'the payment code ' + code : 'that payment code'}. Choose a different one, such as A-B4.`,
+});
+
 router.get('/tenants', async (req, res) => {
   try {
     const rows = await db('tenants').where({ landlord_id: req.user.id }).orderBy('created_at', 'desc');
@@ -126,13 +132,25 @@ router.post('/tenants', async (req, res) => {
         error: `Your landlord plan is due: ${plan.units} units at KES ${plan.price_month.toLocaleString()} a month. Pay from Settings to add tenants.`,
       });
     }
+    let rentCode;
+    if (String(req.body.rent_code || '').trim()) {
+      rentCode = cleanRentCode(req.body.rent_code);
+      if (!rentCode.ok) return res.status(400).json({ error: rentCode.error });
+      if (await currentTenantUsingCode(db, req.user.id, rentCode.key)) return codeTaken(res, rentCode.code);
+    } else {
+      rentCode = await suggestedRentCode(db, req.user.id, unit_label);
+    }
     const [{ id }] = await db('tenants').insert({
       landlord_id: req.user.id, listing_id, name, phone, email: email.email, unit_label,
       monthly_rent, lease_start, lease_end,
+      rent_code: rentCode?.code || null, rent_code_key: rentCode?.key || null,
     }).returning('id');
     await logLandlordActivity(db, req.user.id, 'tenant_added', { tenant_id: id, name, listing_id, monthly_rent });
-    res.status(201).json({ id, message: 'Tenant added' });
-  } catch (err) { reportError(err, { route: 'POST /api/landlord/tenants', userId: req.user.id }); res.status(500).json({ error: err.message }); }
+    res.status(201).json({ id, rent_code: rentCode?.code || null, message: 'Tenant added' });
+  } catch (err) {
+    if (err.constraint === RENT_CODE_INDEX) return codeTaken(res);
+    reportError(err, { route: 'POST /api/landlord/tenants', userId: req.user.id }); res.status(500).json({ error: err.message });
+  }
 });
 
 router.put('/tenants/:id', async (req, res) => {
@@ -147,21 +165,44 @@ router.put('/tenants/:id', async (req, res) => {
       if (!email.ok) return res.status(400).json({ error: 'Enter a valid email address, or leave it blank' });
       update.email = email.email;
     }
+    if (req.body.rent_code !== undefined) {
+      if (!String(req.body.rent_code || '').trim()) {
+        Object.assign(update, { rent_code: null, rent_code_key: null });
+      } else {
+        const rentCode = cleanRentCode(req.body.rent_code);
+        if (!rentCode.ok) return res.status(400).json({ error: rentCode.error });
+        if (await currentTenantUsingCode(db, req.user.id, rentCode.key, tenant.id)) return codeTaken(res, rentCode.code);
+        Object.assign(update, { rent_code: rentCode.code, rent_code_key: rentCode.key });
+      }
+    }
     update.updated_at = new Date();
-    await db('tenants').where({ id: req.params.id }).update(update);
+    const released = [];
+    if (update.status === 'ended' && tenant.status !== 'ended') released.push(tenant.rent_code, tenant.unit_label);
+    if (update.rent_code_key !== undefined && update.rent_code_key !== tenant.rent_code_key) released.push(tenant.rent_code);
+    if (update.unit_label !== undefined && update.unit_label !== tenant.unit_label) released.push(tenant.unit_label);
+    await db.transaction(async trx => {
+      await trx('tenants').where({ id: tenant.id }).update(update);
+      await releaseRentCodes(trx, tenant, released);
+    });
     await logLandlordActivity(db, req.user.id, 'tenant_updated', {
       tenant_id: tenant.id, name: tenant.name, listing_id: tenant.listing_id,
-      changed_fields: Object.keys(update).filter(k => k !== 'updated_at'),
+      changed_fields: Object.keys(update).filter(k => k !== 'updated_at' && k !== 'rent_code_key'),
     });
     res.json({ message: 'Tenant updated' });
-  } catch (err) { reportError(err, { route: 'PUT /api/landlord/tenants/:id', userId: req.user.id }); res.status(500).json({ error: err.message }); }
+  } catch (err) {
+    if (err.constraint === RENT_CODE_INDEX) return codeTaken(res);
+    reportError(err, { route: 'PUT /api/landlord/tenants/:id', userId: req.user.id }); res.status(500).json({ error: err.message });
+  }
 });
 
 router.delete('/tenants/:id', async (req, res) => {
   try {
     const tenant = await db('tenants').where({ id: req.params.id, landlord_id: req.user.id }).first();
     if (!tenant) return res.status(404).json({ error: 'Tenant not found' });
-    await db('tenants').where({ id: req.params.id }).update({ status: 'ended', updated_at: new Date() });
+    await db.transaction(async trx => {
+      await trx('tenants').where({ id: tenant.id }).update({ status: 'ended', updated_at: new Date() });
+      if (tenant.status !== 'ended') await releaseRentCodes(trx, tenant, [tenant.rent_code, tenant.unit_label]);
+    });
     await logLandlordActivity(db, req.user.id, 'tenant_ended', { tenant_id: tenant.id, name: tenant.name, listing_id: tenant.listing_id });
     res.json({ message: 'Tenant marked as ended' });
   } catch (err) { reportError(err, { route: 'DELETE /api/landlord/tenants/:id', userId: req.user.id }); res.status(500).json({ error: err.message }); }

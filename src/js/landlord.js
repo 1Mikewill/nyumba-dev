@@ -1001,15 +1001,23 @@ function ldpRenderTenants() {
         +'<div class="ldp-tenant-row">Rent: <span>KES '+Number(t.monthly_rent).toLocaleString()+'</span></div>'
         +'<div class="ldp-tenant-row" style="margin-top:2px;">Lease: <span>'+escapeHtml(String(t.lease_start || '—'))+' – '+escapeHtml(String(t.lease_end || 'ongoing'))+'</span></div>'
         +'<div class="ldp-tenant-row" style="margin-top:2px;">Email: <span>'+(t.email ? escapeHtml(t.email) : 'none on file')+'</span></div>'
+        +(current ? '<div class="ldp-tenant-row" style="margin-top:2px;">Payment code: <span>'+escapeHtml(t.rent_code || 'not set')+'</span> <button class="ldp-link-btn" onclick="event.stopPropagation();ldpEditRentCode('+t.id+')">'+(t.rent_code ? 'Change' : 'Set')+'</button></div>' : '')
         +'<div style="display:flex;gap:6px;margin-top:7px;flex-wrap:wrap;align-items:center;">'
           +(rs ? '<span style="font-size:10.5px;font-weight:600;padding:2px 9px;border-radius:20px;background:'+statusColor[rs]+'1F;color:'+statusColor[rs]+'">'+statusLabel[rs]+'</span>' : '<span style="font-size:10.5px;color:#8B8880;">No charge this period</span>')
           +(current ? '<button class="ldp-remind-btn" onclick="event.stopPropagation();ldpMessageTenant('+t.id+')">💬 Message</button>' : '')
           +(owes > 0 ? '<button class="ldp-remind-btn" onclick="event.stopPropagation();ldpRemindTenant('+t.id+')">🔔 Remind</button>' : '')
+          +(current && t.rent_code && ldpRegisteredPaybill() ? '<button class="ldp-remind-btn" onclick="event.stopPropagation();ldpSendPaymentInstructions('+t.id+')">📲 Payment instructions</button>' : '')
           +(waDigits ? '<button class="ldp-wa-btn" onclick="event.stopPropagation();window.open(\'https://wa.me/'+waDigits+'\',\'_blank\')">WhatsApp</button>' : '')
         +'</div>'
       +'</div>'
     +'</div>';
   }).join('');
+}
+
+// The tenant's permanent code, or the single month's number when none is set.
+function ldpPayCode(rent) {
+  var tenant = LDP_TENANTS.find(function(t) { return t.id === rent.tenant_id; });
+  return (tenant && tenant.status !== 'ended' && tenant.rent_code) || rent.payment_reference;
 }
 
 export async function ldpSubmitTenant() {
@@ -1018,19 +1026,20 @@ export async function ldpSubmitTenant() {
   var phone = document.getElementById('ldp-nt-phone')?.value.trim();
   var email = document.getElementById('ldp-nt-email')?.value.trim() || null;
   var unit_label = document.getElementById('ldp-nt-unit')?.value.trim();
+  var rent_code = document.getElementById('ldp-nt-code')?.value.trim() || null;
   var monthly_rent = Number(document.getElementById('ldp-nt-rent')?.value);
   var lease_start = document.getElementById('ldp-nt-lease-start')?.value || null;
   if (!listing_id || !name || !phone || !monthly_rent) { ldpToast('Property, name, phone and rent are required'); return; }
   try {
     const res = await fetch('/api/landlord/tenants', {
       method: 'POST', headers: crmAuthHeaders(),
-      body: JSON.stringify({ listing_id, name, phone, email, unit_label, monthly_rent, lease_start }),
+      body: JSON.stringify({ listing_id, name, phone, email, unit_label, rent_code, monthly_rent, lease_start }),
     });
     const data = await res.json();
     if (!res.ok) { ldpToast(data.error || 'Failed to add tenant'); return; }
-    ldpToast('Tenant added ✓');
+    ldpToast(data.rent_code ? 'Tenant added ✓ Payment code: ' + data.rent_code : 'Tenant added ✓ Set their payment code on the tenant card.');
     document.getElementById('ldp-tenant-form').style.display = 'none';
-    ['ldp-nt-name', 'ldp-nt-phone', 'ldp-nt-email', 'ldp-nt-unit', 'ldp-nt-rent', 'ldp-nt-lease-start'].forEach(function(id) {
+    ['ldp-nt-name', 'ldp-nt-phone', 'ldp-nt-email', 'ldp-nt-unit', 'ldp-nt-code', 'ldp-nt-rent', 'ldp-nt-lease-start'].forEach(function(id) {
       var input = document.getElementById(id); if (input) input.value = '';
     });
     await ldpLoadAll(true);
@@ -1123,7 +1132,7 @@ function ldpRenderRentFull() {
       +(!settled&&!Number(p.allocated_amount)?'<button class="ldp-remind-btn" onclick="ldpMarkRentPaid('+p.id+')">✓ Mark Paid</button>':'')
       +(!settled&&tenantIsCurrent?'<button class="ldp-remind-btn" style="margin-left:6px;" onclick="ldpRemindTenant('+p.tenant_id+')">🔔 Remind</button>':'')
       +'<div class="ldp-pay-amt">KES '+due.toLocaleString()+' due'
-      +(p.payment_reference?'<div style="font-size:10px;color:var(--stone);">Paybill reference: '+escapeHtml(p.payment_reference)+'</div>':'')
+      +(ldpPayCode(p)?'<div style="font-size:10px;color:var(--stone);">Payment code: '+escapeHtml(ldpPayCode(p))+'</div>':'')
       +(reminded?'<div style="font-size:10px;color:var(--stone);">Reminded '+escapeHtml(shortAgo(reminded))+'</div>':'')
       +'</div>'
     +'</div>';
@@ -2293,7 +2302,7 @@ function ldpRenderTenantConversation() {
   if (e.compose) e.compose.style.display = '';
   if (e.input) e.input.placeholder = 'Message ' + first + '…';
   if (e.templates) {
-    var templates = tenantMessageTemplates({ tenantName: tenant.name, landlordName: window.currentUser && window.currentUser.name, property: ldpTenantPlace(tenant) });
+    var templates = ldpTenantTemplates(tenant);
     e.templates.innerHTML = (bal.total ? '<button class="ldp-tpl-chip' + (_ldpCompose.kind === 'rent_reminder' ? ' active' : '') + '" onclick="ldpLoadReminder(' + tenant.id + ')">🔔 Rent reminder</button>' : '')
       + templates.map(function(t) { return '<button class="ldp-tpl-chip" onclick="ldpUseTemplate(\'' + t.id + '\')">' + escapeHtml(t.label) + '</button>'; }).join('');
   }
@@ -2323,7 +2332,7 @@ function ldpRenderComposeMode() {
       ? '<div class="ldp-msg-mode warn">Already reminded in the last 24 hours. You can send this one by WhatsApp or SMS now, or wait until after ' + escapeHtml(ldpMsgTime(p.cooldown_until)) + ' to remind again this way.</div>'
       : '')
     + (!p.paybill
-      ? '<div class="ldp-msg-mode muted">Reminders include your Paybill and each month\'s account number once your Paybill is connected and registered under Rent Collection.</div>'
+      ? '<div class="ldp-msg-mode muted">Reminders include your Paybill and the tenant\'s payment code once your Paybill is connected and registered under Rent Collection.</div>'
       : '');
 }
 
@@ -2353,6 +2362,40 @@ function ldpRenderTenantActions(tenant, contact, digits) {
   }
 }
 
+function ldpRegisteredPaybill() {
+  return LDP_PAYBILL_ACCOUNT?.registration_status === 'registered' ? LDP_PAYBILL_ACCOUNT.shortcode : null;
+}
+
+function ldpTenantTemplates(tenant) {
+  return tenantMessageTemplates({
+    tenantName: tenant.name, landlordName: window.currentUser && window.currentUser.name, property: ldpTenantPlace(tenant),
+    paybill: ldpRegisteredPaybill(), rentCode: tenant.rent_code, amountDue: tenantBalance(LDP_RENT, tenant.id).total,
+  });
+}
+
+export function ldpSendPaymentInstructions(tenantId) {
+  ldpMessageTenant(tenantId);
+  ldpUseTemplate('pay');
+}
+
+export async function ldpEditRentCode(tenantId) {
+  var tenant = LDP_TENANTS.find(function(t) { return t.id === Number(tenantId); });
+  if (!tenant) return;
+  var code = window.prompt('Payment code for ' + tenant.name + ' (what they type as the Paybill account number):', tenant.rent_code || tenant.unit_label || '');
+  if (code === null) return;
+  try {
+    const res = await fetch('/api/landlord/tenants/' + tenant.id, {
+      method: 'PUT', headers: crmAuthHeaders(), body: JSON.stringify({ rent_code: code }),
+    });
+    const data = await res.json();
+    if (!res.ok) { ldpToast(data.error || 'Could not save the payment code'); return; }
+    await ldpLoadAll(true);
+    ldpRenderTenants();
+    ldpRenderRentFull();
+    ldpToast(code.trim() ? 'Payment code saved. Send them the new instructions.' : 'Payment code removed');
+  } catch (err) { console.error(err); ldpToast('Unable to save the payment code — check your connection'); }
+}
+
 export function ldpUseTemplate(id) {
   var e = ldpMsgEls();
   var list;
@@ -2361,7 +2404,7 @@ export function ldpUseTemplate(id) {
   } else {
     var tenant = LDP_TENANTS.find(function(t) { return t.id === _ldpActiveTenantId; });
     if (!tenant) return;
-    list = tenantMessageTemplates({ tenantName: tenant.name, landlordName: window.currentUser && window.currentUser.name, property: ldpTenantPlace(tenant) });
+    list = ldpTenantTemplates(tenant);
   }
   var tpl = list.find(function(t) { return t.id === id; });
   if (!tpl || !e.input) return;

@@ -293,11 +293,16 @@ function firstNameOf(name) {
   return String(name || '').trim().split(/\s+/)[0] || '';
 }
 
-export function tenantMessageTemplates({ tenantName, landlordName, property }) {
+export function tenantMessageTemplates({ tenantName, landlordName, property, paybill, rentCode, amountDue }) {
   const hi = 'Hi ' + (firstNameOf(tenantName) || 'there') + ', ';
   const sign = firstNameOf(landlordName) ? ' ' + firstNameOf(landlordName) : '';
   const place = String(property || '').trim() || 'your home';
+  const owed = Number(amountDue) > 0 ? ' You currently owe KES ' + Number(amountDue).toLocaleString() + '.' : '';
+  const instructions = paybill && rentCode
+    ? [{ id: 'pay', label: 'Payment instructions', text: hi + 'to pay rent by M-Pesa choose Lipa na M-Pesa, then Pay Bill. Business number: ' + paybill + '. Account number: ' + rentCode + '. Use the same account number every month.' + owed + sign }]
+    : [];
   return [
+    ...instructions,
     { id: 'maintenance', label: 'Maintenance visit', text: hi + 'we need to arrange a maintenance visit at ' + place + '. Please reply with a day and time that suits you this week. Thank you.' + sign },
     { id: 'received', label: 'Payment received', text: hi + 'thank you. Your rent payment has been received and recorded.' + sign },
     { id: 'notice', label: 'General notice', text: hi },
