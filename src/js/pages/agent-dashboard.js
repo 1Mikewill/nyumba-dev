@@ -498,7 +498,7 @@ export function renderAgentDashboardPage() {
                   <div style="font-size:13px;font-weight:700;margin-bottom:6px;">✈️ Diaspora Client Portal</div>
                   <div style="font-size:12px;opacity:.85;margin-bottom:14px;line-height:1.6;">Create a private portal for diaspora clients - shortlisted properties, video walkthroughs, documents and M-Pesa/wire transfer initiation. All communication logged.</div>
                   <div style="font-size:11px;opacity:.7;margin-bottom:12px;">KES 3,000–5,000/month · Premium tier feature</div>
-                  <button class="btn" style="background:rgba(255,255,255,.15);color:#fff;border:1px solid rgba(255,255,255,.3);width:100%;justify-content:center;font-size:12px;border-radius:8px;padding:10px;cursor:pointer;" onclick="T('Diaspora portal is available on Agent Premium - upgrade to activate')">Upgrade to Activate →</button>
+                  <button class="btn" style="background:rgba(255,255,255,.15);color:#fff;border:1px solid rgba(255,255,255,.3);width:100%;justify-content:center;font-size:12px;border-radius:8px;padding:10px;cursor:default;opacity:.8;" disabled aria-disabled="true" title="The Diaspora Client Portal isn't available yet">Coming soon</button>
                 </div>
               </div>
             </div>

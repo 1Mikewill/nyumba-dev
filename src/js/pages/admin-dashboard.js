@@ -23,6 +23,7 @@ import { statCard, fmtKES, renderTrendChart, renderListingsByCountyChart, adminC
 import { loadAdminListings, adminListingsPage, adminSetListingFeatured, adminSetListingStatus, adminSetTab } from '../admin-listings.js';
 import { loadAdminProperties, adminPropertiesPage, adminSetPropertyStatus, adminSetPropertyTab } from '../admin-properties.js';
 import { loadAdminLicences, adminLicencesPage, adminSetLicenceStatus, adminRejectLicence, adminSetLicenceTab, adminMarkEarbChecked } from '../admin-licences.js';
+import { loadAdminInspections, adminInspectionsPage, adminSetInspectionStatus, adminBookInspection, adminDeclineInspection, adminSetInspectionTab } from '../admin-inspections.js';
 import { loadAdminVerifications, adminVerificationsPage, adminSetVerificationStatus, adminRejectVerification, adminSetVerificationTab, adminDownloadVerificationFile } from '../admin-verifications.js';
 import { loadAdminCommissions, adminCommissionsPage, adminSetCommissionStatus, adminRejectCommission, adminSetCommissionTab } from '../admin-commissions.js';
 import { loadAdminPayouts, adminPayoutsPage, adminApprovePayout, adminRejectPayout, adminSetPayoutTab } from '../admin-payouts.js';
@@ -126,6 +127,7 @@ function adminSetSection(section, el) {
     listings: ['Listings', 'Review and moderate every property listing on the platform.'],
     properties: ['Buildings', 'Review building details separately from their individual unit listings.'],
     licences: ['Agent Licences', 'Verify EARB credentials before an agent earns a Verified badge.'],
+    inspections: ['Inspection Requests', 'Hosts asking OMARI to inspect a stay for the OMARI Verified badge.'],
     avatars: ['Profile Photos', 'Photos reported by users. Remove a photo that breaks the rules, or dismiss unfounded reports.'],
     verifications: ['Listing Verifications', 'Review ownership documents and fraud/plausibility signals.'],
     providers: ['Service Providers', 'Verify service providers before they appear in the public marketplace.'],
@@ -169,6 +171,7 @@ function adminSetSection(section, el) {
   if (section === 'users' && !usersEl.dataset.loaded) { usersEl.dataset.loaded = '1'; loadAdminUsers(); }
   if (section === 'paybill') loadAdminPaybill();
   if (section === 'billing') loadAdminBilling();
+  if (section === 'inspections') loadAdminInspections(); // keeps its waiting-count badge current
 }
 
 // Referenced from onclick="" attributes in the template below, which run in
@@ -187,6 +190,11 @@ window.adminSetListingStatus = adminSetListingStatus;
 window.adminSetListingFeatured = adminSetListingFeatured;
 window.adminSetLicenceTab = adminSetLicenceTab;
 window.adminLicencesPage = adminLicencesPage;
+window.adminInspectionsPage = adminInspectionsPage;
+window.adminSetInspectionStatus = adminSetInspectionStatus;
+window.adminBookInspection = adminBookInspection;
+window.adminDeclineInspection = adminDeclineInspection;
+window.adminSetInspectionTab = adminSetInspectionTab;
 window.adminSetLicenceStatus = adminSetLicenceStatus;
 window.adminRejectLicence = adminRejectLicence;
 window.adminMarkEarbChecked = adminMarkEarbChecked;
@@ -288,6 +296,10 @@ export function renderAdminDashboardPage() {
               <div class="ldp-nav-item" onclick="adminSetSection('licences', this)">
                 <span class="ldp-nav-icon">🎖</span> Agent Licences
                 <span class="ldp-badge" id="ad-licence-pending-count" style="display:none;">0</span>
+              </div>
+              <div class="ldp-nav-item" onclick="adminSetSection('inspections', this)">
+                <span class="ldp-nav-icon">🔍</span> Inspection Requests
+                <span class="ldp-badge" id="ad-inspection-pending-count" style="display:none;">0</span>
               </div>
               <div class="ldp-nav-item" onclick="adminSetSection('verifications', this)">
                 <span class="ldp-nav-icon">✅</span> Listing Verifications
@@ -438,6 +450,25 @@ export function renderAdminDashboardPage() {
           <button class="btn bg" id="ad-licences-prev" style="font-size:12px;" onclick="adminLicencesPage(-1)">← Prev</button>
           <span id="ad-licences-page-info" style="font-size:12px;color:var(--stone);">0–0 of 0</span>
           <button class="btn bg" id="ad-licences-next" style="font-size:12px;" onclick="adminLicencesPage(1)">Next →</button>
+        </div>
+      </div>
+
+      <div id="ad-section-inspections" class="ldp-view">
+        <div style="margin-bottom:24px;">
+          <div class="st" style="margin-bottom:4px;">Inspection <span>Requests</span></div>
+          <div class="ssub">Hosts who asked OMARI to inspect a stay for the OMARI Verified badge. Call the host to arrange it, then book it with the date (the host sees it), mark it inspected, or decline it with a reason.</div>
+        </div>
+        <div style="display:flex;gap:8px;margin-bottom:20px;flex-wrap:wrap;">
+          <div class="ad-inspection-tab" style="cursor:pointer;padding:8px 16px;border-radius:8px;background:var(--sur2);font-size:13px;font-weight:600;" onclick="adminSetInspectionTab('pending', this)">Waiting</div>
+          <div class="ad-inspection-tab" style="cursor:pointer;padding:8px 16px;border-radius:8px;font-size:13px;font-weight:600;color:var(--stone);" onclick="adminSetInspectionTab('scheduled', this)">Booked</div>
+          <div class="ad-inspection-tab" style="cursor:pointer;padding:8px 16px;border-radius:8px;font-size:13px;font-weight:600;color:var(--stone);" onclick="adminSetInspectionTab('done', this)">Inspected</div>
+          <div class="ad-inspection-tab" style="cursor:pointer;padding:8px 16px;border-radius:8px;font-size:13px;font-weight:600;color:var(--stone);" onclick="adminSetInspectionTab('declined', this)">Declined</div>
+        </div>
+        <div id="ad-inspections"></div>
+        <div style="display:flex;justify-content:center;align-items:center;gap:16px;margin-top:16px;">
+          <button class="btn bg" id="ad-inspections-prev" style="font-size:12px;" onclick="adminInspectionsPage(-1)">← Prev</button>
+          <span id="ad-inspections-page-info" style="font-size:12px;color:var(--stone);">0–0 of 0</span>
+          <button class="btn bg" id="ad-inspections-next" style="font-size:12px;" onclick="adminInspectionsPage(1)">Next →</button>
         </div>
       </div>
 
@@ -744,6 +775,7 @@ export function renderAdminDashboardPage() {
   loadAdminListings('pending');
   loadAdminProperties('pending');
   loadAdminLicences('pending');
+  loadAdminInspections('pending');
   loadAdminVerifications('pending');
   loadAdminProviderVerifications('pending');
   loadAdminServiceDisputes('pending');
