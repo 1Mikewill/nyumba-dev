@@ -355,15 +355,15 @@ export function renderHostDashboardPage() {
                     <div style="display:flex;align-items:center;gap:12px;padding:10px;background:#FFF3CD;border-radius:8px;">
                       <div style="font-size:18px;">🟡</div>
                       <div>
-                        <div style="font-weight:600;font-size:13px;">OMARI Verified</div>
-                        <div style="font-size:11.5px;color:var(--stone);">Physical inspection - WiFi test, appliances, security check</div>
+                        <div style="font-weight:600;font-size:13px;">OMARI Verified <span style="font-weight:600;font-size:10.5px;color:var(--stone);">· Coming soon</span></div>
+                        <div style="font-size:11.5px;color:var(--stone);">Planned: a badge after a physical inspection - WiFi test, appliances, security check</div>
                       </div>
                     </div>
                     <div style="display:flex;align-items:center;gap:12px;padding:10px;background:#E8F5E9;border-radius:8px;">
                       <div style="font-size:18px;">🟢</div>
                       <div>
-                        <div style="font-weight:600;font-size:13px;">OMARI Select</div>
-                        <div style="font-size:11.5px;color:var(--stone);">Top 10% rated - featured placement, premium search ranking</div>
+                        <div style="font-weight:600;font-size:13px;">OMARI Select <span style="font-weight:600;font-size:10.5px;color:var(--stone);">· Coming soon</span></div>
+                        <div style="font-size:11.5px;color:var(--stone);">Planned: a badge for the top-rated stays</div>
                       </div>
                     </div>
                   </div>
@@ -372,6 +372,7 @@ export function renderHostDashboardPage() {
                        host sees where it stands here. -->
                   <div class="hd-insp" id="hd-insp">
                     <div class="hd-insp-title">Ask OMARI to inspect a stay</div>
+                    <div class="hd-insp-sub" style="margin-bottom:8px;">OMARI visits and checks it. This doesn’t add a badge yet.</div>
                     <label class="fl" for="hd-insp-listing">Which stay</label>
                     <select class="fi" id="hd-insp-listing"></select>
                     <label class="fl" for="hd-insp-note" style="margin-top:8px;">Anything we should know (optional)</label>
@@ -1060,7 +1061,7 @@ export async function facUploadPhotos(id, files) {
 }
 window.loadAndRenderHostFacilities = loadAndRenderHostFacilities;
 
-// ── Inspection requests (OMARI Verified) ──────────────────────────────────
+// ── Inspection requests ──────────────────────────────────
 // The host picks a stay and asks OMARI to inspect it; the request waits in
 // the admin dashboard's Inspection Requests queue. Each request's status
 // shows here, so the host knows it was received and what happened next.

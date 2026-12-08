@@ -22,7 +22,7 @@ export const DASHBOARD_HELP = {
     name: 'Landlord Dashboard',
     guide: [
       { title: 'Welcome to your Landlord Dashboard', body: 'This is where you run your rentals: your properties, your tenants, the rent they pay and the repairs they ask for. The menu (☰ on a phone) takes you to each part.' },
-      { title: 'Add your properties and tenants', body: 'Start with ＋ Add Property at the top. Then add each tenant under Tenants. Every tenant gets a payment code to use when they pay rent, so their payment is matched to them.' },
+      { title: 'Add your properties and tenants', body: 'Start with ＋ Add Property at the top. Then add each tenant under Tenants. Each tenant can have a payment code to use when they pay rent, so their payment is matched to them.' },
       { title: 'Collect rent into your own Paybill', body: 'Under Rent Collection, connect your M-Pesa Paybill once. Rent goes straight to your Paybill. OMARI records each payment and matches it to the right tenant and month.' },
       { title: 'Stay on top of the month', body: 'Generate each month’s rent, remind tenants who haven’t paid, and log repairs under Maintenance. Income Statement and Analytics show how your properties are doing.' },
       { title: 'Help is on every page', body: 'Tap About this page at the top, or the ⓘ next to a section, to see what each button does. You can open this guide again any time from How it works.' },
@@ -63,7 +63,7 @@ export const DASHBOARD_HELP = {
         title: 'Tenants',
         intro: 'The people renting your units, with what they owe and how to reach them.',
         items: [
-          ['＋ Add Tenant', 'Adds a tenant to a unit. They get a payment code to use when paying rent.'],
+          ['＋ Add Tenant', 'Adds a tenant to a unit. Their payment code is taken from the unit label if no one else is using it; otherwise set one yourself.'],
           ['Payment code', 'The code a tenant uses when paying, so OMARI can match the money to them.'],
           ['Invite', 'Sends the tenant a link to join OMARI, so they can see their documents and message you in the app.'],
         ],
@@ -261,9 +261,9 @@ export const DASHBOARD_HELP = {
         title: 'Pricing & Reports',
         intro: 'Check your rates and get your tax figures.',
         items: [
-          ['Dynamic Pricing Check', 'Enter a listing to compare your nightly rate with similar stays nearby and see a suggested rate.'],
-          ['Verification Tiers', 'What the Listed, Verified and Select badges mean for guests.'],
-          ['Request Property Inspection', 'Asks OMARI to inspect one of your stays for the Verified badge. Pick the stay and add a note if you like. Your requests and where they stand show underneath.'],
+          ['Dynamic Pricing Check', 'Pick one of your stays to compare its nightly rate with similar stays nearby and see a suggested rate.'],
+          ['Verification Tiers', 'Listed is what your stays are today. Verified and Select are badges still to come.'],
+          ['Request Property Inspection', 'Asks OMARI to visit and inspect one of your stays. It doesn’t add a badge yet. Pick the stay and add a note if you like. Your requests and where they stand show underneath.'],
           ['KRA Tax Report', 'Pick a year and Generate to get your rental income for that year, for KRA self-assessment.'],
         ],
       },
