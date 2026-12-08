@@ -39,7 +39,7 @@ import {
 import { restoreSession, hasResetToken } from './auth.js';
 import { hasClaimInviteToken, renderClaimInvitePage } from './tenant-invite.js';
 import { T, getPropertyCountyFilter, setPropertyCountyFilter } from './ui-primitives.js';
-import { loadListingsGrid, loadRealProperties } from './listings.js';
+import { loadListingsGrid, loadRealProperties, openSharedListing } from './listings.js';
 import { renderBookings } from './booking-payment.js';
 import { renderUserDashboardPage, loadUserDashboardDocuments } from './pages/user-dashboard.js';
 import { renderAgentDashboardPage } from './pages/agent-dashboard.js';
@@ -359,7 +359,9 @@ document.addEventListener('click', function(e){
     if ((typeof ROLE_DASHBOARD_PAGES !== 'undefined' && ROLE_DASHBOARD_PAGES[route.id]) || route.id === 'messages' || route.id === 'my-tenancy') {
       await restoreSession(); // imported from auth.js -- a live binding, always safely callable here
     }
-    if (route.id === 'properties') {
+    if (route.id === 'listing') {
+      await openListingRoute(route.listingId);
+    } else if (route.id === 'properties') {
       setPropertyCountyFilter(route.county);
       SP('properties');
       setTgl(route.mode || 'buy');
@@ -371,8 +373,20 @@ document.addEventListener('click', function(e){
   else setTimeout(dispatch, 0); // defer -- module scripts run before later const/let declarations in this same file are initialized
 })();
 
+// A shared listing link: open the listing over the page it belongs on. A
+// listing that's gone leaves the visitor on the home page with a short note.
+async function openListingRoute(listingId) {
+  const opened = await openSharedListing(listingId, function(row) {
+    if (row.type === 'stay') SP('stays');
+    else if (row.type === 'land') SP('land');
+    else { SP('properties'); setTgl(row.type === 'rent' ? 'rent' : 'buy'); }
+  });
+  if (!opened) window.history.replaceState({}, '', '/');
+}
+
 window.addEventListener('popstate', async function(){
   const route = pathToRoute(window.location.pathname);
+  if (route.id === 'listing') { await openListingRoute(route.listingId); return; }
   if (route.id === 'properties') {
     setPropertyCountyFilter(route.county);
     SP('properties');
