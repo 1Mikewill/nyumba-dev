@@ -50,6 +50,7 @@ import platformRoutes from './routes/platform.js';
 import billingRoutes from './routes/billing.js';
 import facilitiesRoutes from './routes/facilities.js';
 import metaRoutes from './routes/meta.js';
+import whatsappRoutes from './routes/whatsapp.js';
 import { retryFailedMetaEvents } from './metaLeads.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -216,6 +217,7 @@ app.use('/api/ops', opsRoutes);
 app.use('/api/platform', platformRoutes);
 app.use('/api/billing', billingRoutes);
 app.use('/api/meta', metaRoutes);
+app.use('/api/whatsapp', whatsappRoutes);
 
 // ── Health check ─────────────────────────────────────────────
 // Used to just return "ok" unconditionally -- Render's own load balancer

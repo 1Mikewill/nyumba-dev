@@ -121,6 +121,7 @@ export default defineConfig({
         META_LOGIN_CONFIG_ID: '424242',
         META_TOKEN_KEY: 'b'.repeat(64),
         META_GRAPH_BASE_URL: 'http://127.0.0.1:5198',
+        WHATSAPP_ES_CONFIG_ID: '434343',
       },
     },
     {
