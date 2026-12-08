@@ -200,6 +200,14 @@ export function showRealListingQuickView(id){
   OM2('m-real-view');
 }
 
+// Same merge as app.js's cacheListingRows(): a row never wipes extras
+// (facilities, videos, deal) the fuller copy already had.
+function cacheRows(rows){
+  if(typeof window.cacheListingRows === 'function'){ window.cacheListingRows(rows); return; }
+  var cache = getPropertyCache();
+  rows.forEach(function(r){ cache[r.id] = Object.assign({}, cache[r.id], r); });
+}
+
 function trackRealListingView(id){
   var token = localStorage.getItem('omari_token');
   if(!token) return;
@@ -359,8 +367,7 @@ export async function loadListingsGrid(gridId, mode, county, extra, emptyNoun){
     if(!res.ok) throw new Error('Listings request failed ('+res.status+')');
     var data = await res.json();
     var rows = data.data || [];
-    var cache = getPropertyCache();
-    rows.forEach(function(r){ cache[r.id]=r; });
+    cacheRows(rows);
     var groups = partitionRowsByBuilding(rows);
     grid.innerHTML = groups.length
       ? groups.map(function(g){ return g.kind==='standalone' ? renderPropertyCard(g.row) : renderBuildingCard(g); }).join('')
@@ -403,8 +410,7 @@ export async function loadMediumStaysGrid(guest){
     if(!res.ok) throw new Error('Stays request failed ('+res.status+')');
     var data = await res.json();
     var rows = data.data || [];
-    var cache = getPropertyCache();
-    rows.forEach(function(r){ cache[r.id]=r; });
+    cacheRows(rows);
     var groups = partitionRowsByBuilding(rows);
     grid.innerHTML = groups.length
       ? groups.map(function(g){ return g.kind==='standalone' ? renderPropertyCard(g.row) : renderBuildingCard(g); }).join('')
