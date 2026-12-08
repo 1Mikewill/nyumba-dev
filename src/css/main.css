@@ -1053,6 +1053,9 @@ body.host-mode #ft { display: none !important; }
 .ldp-nav-chevron { font-size: 9px; transition: transform .15s; flex-shrink: 0; }
 .ldp-nav-group.collapsed .ldp-nav-chevron { transform: rotate(-90deg); }
 .ldp-nav-group.collapsed .ldp-nav-group-items { display: none; }
+/* Admin menu: a group's total shows only while its own badges are hidden. */
+.ldp-nav-label .ad-group-total { margin-right: 8px; letter-spacing: 0; }
+.ldp-nav-group:not(.collapsed) .ad-group-total { display: none !important; }
 .ldp-nav-item {
   display: flex; align-items: center; gap: 10px;
   padding: 9px 12px; border-radius: 8px;

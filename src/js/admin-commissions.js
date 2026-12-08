@@ -6,6 +6,7 @@
 import { escapeHtml } from './rendering.js';
 import { showLoadError } from './ui-primitives.js';
 import { adAuthHeaders, adminIsAuthError, adminShowAuthRequired, fmtKES, renderAdminListSummary, renderAdminTable } from './admin-ui.js';
+import { refreshAdminCounts } from './admin-counts.js';
 
 let ADMIN_COMMISSIONS = [];
 let ADMIN_COMMISSIONS_TOTAL = 0;
@@ -33,8 +34,7 @@ export async function loadAdminCommissions(status) {
     return;
   }
   renderAdminCommissions();
-  const badge = document.getElementById('ad-commission-pending-count');
-  if (badge && ADMIN_COMMISSION_STATUS_FILTER === 'pending') badge.textContent = ADMIN_COMMISSIONS_TOTAL;
+  refreshAdminCounts();
 }
 export function adminCommissionsPage(direction) { ADMIN_COMMISSIONS_OFFSET = Math.max(0, ADMIN_COMMISSIONS_OFFSET + direction * ADMIN_COMMISSIONS_LIMIT); loadAdminCommissions(); }
 

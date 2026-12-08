@@ -1,4 +1,5 @@
 import { adAuthHeaders } from './admin-ui.js';
+import { refreshAdminCounts } from './admin-counts.js';
 import { escapeHtml } from './rendering.js';
 
 function adminPaybillMessage(message, isError = false) {
@@ -80,6 +81,7 @@ export async function loadAdminPaybill() {
     accountsEl.innerHTML = renderAccounts(accountData.accounts || []);
     receiptsEl.innerHTML = renderReceipts(receiptData.receipts || []);
     quarantineEl.innerHTML = renderQuarantine(quarantineData.receipts || [], accountData.accounts || []);
+    refreshAdminCounts();
     adminPaybillMessage('Review receipts against the landlord’s Safaricom statement before verification.');
   } catch (err) {
     console.error('Failed to load Paybill review queues:', err);
