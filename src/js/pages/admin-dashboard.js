@@ -271,7 +271,7 @@ export function renderAdminDashboardPage() {
           </div>
 
           <div class="ldp-nav-group collapsed">
-            <div class="ldp-nav-label" onclick="toggleNavGroup(this)">Moderation <span class="ldp-nav-chevron">▾</span></div>
+            <div class="ldp-nav-label" onclick="toggleNavGroup(this)">Moderation <span class="ldp-badge ad-group-total" id="ad-moderation-total" style="display:none;">0</span><span class="ldp-nav-chevron">▾</span></div>
             <div class="ldp-nav-group-items">
               <div class="ldp-nav-item" onclick="adminSetSection('listings', this)">
                 <span class="ldp-nav-icon">🏘</span> Listings
@@ -301,7 +301,7 @@ export function renderAdminDashboardPage() {
           </div>
 
           <div class="ldp-nav-group collapsed">
-            <div class="ldp-nav-label" onclick="toggleNavGroup(this)">Finance <span class="ldp-nav-chevron">▾</span></div>
+            <div class="ldp-nav-label" onclick="toggleNavGroup(this)">Finance <span class="ldp-badge ad-group-total" id="ad-finance-total" style="display:none;">0</span><span class="ldp-nav-chevron">▾</span></div>
             <div class="ldp-nav-group-items">
               <div class="ldp-nav-item" onclick="adminSetSection('bookings', this)">
                 <span class="ldp-nav-icon">📅</span> Bookings

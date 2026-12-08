@@ -75,5 +75,8 @@ describe('admin sidebar badges', () => {
     expect(elements.get('ad-avatar-report-count')).toMatchObject({ textContent: 3, style: { display: '' } });
     expect(elements.get('ad-provider-verification-pending-count').textContent).toBe(3);
     expect(elements.get('ad-pending-count').textContent).toBe(0);
+    // Closed-group headings add up the badges inside them.
+    expect(elements.get('ad-moderation-total')).toMatchObject({ textContent: 6, style: { display: '' } });
+    expect(elements.get('ad-finance-total').style.display).toBe('none');
   });
 });

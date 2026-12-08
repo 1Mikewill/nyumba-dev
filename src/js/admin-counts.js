@@ -21,21 +21,31 @@ const BADGES = {
   'ad-payout-pending-count': ['payouts'],
   'ad-paybill-pending-count': ['paybill_payments'],
 };
+// A closed menu group hides its badges, so its heading carries their total
+// (main.css shows it only while the group is closed).
+const GROUP_TOTALS = {
+  'ad-moderation-total': ['ad-listing-pending-count', 'ad-property-pending-count', 'ad-avatar-report-count',
+    'ad-licence-pending-count', 'ad-verification-pending-count', 'ad-provider-verification-pending-count'],
+  'ad-finance-total': ['ad-commission-pending-count', 'ad-payout-pending-count', 'ad-paybill-pending-count'],
+};
 // The number on a queue's own "Pending" tab, shown even when it is 0.
 const TAB_COUNTS = {
   'ad-pending-count': 'listings',
   'ad-property-pending-tab-count': 'properties',
 };
 
+// A red badge only ever means something is waiting.
+function showBadge(id, total) {
+  const badge = document.getElementById(id);
+  if (!badge) return;
+  badge.textContent = total;
+  if (badge.style) badge.style.display = total > 0 ? '' : 'none';
+}
+
 export function applyAdminCounts(counts) {
-  for (const [id, names] of Object.entries(BADGES)) {
-    const badge = document.getElementById(id);
-    if (!badge) continue;
-    const total = names.reduce((sum, name) => sum + (Number(counts[name]) || 0), 0);
-    badge.textContent = total;
-    // A red badge only ever means something is waiting.
-    if (badge.style) badge.style.display = total > 0 ? '' : 'none';
-  }
+  const sum = names => names.reduce((total, name) => total + (Number(counts[name]) || 0), 0);
+  for (const [id, names] of Object.entries(BADGES)) showBadge(id, sum(names));
+  for (const [id, badges] of Object.entries(GROUP_TOTALS)) showBadge(id, sum(badges.flatMap(badge => BADGES[badge])));
   for (const [id, name] of Object.entries(TAB_COUNTS)) {
     const el = document.getElementById(id);
     if (el) el.textContent = Number(counts[name]) || 0;

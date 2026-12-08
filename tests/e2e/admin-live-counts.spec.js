@@ -39,8 +39,13 @@ test('admin badges show waiting work on opening and pick up new work within a mi
     await expect(page.locator('#admin-dashboard')).toHaveClass(/act/, { timeout: 10000 });
 
     // Without clicking into Profile Photos, which used to show 0 until then.
-    // The Moderation group starts closed, so open it first.
+    // The Moderation group starts closed: its heading carries the total until
+    // it is opened, then the badges inside take over.
+    const groupTotal = page.locator('#ad-moderation-total');
+    await page.clock.runFor(1000);
+    await expect(groupTotal).toBeVisible();
     await page.locator('#admin-portal .ldp-nav-label', { hasText: 'Moderation' }).click();
+    await expect(groupTotal).toBeHidden();
     const badge = page.locator('#ad-avatar-report-count');
     const before = await waiting();
     await page.clock.runFor(1000);
