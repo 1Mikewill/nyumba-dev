@@ -8,6 +8,7 @@
 import { escapeHtml } from './rendering.js';
 import { showLoadError } from './ui-primitives.js';
 import { adAuthHeaders, adminIsAuthError, adminShowAuthRequired, renderAdminListSummary, renderAdminTable } from './admin-ui.js';
+import { refreshAdminCounts } from './admin-counts.js';
 import { INSPECTION_STATUS_LABEL } from '../../shared/inspection-requests.js';
 
 let ADMIN_INSPECTIONS = [];
@@ -38,8 +39,7 @@ export async function loadAdminInspections(status) {
     return;
   }
   renderAdminInspections();
-  const badge = document.getElementById('ad-inspection-pending-count');
-  if (badge && ADMIN_INSPECTION_STATUS_FILTER === 'pending') badge.textContent = ADMIN_INSPECTIONS_TOTAL;
+  refreshAdminCounts();
 }
 
 export function adminInspectionsPage(direction) {

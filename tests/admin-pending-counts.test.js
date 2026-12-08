@@ -23,7 +23,7 @@ describe('GET /api/admin/pending-counts', () => {
     expect(res.status).toBe(200);
     expect(res.body).toEqual({
       listings: 0, properties: 0, avatar_reports: 0, licences: 0, listing_verifications: 0,
-      provider_verifications: 0, service_disputes: 0, commissions: 0, payouts: 0, paybill_payments: 0,
+      provider_verifications: 0, service_disputes: 0, inspection_requests: 0, commissions: 0, payouts: 0, paybill_payments: 0,
     });
   });
 
@@ -49,7 +49,14 @@ describe('GET /api/admin/pending-counts', () => {
       receipt(3, { verification_state: 'verified' }),
     ]);
 
+    const [{ id: stayId }] = await db('listings').where({ slug: 'count-2' }).select('id');
+    await db('stay_inspection_requests').insert([
+      { host_id: agent.user.id, listing_id: stayId },
+      { host_id: agent.user.id, listing_id: stayId, status: 'done' },
+    ]);
+
     const counts = (await get(token)).body;
+    expect(counts.inspection_requests).toBe(1);
     expect(counts.listings).toBe(2);
     expect(counts.avatar_reports).toBe(1);
     expect(counts.paybill_payments).toBe(2);

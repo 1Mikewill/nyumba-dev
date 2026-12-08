@@ -299,7 +299,7 @@ export function renderAdminDashboardPage() {
               </div>
               <div class="ldp-nav-item" onclick="adminSetSection('inspections', this)">
                 <span class="ldp-nav-icon">🔍</span> Inspection Requests
-                <span class="ldp-badge" id="ad-inspection-pending-count">0</span>
+                <span class="ldp-badge" id="ad-inspection-pending-count" style="display:none;">0</span>
               </div>
               <div class="ldp-nav-item" onclick="adminSetSection('verifications', this)">
                 <span class="ldp-nav-icon">✅</span> Listing Verifications
