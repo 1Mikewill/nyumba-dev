@@ -5,6 +5,8 @@
 // a Stay form sending the same details in one go), so both paths always
 // store the same thing.
 
+import { SITE_URL } from '../shared/site.js';
+
 // The exact codes the Monthly Stays guest chips filter on
 // (filterMediumStays() in src/js/app.js).
 export const TARGET_GUESTS = ['digital_nomad', 'corporate', 'diaspora', 'ngo_embassy'];
@@ -29,8 +31,8 @@ export async function upsertStayListingMeta(db, listing, {
   no_cleaning_fee_monthly = true,
 } = {}) {
   const stay_category = stayCategoryFor(max_nights);
-  const slug = (listing.title || 'stay').toLowerCase().replace(/[^a-z0-9]+/g, '-');
-  const direct_booking_link = `omari.co.ke/stay/${slug}-${listing.id}`;
+  const slug = (listing.title || 'stay').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'stay';
+  const direct_booking_link = `${SITE_URL}/stay/${slug}-${listing.id}`;
   const fields = {
     stay_category, weekly_rate, monthly_rate, target_guest,
     min_nights, max_nights, wifi_speed_mbps, no_cleaning_fee_monthly,

@@ -6,7 +6,7 @@ import {
   commissionRateByBooking, totalCommission, bookingHostGross, bookingCommission,
 } from '../commissionRates.js';
 import {
-  STAY_DEPOSIT_PERCENT_OPTIONS, MIN_STAY_DEPOSIT_PERCENT, STAY_FULL_PAYMENT_WITHIN_DAYS, isStayDepositPercent,
+  STAY_DEPOSIT_PERCENT_OPTIONS, MIN_STAY_DEPOSIT_PERCENT, STAY_BOOKING_FEE_SHARE_PERCENT, isStayDepositPercent,
   nairobiDateString,
 } from '../../shared/stay-pricing.js';
 import { hostDepositPercent, setHostDepositPercent } from '../stayPayments.js';
@@ -16,6 +16,7 @@ import { parseVideoLinkFor, STAY_VIDEO_HOSTS } from '../videoLinks.js';
 import { addDays } from '../../shared/plans.js';
 import { ymdOf } from '../billing.js';
 import { reportError } from '../errors.js';
+import { OPEN_INSPECTION_STATUSES, INSPECTION_NOTE_MAX } from '../../shared/inspection-requests.js';
 import { getNotificationPreferences, setNotificationPreferences, HOST_PREFERENCE_KEYS } from '../notificationPreferences.js';
 import { upsertStayListingMeta } from '../stayListingMeta.js';
 import { STAY_DESTINATIONS, whereInDestination } from '../stayDestinations.js';
@@ -434,7 +435,6 @@ router.get('/booking-terms/:listing_id', async (req, res) => {
     res.json({
       deposit_percent: await hostDepositPercent(db, listing.agent_id),
       service_fee_rate: STAY_GUEST_SERVICE_FEE_RATE,
-      full_payment_within_days: STAY_FULL_PAYMENT_WITHIN_DAYS,
       deals: await dealsForListing(db, listing, today, addDays(today, 730)),
     });
   } catch (err) { reportError(err, { route: 'GET /api/stays/ext/booking-terms/:listing_id', userId: req.user?.id }); res.status(500).json({ error: err.message }); }
@@ -442,18 +442,60 @@ router.get('/booking-terms/:listing_id', async (req, res) => {
 
 // GET/PUT /api/stays/ext/host-dashboard/booking-settings — how much the
 // host's guests pay to book. Role-agnostic like the rest of the host
-// dashboard routes: a "host" is anyone with a stay listing. Only the fixed
-// options are accepted; changing the setting affects new bookings only.
+// dashboard routes: a "host" is anyone with a stay listing. Any whole
+// percentage from 0 to 100 is accepted (options are the dashboard's quick
+// picks); changing the setting affects new bookings only.
 function bookingSettingsBody(depositPercent) {
   return {
     deposit_percent: depositPercent,
     options: STAY_DEPOSIT_PERCENT_OPTIONS,
     min_deposit_percent: MIN_STAY_DEPOSIT_PERCENT,
-    full_payment_within_days: STAY_FULL_PAYMENT_WITHIN_DAYS,
+    booking_fee_share_percent: STAY_BOOKING_FEE_SHARE_PERCENT,
     commission_rate: DEFAULT_STAY_COMMISSION_RATE,
     service_fee_rate: STAY_GUEST_SERVICE_FEE_RATE,
   };
 }
+// POST/GET /api/stays/ext/host-dashboard/inspection-requests -- a host asks
+// OMARI to inspect one of their stays for the OMARI Verified badge, and sees
+// where each request stands. One open request per stay. Every admin gets a
+// notification, and the request waits in the admin dashboard's queue.
+router.post('/host-dashboard/inspection-requests', requireAuth, async (req, res) => {
+  try {
+    const listingId = Number(req.body?.listing_id);
+    if (!Number.isInteger(listingId) || listingId <= 0) return res.status(400).json({ error: 'Choose which stay to inspect.' });
+    const note = typeof req.body?.note === 'string' ? req.body.note.trim() : '';
+    if (note.length > INSPECTION_NOTE_MAX) return res.status(400).json({ error: `Keep the note under ${INSPECTION_NOTE_MAX} characters.` });
+    const listing = await db('listings').where({ id: listingId }).first('id', 'title', 'type', 'agent_id', 'town', 'county');
+    if (!listing || listing.agent_id !== req.user.id) return res.status(404).json({ error: 'That stay was not found on your account.' });
+    if (listing.type !== 'stay') return res.status(400).json({ error: 'Only stays can be inspected for a Verified badge.' });
+    const open = await db('stay_inspection_requests').where({ listing_id: listingId }).whereIn('status', OPEN_INSPECTION_STATUSES).first('id');
+    if (open) return res.status(409).json({ error: 'This stay already has an inspection request with OMARI.' });
+
+    const [row] = await db('stay_inspection_requests')
+      .insert({ host_id: req.user.id, listing_id: listingId, note: note || null })
+      .returning(['id', 'listing_id', 'note', 'status', 'created_at']);
+    const host = await db('users').where({ id: req.user.id }).first('name');
+    const admins = await db('users').where({ role: 'admin' }).select('id');
+    for (const admin of admins) {
+      try {
+        await notifyUser(db, { userId: admin.id, type: 'inspection_request', link: 'admin-dashboard',
+          text: `${host?.name || 'A host'} asked for an inspection of "${listing.title}"${listing.town ? ' in ' + listing.town : ''}.` });
+      } catch (err) { reportError(err, { route: 'inspection request admin notification', userId: admin.id }); }
+    }
+    res.status(201).json({ ...row, listing_title: listing.title, message: 'Inspection requested. OMARI will contact you to arrange it.' });
+  } catch (err) { reportError(err, { route: 'POST /api/stays/ext/host-dashboard/inspection-requests', userId: req.user.id }); res.status(500).json({ error: 'The request could not be sent right now. Please try again in a moment.' }); }
+});
+router.get('/host-dashboard/inspection-requests', requireAuth, async (req, res) => {
+  try {
+    const rows = await db('stay_inspection_requests as r')
+      .join('listings as l', 'l.id', 'r.listing_id')
+      .where('r.host_id', req.user.id)
+      .orderBy('r.created_at', 'desc')
+      .select('r.id', 'r.listing_id', 'r.note', 'r.status', 'r.admin_note', 'r.created_at', 'r.handled_at', 'l.title as listing_title');
+    res.json(rows);
+  } catch (err) { reportError(err, { route: 'GET /api/stays/ext/host-dashboard/inspection-requests', userId: req.user.id }); res.status(500).json({ error: err.message }); }
+});
+
 router.get('/host-dashboard/booking-settings', requireAuth, async (req, res) => {
   try {
     res.json(bookingSettingsBody(await hostDepositPercent(db, req.user.id)));
@@ -463,7 +505,7 @@ router.put('/host-dashboard/booking-settings', requireAuth, async (req, res) => 
   try {
     const value = req.body?.deposit_percent;
     if (!isStayDepositPercent(value)) {
-      return res.status(400).json({ error: `deposit_percent must be one of ${STAY_DEPOSIT_PERCENT_OPTIONS.join(', ')}` });
+      return res.status(400).json({ error: `Choose a deposit from ${MIN_STAY_DEPOSIT_PERCENT}% to 100%, in whole numbers.` });
     }
     await setHostDepositPercent(db, req.user.id, Number(value));
     res.json(bookingSettingsBody(Number(value)));

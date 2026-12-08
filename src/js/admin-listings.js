@@ -7,6 +7,7 @@
 import { escapeHtml } from './rendering.js';
 import { showLoadError } from './ui-primitives.js';
 import { adAuthHeaders, adminIsAuthError, adminShowAuthRequired, renderAdminListSummary, renderAdminTable } from './admin-ui.js';
+import { refreshAdminCounts } from './admin-counts.js';
 
 let ADMIN_LISTINGS = [];
 let ADMIN_LISTINGS_TOTAL = 0;
@@ -34,8 +35,7 @@ export async function loadAdminListings(status) {
     return;
   }
   renderAdminListings();
-  const badge = document.getElementById('ad-pending-count');
-  if (badge && ADMIN_STATUS_FILTER === 'pending') badge.textContent = ADMIN_LISTINGS_TOTAL;
+  refreshAdminCounts();
 }
 export function adminListingsPage(direction) { ADMIN_LISTINGS_OFFSET = Math.max(0, ADMIN_LISTINGS_OFFSET + direction * ADMIN_LISTINGS_LIMIT); loadAdminListings(); }
 

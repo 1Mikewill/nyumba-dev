@@ -1,4 +1,5 @@
 /* global google */
+import { opsColumnsHtml, opsNotesHtml } from './ops-board.js';
 import { avatarHtml, photoTileHtml } from './rendering.js';
 import './account-panel.js'; // exposes window.openAccountPanel and saveAccountProfile for the dashboard avatars
 import './search.js'; // exposes window.doSearch/window.runGlobalSearch for the hero search bar
@@ -245,7 +246,7 @@ window.ldpAutosizeInput = ldpAutosizeInput;
 import {
   setCRMTab, closeAgentPortal, agpSearchLeads, renderKanban, moveLeadForward,
   waLeadChat, renderLeadsList, filterLeads, filterLeadsByStage, filterLeadsBySource,
-  openLeadDetail, openAddLeadModal, submitNewLead, renderViewings, scheduleViewing,
+  openLeadDetail, openAddLeadModal, submitNewLead, renderViewings, scheduleViewing, onViewingLeadChange,
   claimPropertyRequest, releasePropertyRequest, openRequestConversation,
   agpToggleNotifications, agpCloseNotifications,
   markViewingStatus, calcCommissionPreview, renderCommissions, recordCommission,
@@ -277,6 +278,7 @@ window.openAddLeadModal = openAddLeadModal;
 window.submitNewLead = submitNewLead;
 window.renderViewings = renderViewings;
 window.scheduleViewing = scheduleViewing;
+window.onViewingLeadChange = onViewingLeadChange;
 window.markViewingStatus = markViewingStatus;
 window.calcCommissionPreview = calcCommissionPreview;
 window.renderCommissions = renderCommissions;
@@ -328,7 +330,7 @@ import { dealDisplay } from './stay-deals.js';
 // against window -- the window.X lines for these stay where they were.
 import {
   openShareModal, setShareTab, updateShareCopy, copyShareText, copyPropertyLink,
-  shareToWhatsApp, shareToFacebook, shareToInstagram, shareToX, shareToSMS,
+  shareToWhatsApp, shareToFacebook, shareToInstagram, shareToX, shareToSMS, shareWithPhotos, saveSharePhotos,
   applyCurrencyToPrices, toggleCurrencyMenu, setCurrency,
   openAbout, openPrivacyPolicy, openTermsOfService, openSocialComingSoon,
   initSearchOverlay,
@@ -922,7 +924,7 @@ async function renderWish(){
       return;
     }
   }
-  realRows.forEach(function(r){ REAL_PROPERTIES_CACHE[r.id]=r; });
+  cacheListingRows(realRows);
   // No longer appends [...wishlist].map(pCard) -- wishlist is the legacy,
   // backend-less Set only the old demo property modal's own "Save" button
   // (tFav()) ever adds to; a real visitor's real saves live in realRows
@@ -959,6 +961,18 @@ function tFav(id){const sv=wishlist.has(id);sv?wishlist.delete(id):wishlist.add(
 // is always the same one.
 let REAL_PROPERTIES_CACHE = {};
 window.REAL_PROPERTIES_CACHE = REAL_PROPERTIES_CACHE;
+
+// Stores listing rows by id, merged over what's already there. Every feed
+// should send a stay's facilities, videos and deal, but if one ever sends a
+// bare row, the merge keeps what the fuller copy already had instead of
+// wiping it (that's how the quick view kept losing them).
+function cacheListingRows(rows){
+  (rows || []).forEach(function(r){
+    if(!r || r.id == null) return;
+    REAL_PROPERTIES_CACHE[r.id] = Object.assign({}, REAL_PROPERTIES_CACHE[r.id], r);
+  });
+}
+window.cacheListingRows = cacheListingRows;
 // SAVED_LISTING_IDS (and toggleSavedListing()/loadSavedListingIdsCache()/
 // refreshSavedHeartIcons() below) stay here too, for a different reason:
 // they're touched by handleSignOut()/persistAuthSession() (session
@@ -1786,7 +1800,7 @@ async function openCompare(){
   if(!rows){ T('We couldn\u2019t load your saved properties to compare. Check your connection and try again.'); return; }
   if(rows.length<2){ T('Save at least 2 properties with ♡ first'); return; }
   rows = rows.slice(0,3);
-  rows.forEach(function(r){ REAL_PROPERTIES_CACHE[r.id]=r; });
+  cacheListingRows(rows);
   // Only real, directly-stored fields -- no derived stat (e.g. price/m²)
   // invented on top of them the way the demo data had one pre-baked in.
   var fields=[
@@ -2307,7 +2321,7 @@ async function loadMapListings() {
   } catch (err) { console.error('Map Search listings fetch failed:', err); }
   // An empty map would read as "nothing listed here".
   if (!mapLoaded) T('We couldn\u2019t load the listings for the map. Check your connection, then open Map Search again.');
-  rows.forEach(function(row) { REAL_PROPERTIES_CACHE[row.id] = row; });
+  cacheListingRows(rows);
   MAP_LISTINGS.splice(0, MAP_LISTINGS.length);
   rows.forEach(function(row) {
     if (row.lat != null && row.lng != null) MAP_LISTINGS.push(row);
@@ -3010,7 +3024,7 @@ async function renderRecentlyViewed(){
   var sections=document.querySelectorAll('.rv-section');
   if(!sections.length)return;
   await loadRealRecentlyViewed();
-  REAL_RECENTLY_VIEWED_CACHE.forEach(function(r){ REAL_PROPERTIES_CACHE[r.id]=r; });
+  cacheListingRows(REAL_RECENTLY_VIEWED_CACHE);
   // No longer pads out short real history with entries from the legacy
   // `recentlyViewed` array -- trackView() (the only thing that ever adds to
   // it) explicitly refuses any id that isn't a demo PROPS key, so that array
@@ -4653,6 +4667,8 @@ window.updateShareCopy=updateShareCopy;
 window.copyShareText=copyShareText;
 window.copyPropertyLink=copyPropertyLink;
 window.shareToWhatsApp=shareToWhatsApp;
+window.shareWithPhotos=shareWithPhotos;
+window.saveSharePhotos=saveSharePhotos;
 window.shareToFacebook=shareToFacebook;
 window.shareToInstagram=shareToInstagram;
 window.shareToX=shareToX;
@@ -4900,7 +4916,7 @@ function hdStatsLoadFailed() {
 
 async function fetchPricingSuggestion() {
   const id = document.getElementById('dp-listing-id')?.value.trim();
-  if (!id) { T('Enter a listing ID to check pricing'); return; }
+  if (!id) { T('Choose one of your stays to check its pricing'); return; }
   const set = (elId,v) => { const el=document.getElementById(elId); if(el) el.textContent=v; };
   try {
     const res = await fetch('/api/stays/ext/pricing-suggestion/' + encodeURIComponent(id), {
@@ -5188,6 +5204,9 @@ var _opsJoined = false;
 var _opsView = 'board'; // 'board' | 'map'
 var _opsLastItems = [];
 var _opsLastZones = [];
+var _opsQuery = '';
+var _opsShowDone = false;
+var _opsNotes = new Map(); // open cards: item id -> notes markup
 
 function opsEsc(s) {
   return String(s == null ? '' : s).replace(/[&<>"']/g, function(c) {
@@ -5233,19 +5252,13 @@ async function renderOps() {
     return;
   }
 
-  board.innerHTML = OPS_STATUSES.map(function(col) {
-    var colItems = items.filter(function(it) { return it.status === col.id; });
-    var cards = colItems.length ? colItems.map(opsCardHtml).join('') : '<div class="ops-empty">Nothing here</div>';
-    return '<div class="ops-col">'
-      + '<div class="ops-col-head"><span>' + col.label + '</span><span class="ops-col-count">' + colItems.length + '</span></div>'
-      + cards
-      + '</div>';
-  }).join('');
-
   // Cache the last fetch so switching to the Map view (or a live socket
   // re-render while already on it) doesn't need a second round trip.
   _opsLastItems = items;
   _opsLastZones = zones;
+  opsRenderBoard();
+  // A live update may have added notes to an open card.
+  _opsNotes.forEach(function(_notes, id) { opsLoadNotes(id); });
   opsSyncViewUI();
   if (_opsView === 'map') renderOpsMap(items, zones);
 }
@@ -5362,19 +5375,38 @@ function opsCloseBotPopover() {
 }
 window.opsCloseBotPopover = opsCloseBotPopover;
 
-function opsCardHtml(it) {
-  var opts = OPS_STATUSES.map(function(s) {
-    return '<option value="' + s.id + '"' + (s.id === it.status ? ' selected' : '') + '>' + s.label + '</option>';
-  }).join('');
-  return '<div class="ops-card">'
-    + '<div class="ops-card-zone">' + opsEsc(it.zone_name) + '</div>'
-    + '<div class="ops-card-title">' + opsEsc(it.title) + '</div>'
-    + '<div class="ops-card-meta">'
-      + '<span class="ops-card-kind">' + opsEsc(it.kind) + '</span>'
-      + '<span>' + (it.owner ? opsEsc(it.owner) : '—') + '</span>'
-    + '</div>'
-    + '<select onchange="opsUpdateStatus(' + it.id + ', this.value)">' + opts + '</select>'
-  + '</div>';
+function opsRenderBoard() {
+  var board = document.getElementById('ops-board');
+  if (board) board.innerHTML = opsColumnsHtml(_opsLastItems, OPS_STATUSES, { query: _opsQuery, showDone: _opsShowDone, notesById: _opsNotes });
+}
+
+function opsSearch(value) { _opsQuery = value; opsRenderBoard(); }
+window.opsSearch = opsSearch;
+
+function opsToggleDone() { _opsShowDone = !_opsShowDone; opsRenderBoard(); }
+window.opsToggleDone = opsToggleDone;
+
+function opsToggleNotes(id) {
+  if (_opsNotes.has(id)) { _opsNotes.delete(id); opsRenderBoard(); return; }
+  _opsNotes.set(id, '<div class="ops-note">Loading…</div>');
+  opsRenderBoard();
+  opsLoadNotes(id);
+}
+window.opsToggleNotes = opsToggleNotes;
+
+async function opsLoadNotes(id) {
+  var html;
+  try {
+    var res = await fetch('/api/ops/work-items/' + id + '/events', { headers: { Authorization: 'Bearer ' + localStorage.getItem('omari_token') } });
+    if (!res.ok) throw new Error('Notes request failed (' + res.status + ')');
+    html = opsNotesHtml((await res.json()).events);
+  } catch (err) {
+    console.error('Failed to load work item notes:', err);
+    html = '<div class="ops-note">Couldn’t load the notes. Close and open them to try again.</div>';
+  }
+  if (!_opsNotes.has(id)) return; // closed while loading
+  _opsNotes.set(id, html);
+  opsRenderBoard();
 }
 
 function opsRenderFormZoneOptions(zones) {

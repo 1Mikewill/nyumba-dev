@@ -6,6 +6,7 @@
 import { escapeHtml } from './rendering.js';
 import { showLoadError } from './ui-primitives.js';
 import { adAuthHeaders, adminIsAuthError, adminShowAuthRequired, renderAdminListSummary, renderAdminTable } from './admin-ui.js';
+import { refreshAdminCounts } from './admin-counts.js';
 
 let ADMIN_LICENCES = [];
 let ADMIN_LICENCES_TOTAL = 0;
@@ -33,8 +34,7 @@ export async function loadAdminLicences(status) {
     return;
   }
   renderAdminLicences();
-  const badge = document.getElementById('ad-licence-pending-count');
-  if (badge && ADMIN_LICENCE_STATUS_FILTER === 'pending') badge.textContent = ADMIN_LICENCES_TOTAL;
+  refreshAdminCounts();
 }
 export function adminLicencesPage(direction) { ADMIN_LICENCES_OFFSET = Math.max(0, ADMIN_LICENCES_OFFSET + direction * ADMIN_LICENCES_LIMIT); loadAdminLicences(); }
 

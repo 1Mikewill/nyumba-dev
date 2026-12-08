@@ -200,6 +200,14 @@ export function showRealListingQuickView(id){
   OM2('m-real-view');
 }
 
+// Same merge as app.js's cacheListingRows(): a row never wipes extras
+// (facilities, videos, deal) the fuller copy already had.
+function cacheRows(rows){
+  if(typeof window.cacheListingRows === 'function'){ window.cacheListingRows(rows); return; }
+  var cache = getPropertyCache();
+  rows.forEach(function(r){ cache[r.id] = Object.assign({}, cache[r.id], r); });
+}
+
 function trackRealListingView(id){
   var token = localStorage.getItem('omari_token');
   if(!token) return;
@@ -283,6 +291,30 @@ export function openPhotoGallery(title, photos, startIdx){
 export function rvOpenGallery(){ if(_rvId != null) openRealPropertyGallery(_rvId, 0); }
 export function rvOpenShare(){ if(_rvId != null) openShare(_rvId); }
 
+// Opens a listing from a shared link (/listing/<id> or /stay/<slug>-<id>,
+// see routing.js). A visitor arriving cold has nothing cached, so the row is
+// fetched from the public detail endpoint, which carries the same agent and
+// building fields as the search results. goTo(row) moves to the page the
+// listing belongs on first, so closing the quick view leaves them somewhere
+// useful. Returns false when the listing is gone or no longer live.
+export async function openSharedListing(id, goTo){
+  var row = getPropertyCache()[id];
+  if(!row){
+    try{
+      var res = await fetch('/api/listings/'+encodeURIComponent(id));
+      if(!res.ok) throw new Error('Listing '+res.status);
+      row = await res.json();
+      getPropertyCache()[row.id] = row;
+    }catch(err){
+      T('This listing is no longer available.');
+      return false;
+    }
+  }
+  if(typeof goTo === 'function') goTo(row);
+  showRealListingQuickView(row.id);
+  return true;
+}
+
 // ── Real, county-filterable Properties grid loader ───────────────────────
 // Generic fetch-and-render used by every real-listings grid in the app (Buy/
 // Rent Properties page, Land page, Stays page, corporate-stays tab, and the
@@ -335,8 +367,7 @@ export async function loadListingsGrid(gridId, mode, county, extra, emptyNoun){
     if(!res.ok) throw new Error('Listings request failed ('+res.status+')');
     var data = await res.json();
     var rows = data.data || [];
-    var cache = getPropertyCache();
-    rows.forEach(function(r){ cache[r.id]=r; });
+    cacheRows(rows);
     var groups = partitionRowsByBuilding(rows);
     grid.innerHTML = groups.length
       ? groups.map(function(g){ return g.kind==='standalone' ? renderPropertyCard(g.row) : renderBuildingCard(g); }).join('')
@@ -379,8 +410,7 @@ export async function loadMediumStaysGrid(guest){
     if(!res.ok) throw new Error('Stays request failed ('+res.status+')');
     var data = await res.json();
     var rows = data.data || [];
-    var cache = getPropertyCache();
-    rows.forEach(function(r){ cache[r.id]=r; });
+    cacheRows(rows);
     var groups = partitionRowsByBuilding(rows);
     grid.innerHTML = groups.length
       ? groups.map(function(g){ return g.kind==='standalone' ? renderPropertyCard(g.row) : renderBuildingCard(g); }).join('')

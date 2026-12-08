@@ -9,6 +9,8 @@
 // person. A stay paid in full up front, or booked before deposits existed,
 // has no balance and works exactly as before.
 
+import { STAY_BOOKING_FEE_SHARE_PERCENT } from '../../shared/stay-pricing.js';
+
 export function kes(n) {
   const v = Number(n);
   return 'KES ' + (Number.isFinite(v) ? Math.round(v).toLocaleString('en-KE') : '0');
@@ -35,8 +37,17 @@ export function stayPaymentState(row) {
     : row?.balance_status === 'paid_to_host' ? 'host' : null;
   const amountDue = stage === 'payment_due' || stage === 'deposit_due' ? upfront
     : stage === 'balance_due' ? balance : 0;
+  // The host asked for less than OMARI's fees (0% included), so what was
+  // paid up front is just OMARI's booking fee, not a deposit to the host.
+  // Worked out from the fee amounts when the row has them, otherwise from the
+  // percentage the host had set (below OMARI's share of the total).
+  const fees = Number(row?.service_fee_amount) + Number(row?.commission_amount);
+  const pct = row?.deposit_percent != null ? Number(row.deposit_percent) : null;
+  const feesOnly = hasDeposit && (Number.isFinite(fees) && fees > 0
+    ? upfront <= fees
+    : pct !== null && pct < STAY_BOOKING_FEE_SHARE_PERCENT);
   return {
-    stage, total, upfront, balance, hasDeposit, depositPaid, balancePaidHow, amountDue,
+    stage, total, upfront, balance, hasDeposit, depositPaid, balancePaidHow, amountDue, feesOnly,
     depositPercent: row?.deposit_percent != null ? Number(row.deposit_percent) : null,
   };
 }
@@ -48,7 +59,8 @@ export function guestStayMoneyFields(row) {
   if (!s.hasDeposit) {
     return [[s.depositPaid ? 'Total Paid' : 'Total Due', s.total ? kes(s.total) : '—']];
   }
-  const fields = [[s.depositPaid ? 'Deposit Paid' : 'Deposit Due', kes(s.upfront)]];
+  const what = s.feesOnly ? 'Booking Fee' : 'Deposit';
+  const fields = [[what + (s.depositPaid ? ' Paid' : ' Due'), kes(s.upfront)]];
   if (s.stage === 'balance_due') fields.push(['Balance Due at Check-in', kes(s.balance)]);
   else if (s.balancePaidHow === 'app') fields.push(['Balance', 'Paid in the app']);
   else if (s.balancePaidHow === 'host') fields.push(['Balance', 'Paid to your host']);
@@ -65,12 +77,13 @@ export function hostStayPaymentSummary(row) {
   let pill;
   if (s.stage === 'cancelled') pill = { cls: 'low', label: 'Cancelled' };
   else if (s.stage === 'payment_due' || s.stage === 'deposit_due') pill = { cls: 'mid', label: 'Pending Payment' };
-  else if (s.stage === 'balance_due') pill = { cls: 'mid', label: 'Deposit Paid' };
+  else if (s.stage === 'balance_due') pill = { cls: 'mid', label: s.feesOnly ? 'Booking Fee Paid' : 'Deposit Paid' };
   else pill = { cls: 'high', label: s.hasDeposit ? 'Paid in Full' : 'Paid' };
 
   const lines = [];
   if (s.hasDeposit) {
-    lines.push((s.depositPaid ? 'Deposit paid ' : 'Deposit due ') + kes(s.upfront));
+    const what = s.feesOnly ? 'Booking fee' : 'Deposit';
+    lines.push(what + (s.depositPaid ? ' paid ' : ' due ') + kes(s.upfront));
     if (s.stage === 'balance_due') lines.push(kes(s.balance) + ' due at check-in');
     else if (s.balancePaidHow === 'app') lines.push('Balance paid in the app');
     else if (s.balancePaidHow === 'host') lines.push('Balance paid to you');

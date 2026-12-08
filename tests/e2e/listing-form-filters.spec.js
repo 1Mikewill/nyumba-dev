@@ -31,7 +31,7 @@ test.describe('Add-property form feeds the browse filters', () => {
       await page.evaluate(token => localStorage.setItem('omari_token', token), reg.token);
       await page.goto('/host-dashboard');
       await expect(page.locator('#host-dashboard')).toHaveClass(/act/, { timeout: 10000 });
-      await page.locator('#host-dashboard button:has-text("Add a Property")').click();
+      await page.locator('#host-dashboard button:has-text("Add BnBs/Stays")').click();
       await expect(page.locator('#m-add-building')).toHaveClass(/op/);
 
       // The stay form, not the generic property form.

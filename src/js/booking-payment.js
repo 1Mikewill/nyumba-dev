@@ -58,7 +58,7 @@
 import { OM2, CM, T, navigate, crmAuthHeaders, showLoadError } from './ui-primitives.js';
 import { escapeHtml } from './rendering.js';
 import { facilityThumbHtml, FACILITY_UNIT_LABEL } from './facility-photos.js';
-import { stayPriceBreakdown, stayLodging, daysBetween, nairobiDateString } from '../../shared/stay-pricing.js';
+import { stayPriceBreakdown, stayLodging } from '../../shared/stay-pricing.js';
 import { formatRatePct, STAY_GUEST_SERVICE_FEE_RATE } from '../../shared/commission-rates.js';
 import { stayPaymentState, guestStayMoneyFields, kes } from './stay-payment-state.js';
 
@@ -295,7 +295,6 @@ export function calcBookStay(){
   var price=stayPriceBreakdown({
     nightlyRate:nl, nights:nights, cleaningFee:cl, facilitiesTotal:facTotal, lodgingTotal:lodging.lodging,
     serviceFeeRate:feeRate, depositPercent:terms.deposit_percent,
-    daysUntilCheckIn:daysBetween(nairobiDateString(), i.value),
   });
   var set=function(id,v){ var el=document.getElementById(id); if(el) el.textContent=v; };
   set('bks-l1','KES '+nl.toLocaleString()+' × '+nights+' night'+(nights>1?'s':''));
@@ -314,17 +313,14 @@ export function calcBookStay(){
   if(totEl){ totEl.dataset.amt=price.total; totEl.dataset.due=price.deposit; }
   var box=document.getElementById('bks-dep-box');
   if(box) box.style.display = withDeposit ? '' : 'none';
-  set('bks-dep-label','Pay now ('+price.depositPercent+'% deposit)');
+  // Below OMARI's fees (0% included) the guest pays just the booking fee now.
+  set('bks-dep-label', price.feesOnly ? 'Pay now (booking fee)' : 'Pay now ('+price.depositPercent+'% deposit)');
   set('bks-dep',kes(price.deposit));
   set('bks-bal',kes(price.balance));
-  // The host asked for a deposit, but this stay starts too soon for one.
-  var shortNote=document.getElementById('bks-short-note');
-  if(shortNote){
-    shortNote.style.display = price.shortNotice ? '' : 'none';
-    shortNote.textContent = 'Stays starting within '+(terms.full_payment_within_days||7)+' days are paid in full when you book.';
-  }
   var btn=document.getElementById('bks-submit-btn');
-  if(btn && !btn.disabled) btn.textContent = withDeposit ? 'Pay '+kes(price.deposit)+' Deposit with M-Pesa' : 'Pay with M-Pesa';
+  if(btn && !btn.disabled) btn.textContent = !withDeposit ? 'Pay with M-Pesa'
+    : price.feesOnly ? 'Pay '+kes(price.deposit)+' Booking Fee with M-Pesa'
+    : 'Pay '+kes(price.deposit)+' Deposit with M-Pesa';
 }
 
 export async function startStayBooking(){

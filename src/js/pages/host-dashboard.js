@@ -18,15 +18,18 @@
 // this page reuses those exact ids rather than duplicating that fetch.
 
 import { escapeHtml, avatarHtml } from '../rendering.js';
+import { canShareFiles, preparePhotoFiles, sharePhotoSources, sharePhotosNative } from '../share-photos.js';
+import { pricingListingOptions } from '../listing-pickers.js';
 import { T, navigate, unlockBodyScroll, closePortalSidebar, loadNotifications, renderNotifList, showLoadError, balanceLoadFailed } from '../ui-primitives.js';
 import { DEFAULT_STAY_COMMISSION_RATE, STAY_GUEST_SERVICE_FEE_RATE, formatRatePct } from '../../../shared/commission-rates.js';
 import {
-  STAY_DEPOSIT_PERCENT_OPTIONS, DEFAULT_STAY_DEPOSIT_PERCENT, MIN_STAY_DEPOSIT_PERCENT, STAY_FULL_PAYMENT_WITHIN_DAYS,
+  STAY_DEPOSIT_PERCENT_OPTIONS, DEFAULT_STAY_DEPOSIT_PERCENT, MIN_STAY_DEPOSIT_PERCENT, STAY_BOOKING_FEE_SHARE_PERCENT,
 } from '../../../shared/stay-pricing.js';
 import { hostStayPaymentSummary, kes } from '../stay-payment-state.js';
 import { dealDates, dealOffer, videoPlatformLabel } from '../stay-deals.js';
 import { nairobiDateString } from '../../../shared/stay-pricing.js';
 import { kraYearRange } from './stays.js';
+import { INSPECTION_STATUS_LABEL } from '../../../shared/inspection-requests.js';
 import { facilityThumbHtml, facilityPhotoUrls } from '../facility-photos.js';
 
 const COMMISSION_PCT = formatRatePct(DEFAULT_STAY_COMMISSION_RATE);
@@ -170,7 +173,7 @@ export function renderHostDashboardPage() {
 
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;flex-wrap:wrap;gap:10px;">
               <div style="font-family:'Playfair Display',serif;font-size:19px;font-weight:700;color:var(--dark);">My Properties</div>
-              <button class="btn bg" style="background:var(--sur2);" onclick="openAddBuildingModal()">🏢 Add a Property</button>
+              <button class="btn bg" style="background:var(--sur2);" onclick="openAddBuildingModal()">🏢 Add BnBs/Stays</button>
             </div>
             <div id="host-props-full"></div>
           </div>
@@ -279,21 +282,28 @@ export function renderHostDashboardPage() {
           <div class="ldp-view" id="hd-payments">
             <div class="hd-pay-grid">
               <div class="hd-card">
-                <div class="hd-card-title">💳 Deposit to book</div>
+                <div class="hd-card-title" data-help="deposit">💳 Deposit to book</div>
                 <div class="hd-card-sub">How much guests pay through OMARI when they book. The rest is due at check-in: they pay it in the app before they arrive, or to you in person.</div>
                 <div class="hd-dep-options" id="hd-dep-options" role="radiogroup" aria-label="Deposit to book">
                   ${STAY_DEPOSIT_PERCENT_OPTIONS.map(p => `<button type="button" class="hd-dep-opt" role="radio" aria-checked="false" data-pct="${p}" onclick="hdSetDepositPercent(${p})">${p === 100 ? 'Full payment' : p + '%'}</button>`).join('')}
+                </div>
+                <!-- Any other whole percentage, 0 to 100. -->
+                <div class="hd-dep-custom">
+                  <label for="hd-dep-custom-input">Or choose your own</label>
+                  <span class="hd-dep-custom-field"><input type="number" class="fi" id="hd-dep-custom-input" min="${MIN_STAY_DEPOSIT_PERCENT}" max="100" step="1" inputmode="numeric" placeholder="e.g. 40" onkeydown="if(event.key==='Enter'){event.preventDefault();hdSaveCustomDeposit();}"><span aria-hidden="true">%</span></span>
+                  <button type="button" class="btn bg" onclick="hdSaveCustomDeposit()">Save</button>
                 </div>
                 <div class="hd-dep-msg" id="hd-dep-msg" aria-live="polite"></div>
                 <div class="hd-advice">
                   <div class="hd-advice-title">Our advice</div>
                   <p>Keep <strong>full payment</strong> if most of your stays are one or two nights. A guest who doesn't turn up has already paid for the whole stay.</p>
                   <p>If guests usually stay a week or longer, <strong>30%</strong> works well. A smaller amount up front makes a long stay easier to book, and the balance is collected before or at check-in. If a guest doesn't turn up, the deposit is all you'll have been paid.</p>
-                  <p class="hd-advice-foot">Stays starting within ${STAY_FULL_PAYMENT_WITHIN_DAYS} days are always paid in full. OMARI's fees (your ${COMMISSION_PCT} commission and the guest's ${GUEST_FEE_PCT} service fee) come out of the deposit, so ${MIN_STAY_DEPOSIT_PERCENT}% is the lowest option. Changes apply to new bookings only.</p>
+                  <p><strong>0%</strong> makes booking easiest, but nothing reaches you until check-in: if a guest doesn't turn up, you're paid nothing for those nights.</p>
+                  <p class="hd-advice-foot">Your choice applies to every booking, however soon the stay starts. OMARI's fees (your ${COMMISSION_PCT} commission and the guest's ${GUEST_FEE_PCT} service fee, about ${STAY_BOOKING_FEE_SHARE_PERCENT}% of the total) are always paid when booking. So at 0%, or anything below about ${STAY_BOOKING_FEE_SHARE_PERCENT}%, guests pay just those fees to book. Changes apply to new bookings only.</p>
                 </div>
               </div>
               <div class="hd-card">
-                <div class="hd-card-title">💰 Your balance</div>
+                <div class="hd-card-title" data-help="balance">💰 Your balance</div>
                 <div class="hd-bal-row"><span>Available to withdraw</span><strong id="hd-bal-available">—</strong></div>
                 <div class="hd-bal-row"><span>Held until check-in</span><strong id="hd-bal-pending">—</strong></div>
                 <button class="btn bp" style="width:100%;justify-content:center;margin-top:12px;font-size:13px;" onclick="hdWithdraw()">↗ Withdraw to M-Pesa</button>
@@ -310,7 +320,7 @@ export function renderHostDashboardPage() {
                   <div style="font-weight:700;font-size:14px;margin-bottom:4px;">💹 Dynamic Pricing Suggestions</div>
                   <div style="font-size:12.5px;color:var(--stone);margin-bottom:14px;">See how your rate compares to comparable properties nearby</div>
                   <div style="display:flex;gap:8px;margin-bottom:12px;">
-                    <input class="fi" id="dp-listing-id" placeholder="Enter listing ID" style="flex:1;font-size:12.5px;">
+                    <select class="fi" id="dp-listing-id" style="flex:1;font-size:12.5px;" onchange="fetchPricingSuggestion()" aria-label="Your stay"><option value="">Loading your stays…</option></select>
                     <button class="btn bg" style="font-size:12.5px;" onclick="fetchPricingSuggestion()">Check →</button>
                   </div>
                   <div id="dp-result" style="display:none;">
@@ -345,19 +355,31 @@ export function renderHostDashboardPage() {
                     <div style="display:flex;align-items:center;gap:12px;padding:10px;background:#FFF3CD;border-radius:8px;">
                       <div style="font-size:18px;">🟡</div>
                       <div>
-                        <div style="font-weight:600;font-size:13px;">OMARI Verified</div>
-                        <div style="font-size:11.5px;color:var(--stone);">Physical inspection - WiFi test, appliances, security check</div>
+                        <div style="font-weight:600;font-size:13px;">OMARI Verified <span style="font-weight:600;font-size:10.5px;color:var(--stone);">· Coming soon</span></div>
+                        <div style="font-size:11.5px;color:var(--stone);">Planned: a badge after a physical inspection - WiFi test, appliances, security check</div>
                       </div>
                     </div>
                     <div style="display:flex;align-items:center;gap:12px;padding:10px;background:#E8F5E9;border-radius:8px;">
                       <div style="font-size:18px;">🟢</div>
                       <div>
-                        <div style="font-weight:600;font-size:13px;">OMARI Select</div>
-                        <div style="font-size:11.5px;color:var(--stone);">Top 10% rated - featured placement, premium search ranking</div>
+                        <div style="font-weight:600;font-size:13px;">OMARI Select <span style="font-weight:600;font-size:10.5px;color:var(--stone);">· Coming soon</span></div>
+                        <div style="font-size:11.5px;color:var(--stone);">Planned: a badge for the top-rated stays</div>
                       </div>
                     </div>
                   </div>
-                  <button class="btn bg" style="width:100%;justify-content:center;margin-top:14px;font-size:12.5px;" onclick="T('Verification request submitted! Our team will contact you within 48 hours.')">Request Property Inspection →</button>
+                  <!-- A real request now (hdRequestInspection below): it waits in
+                       the admin dashboard's Inspection Requests queue, and the
+                       host sees where it stands here. -->
+                  <div class="hd-insp" id="hd-insp">
+                    <div class="hd-insp-title">Ask OMARI to inspect a stay</div>
+                    <div class="hd-insp-sub" style="margin-bottom:8px;">OMARI visits and checks it. This doesn’t add a badge yet.</div>
+                    <label class="fl" for="hd-insp-listing">Which stay</label>
+                    <select class="fi" id="hd-insp-listing"></select>
+                    <label class="fl" for="hd-insp-note" style="margin-top:8px;">Anything we should know (optional)</label>
+                    <textarea class="fi" id="hd-insp-note" rows="2" maxlength="500" placeholder="e.g. Best days to visit, or who will meet the inspector"></textarea>
+                    <button class="btn bp" id="hd-insp-btn" style="width:100%;justify-content:center;margin-top:10px;font-size:12.5px;" onclick="hdRequestInspection()">Request Property Inspection →</button>
+                    <div id="hd-insp-list" class="hd-insp-list"></div>
+                  </div>
                 </div>
               </div>
               <div>
@@ -402,6 +424,7 @@ function hdNav(navEl, viewId) {
   const target = document.getElementById(viewId);
   if (target) target.classList.add('active');
   if (viewId === 'hd-payments') loadAndRenderHostPayments();
+  if (viewId === 'hd-pricing') loadAndRenderHostInspections();
   if (viewId === 'hd-promote') loadAndRenderHostPromote();
 
   const titles = {
@@ -481,7 +504,7 @@ export async function loadAndRenderHostProperties() {
     const standalone = listings.filter(function(l) { return !l.property_id; });
 
     if (!buildings.length && !standalone.length) {
-      el.innerHTML = '<div style="text-align:center;padding:40px;color:var(--stone);font-size:13px;">No properties yet. Use "Add a Property" to list your first one.</div>';
+      el.innerHTML = '<div style="text-align:center;padding:40px;color:var(--stone);font-size:13px;">No BnBs or stays yet. Use "Add BnBs/Stays" to list your first one.</div>';
       return;
     }
 
@@ -600,19 +623,43 @@ function hdAuthHeaders() {
   return headers;
 }
 
+// What a guest pays to book at this deposit, in words.
+export function depositChoiceText(pct) {
+  const n = Number(pct);
+  if (n >= 100) return 'Guests pay the full amount when they book.';
+  if (n < STAY_BOOKING_FEE_SHARE_PERCENT) {
+    return `Guests pay only OMARI's booking fee (about ${STAY_BOOKING_FEE_SHARE_PERCENT}% of the total) when they book. Everything you earn is due at check-in.`;
+  }
+  return `Guests pay ${n}% when they book and the rest by check-in.`;
+}
+
 function hdRenderDepositChoice(pct) {
+  let matched = false;
   document.querySelectorAll('#hd-dep-options .hd-dep-opt').forEach(btn => {
     const on = Number(btn.dataset.pct) === Number(pct);
+    if (on) matched = true;
     btn.classList.toggle('on', on);
     btn.setAttribute('aria-checked', on ? 'true' : 'false');
   });
+  // A percentage that isn't a quick pick shows in the box instead.
+  const custom = document.getElementById('hd-dep-custom-input');
+  if (custom) custom.value = matched ? '' : String(pct);
   const msg = document.getElementById('hd-dep-msg');
-  if (msg) {
-    msg.textContent = Number(pct) >= 100
-      ? 'Guests pay the full amount when they book.'
-      : `Guests pay ${pct}% when they book and the rest by check-in.`;
-  }
+  if (msg) msg.textContent = depositChoiceText(pct);
 }
+
+export function hdSaveCustomDeposit() {
+  const input = document.getElementById('hd-dep-custom-input');
+  const raw = input ? input.value.trim() : '';
+  const n = Number(raw);
+  if (raw === '' || !Number.isInteger(n) || n < MIN_STAY_DEPOSIT_PERCENT || n > 100) {
+    T(`Enter a whole number from ${MIN_STAY_DEPOSIT_PERCENT} to 100`);
+    if (input) input.focus();
+    return;
+  }
+  hdSetDepositPercent(n);
+}
+window.hdSaveCustomDeposit = hdSaveCustomDeposit;
 
 export async function loadAndRenderHostPayments() {
   hdRenderDepositChoice(DEFAULT_STAY_DEPOSIT_PERCENT);
@@ -653,7 +700,10 @@ export async function hdSetDepositPercent(pct) {
     const data = await res.json().catch(() => ({}));
     if (!res.ok) { T(data.error || 'Unable to save your deposit setting'); return; }
     hdRenderDepositChoice(data.deposit_percent);
-    T(Number(data.deposit_percent) >= 100 ? 'Guests now pay in full when they book' : `Guests now pay a ${data.deposit_percent}% deposit to book`);
+    const saved = Number(data.deposit_percent);
+    T(saved >= 100 ? 'Guests now pay in full when they book'
+      : saved < STAY_BOOKING_FEE_SHARE_PERCENT ? 'Guests now pay only OMARI\u2019s booking fee to book'
+      : `Guests now pay a ${saved}% deposit to book`);
   } catch (err) {
     console.error('Failed to save deposit setting:', err);
     T('Unable to reach the server — check your connection');
@@ -1011,6 +1061,75 @@ export async function facUploadPhotos(id, files) {
 }
 window.loadAndRenderHostFacilities = loadAndRenderHostFacilities;
 
+// ── Inspection requests ──────────────────────────────────
+// The host picks a stay and asks OMARI to inspect it; the request waits in
+// the admin dashboard's Inspection Requests queue. Each request's status
+// shows here, so the host knows it was received and what happened next.
+export async function loadAndRenderHostInspections() {
+  const sel = document.getElementById('hd-insp-listing');
+  const list = document.getElementById('hd-insp-list');
+  if (!sel || !list) return;
+  try {
+    const token = localStorage.getItem('omari_token');
+    const headers = { Authorization: 'Bearer ' + token };
+    const [listingsRes, requestsRes] = await Promise.all([
+      fetch('/api/listings/mine', { headers }),
+      fetch('/api/stays/ext/host-dashboard/inspection-requests', { headers }),
+    ]);
+    if (!listingsRes.ok || !requestsRes.ok) throw new Error('Inspection data request failed (' + listingsRes.status + '/' + requestsRes.status + ')');
+    const stays = (await listingsRes.json()).filter(l => l.type === 'stay');
+    const requests = await requestsRes.json();
+    const keep = sel.value;
+    sel.innerHTML = stays.length
+      ? stays.map(l => '<option value="' + Number(l.id) + '">' + escapeHtml(l.unit_type || l.title) + '</option>').join('')
+      : '<option value="">No stays yet. Add one first.</option>';
+    if (keep && stays.some(l => String(l.id) === keep)) sel.value = keep;
+    const btn = document.getElementById('hd-insp-btn');
+    if (btn) btn.disabled = !stays.length;
+    list.innerHTML = requests.length
+      ? '<div class="hd-insp-list-title">Your requests</div>' + requests.map(function (r) {
+          const tone = r.status === 'done' ? 'high' : r.status === 'declined' ? 'low' : 'mid';
+          return '<div class="hd-insp-item" data-request-id="' + Number(r.id) + '">'
+            + '<div style="flex:1;min-width:0;"><div class="hd-insp-stay">' + escapeHtml(r.listing_title) + '</div>'
+            + '<div class="hd-insp-sub">Asked ' + new Date(r.created_at).toLocaleDateString('en-KE', { day: 'numeric', month: 'short', year: 'numeric' })
+            + (r.admin_note ? ' · ' + escapeHtml(r.admin_note) : '') + '</div></div>'
+            + '<span class="ldp-pill ' + tone + '"><span class="ldp-dot2"></span>' + escapeHtml(INSPECTION_STATUS_LABEL[r.status] || r.status) + '</span>'
+          + '</div>';
+        }).join('')
+      : '';
+  } catch (err) {
+    console.error('Failed to load inspection requests:', err);
+    showLoadError(list, 'your inspection requests', loadAndRenderHostInspections);
+  }
+}
+window.loadAndRenderHostInspections = loadAndRenderHostInspections;
+
+export async function hdRequestInspection() {
+  const sel = document.getElementById('hd-insp-listing');
+  const noteEl = document.getElementById('hd-insp-note');
+  const btn = document.getElementById('hd-insp-btn');
+  const listingId = Number(sel && sel.value);
+  if (!listingId) { T('Choose which stay to inspect'); return; }
+  if (btn) { btn.disabled = true; btn.textContent = 'Sending…'; }
+  try {
+    const res = await fetch('/api/stays/ext/host-dashboard/inspection-requests', {
+      method: 'POST', headers: hdAuthHeaders(),
+      body: JSON.stringify({ listing_id: listingId, note: noteEl ? noteEl.value : '' }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) { T(data.error || 'The request could not be sent. Please try again.'); return; }
+    if (noteEl) noteEl.value = '';
+    T(data.message || 'Inspection requested.');
+    await loadAndRenderHostInspections();
+  } catch (err) {
+    console.error('Failed to request an inspection:', err);
+    T('The request could not be sent. Check your connection and try again.');
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = 'Request Property Inspection →'; }
+  }
+}
+window.hdRequestInspection = hdRequestInspection;
+
 // ── Share & Activate a Listing ──────────────────────────────────────────
 // Replaces two cards that used to live on the public Stays page's Host tab
 // and were pure fakes -- copyDirectLink()/shareDirectLinkWA() copied a
@@ -1042,6 +1161,7 @@ export async function loadAndRenderHostLinkPicker() {
     const res = await fetch('/api/listings/mine', { headers: { Authorization: 'Bearer ' + token } });
     if (!res.ok) throw new Error('Listings request failed (' + res.status + ')');
     HOST_LINK_LISTINGS = await res.json();
+    renderPricingListingPicker();
     if (!HOST_LINK_LISTINGS.length) {
       sel.innerHTML = '<option value="">No listings yet — add a property first</option>';
       renderDirectLinkDisplay(null);
@@ -1056,15 +1176,31 @@ export async function loadAndRenderHostLinkPicker() {
     console.error('Failed to load listings for the direct link picker:', err);
     sel.innerHTML = '<option value="">Couldn\u2019t load your listings. Refresh to try again.</option>';
     renderDirectLinkDisplay(null);
+    const dp = document.getElementById('dp-listing-id');
+    if (dp) dp.innerHTML = '<option value="">Couldn\u2019t load your stays. Refresh to try again.</option>';
   }
 }
 window.loadAndRenderHostLinkPicker = loadAndRenderHostLinkPicker;
+
+// Dynamic Pricing's stay picker: the host chooses one of their own stays
+// rather than typing its listing id. With one stay it's picked for them.
+function renderPricingListingPicker() {
+  const sel = document.getElementById('dp-listing-id');
+  if (!sel) return;
+  const keep = sel.value;
+  const opts = pricingListingOptions(HOST_LINK_LISTINGS);
+  sel.innerHTML = opts.html;
+  if (keep && sel.querySelector('option[value="' + keep + '"]')) sel.value = keep;
+  else if (opts.selected) sel.value = opts.selected;
+}
 
 export function onHostLinkListingChange() {
   const sel = document.getElementById('host-link-listing');
   if (!sel) return;
   const listing = HOST_LINK_LISTINGS.find(function(l) { return String(l.id) === sel.value; });
   renderDirectLinkDisplay(listing || null);
+  // Fetch its photos now, so "Share on WhatsApp" can send them on the tap.
+  if (listing && canShareFiles()) preparePhotoFiles(listing);
 }
 window.onHostLinkListingChange = onHostLinkListingChange;
 
@@ -1127,11 +1263,20 @@ export function copyDirectLink() {
 }
 window.copyDirectLink = copyDirectLink;
 
-export function shareDirectLinkWA() {
+// Same photo sharing as the listing share modal (src/js/share-photos.js): on
+// a device that can share files the stay's photos go with the link through
+// the share sheet; elsewhere wa.me carries the link, which previews with the
+// stay's photos.
+export async function shareDirectLinkWA() {
   const listing = selectedLinkListing();
   if (!listing || !listing.direct_booking_link) { T('Configure this listing for stays first to get its link'); return; }
-  const text = encodeURIComponent('Book my stay directly at ' + listing.direct_booking_link + ' — M-Pesa accepted, instant confirmation');
-  window.open('https://wa.me/?text=' + text, '_blank');
+  const message = 'Book my stay directly at ' + listing.direct_booking_link + ' — M-Pesa accepted, instant confirmation';
+  if (sharePhotoSources(listing).length && canShareFiles()) {
+    const outcome = await sharePhotosNative(listing, message);
+    if (outcome === 'shared' || outcome === 'cancelled') return;
+    if (outcome === 'retry') { T('Photos are ready. Tap again to send them.'); return; }
+  }
+  window.open('https://wa.me/?text=' + encodeURIComponent(message), '_blank');
 }
 
 // Host Dashboard bell dropdown (WI-42) -- same NOTIFS/loadNotifications()/

@@ -24,6 +24,10 @@ test('an agent hard-navigating directly to List a Property sees the real form, n
 
   await expect(page.locator('#lp-form-wrap')).toBeVisible({ timeout: 15000 });
   await expect(page.locator('#lp-role-gate')).toBeHidden();
+  await expect(page.locator('#lp-form-wrap')).toContainText('Agents can list properties for free.');
+  await expect(page.locator('#list-property')).not.toContainText('Listing Plans');
+  await page.locator('#lp-form-wrap button:has-text("Add a Property")').click();
+  await expect(page.locator('#m-add-building')).toHaveClass(/op/);
 
   await db('users').where({ id: reg.user.id }).delete();
   await db.destroy();

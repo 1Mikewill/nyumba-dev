@@ -4,6 +4,7 @@
 // section module.
 
 import { adAuthHeaders, adminIsAuthError, adminShowAuthRequired, fmtKES, renderAdminListSummary, renderAdminTable } from './admin-ui.js';
+import { refreshAdminCounts } from './admin-counts.js';
 import { escapeHtml } from './rendering.js';
 import { showLoadError } from './ui-primitives.js';
 
@@ -33,8 +34,7 @@ export async function loadAdminPayouts(status) {
     return;
   }
   renderAdminPayouts();
-  const badge = document.getElementById('ad-payout-pending-count');
-  if (badge && ADMIN_PAYOUT_STATUS_FILTER === 'pending_approval') badge.textContent = ADMIN_PAYOUTS_TOTAL;
+  refreshAdminCounts();
 }
 export function adminPayoutsPage(direction) { ADMIN_PAYOUTS_OFFSET = Math.max(0, ADMIN_PAYOUTS_OFFSET + direction * ADMIN_PAYOUTS_LIMIT); loadAdminPayouts(); }
 

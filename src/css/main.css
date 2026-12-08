@@ -416,6 +416,38 @@ nav{position:fixed;top:0;left:0;right:0;z-index:300;background:var(--nav-bg);bac
 .star.on{color:var(--gold);}
 .mo{display:none;position:fixed;inset:0;background:rgba(15,15,13,.62);z-index:9999;align-items:center;justify-content:center;padding:16px;backdrop-filter:blur(5px);}
 .mo.op{display:flex;animation:fi .2s ease;}
+/* Dashboard help (src/js/dashboard-help.js): the ⓘ beside a section, the
+   top bar's About this page / How it works, the note and the guide. Above
+   the dashboards (9000) and their modals (9999). */
+.help-i{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;margin-left:4px;padding:0;border-radius:50%;border:1px solid var(--bdr);background:var(--sur2);color:var(--stone);font:italic 700 11px/1 Georgia,serif;cursor:pointer;vertical-align:middle;flex-shrink:0;text-transform:none;letter-spacing:0;}
+.help-i:hover,.help-i[aria-expanded="true"]{background:var(--gold);color:#fff;border-color:transparent;}
+.help-i:focus-visible,.help-bar-btn:focus-visible,.help-note-x:focus-visible,.help-guide-skip:focus-visible{outline:2px solid var(--gm);outline-offset:2px;}
+.help-bar{display:inline-flex;gap:6px;align-items:center;}
+.help-bar-btn{display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 12px;border-radius:10px;border:1px solid var(--bdr);background:var(--sur);color:var(--text);font:600 12.5px 'DM Sans',sans-serif;cursor:pointer;white-space:nowrap;}
+.help-bar-btn [aria-hidden]{font-size:14px;line-height:1;color:var(--gm);}
+/* Icons only in a dashboard top bar unless there's room for the words; the
+   buttons keep their names as tooltips and for screen readers. */
+@media(max-width:1499px){.ldp-topbar .help-bar-label{display:none;}.ldp-topbar .help-bar-btn{width:34px;padding:0;justify-content:center;}}
+.help-note{position:fixed;z-index:10030;top:80px;left:50%;width:min(340px,calc(100vw - 24px));background:var(--sur);color:var(--text);border:1px solid var(--bdr);border-radius:14px;box-shadow:0 12px 40px rgba(0,0,0,.18);padding:16px 18px 12px;font-size:13px;line-height:1.5;}
+.help-note[hidden]{display:none;}
+.help-note-x{position:absolute;top:8px;right:8px;width:28px;height:28px;border:0;background:transparent;color:var(--stone);cursor:pointer;font-size:14px;border-radius:8px;}
+.help-note-title{font-weight:700;font-size:14px;margin:0 30px 6px 0;}
+.help-note p{margin:0 0 6px;color:var(--stone);}
+.help-note ul{margin:0;padding:0;list-style:none;max-height:min(50vh,360px);overflow:auto;}
+.help-note li{padding:7px 0;border-top:1px solid var(--bdr);}
+.help-note li b{display:block;font-weight:600;margin-bottom:1px;}
+@media(max-width:639px){.help-note{left:0;right:0;top:auto;bottom:0;width:auto;max-height:75vh;overflow:auto;border-radius:16px 16px 0 0;padding-bottom:max(14px,env(safe-area-inset-bottom));}}
+.help-guide-back{position:fixed;inset:0;z-index:10040;background:rgba(15,15,13,.55);display:flex;align-items:center;justify-content:center;padding:16px;}
+.help-guide-back[hidden]{display:none;}
+.help-guide{width:min(440px,100%);background:var(--sur);color:var(--text);border-radius:18px;padding:20px 22px 18px;box-shadow:0 20px 60px rgba(0,0,0,.3);}
+.help-guide-top{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:11px;color:var(--stone);text-transform:uppercase;letter-spacing:.06em;margin-bottom:12px;}
+.help-guide-skip{border:0;background:transparent;color:var(--stone);font:600 12.5px 'DM Sans',sans-serif;cursor:pointer;padding:4px 6px;border-radius:6px;}
+.help-guide-title{font-family:'Playfair Display',serif;font-size:21px;font-weight:600;line-height:1.25;margin-bottom:8px;}
+.help-guide-body{font-size:14px;line-height:1.6;min-height:70px;}
+.help-guide-dots{display:flex;gap:6px;justify-content:center;margin:16px 0 14px;}
+.help-guide-dots span{width:7px;height:7px;border-radius:4px;background:var(--bdr);transition:width .2s;}
+.help-guide-dots span.on{width:18px;background:var(--gold);}
+.help-guide-nav{display:flex;justify-content:space-between;gap:10px;}
 .md{background:var(--sur);border-radius:var(--rl);width:100%;max-width:540px;max-height:92vh;overflow-y:auto;box-shadow:0 28px 90px rgba(15,15,13,.28);}
 .mdw{max-width:700px;}
 .mh{padding:20px 24px 0;display:flex;justify-content:space-between;align-items:flex-start;}
@@ -1053,6 +1085,9 @@ body.host-mode #ft { display: none !important; }
 .ldp-nav-chevron { font-size: 9px; transition: transform .15s; flex-shrink: 0; }
 .ldp-nav-group.collapsed .ldp-nav-chevron { transform: rotate(-90deg); }
 .ldp-nav-group.collapsed .ldp-nav-group-items { display: none; }
+/* Admin menu: a group's total shows only while its own badges are hidden. */
+.ldp-nav-label .ad-group-total { margin-right: 8px; letter-spacing: 0; }
+.ldp-nav-group:not(.collapsed) .ad-group-total { display: none !important; }
 .ldp-nav-item {
   display: flex; align-items: center; gap: 10px;
   padding: 9px 12px; border-radius: 8px;
@@ -1293,6 +1328,10 @@ body.host-mode #ft { display: none !important; }
 .hd-dep-opt:hover { color: var(--dark); }
 .hd-dep-opt.on { background: var(--sur); color: var(--dark); box-shadow: 0 1px 3px rgba(0,0,0,.08); }
 .hd-dep-opt:focus-visible { outline: 2px solid var(--gm); outline-offset: 1px; }
+.hd-dep-custom { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 10px; font-size: 12.5px; color: var(--stone); }
+.hd-dep-custom-field { display: inline-flex; align-items: center; gap: 4px; }
+.hd-dep-custom-field .fi { width: 80px; padding: 7px 10px; }
+.hd-dep-custom .btn { font-size: 12px; padding: 7px 14px; }
 .hd-dep-msg { font-size: 12px; color: var(--gm); font-weight: 600; margin: 10px 2px 14px; min-height: 16px; }
 .hd-advice { background: var(--sur2); border-radius: 10px; padding: 12px 14px; font-size: 12.5px; color: var(--text); line-height: 1.55; }
 .hd-advice p { margin: 0 0 8px; }
@@ -1310,6 +1349,15 @@ button.ldp-card-act { background: none; border: none; padding: 0; font: inherit;
 .hd-promo-title { font-weight: 600; font-size: 13px; color: var(--dark); display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .hd-promo-sub { font-size: 11.5px; color: var(--stone); margin-top: 2px; }
 .hd-promo-empty { font-size: 12.5px; color: var(--stone); padding: 6px 2px; }
+/* Host Pricing & Reports: ask OMARI to inspect a stay (OMARI Verified). */
+.hd-insp { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--bdr); }
+.hd-insp-title { font-weight: 600; font-size: 13px; margin-bottom: 8px; }
+.hd-insp textarea.fi { resize: vertical; min-height: 54px; }
+.hd-insp-list { margin-top: 12px; }
+.hd-insp-list-title { font-size: 11px; color: var(--stone); text-transform: uppercase; letter-spacing: .06em; margin-bottom: 4px; }
+.hd-insp-item { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--bdr); }
+.hd-insp-stay { font-size: 13px; font-weight: 600; }
+.hd-insp-sub { font-size: 11.5px; color: var(--stone); }
 @media (max-width: 900px) { .hd-pay-grid { grid-template-columns: 1fr; } }
 
 /* Agent and landlord plans (plan-billing.js). */
@@ -2468,6 +2516,14 @@ button.ldp-card-act { background: none; border: none; padding: 0; font: inherit;
 .ops-form{display:flex;flex-wrap:wrap;gap:10px;background:var(--sur2);border:1px solid var(--bdr);border-radius:var(--r);padding:14px;margin-bottom:20px;}
 .ops-input{flex:1 1 160px;min-width:120px;padding:9px 12px;border:1px solid var(--bdr);border-radius:var(--rl);font-family:'DM Sans',sans-serif;font-size:13px;background:var(--sur);color:var(--text);}
 .ops-filters{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px;}
+.ops-search{display:block;width:100%;max-width:420px;margin-bottom:12px;}
+.ops-card-top{display:flex;align-items:baseline;justify-content:space-between;gap:8px;}
+.ops-card-id{font-size:11px;font-weight:700;color:var(--stone);white-space:nowrap;}
+.ops-notes-btn,.ops-fold-btn{background:none;border:0;padding:6px 0;font:600 12px 'DM Sans',sans-serif;color:var(--gold);cursor:pointer;}
+.ops-fold-btn{display:block;width:100%;text-align:left;margin-bottom:6px;}
+.ops-notes{max-height:260px;overflow-y:auto;margin-bottom:8px;}
+.ops-note{font-size:12px;line-height:1.5;color:var(--text);padding:7px 0;border-top:1px solid var(--bdr);overflow-wrap:anywhere;white-space:pre-wrap;}
+.ops-note-date{font-size:10.5px;color:var(--stone);}
 .ops-filter-chip{padding:6px 13px;border-radius:999px;border:1px solid var(--bdr);background:var(--sur);font-size:12px;font-weight:600;color:var(--stone);cursor:pointer;user-select:none;}
 .ops-filter-chip.act{background:var(--dark);border-color:var(--text);color:var(--cream);}
 .ops-board{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;align-items:start;}
@@ -2709,3 +2765,17 @@ button.ldp-card-act { background: none; border: none; padding: 0; font: inherit;
 /* An error shown inside a form, where it stays until fixed, unlike a toast. */
 .form-error{background:#FDECEC;border:1px solid #F5C2C2;color:#9B1C1C;border-radius:var(--r);padding:10px 12px;font-size:12.5px;line-height:1.45;margin:0 0 12px;}
 [data-theme="dark"] .form-error{background:#3A1A1A;border-color:#6B2A2A;color:#F5B5B5;}
+
+/* The share modal opens from the listing quick view (#m-real-view), which
+   comes later in the page and so drew on top of it: the share options were
+   hidden behind the listing. Keep it above any other open modal (toasts sit
+   higher still, at 10050). */
+#m-share{z-index:10000;}
+/* Share modal: the photos that go out with a share (src/js/share-photos.js). */
+.sh-photos{margin:-4px 0 14px;}
+.sh-photos-row{display:flex;gap:6px;}
+.sh-photo{flex:1;min-width:0;aspect-ratio:4/3;max-height:84px;border-radius:8px;background-size:cover;background-position:center;background-color:var(--sur2);border:1px solid var(--bdr);}
+.sh-photos-note{font-size:11.5px;color:var(--stone);margin-top:6px;}
+.si-photos{background:var(--gold);color:var(--dark);}
+.si-save{background:var(--sur2);border:1px solid var(--bdr);}
+.spb-photos{grid-column:1/-1;border-color:rgba(200,168,75,.55);}
