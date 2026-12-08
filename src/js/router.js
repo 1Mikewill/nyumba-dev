@@ -51,6 +51,7 @@ import { renderStaysPage } from './pages/stays.js';
 import { showDashboardHelp } from './dashboard-help.js';
 import { openLandlordPortal } from './landlord.js';
 import { setCRMTab } from './agent-crm.js';
+import { handleMetaReturn } from './lead-sources-ui.js';
 import { ensureGoogleMapsLoaded } from './maps-loader.js';
 import { renderPropertyEnquiriesPage } from './pages/property-enquiries.js';
 
@@ -155,11 +156,20 @@ function SP(id,btn){
     // panel is passed, so re-running it for the currently-visible panel (or
     // 'pipeline' as the default, first-load panel) covers every CRM tab.
     if (typeof setCRMTab === 'function') {
-      var crmPanels = ['pipeline','leads','viewings','requests','commission','earb','performance','market','listings'];
+      var crmPanels = ['pipeline','leads','viewings','requests','sources','commission','earb','performance','market','listings'];
       var activePanel = crmPanels.find(function(p) {
         var el = document.getElementById('crm-panel-' + p);
         return el && el.style.display !== 'none';
       }) || 'pipeline';
+      // Back from connecting Facebook: say how it went and show Lead Sources.
+      if (handleMetaReturn()) {
+        activePanel = 'sources';
+        var srcNav = document.getElementById('agp-nav-sources');
+        if (srcNav) {
+          document.querySelectorAll('#agent-portal .ldp-nav-item').forEach(function(t){ t.classList.remove('ldp-active'); });
+          srcNav.classList.add('ldp-active');
+        }
+      }
       setCRMTab(activePanel);
     }
   }

@@ -136,6 +136,7 @@ import { escapeHtml } from './rendering.js';
 import { viewingListingLabel, viewingListingOptions } from './listing-pickers.js';
 import { ldpTenantInitials } from './landlord.js';
 import { downloadCsv } from './download.js';
+import { leadSourceBadgeHtml, leadOriginHtml, loadLeadSources } from './lead-sources-ui.js';
 import { fetchPlan, planCardHtml, planStripHtml, startPlanPayment } from './plan-billing.js';
 
 // ══════════════════════════════════════════════════════════════
@@ -211,7 +212,7 @@ export async function setCRMTab(tab, navEl) {
     navEl.classList.add('ldp-active');
     const grp = navEl.closest('.ldp-nav-group'); if (grp) grp.classList.remove('collapsed');
   }
-  ['pipeline','leads','viewings','requests','commission','earb','performance','market','listings','plan'].forEach(p => {
+  ['pipeline','leads','viewings','requests','sources','commission','earb','performance','market','listings','plan'].forEach(p => {
     const el = document.getElementById('crm-panel-' + p);
     if (el) el.style.display = p === tab ? '' : 'none';
   });
@@ -226,6 +227,7 @@ export async function setCRMTab(tab, navEl) {
   if (tab === 'leads')       renderLeadsList(CRM_LEADS);
   if (tab === 'viewings')    renderViewings();
   if (tab === 'requests')    renderAgentRequests();
+  if (tab === 'sources')     loadLeadSources();
   if (tab === 'commission')  { renderCommissions(); commLoadBalance(); }
   if (tab === 'performance') renderPerformance();
   if (tab === 'earb')        loadEARBStatus();
@@ -364,7 +366,8 @@ export function renderKanban() {
     const cards = leads.map(l => `
       <div style="background:var(--bg);border:1px solid var(--bdr);border-radius:10px;padding:10px;margin-bottom:8px;cursor:pointer;" onclick="openLeadDetail(${l.id})">
         <div style="font-size:12.5px;font-weight:600;color:var(--dark);margin-bottom:3px;">${escapeHtml(l.name)}</div>
-        <div style="font-size:11px;color:var(--stone);margin-bottom:6px;">${escapeHtml(l.phone)} · ${escapeHtml(l.source)}</div>
+        <div style="margin-bottom:5px;">${leadSourceBadgeHtml(l.source)}</div>
+        <div style="font-size:11px;color:var(--stone);margin-bottom:6px;">${escapeHtml(l.phone)}</div>
         ${l.preferred_location ? `<div style="font-size:11px;color:var(--stone);">📍 ${escapeHtml(l.preferred_location)}</div>` : ''}
         ${l.budget_max ? `<div style="font-size:11px;color:var(--stone);">💰 Up to ${fmtM(l.budget_max)}</div>` : ''}
         <div style="display:flex;gap:5px;margin-top:8px;flex-wrap:wrap;">
@@ -431,7 +434,7 @@ export function renderLeadsList(leads) {
         <div style="font-size:12px;color:var(--stone);">${escapeHtml(l.phone)} · <span style="color:${stage.color};font-weight:600;">${escapeHtml(stage.label)}</span></div>
         <div style="font-size:11.5px;color:var(--stone);margin-top:3px;">${escapeHtml(l.preferred_location || '—')} · ${escapeHtml(l.property_type || 'Any')} · Budget: ${l.budget_max ? 'KES '+fmtM(l.budget_max) : '—'}</div>
       </div>
-      <div style="font-size:11px;color:var(--stone);text-align:right;min-width:70px;">${escapeHtml(l.source)}<br>${escapeHtml(l.created_at || '')}</div>
+      <div style="font-size:11px;color:var(--stone);text-align:right;min-width:70px;">${leadSourceBadgeHtml(l.source)}<br>${escapeHtml(l.created_at ? new Date(l.created_at).toLocaleDateString('en-KE') : '')}</div>
       <div style="display:flex;gap:6px;">
         <button onclick="waLeadChat(${l.id})" style="padding:6px 10px;font-size:11px;background:#25D366;color:#fff;border:none;border-radius:7px;cursor:pointer;">📱 WA</button>
         <button onclick="openLeadDetail(${l.id})" style="padding:6px 10px;font-size:11px;background:var(--sur2);color:var(--dark);border:1px solid var(--bdr);border-radius:7px;cursor:pointer;">View →</button>
@@ -452,11 +455,46 @@ export function filterLeadsBySource(src) {
   renderLeadsList(src ? CRM_LEADS.filter(l => l.source === src) : CRM_LEADS);
 }
 
+// The lead's own page: who they are, where they came from (the ad, form or
+// chat that brought them in) and what to do next.
 export function openLeadDetail(leadId) {
   const lead = CRM_LEADS.find(l => l.id === leadId);
   if (!lead) return;
-  const stage = CRM_STAGES.find(s => s.id === lead.stage);
-  T(`${lead.name} — ${stage?.label}. ${NEXT_ACTION[lead.stage] || ''}`);
+  const stage = CRM_STAGES.find(s => s.id === lead.stage) || CRM_STAGES[0];
+  let modal = document.getElementById('m-lead-detail');
+  if (!modal) {
+    modal = document.createElement('div');
+    modal.id = 'm-lead-detail';
+    modal.className = 'mo';
+    modal.addEventListener('click', e => { if (e.target === modal) CM('m-lead-detail'); });
+    document.body.appendChild(modal);
+  }
+  const listing = lead.matched_listing_id ? CRM_LISTINGS.find(x => String(x.id) === String(lead.matched_listing_id)) : null;
+  const fields = [
+    ['Phone', lead.phone], ['Email', lead.email], ['Stage', stage.label],
+    ['Area', lead.preferred_location], ['Type', lead.property_type],
+    ['Budget', lead.budget_max ? 'Up to KES ' + fmtM(lead.budget_max) : null],
+    ['Listing', listing ? listing.title : (lead.matched_listing_id ? 'Listing #' + lead.matched_listing_id : null)],
+  ].filter(([, v]) => v);
+  modal.innerHTML = `<div class="md" style="max-width:520px;" role="dialog" aria-modal="true" aria-labelledby="lead-detail-name">
+    <div class="mh"><div class="mt" id="lead-detail-name">${escapeHtml(lead.name)}</div><button class="mx" aria-label="Close" onclick="CM('m-lead-detail')">✕</button></div>
+    <div class="mb">
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px;">${leadSourceBadgeHtml(lead.source)}<span style="font-size:12px;color:${stage.color};font-weight:600;">${escapeHtml(stage.label)}</span></div>
+      <div class="lead-came-from"><div style="font-weight:600;font-size:12.5px;">Came from</div><div id="lead-detail-origin" style="font-size:12.5px;color:var(--stone);">${leadOriginHtml(lead)}</div></div>
+      <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 14px;margin:14px 0;">
+        ${fields.map(([k, v]) => `<div><div style="font-size:11.5px;color:var(--stone);">${escapeHtml(k)}</div><div style="font-size:13px;font-weight:600;overflow-wrap:anywhere;">${escapeHtml(String(v))}</div></div>`).join('')}
+      </div>
+      ${lead.notes ? `<div style="font-size:12.5px;white-space:pre-line;background:var(--sur2);border-radius:10px;padding:10px 12px;margin-bottom:12px;">${escapeHtml(lead.notes)}</div>` : ''}
+      <div id="lead-detail-extra"></div>
+      <div style="font-size:12px;color:var(--stone);margin-bottom:12px;">${escapeHtml(NEXT_ACTION[lead.stage] || '')}</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button type="button" class="btn bp" onclick="waLeadChat(${Number(lead.id)})">Reply on WhatsApp</button>
+        ${lead.stage !== 'closed' && lead.stage !== 'lost' ? `<button type="button" class="btn bg" onclick="CM('m-lead-detail');moveLeadForward(${Number(lead.id)})">Move to next stage</button>` : ''}
+      </div>
+    </div>
+  </div>`;
+  OM2('m-lead-detail');
+  if (typeof window.onLeadDetailOpen === 'function') window.onLeadDetailOpen(lead);
 }
 
 export function openAddLeadModal() { OM2('m-add-lead'); }

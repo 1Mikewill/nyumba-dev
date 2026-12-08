@@ -243,6 +243,7 @@ window.ldpAutosizeInput = ldpAutosizeInput;
 // import: the Agent Portal's open sequence is inlined in this file's own
 // SP() router (the id==='agent-dashboard' branch further down), which now
 // just calls the imported setCRMTab() instead of a local one.
+import { metaConnectFacebook, metaDisconnectPage, metaSaveFormListing } from './lead-sources-ui.js';
 import {
   setCRMTab, closeAgentPortal, agpSearchLeads, renderKanban, moveLeadForward,
   waLeadChat, renderLeadsList, filterLeads, filterLeadsByStage, filterLeadsBySource,
@@ -260,6 +261,9 @@ import {
 // src/js/pages/agent-dashboard.js, plus template strings this file's sibling
 // modules build), which always resolves against the global scope.
 window.setCRMTab = setCRMTab;
+window.metaConnectFacebook = metaConnectFacebook;
+window.metaDisconnectPage = metaDisconnectPage;
+window.metaSaveFormListing = metaSaveFormListing;
 window.closeAgentPortal = closeAgentPortal;
 window.agpSearchLeads = agpSearchLeads;
 window.renderKanban = renderKanban;
