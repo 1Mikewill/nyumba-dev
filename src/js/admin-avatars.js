@@ -4,6 +4,7 @@
 // the account, or dismisses the reports and leaves the photo up.
 
 import { escapeHtml, avatarHtml } from './rendering.js';
+import { refreshAdminCounts } from './admin-counts.js';
 import { T, crmAuthHeaders } from './ui-primitives.js';
 
 const ROLE_LABEL = { agent: 'Agent', provider: 'Service provider' };
@@ -16,8 +17,7 @@ export async function loadAdminAvatarReports() {
     const res = await fetch('/api/admin/avatar-reports', { headers: crmAuthHeaders() });
     if (!res.ok) throw new Error('HTTP ' + res.status);
     const rows = await res.json();
-    const badge = document.getElementById('ad-avatar-report-count');
-    if (badge) badge.textContent = rows.length;
+    refreshAdminCounts();
     el.innerHTML = rows.length
       ? rows.map(renderRow).join('')
       : '<div style="color:var(--stone);font-size:13px;padding:20px 0;">No photos have been reported.</div>';

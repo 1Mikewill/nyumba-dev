@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { requireAuth, requireRole } from '../../middleware/auth.js';
 import auditRoutes from './audit.js';
 import overviewRoutes from './overview.js';
+import pendingCountsRoutes from './pending-counts.js';
 import listingsRoutes from './listings.js';
 import propertiesRoutes from './properties.js';
 import commissionsRoutes from './commissions.js';
@@ -37,6 +38,7 @@ router.use(requireAuth, requireRole('admin'));
 
 router.use(auditRoutes);
 router.use(overviewRoutes);
+router.use(pendingCountsRoutes);
 router.use(listingsRoutes);
 router.use(propertiesRoutes);
 router.use(commissionsRoutes);

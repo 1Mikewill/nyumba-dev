@@ -46,7 +46,7 @@ import { renderAgentDashboardPage } from './pages/agent-dashboard.js';
 import { renderProviderDashboardPage, loadProviderDashboardData, pdLoadBalance } from './pages/provider-dashboard.js';
 import { renderLandlordDashboardPage } from './pages/landlord-dashboard.js';
 import { renderHostDashboardPage, loadAndRenderHostProperties, loadAndRenderHostFacilities, loadAndRenderHostLinkPicker, loadAndRenderHostBookings, loadAndRenderHostPayments } from './pages/host-dashboard.js';
-import { renderAdminDashboardPage } from './pages/admin-dashboard.js';
+import { renderAdminDashboardPage, startAdminLiveCounts } from './pages/admin-dashboard.js';
 import { renderStaysPage } from './pages/stays.js';
 import { openLandlordPortal } from './landlord.js';
 import { setCRMTab } from './agent-crm.js';
@@ -201,6 +201,7 @@ function SP(id,btn){
     if (adminPortal) adminPortal.classList.add('open');
     document.body.classList.add('admin-mode');
     window.lockBodyScroll();
+    startAdminLiveCounts();
     // renderAdminDashboardPage() only loads real data on its very first call
     // this session (its own dataset.rendered guard) -- every later visit
     // needs an explicit refresh of whichever section is showing, same
