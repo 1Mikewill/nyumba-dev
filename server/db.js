@@ -1687,7 +1687,9 @@ export async function initExtendedDB() {
     t.text('encrypted_token');
     t.string('status').notNullable().defaultTo('active'); // active | disconnected | error
     t.string('last_error');
-    t.boolean('auto_reply').notNullable().defaultTo(true);
+    // Off until the agent turns it on: outside the free window after an ad
+    // click, Meta charges the agent for every automated reply.
+    t.boolean('auto_reply').notNullable().defaultTo(false);
     t.timestamp('connected_at').defaultTo(db.fn.now());
     t.timestamps(true, true);
     t.index(['phone_number_id', 'status']);

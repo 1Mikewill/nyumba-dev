@@ -232,7 +232,9 @@ describe('connecting a WhatsApp number', () => {
     expect(res.status).toBe(201);
     expect(res.body.message).toBe('WhatsApp +254 722 000418 connected. New chats will appear in your CRM.');
     const row = await db('agent_whatsapp_connections').where({ agent_id: agent.user.id }).first();
-    expect(row).toMatchObject({ phone_number_id: PHONE_NUMBER_ID, status: 'active', auto_reply: true });
+    // Auto-reply starts off: Meta charges the agent per reply outside the
+    // free window, so the agent opts in.
+    expect(row).toMatchObject({ phone_number_id: PHONE_NUMBER_ID, status: 'active', auto_reply: false });
     expect(decryptToken(row.encrypted_token)).toBe('BUSINESS-TOKEN-1');
     expect(calls.find(c => c.path === 'oauth/access_token').query.redirect_uri).toBeUndefined();
     expect(calls.some(c => c.method === 'POST' && c.path === '200300400/subscribed_apps')).toBe(true);
