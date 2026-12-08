@@ -7,7 +7,10 @@ import path from 'path';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
 import { db, initDB, initExtendedDB } from './db.js';
-import { metaForPath, injectMeta, buildSitemapXml, buildRobotsTxt } from './seo.js';
+import { metaForPath, injectMeta, listingMeta, buildSitemapXml, buildRobotsTxt } from './seo.js';
+import { findPublicListing } from './publicListing.js';
+import { reportError } from './errors.js';
+import { listingIdFromPath } from '../shared/share-photos.js';
 import { releaseMaturedHolds } from './ledger.js';
 import { chargeLandlordSubscriptions } from './routes/mpesa.js';
 import { sendAutomaticRentReminders } from './tenantMessaging.js';
@@ -245,9 +248,18 @@ if (PROD) {
   const dist = path.join(__dirname, '..', 'dist');
   const indexHtmlTemplate = fs.readFileSync(path.join(dist, 'index.html'), 'utf8');
   app.use(express.static(dist, { index: false }));
-  app.get('*', (req, res) => {
+  app.get('*', async (req, res) => {
     const siteOrigin = `${req.protocol}://${req.get('host')}`;
-    const meta = metaForPath(req.path);
+    let meta = metaForPath(req.path);
+    // A shared listing link gets that listing's title, price and photos as
+    // its preview. A lookup failure just falls back to the default tags.
+    const listingId = listingIdFromPath(req.path);
+    if (listingId) {
+      try {
+        const row = await findPublicListing(db, listingId);
+        if (row) meta = listingMeta(row, req.path);
+      } catch (err) { reportError(err, { route: 'GET /listing/:id (preview tags)' }); }
+    }
     res.type('html').send(injectMeta(indexHtmlTemplate, meta, siteOrigin));
   });
 }

@@ -256,7 +256,6 @@
         <div class="cr"><span>Pay at check-in</span><span id="bks-bal">—</span></div>
         <div class="bks-dep-note">Pay the rest in the app any time before you arrive, or to your host at check-in.</div>
       </div>
-      <div id="bks-short-note" class="bks-dep-note" style="display:none;"></div>
     </div>
     <button class="btn bp" style="width:100%;justify-content:center;padding:12px;" id="bks-submit-btn" onclick="startStayBooking()">Pay with M-Pesa</button>
   </div>
@@ -1130,16 +1129,20 @@
       <div style="background:var(--sur);border-radius:var(--rl);padding:22px;border:1px solid var(--bdr);">
         <div class="fg"><label class="fl">I'm looking for</label>
           <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:4px;">
-            <label style="display:flex;align-items:center;gap:7px;cursor:pointer;font-size:13px;"><input type="radio" name="req-type" checked> Buy</label>
-            <label style="display:flex;align-items:center;gap:7px;cursor:pointer;font-size:13px;"><input type="radio" name="req-type"> Rent</label>
-            <label style="display:flex;align-items:center;gap:7px;cursor:pointer;font-size:13px;"><input type="radio" name="req-type"> Land</label>
-            <label style="display:flex;align-items:center;gap:7px;cursor:pointer;font-size:13px;"><input type="radio" name="req-type"> Commercial</label>
-            <label style="display:flex;align-items:center;gap:7px;cursor:pointer;font-size:13px;"><input type="radio" name="req-type"> Stay</label>
+            <label style="display:flex;align-items:center;gap:7px;cursor:pointer;font-size:13px;"><input type="radio" name="req-type" value="buy" checked onchange="rqTypeChanged()"> Buy</label>
+            <label style="display:flex;align-items:center;gap:7px;cursor:pointer;font-size:13px;"><input type="radio" name="req-type" value="rent" onchange="rqTypeChanged()"> Rent</label>
+            <label style="display:flex;align-items:center;gap:7px;cursor:pointer;font-size:13px;"><input type="radio" name="req-type" value="land" onchange="rqTypeChanged()"> Land</label>
+            <label style="display:flex;align-items:center;gap:7px;cursor:pointer;font-size:13px;"><input type="radio" name="req-type" value="commercial" onchange="rqTypeChanged()"> Commercial</label>
+            <label style="display:flex;align-items:center;gap:7px;cursor:pointer;font-size:13px;"><input type="radio" name="req-type" value="stay" onchange="rqTypeChanged()"> Stay</label>
           </div>
         </div>
-        <div class="fr"><div class="fg"><label class="fl">Property Type</label><select class="fs" id="rq-ptype"><option>Any</option><option>Apartment</option><option>Villa</option><option>Townhouse</option><option>Bungalow</option></select></div><div class="fg"><label class="fl">Bedrooms</label><select class="fs" id="rq-beds"><option>Any</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5+</option></select></div></div>
-        <div class="fr"><div class="fg"><label class="fl">Budget Min (KES)</label><input class="fi" type="number" placeholder="e.g. 5,000,000" id="rq-budget-min"></div><div class="fg"><label class="fl">Budget Max (KES)</label><input class="fi" type="number" placeholder="e.g. 20,000,000" id="rq-budget-max"></div></div>
+        <div class="fr"><div class="fg" id="rq-ptype-wrap"><label class="fl" id="rq-ptype-label">Property Type</label><select class="fs" id="rq-ptype"><option>Any</option></select></div><div class="fg" id="rq-beds-wrap"><label class="fl">Bedrooms</label><select class="fs" id="rq-beds"><option>Any</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5+</option></select></div></div>
+        <div class="fr"><div class="fg"><label class="fl" id="rq-budget-min-label">Budget Min (KES)</label><input class="fi" type="number" placeholder="e.g. 5,000,000" id="rq-budget-min"></div><div class="fg"><label class="fl" id="rq-budget-max-label">Budget Max (KES)</label><input class="fi" type="number" placeholder="e.g. 20,000,000" id="rq-budget-max"></div></div>
         <div class="fg"><label class="fl">Preferred County</label><select class="fs" id="rq-location"><option value="">Any County</option><option>Baringo</option><option>Bomet</option><option>Bungoma</option><option>Busia</option><option>Elgeyo-Marakwet</option><option>Embu</option><option>Garissa</option><option>Homa Bay</option><option>Isiolo</option><option>Kajiado</option><option>Kakamega</option><option>Kericho</option><option>Kiambu</option><option>Kilifi</option><option>Kirinyaga</option><option>Kisii</option><option>Kisumu</option><option>Kitui</option><option>Kwale</option><option>Laikipia</option><option>Lamu</option><option>Machakos</option><option>Makueni</option><option>Mandera</option><option>Marsabit</option><option>Meru</option><option>Migori</option><option>Mombasa</option><option>Murang'a</option><option>Nairobi</option><option>Nakuru</option><option>Nandi</option><option>Narok</option><option>Nyamira</option><option>Nyandarua</option><option>Nyeri</option><option>Samburu</option><option>Siaya</option><option>Taita-Taveta</option><option>Tana River</option><option>Tharaka-Nithi</option><option>Trans-Nzoia</option><option>Turkana</option><option>Uasin Gishu</option><option>Vihiga</option><option>Wajir</option><option>West Pokot</option></select></div>
+        <div class="fg"><label class="fl">Town / Area <span style="font-weight:400;color:var(--stone);">(optional)</span></label><input class="fi" id="rq-town" placeholder="e.g. Kilimani, Juja, Diani"></div>
+        <!-- Fields for this kind of request only, with the same choices the
+             Add a Property form uses (rqTypeChanged(), shared/request-options.js). -->
+        <div id="rq-extras"></div>
         <div class="fg"><label class="fl">Must-have Features</label><input class="fi" placeholder="e.g. Swimming pool, DSQ, generator, gated" id="rq-features"></div>
         <div class="fg"><label class="fl">Your Name</label><input class="fi" placeholder="Full name" id="rq-name"></div>
         <div class="fg"><label class="fl">Phone / WhatsApp</label><input class="fi" placeholder="07xx xxx xxx" id="rq-phone"></div>
@@ -1173,8 +1176,10 @@
       <div class="scp-name" id="sh-name">Property Name</div>
       <div class="scp-loc" id="sh-loc">📍 Location</div>
       <div class="scp-specs" id="sh-specs"></div>
-      <div style="margin-top:8px;font-size:10px;color:rgba(200,168,75,.7);">Listed on OMARI · omari.co.ke</div>
+      <div style="margin-top:8px;font-size:10px;color:rgba(200,168,75,.7);">Listed on OMARI · omariplatform.co.ke</div>
     </div>
+    <!-- Photos that go out with the share (src/js/share-photos.js) -->
+    <div class="sh-photos" id="sh-photos" style="display:none;"></div>
     <!-- Agent banner on the card -->
     <div class="share-agent-banner" id="sh-agent-bar">
       <div class="sab-av" id="sh-ag-av">AK</div>
@@ -1195,9 +1200,13 @@
     </div>
     <!-- Platform buttons -->
     <div class="share-platforms">
+      <button class="share-platform-btn spb-photos" id="sh-native-btn" style="display:none;" onclick="shareWithPhotos()">
+        <div class="share-icon si-photos">📲</div>
+        <div><div>Share with photos</div><div style="font-size:11px;font-weight:400;color:var(--stone);">Any app on this device</div></div>
+      </button>
       <button class="share-platform-btn spb-wa" onclick="shareToWhatsApp()">
         <div class="share-icon si-wa">📱</div>
-        <div><div>WhatsApp</div><div style="font-size:11px;font-weight:400;color:var(--stone);">Direct message or status</div></div>
+        <div><div>WhatsApp</div><div style="font-size:11px;font-weight:400;color:var(--stone);" id="sh-wa-sub">Direct message or status</div></div>
       </button>
       <button class="share-platform-btn spb-fb" onclick="shareToFacebook()">
         <div class="share-icon si-fb" style="font-size:16px;font-weight:900;color:#fff;">f</div>
@@ -1217,7 +1226,11 @@
       </button>
       <button class="share-platform-btn spb-link" onclick="copyPropertyLink()">
         <div class="share-icon si-link">🔗</div>
-        <div><div>Copy Link</div><div style="font-size:11px;font-weight:400;color:var(--stone);">Share anywhere</div></div>
+        <div><div>Copy Link</div><div style="font-size:11px;font-weight:400;color:var(--stone);">Previews with photos</div></div>
+      </button>
+      <button class="share-platform-btn spb-save" id="sh-save-photos" style="display:none;" onclick="saveSharePhotos()">
+        <div class="share-icon si-save">⬇️</div>
+        <div><div>Save Photos</div><div style="font-size:11px;font-weight:400;color:var(--stone);">To attach anywhere</div></div>
       </button>
     </div>
     <div style="font-size:11.5px;color:var(--stone);text-align:center;padding-top:4px;">
@@ -1295,6 +1308,7 @@
     <div id="rv-deal" class="rv-deal" style="display:none;"></div>
     <div id="rv-specs" style="display:flex;gap:14px;margin:12px 0;font-size:13px;color:var(--dark);"></div>
     <div id="rv-videos" class="rv-videos" style="display:none;"></div>
+    <div id="rv-facilities" class="rv-facilities" style="display:none;"></div>
     <div id="rv-desc" style="font-size:13px;color:var(--stone);line-height:1.7;margin-bottom:14px;"></div>
     <div id="rv-agent" style="display:flex;align-items:center;gap:10px;background:var(--sur2);border-radius:var(--r);padding:12px;margin-bottom:14px;"></div>
     <div style="display:flex;gap:8px;">

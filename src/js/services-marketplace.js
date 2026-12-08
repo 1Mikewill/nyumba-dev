@@ -273,7 +273,9 @@ export async function loadProviders() {
     if (PROV_FILTERS.location) qs.set('location', PROV_FILTERS.location);
     if (PROV_FILTERS.top_pro) qs.set('top_pro', 'true');
     const res = await fetch('/api/services/market/providers?' + qs.toString());
-    const providers = res.ok ? await res.json() : [];
+    // A server error goes to the catch below, not "No providers match yet".
+    if (!res.ok) throw new Error('Providers request failed (' + res.status + ')');
+    const providers = await res.json();
     if (seq !== _providersReqSeq) return; // a newer call already superseded this one
     renderProviders(providers, 'g-provs');
   } catch (err) {
@@ -1015,8 +1017,8 @@ export async function loadMyServiceBookings() {
   el.innerHTML = '<div style="text-align:center;padding:40px;color:var(--stone);">Loading…</div>';
   try {
     var res = await fetch('/api/services/market/bookings', { headers: { Authorization: 'Bearer ' + localStorage.getItem('omari_token') } });
-    var rows = res.ok ? await res.json() : [];
-    renderMyServiceBookings(rows);
+    if (!res.ok) throw new Error('Service bookings request failed (' + res.status + ')');
+    renderMyServiceBookings(await res.json());
   } catch (err) {
     console.error('Failed to load service bookings:', err);
     el.innerHTML = '<div style="text-align:center;padding:40px;color:var(--stone);">Unable to load your bookings — check your connection.</div>';
@@ -1341,11 +1343,17 @@ export async function openTracking(bookingId) {
     // response would overwrite the map/status/provider card the customer is
     // currently looking at with the wrong booking's data. Same guard shape
     // as the live-socket handlers just below use for the same reason.
-    if (res.ok && _trackingBookingId === bookingId) {
+    if (_trackingBookingId !== bookingId) return;
+    if (res.ok) {
       applyTrackStatus({ bookingId: bookingId, status: b.status, provider: b.provider });
       initTrackMap(b);
+    } else {
+      T(b.error && res.status < 500 ? b.error : 'We couldn\u2019t load this booking\u2019s live status. Close this and try again.');
     }
-  } catch (err) { console.error('Failed to load booking for tracking:', err); }
+  } catch (err) {
+    console.error('Failed to load booking for tracking:', err);
+    if (_trackingBookingId === bookingId) T('We couldn\u2019t load this booking\u2019s live status. Check your connection and try again.');
+  }
 }
 
 export function closeTracking() {

@@ -5,7 +5,9 @@
 // comment), reused here rather than reinvented.
 
 import { escapeHtml } from './rendering.js';
+import { showLoadError } from './ui-primitives.js';
 import { adAuthHeaders, adminIsAuthError, adminShowAuthRequired, renderAdminListSummary, renderAdminTable } from './admin-ui.js';
+import { refreshAdminCounts } from './admin-counts.js';
 
 let ADMIN_SERVICE_DISPUTES = [];
 let ADMIN_SERVICE_DISPUTES_TOTAL = 0;
@@ -22,17 +24,18 @@ export async function loadAdminServiceDisputes(status) {
     const qs = new URLSearchParams({ status: ADMIN_SERVICE_DISPUTES_STATUS_FILTER, limit: ADMIN_SERVICE_DISPUTES_LIMIT, offset: ADMIN_SERVICE_DISPUTES_OFFSET });
     const res = await fetch(`/api/admin/service-disputes?${qs}`, { headers: adAuthHeaders() });
     if (adminIsAuthError(res.status)) { adminShowAuthRequired('ad-service-disputes'); return; }
-    const data = res.ok ? await res.json() : { data: [], total: 0, summary: {} };
+    if (!res.ok) { showLoadError(listEl, 'service disputes', loadAdminServiceDisputes); return; }
+    const data = await res.json();
     ADMIN_SERVICE_DISPUTES = data.data || [];
     ADMIN_SERVICE_DISPUTES_TOTAL = data.total || 0;
     ADMIN_SERVICE_DISPUTES_SUMMARY = data.summary || {};
   } catch (err) {
     console.error('Failed to load service disputes:', err);
-    ADMIN_SERVICE_DISPUTES = []; ADMIN_SERVICE_DISPUTES_TOTAL = 0; ADMIN_SERVICE_DISPUTES_SUMMARY = {};
+    showLoadError(listEl, 'service disputes', loadAdminServiceDisputes);
+    return;
   }
   renderAdminServiceDisputes();
-  const badge = document.getElementById('ad-service-disputes-pending-count');
-  if (badge && ADMIN_SERVICE_DISPUTES_STATUS_FILTER === 'pending') badge.textContent = ADMIN_SERVICE_DISPUTES_TOTAL;
+  refreshAdminCounts();
 }
 export function adminServiceDisputesPage(direction) { ADMIN_SERVICE_DISPUTES_OFFSET = Math.max(0, ADMIN_SERVICE_DISPUTES_OFFSET + direction * ADMIN_SERVICE_DISPUTES_LIMIT); loadAdminServiceDisputes(); }
 

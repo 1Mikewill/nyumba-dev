@@ -130,8 +130,10 @@ import {
   T, OM2, CM, navigate, normalizeKenyanPhone, crmAuthHeaders,
   getPropertyCache, getDemoProperties, fmtM, closePortalSidebar, unlockBodyScroll,
   setAvatarVerifiedRing, loadNotifications, renderNotifList,
+  showLoadError, balanceLoadFailed,
 } from './ui-primitives.js';
 import { escapeHtml } from './rendering.js';
+import { viewingListingLabel, viewingListingOptions } from './listing-pickers.js';
 import { ldpTenantInitials } from './landlord.js';
 import { downloadCsv } from './download.js';
 import { fetchPlan, planCardHtml, planStripHtml, startPlanPayment } from './plan-billing.js';
@@ -492,10 +494,13 @@ export function renderViewings() {
   if (!el) return;
   const leadSelect = document.getElementById('view-lead-id');
   if (leadSelect) {
+    const keepLead = leadSelect.value;
     leadSelect.innerHTML = '<option value="">Select lead…</option>' +
       CRM_LEADS.filter(l => !['closed','lost'].includes(l.stage))
-        .map(l => `<option value="${l.id}">${l.name} — ${l.stage.replace('_',' ')}</option>`).join('');
+        .map(l => `<option value="${l.id}">${escapeHtml(l.name)} — ${escapeHtml(String(l.stage || '').replace(/_/g,' '))}</option>`).join('');
+    if (keepLead && leadSelect.querySelector(`option[value="${keepLead}"]`)) leadSelect.value = keepLead;
   }
+  renderViewingListingOptions();
   el.innerHTML = CRM_VIEWINGS.map(v => {
     const lead = CRM_LEADS.find(l => l.id === v.lead_id);
     const dt   = new Date(v.scheduled_at);
@@ -505,7 +510,7 @@ export function renderViewings() {
       <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:8px;">
         <div>
           <div style="font-size:13px;font-weight:600;">${lead?.name || 'Unknown Lead'}</div>
-          <div style="font-size:12px;color:var(--stone);">Listing #${v.listing_id} · ${dt.toLocaleDateString('en-KE',{weekday:'short',month:'short',day:'numeric'})} at ${dt.toLocaleTimeString('en-KE',{hour:'2-digit',minute:'2-digit'})}</div>
+          <div style="font-size:12px;color:var(--stone);">${escapeHtml(viewingListingName(v.listing_id))} · ${dt.toLocaleDateString('en-KE',{weekday:'short',month:'short',day:'numeric'})} at ${dt.toLocaleTimeString('en-KE',{hour:'2-digit',minute:'2-digit'})}</div>
         </div>
         <div style="display:flex;align-items:center;gap:8px;">
           <span style="font-size:11px;color:${statusColor[v.status] || '#666'};font-weight:600;text-transform:uppercase;">${v.status}</span>
@@ -566,6 +571,7 @@ export async function renderAgentRequests() {
         <div>
           <div style="font-size:13px;font-weight:600;">${escapeHtml(window.requestSummary(r))}</div>
           <div style="font-size:12px;color:var(--stone);">💰 ${escapeHtml(window.requestBudgetLabel(r))} · By ${escapeHtml(r.contact_name)}</div>
+          ${window.requestChipsHtml ? window.requestChipsHtml(r) : ''}
         </div>
         <span style="font-size:10px;padding:2px 8px;border-radius:20px;background:var(--sur2);color:var(--stone);border:1px solid var(--bdr);">${escapeHtml(r.req_type.toUpperCase())}</span>
       </div>
@@ -646,11 +652,37 @@ export function agpCloseNotifications() {
   document.getElementById('agp-notif-panel')?.classList.remove('open');
 }
 
+// The Schedule a Viewing form names the listing from the agent's own
+// listings (CRM_LISTINGS, loaded with the rest of the CRM) instead of a typed
+// id. Picking a lead fills in the listing they enquired about
+// (leads.matched_listing_id); an agent with one listing has it picked already.
+function viewingListingName(listingId) {
+  const l = CRM_LISTINGS.find(x => String(x.id) === String(listingId));
+  return l ? viewingListingLabel(l) : 'Listing #' + listingId;
+}
+
+function renderViewingListingOptions(selectedId) {
+  const sel = document.getElementById('view-listing-id');
+  if (!sel) return;
+  const opts = viewingListingOptions(CRM_LISTINGS, selectedId != null ? selectedId : sel.value);
+  sel.innerHTML = opts.html;
+  sel.disabled = opts.empty;
+  sel.value = opts.selected;
+}
+
+export function onViewingLeadChange() {
+  const leadId = document.getElementById('view-lead-id')?.value;
+  const lead = CRM_LEADS.find(l => String(l.id) === String(leadId));
+  if (lead && lead.matched_listing_id) renderViewingListingOptions(lead.matched_listing_id);
+}
+
 export async function scheduleViewing() {
   const leadId   = Number(document.getElementById('view-lead-id')?.value);
-  const listingId= document.getElementById('view-listing-id')?.value.trim();
+  const listingId= Number(document.getElementById('view-listing-id')?.value);
   const datetime = document.getElementById('view-datetime')?.value;
-  if (!leadId || !listingId || !datetime) { T('Please fill all viewing fields'); return; }
+  if (!leadId) { T('Choose the lead this viewing is for'); return; }
+  if (!listingId) { T('Choose the listing to view'); return; }
+  if (!datetime) { T('Choose the date and time of the viewing'); return; }
   try {
     const res = await fetch('/api/crm/viewings', {
       method: 'POST', headers: crmAuthHeaders(),
@@ -766,12 +798,15 @@ export async function recordCommission() {
 async function commLoadBalance() {
   try {
     const res = await fetch('/api/payouts/balance', { headers: crmAuthHeaders() });
-    if (!res.ok) return;
+    if (!res.ok) { balanceLoadFailed(['comm-balance-available', 'comm-balance-pending']); return; }
     const bal = await res.json();
-    const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = 'KES ' + Number(v).toLocaleString(); };
+    const set = (id, v) => { const el = document.getElementById(id); if (el) { el.textContent = 'KES ' + Number(v).toLocaleString(); el.title = ''; } };
     set('comm-balance-available', bal.available);
     set('comm-balance-pending', bal.pending);
-  } catch (err) { console.error('Failed to load commission balance:', err); }
+  } catch (err) {
+    console.error('Failed to load commission balance:', err);
+    balanceLoadFailed(['comm-balance-available', 'comm-balance-pending']);
+  }
 }
 
 export async function commExportCsv() {
@@ -864,10 +899,13 @@ export async function submitEARBLicence() {
 async function loadEARBStatus() {
   try {
     const res = await fetch('/api/crm/licence', { headers: crmAuthHeaders() });
-    renderEARBStatus(res.ok ? await res.json() : { status: 'not_registered' });
+    if (!res.ok) throw new Error('Licence status request failed (' + res.status + ')');
+    renderEARBStatus(await res.json());
   } catch (err) {
+    // Not "not registered": an agent who already submitted would be asked to
+    // submit again. Say it couldn't be checked.
     console.error('Failed to load licence status:', err);
-    renderEARBStatus({ status: 'not_registered' });
+    earbStatusLoadFailed();
   }
 }
 
@@ -890,6 +928,11 @@ const EARB_STATUS_UI = {
   rejected:       { icon: '✕',  color: '#E63946', bg: '#FCEBEC',     label: 'Verification rejected',  sub: l => l.rejection_reason || 'Please review your details and resubmit' },
   expired:        { icon: '⚠',  color: '#E63946', bg: '#FCEBEC',     label: 'Licence expired',        sub: () => 'Please resubmit with updated dates' },
 };
+
+function earbStatusLoadFailed() {
+  const el = document.getElementById('earb-status-display');
+  if (el) showLoadError(el, 'your licence status', loadEARBStatus);
+}
 
 function renderEARBStatus(licence) {
   const el = document.getElementById('earb-status-display');

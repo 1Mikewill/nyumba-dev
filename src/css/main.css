@@ -497,8 +497,18 @@ nav{position:fixed;top:0;left:0;right:0;z-index:300;background:var(--nav-bg);bac
 .calcres{background:var(--dark);color:var(--cream);border-radius:var(--r);padding:14px 16px;margin-top:10px;display:grid;grid-template-columns:1fr 1fr;gap:10px;}
 .calcres-item label{font-size:10px;color:var(--sl);display:block;margin-bottom:3px;text-transform:uppercase;letter-spacing:.04em;}
 .calcres-item span{font-size:15px;font-weight:700;font-family:'Playfair Display',serif;}
-.toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%) translateY(16px);background:var(--dark);color:var(--cream);padding:12px 20px;border-radius:100px;font-size:13px;font-weight:500;z-index:999;opacity:0;transition:all .3s;pointer-events:none;white-space:nowrap;max-width:90vw;text-align:center;}
+/* Wraps instead of running off screen: failure messages name what went
+   wrong and what to do, which is often more than one line on a phone.
+   Above the dashboard portals (9000) and modals (9999): at 999 every
+   message inside a dashboard rendered behind it and was never seen. */
+.toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%) translateY(16px);background:var(--dark);color:var(--cream);padding:12px 20px;border-radius:22px;font-size:13px;font-weight:500;line-height:1.45;z-index:10050;opacity:0;transition:all .3s;pointer-events:none;white-space:normal;width:max-content;max-width:min(90vw,560px);text-align:center;}
 .toast.show{opacity:1;transform:translateX(-50%) translateY(0);}
+/* A list or panel that couldn't load (ui-primitives.js showLoadError). */
+.load-error{grid-column:1/-1;text-align:center;padding:28px 16px;color:var(--stone);font-size:13px;}
+.load-error-title{font-weight:600;color:var(--text);margin-bottom:4px;}
+.load-error-sub{margin-bottom:12px;}
+.load-error-retry{font-size:12.5px;}
+.google-unavailable{font-size:12.5px;color:var(--stone);text-align:center;padding:10px 12px;border:1px dashed var(--bdr);border-radius:var(--r);}
 
 /* AI chat FAB (app.js creates this via aiBtn.className, not inline style, so
    this mobile override actually has somewhere to attach -- an inline style
@@ -1075,6 +1085,9 @@ body.host-mode #ft { display: none !important; }
 .ldp-nav-chevron { font-size: 9px; transition: transform .15s; flex-shrink: 0; }
 .ldp-nav-group.collapsed .ldp-nav-chevron { transform: rotate(-90deg); }
 .ldp-nav-group.collapsed .ldp-nav-group-items { display: none; }
+/* Admin menu: a group's total shows only while its own badges are hidden. */
+.ldp-nav-label .ad-group-total { margin-right: 8px; letter-spacing: 0; }
+.ldp-nav-group:not(.collapsed) .ad-group-total { display: none !important; }
 .ldp-nav-item {
   display: flex; align-items: center; gap: 10px;
   padding: 9px 12px; border-radius: 8px;
@@ -1315,6 +1328,10 @@ body.host-mode #ft { display: none !important; }
 .hd-dep-opt:hover { color: var(--dark); }
 .hd-dep-opt.on { background: var(--sur); color: var(--dark); box-shadow: 0 1px 3px rgba(0,0,0,.08); }
 .hd-dep-opt:focus-visible { outline: 2px solid var(--gm); outline-offset: 1px; }
+.hd-dep-custom { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 10px; font-size: 12.5px; color: var(--stone); }
+.hd-dep-custom-field { display: inline-flex; align-items: center; gap: 4px; }
+.hd-dep-custom-field .fi { width: 80px; padding: 7px 10px; }
+.hd-dep-custom .btn { font-size: 12px; padding: 7px 14px; }
 .hd-dep-msg { font-size: 12px; color: var(--gm); font-weight: 600; margin: 10px 2px 14px; min-height: 16px; }
 .hd-advice { background: var(--sur2); border-radius: 10px; padding: 12px 14px; font-size: 12.5px; color: var(--text); line-height: 1.55; }
 .hd-advice p { margin: 0 0 8px; }
@@ -1332,6 +1349,15 @@ button.ldp-card-act { background: none; border: none; padding: 0; font: inherit;
 .hd-promo-title { font-weight: 600; font-size: 13px; color: var(--dark); display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .hd-promo-sub { font-size: 11.5px; color: var(--stone); margin-top: 2px; }
 .hd-promo-empty { font-size: 12.5px; color: var(--stone); padding: 6px 2px; }
+/* Host Pricing & Reports: ask OMARI to inspect a stay (OMARI Verified). */
+.hd-insp { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--bdr); }
+.hd-insp-title { font-weight: 600; font-size: 13px; margin-bottom: 8px; }
+.hd-insp textarea.fi { resize: vertical; min-height: 54px; }
+.hd-insp-list { margin-top: 12px; }
+.hd-insp-list-title { font-size: 11px; color: var(--stone); text-transform: uppercase; letter-spacing: .06em; margin-bottom: 4px; }
+.hd-insp-item { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--bdr); }
+.hd-insp-stay { font-size: 13px; font-weight: 600; }
+.hd-insp-sub { font-size: 11.5px; color: var(--stone); }
 @media (max-width: 900px) { .hd-pay-grid { grid-template-columns: 1fr; } }
 
 /* Agent and landlord plans (plan-billing.js). */
@@ -2490,6 +2516,14 @@ button.ldp-card-act { background: none; border: none; padding: 0; font: inherit;
 .ops-form{display:flex;flex-wrap:wrap;gap:10px;background:var(--sur2);border:1px solid var(--bdr);border-radius:var(--r);padding:14px;margin-bottom:20px;}
 .ops-input{flex:1 1 160px;min-width:120px;padding:9px 12px;border:1px solid var(--bdr);border-radius:var(--rl);font-family:'DM Sans',sans-serif;font-size:13px;background:var(--sur);color:var(--text);}
 .ops-filters{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px;}
+.ops-search{display:block;width:100%;max-width:420px;margin-bottom:12px;}
+.ops-card-top{display:flex;align-items:baseline;justify-content:space-between;gap:8px;}
+.ops-card-id{font-size:11px;font-weight:700;color:var(--stone);white-space:nowrap;}
+.ops-notes-btn,.ops-fold-btn{background:none;border:0;padding:6px 0;font:600 12px 'DM Sans',sans-serif;color:var(--gold);cursor:pointer;}
+.ops-fold-btn{display:block;width:100%;text-align:left;margin-bottom:6px;}
+.ops-notes{max-height:260px;overflow-y:auto;margin-bottom:8px;}
+.ops-note{font-size:12px;line-height:1.5;color:var(--text);padding:7px 0;border-top:1px solid var(--bdr);overflow-wrap:anywhere;white-space:pre-wrap;}
+.ops-note-date{font-size:10.5px;color:var(--stone);}
 .ops-filter-chip{padding:6px 13px;border-radius:999px;border:1px solid var(--bdr);background:var(--sur);font-size:12px;font-weight:600;color:var(--stone);cursor:pointer;user-select:none;}
 .ops-filter-chip.act{background:var(--dark);border-color:var(--text);color:var(--cream);}
 .ops-board{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;align-items:start;}
@@ -2711,3 +2745,37 @@ button.ldp-card-act { background: none; border: none; padding: 0; font: inherit;
 .pd-step b{flex:1;font-weight:600;}
 .pd-step .pd-step-mark{width:22px;height:22px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:12px;background:var(--sur);border:1px solid var(--bdr);flex:none;}
 .pd-step.done .pd-step-mark{background:#2A9D8F;color:#fff;border-color:#2A9D8F;}
+/* A stay's facilities (server/stayExtras.js): one line on the card, a priced
+   list in the quick view. */
+.pfac{font-size:11.5px;color:var(--gm);margin:2px 0 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.rv-facilities{background:var(--sur2);border:1px solid var(--bdr);border-radius:var(--r);padding:10px 12px;margin:0 0 14px;}
+.rv-fac-title{font-size:12px;font-weight:700;color:var(--text);margin-bottom:6px;}
+.rv-fac{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:12.5px;padding:5px 0;border-top:1px solid var(--bdr);color:var(--text);}
+.rv-fac > span{flex:1;min-width:0;}
+.rv-fac-title + .rv-fac{border-top:0;}
+.rv-fac small{display:block;color:var(--stone);font-size:11px;}
+.rv-fac b{white-space:nowrap;font-weight:600;}
+/* Facility photo thumbnail (src/js/facility-photos.js): tap to open the
+   photos full size. The number is how many photos there are. */
+.fac-thumb{position:relative;flex-shrink:0;padding:0;border:1px solid var(--bdr);border-radius:8px;overflow:hidden;background:var(--sur2);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;font-size:18px;}
+.fac-thumb img{width:100%;height:100%;object-fit:cover;display:block;}
+.fac-thumb:focus-visible{outline:2px solid var(--gm);outline-offset:2px;}
+.fac-thumb-n{position:absolute;right:2px;bottom:2px;background:rgba(0,0,0,.65);color:#fff;font-size:9.5px;font-weight:700;line-height:1;padding:2px 4px;border-radius:6px;}
+.fac-thumb-empty{border-style:dashed;color:var(--stone);}
+/* An error shown inside a form, where it stays until fixed, unlike a toast. */
+.form-error{background:#FDECEC;border:1px solid #F5C2C2;color:#9B1C1C;border-radius:var(--r);padding:10px 12px;font-size:12.5px;line-height:1.45;margin:0 0 12px;}
+[data-theme="dark"] .form-error{background:#3A1A1A;border-color:#6B2A2A;color:#F5B5B5;}
+
+/* The share modal opens from the listing quick view (#m-real-view), which
+   comes later in the page and so drew on top of it: the share options were
+   hidden behind the listing. Keep it above any other open modal (toasts sit
+   higher still, at 10050). */
+#m-share{z-index:10000;}
+/* Share modal: the photos that go out with a share (src/js/share-photos.js). */
+.sh-photos{margin:-4px 0 14px;}
+.sh-photos-row{display:flex;gap:6px;}
+.sh-photo{flex:1;min-width:0;aspect-ratio:4/3;max-height:84px;border-radius:8px;background-size:cover;background-position:center;background-color:var(--sur2);border:1px solid var(--bdr);}
+.sh-photos-note{font-size:11.5px;color:var(--stone);margin-top:6px;}
+.si-photos{background:var(--gold);color:var(--dark);}
+.si-save{background:var(--sur2);border:1px solid var(--bdr);}
+.spb-photos{grid-column:1/-1;border-color:rgba(200,168,75,.55);}

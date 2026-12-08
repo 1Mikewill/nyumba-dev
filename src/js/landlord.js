@@ -151,7 +151,7 @@ import { avatarHtml } from './rendering.js';
 import {
   T, navigate, crmAuthHeaders, getPropertyCache,
   loadNotifications, renderNotifList, unlockBodyScroll, closePortalSidebar,
-  timeAgo,
+  timeAgo, balanceLoadFailed,
 } from './ui-primitives.js';
 import { escapeHtml } from './rendering.js';
 import { startStkPayment } from './booking-payment.js';
@@ -1196,12 +1196,15 @@ export function ldpCollectRentMpesa(id) {
 export async function ldpLoadBalance() {
   try {
     const res = await fetch('/api/payouts/balance', { headers: crmAuthHeaders() });
-    if (!res.ok) return;
+    if (!res.ok) { balanceLoadFailed(['ldp-balance-available', 'ldp-balance-pending']); return; }
     const bal = await res.json();
-    const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = 'KES ' + Number(v).toLocaleString(); };
+    const set = (id, v) => { const el = document.getElementById(id); if (el) { el.textContent = 'KES ' + Number(v).toLocaleString(); el.title = ''; } };
     set('ldp-balance-available', bal.available);
     set('ldp-balance-pending', bal.pending);
-  } catch (err) { console.error('Failed to load balance:', err); }
+  } catch (err) {
+    console.error('Failed to load balance:', err);
+    balanceLoadFailed(['ldp-balance-available', 'ldp-balance-pending']);
+  }
 }
 
 export async function ldpWithdraw() {

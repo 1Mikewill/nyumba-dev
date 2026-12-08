@@ -88,6 +88,7 @@ import {
 import { escapeHtml, safeAssetUrl, safeInteger, avatarHtml } from './rendering.js';
 import { OS_stay, ORent, OBuy } from './booking-payment.js';
 import { dealDisplay, videoPlatformLabel } from './stay-deals.js';
+import { facilityListHtml } from './facility-photos.js';
 
 // ── Quick-view modal for a single real listing ───────────────────────────
 // Set here, read by rvOpenGallery()/rvOpenShare() below -- inline onclick=""
@@ -143,6 +144,14 @@ export function showRealListingQuickView(id){
     }).filter(Boolean);
     videosEl.style.display = links.length ? '' : 'none';
     videosEl.innerHTML = links.join('');
+  }
+  // The host's facilities (Spa, Pool, Go-Karting...), each with its price,
+  // so a guest knows what they can add before starting a booking.
+  var facEl = document.getElementById('rv-facilities');
+  if(facEl){
+    var facs = row.type==='stay' && Array.isArray(row.facilities) ? row.facilities : [];
+    facEl.style.display = facs.length ? '' : 'none';
+    facEl.innerHTML = facilityListHtml(facs);
   }
   document.getElementById('rv-loc').textContent = '📍 '+(row.town||row.area||'')+(row.county?', '+row.county:'');
 
@@ -217,7 +226,14 @@ export function openRealPropertyGallery(id, startIdx){
   var cover = safeAssetUrl(row.cover_photo);
   if(cover && photos.indexOf(cover) === -1) photos.unshift(cover);
   if(!photos.length){ T('No photos have been uploaded for this listing yet'); return; }
-  document.getElementById('rg-title').textContent = row.title;
+  openPhotoGallery(row.title, photos, startIdx);
+}
+
+// The same lightbox for any set of photos (a listing's, or a facility's from
+// src/js/facility-photos.js). photos must already be safe URLs.
+export function openPhotoGallery(title, photos, startIdx){
+  if(!Array.isArray(photos) || !photos.length) return;
+  document.getElementById('rg-title').textContent = title || '';
 
   // Rebuilt fresh per open since the photo set differs per listing --
   // destroy any previous instance first so repeated opens never leak
@@ -226,10 +242,10 @@ export function openRealPropertyGallery(id, startIdx){
   if(_rgThumbsSwiper){ _rgThumbsSwiper.destroy(true, true); _rgThumbsSwiper=null; }
 
   document.getElementById('rg-main-wrapper').innerHTML = photos.map(function(url){
-    return '<div class="swiper-slide"><div class="swiper-zoom-container"><img src="'+url+'" alt=""></div></div>';
+    return '<div class="swiper-slide"><div class="swiper-zoom-container"><img src="'+escapeHtml(url)+'" alt=""></div></div>';
   }).join('');
   document.getElementById('rg-thumbs-wrapper').innerHTML = photos.map(function(url){
-    return '<div class="swiper-slide"><img src="'+url+'" alt=""></div>';
+    return '<div class="swiper-slide"><img src="'+escapeHtml(url)+'" alt=""></div>';
   }).join('');
 
   // The modal is display:none until OM2() adds .op -- Swiper must init
@@ -266,6 +282,30 @@ export function openRealPropertyGallery(id, startIdx){
 // over it instead of exposing the variable itself).
 export function rvOpenGallery(){ if(_rvId != null) openRealPropertyGallery(_rvId, 0); }
 export function rvOpenShare(){ if(_rvId != null) openShare(_rvId); }
+
+// Opens a listing from a shared link (/listing/<id> or /stay/<slug>-<id>,
+// see routing.js). A visitor arriving cold has nothing cached, so the row is
+// fetched from the public detail endpoint, which carries the same agent and
+// building fields as the search results. goTo(row) moves to the page the
+// listing belongs on first, so closing the quick view leaves them somewhere
+// useful. Returns false when the listing is gone or no longer live.
+export async function openSharedListing(id, goTo){
+  var row = getPropertyCache()[id];
+  if(!row){
+    try{
+      var res = await fetch('/api/listings/'+encodeURIComponent(id));
+      if(!res.ok) throw new Error('Listing '+res.status);
+      row = await res.json();
+      getPropertyCache()[row.id] = row;
+    }catch(err){
+      T('This listing is no longer available.');
+      return false;
+    }
+  }
+  if(typeof goTo === 'function') goTo(row);
+  showRealListingQuickView(row.id);
+  return true;
+}
 
 // ── Real, county-filterable Properties grid loader ───────────────────────
 // Generic fetch-and-render used by every real-listings grid in the app (Buy/
@@ -315,7 +355,9 @@ export async function loadListingsGrid(gridId, mode, county, extra, emptyNoun){
       if(extra.destination) qs += '&destination='+encodeURIComponent(extra.destination);
     }
     var res = await fetch('/api/listings?'+qs);
-    var data = res.ok ? await res.json() : {data:[]};
+    // A server error goes to the catch below ("Unable to load"), not "No listings found".
+    if(!res.ok) throw new Error('Listings request failed ('+res.status+')');
+    var data = await res.json();
     var rows = data.data || [];
     var cache = getPropertyCache();
     rows.forEach(function(r){ cache[r.id]=r; });
@@ -358,7 +400,8 @@ export async function loadMediumStaysGrid(guest){
     var qs = 'category=medium,long&limit=50';
     if(guest && guest!=='all') qs += '&target_guest='+encodeURIComponent(guest);
     var res = await fetch('/api/stays/ext/listings?'+qs);
-    var data = res.ok ? await res.json() : {data:[]};
+    if(!res.ok) throw new Error('Stays request failed ('+res.status+')');
+    var data = await res.json();
     var rows = data.data || [];
     var cache = getPropertyCache();
     rows.forEach(function(r){ cache[r.id]=r; });

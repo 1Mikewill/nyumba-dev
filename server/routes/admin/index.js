@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { requireAuth, requireRole } from '../../middleware/auth.js';
 import auditRoutes from './audit.js';
 import overviewRoutes from './overview.js';
+import pendingCountsRoutes from './pending-counts.js';
 import listingsRoutes from './listings.js';
 import propertiesRoutes from './properties.js';
 import commissionsRoutes from './commissions.js';
@@ -18,6 +19,7 @@ import usersRoutes from './users.js';
 import avatarRoutes from './avatars.js';
 import serviceDisputesRoutes from './service-disputes.js';
 import billingRoutes from './billing.js';
+import inspectionsRoutes from './inspections.js';
 import { setAdminDecisionSocketIO } from './realtime.js';
 
 // The entire admin surface used to live in one 930-line server/routes/admin.js
@@ -37,10 +39,12 @@ router.use(requireAuth, requireRole('admin'));
 
 router.use(auditRoutes);
 router.use(overviewRoutes);
+router.use(pendingCountsRoutes);
 router.use(listingsRoutes);
 router.use(propertiesRoutes);
 router.use(commissionsRoutes);
 router.use(licencesRoutes);
+router.use(inspectionsRoutes);
 router.use(verificationsRoutes);
 router.use(bookingsRoutes);
 router.use(mpesaRoutes);
