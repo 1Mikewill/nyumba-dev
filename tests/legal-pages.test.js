@@ -36,3 +36,10 @@ describe('public legal pages for Meta and anyone without JavaScript', () => {
     expect(legalContentToHtml(TERMS_TEXT)).toContain('Terms');
   });
 });
+
+describe('no unfilled placeholders on the public pages', () => {
+  it('has no [bracketed] blanks left', () => {
+    for (const text of [PRIVACY_POLICY_TEXT, TERMS_TEXT]) expect(text).not.toMatch(/\[[^\]]*\]/);
+    expect(TERMS_TEXT).toContain('Fees are exclusive of VAT');
+  });
+});
