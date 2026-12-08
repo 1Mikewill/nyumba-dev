@@ -2,6 +2,7 @@ import { escapeHtml, escapeInlineHandlerValue, safeAssetUrl, safeInteger, avatar
 import { getUnreadMessageCount } from '../messages.js';
 import { crmAuthHeaders } from '../ui-primitives.js';
 import { stayPaymentState } from '../stay-payment-state.js';
+import { helpIconHtml } from '../dashboard-help.js';
 
 export function renderUserDashboardPage() {
   const root = document.getElementById('user-dashboard');
@@ -17,10 +18,11 @@ export function renderUserDashboardPage() {
           <div class="st" style="margin-bottom:4px;">${escapeHtml(firstName)} <span>${escapeHtml(label)}</span></div>
           <div class="ssub">Your buyer hub for saved properties, property requests, and fast property matching.</div>
         </div>
-        <div style="display:flex;gap:9px;flex-wrap:wrap;">
+        <div style="display:flex;gap:9px;flex-wrap:wrap;align-items:center;">
           <button class="btn bp" style="font-size:12.5px;" onclick="SP('properties');setTgl('buy')">Browse Properties</button>
           <button class="btn bg" style="font-size:12.5px;" onclick="SP('requests')">My Requests</button>
           <button class="btn bgo" style="font-size:12.5px;" onclick="SP('wishlist')">Saved Properties</button>
+          <span data-help-bar style="display:contents;"></span>
           <div class="ldp-avatar" id="buyer-user-avatar" role="button" tabindex="0" title="My account" onclick="openAccountPanel()" style="cursor:pointer;">${avatarHtml(window.currentUser?.name || 'Buyer', window.currentUser?.avatar_url)}</div>
         </div>
       </div>
@@ -77,7 +79,7 @@ export function renderUserDashboardPage() {
         </div>
         <div>
           <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:20px;margin-bottom:20px;">
-            <div class="st" style="font-size:18px;margin-bottom:10px;">Recently Viewed</div>
+            <div class="st" style="font-size:18px;margin-bottom:10px;" data-help="recent">Recently Viewed</div>
             <!-- Unique ids: the home page renders its own Recently Viewed strip
                  and both pages live in the DOM at once, so sharing rv-section/
                  rv-strip meant getElementById always resolved home's copy and
@@ -107,7 +109,7 @@ export function renderUserDashboardPage() {
             </div>
           </div>
           <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:20px;">
-            <div class="st" style="font-size:18px;margin-bottom:12px;">Quick Start</div>
+            <div class="st" style="font-size:18px;margin-bottom:12px;" data-help="quickstart">Quick Start</div>
             <button class="btn bg" style="width:100%;justify-content:center;margin-bottom:10px;padding:13px 17px;min-height:44px;" onclick="SP('requests')">Post a Property Request</button>
             <button class="btn bg" style="width:100%;justify-content:center;margin-bottom:10px;padding:13px 17px;min-height:44px;" onclick="SP('map-search')">Search by Map</button>
             <button class="btn bg" style="width:100%;justify-content:center;padding:13px 17px;min-height:44px;" onclick="OM2('m-mortg');calcMortg()">Open Mortgage Calc</button>
@@ -207,7 +209,7 @@ function bookingsPanel(inner, subtitle) {
     <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:20px;">
       <div style="display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:14px;gap:12px;flex-wrap:wrap;">
         <div>
-          <div class="st" style="margin-bottom:4px;font-size:18px;">Your Bookings</div>
+          <div class="st" style="margin-bottom:4px;font-size:18px;">Your Bookings ${helpIconHtml('buyer', 'bookings')}</div>
           <div class="ssub">${subtitle}</div>
         </div>
         <button class="btn bg" style="font-size:12px;" onclick="SP('bookings')">View all</button>

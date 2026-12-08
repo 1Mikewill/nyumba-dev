@@ -943,7 +943,7 @@ export function renderProviderDashboardPage() {
                 <div style="font-size:28px;font-weight:700;color:var(--dark);" id="pd-upcoming-jobs">—</div>
               </div>
               <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:18px;">
-                <div style="font-size:11px;color:var(--stone);text-transform:uppercase;letter-spacing:.08em;margin-bottom:10px;">Available Balance</div>
+                <div style="font-size:11px;color:var(--stone);text-transform:uppercase;letter-spacing:.08em;margin-bottom:10px;" data-help="earnings">Available Balance</div>
                 <div style="font-size:28px;font-weight:700;color:#2A9D8F;" id="pd-earnings-month">—</div>
                 <div style="font-size:11px;color:var(--stone);margin-top:6px;">Pending: <span id="pd-balance-pending">—</span></div>
                 <div style="font-size:11px;color:var(--stone);margin-top:2px;">Outstanding: <span id="pd-balance-outstanding">—</span></div>
@@ -962,12 +962,12 @@ export function renderProviderDashboardPage() {
             </div>
 
             <div id="pd-jobs-card" style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:20px;">
-              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;"><div><div style="font-size:14px;font-weight:700;">Upcoming Service Requests</div><div style="font-size:12px;color:var(--stone);">Respond quickly to keep your rating high.</div></div></div>
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;"><div><div style="font-size:14px;font-weight:700;" data-help="requests">Upcoming Service Requests</div><div style="font-size:12px;color:var(--stone);">Respond quickly to keep your rating high.</div></div></div>
               <div id="pd-jobs-list" style="display:flex;flex-direction:column;gap:12px;">
                 <div style="color:var(--stone);font-size:13px;padding:20px 0;">Loading…</div>
               </div>
               <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:20px;margin-top:18px;">
-                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;gap:10px;"><div style="font-size:14px;font-weight:700;">My Service Listings</div><button class="btn bp" style="font-size:12px;padding:6px 12px;" onclick="pdOpenServiceForm()">＋ Add a service</button></div>
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;gap:10px;"><div style="font-size:14px;font-weight:700;" data-help="services">My Service Listings</div><button class="btn bp" style="font-size:12px;padding:6px 12px;" onclick="pdOpenServiceForm()">＋ Add a service</button></div>
                 <div id="pd-service-items" style="display:flex;flex-direction:column;gap:10px;">Loading…</div>
               </div>
             </div>

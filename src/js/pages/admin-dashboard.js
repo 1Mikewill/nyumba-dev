@@ -127,7 +127,7 @@ function adminSetSection(section, el) {
     listings: ['Listings', 'Review and moderate every property listing on the platform.'],
     properties: ['Buildings', 'Review building details separately from their individual unit listings.'],
     licences: ['Agent Licences', 'Verify EARB credentials before an agent earns a Verified badge.'],
-    inspections: ['Inspection Requests', 'Hosts asking OMARI to inspect a stay for the OMARI Verified badge.'],
+    inspections: ['Inspection Requests', 'Hosts asking OMARI to inspect one of their stays.'],
     avatars: ['Profile Photos', 'Photos reported by users. Remove a photo that breaks the rules, or dismiss unfounded reports.'],
     verifications: ['Listing Verifications', 'Review ownership documents and fraud/plausibility signals.'],
     providers: ['Service Providers', 'Verify service providers before they appear in the public marketplace.'],
@@ -456,7 +456,7 @@ export function renderAdminDashboardPage() {
       <div id="ad-section-inspections" class="ldp-view">
         <div style="margin-bottom:24px;">
           <div class="st" style="margin-bottom:4px;">Inspection <span>Requests</span></div>
-          <div class="ssub">Hosts who asked OMARI to inspect a stay for the OMARI Verified badge. Call the host to arrange it, then book it with the date (the host sees it), mark it inspected, or decline it with a reason.</div>
+          <div class="ssub">Hosts who asked OMARI to inspect a stay. Call the host to arrange it, then book it with the date (the host sees it), mark it inspected, or decline it with a reason.</div>
         </div>
         <div style="display:flex;gap:8px;margin-bottom:20px;flex-wrap:wrap;">
           <div class="ad-inspection-tab" style="cursor:pointer;padding:8px 16px;border-radius:8px;background:var(--sur2);font-size:13px;font-weight:600;" onclick="adminSetInspectionTab('pending', this)">Waiting</div>

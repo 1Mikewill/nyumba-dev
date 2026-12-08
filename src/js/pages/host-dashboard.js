@@ -173,7 +173,7 @@ export function renderHostDashboardPage() {
 
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;flex-wrap:wrap;gap:10px;">
               <div style="font-family:'Playfair Display',serif;font-size:19px;font-weight:700;color:var(--dark);">My Properties</div>
-              <button class="btn bg" style="background:var(--sur2);" onclick="openAddBuildingModal()">🏢 Add a Property</button>
+              <button class="btn bg" style="background:var(--sur2);" onclick="openAddBuildingModal()">🏢 Add BnBs/Stays</button>
             </div>
             <div id="host-props-full"></div>
           </div>
@@ -282,7 +282,7 @@ export function renderHostDashboardPage() {
           <div class="ldp-view" id="hd-payments">
             <div class="hd-pay-grid">
               <div class="hd-card">
-                <div class="hd-card-title">💳 Deposit to book</div>
+                <div class="hd-card-title" data-help="deposit">💳 Deposit to book</div>
                 <div class="hd-card-sub">How much guests pay through OMARI when they book. The rest is due at check-in: they pay it in the app before they arrive, or to you in person.</div>
                 <div class="hd-dep-options" id="hd-dep-options" role="radiogroup" aria-label="Deposit to book">
                   ${STAY_DEPOSIT_PERCENT_OPTIONS.map(p => `<button type="button" class="hd-dep-opt" role="radio" aria-checked="false" data-pct="${p}" onclick="hdSetDepositPercent(${p})">${p === 100 ? 'Full payment' : p + '%'}</button>`).join('')}
@@ -303,7 +303,7 @@ export function renderHostDashboardPage() {
                 </div>
               </div>
               <div class="hd-card">
-                <div class="hd-card-title">💰 Your balance</div>
+                <div class="hd-card-title" data-help="balance">💰 Your balance</div>
                 <div class="hd-bal-row"><span>Available to withdraw</span><strong id="hd-bal-available">—</strong></div>
                 <div class="hd-bal-row"><span>Held until check-in</span><strong id="hd-bal-pending">—</strong></div>
                 <button class="btn bp" style="width:100%;justify-content:center;margin-top:12px;font-size:13px;" onclick="hdWithdraw()">↗ Withdraw to M-Pesa</button>
@@ -355,15 +355,15 @@ export function renderHostDashboardPage() {
                     <div style="display:flex;align-items:center;gap:12px;padding:10px;background:#FFF3CD;border-radius:8px;">
                       <div style="font-size:18px;">🟡</div>
                       <div>
-                        <div style="font-weight:600;font-size:13px;">OMARI Verified</div>
-                        <div style="font-size:11.5px;color:var(--stone);">Physical inspection - WiFi test, appliances, security check</div>
+                        <div style="font-weight:600;font-size:13px;">OMARI Verified <span style="font-weight:600;font-size:10.5px;color:var(--stone);">· Coming soon</span></div>
+                        <div style="font-size:11.5px;color:var(--stone);">Planned: a badge after a physical inspection - WiFi test, appliances, security check</div>
                       </div>
                     </div>
                     <div style="display:flex;align-items:center;gap:12px;padding:10px;background:#E8F5E9;border-radius:8px;">
                       <div style="font-size:18px;">🟢</div>
                       <div>
-                        <div style="font-weight:600;font-size:13px;">OMARI Select</div>
-                        <div style="font-size:11.5px;color:var(--stone);">Top 10% rated - featured placement, premium search ranking</div>
+                        <div style="font-weight:600;font-size:13px;">OMARI Select <span style="font-weight:600;font-size:10.5px;color:var(--stone);">· Coming soon</span></div>
+                        <div style="font-size:11.5px;color:var(--stone);">Planned: a badge for the top-rated stays</div>
                       </div>
                     </div>
                   </div>
@@ -372,6 +372,7 @@ export function renderHostDashboardPage() {
                        host sees where it stands here. -->
                   <div class="hd-insp" id="hd-insp">
                     <div class="hd-insp-title">Ask OMARI to inspect a stay</div>
+                    <div class="hd-insp-sub" style="margin-bottom:8px;">OMARI visits and checks it. This doesn’t add a badge yet.</div>
                     <label class="fl" for="hd-insp-listing">Which stay</label>
                     <select class="fi" id="hd-insp-listing"></select>
                     <label class="fl" for="hd-insp-note" style="margin-top:8px;">Anything we should know (optional)</label>
@@ -503,7 +504,7 @@ export async function loadAndRenderHostProperties() {
     const standalone = listings.filter(function(l) { return !l.property_id; });
 
     if (!buildings.length && !standalone.length) {
-      el.innerHTML = '<div style="text-align:center;padding:40px;color:var(--stone);font-size:13px;">No properties yet. Use "Add a Property" to list your first one.</div>';
+      el.innerHTML = '<div style="text-align:center;padding:40px;color:var(--stone);font-size:13px;">No BnBs or stays yet. Use "Add BnBs/Stays" to list your first one.</div>';
       return;
     }
 
@@ -1060,7 +1061,7 @@ export async function facUploadPhotos(id, files) {
 }
 window.loadAndRenderHostFacilities = loadAndRenderHostFacilities;
 
-// ── Inspection requests (OMARI Verified) ──────────────────────────────────
+// ── Inspection requests ──────────────────────────────────
 // The host picks a stay and asks OMARI to inspect it; the request waits in
 // the admin dashboard's Inspection Requests queue. Each request's status
 // shows here, so the host knows it was received and what happened next.
