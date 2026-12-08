@@ -359,7 +359,7 @@ export const DASHBOARD_HELP = {
       'crm-panel-pipeline': 'pipeline', 'crm-panel-leads': 'leads', 'crm-panel-viewings': 'viewings',
       'crm-panel-requests': 'requests', 'crm-panel-listings': 'listings', 'crm-panel-commission': 'commission',
       'crm-panel-earb': 'earb', 'crm-panel-performance': 'performance', 'crm-panel-market': 'market',
-      'crm-panel-plan': 'plan',
+      'crm-panel-plan': 'plan', 'crm-panel-sources': 'sources',
     },
     topics: {
       pipeline: {
@@ -370,12 +370,21 @@ export const DASHBOARD_HELP = {
           ['+ Add Lead', 'Adds someone you’re working with: their name, contact and what they want.'],
         ],
       },
+      sources: {
+        title: 'Lead Sources',
+        intro: 'Connect the accounts your ads run from, and the people who respond land in your pipeline on their own.',
+        items: [
+          ['Connect Facebook', 'Links your Facebook Page, and the Instagram account tied to it. Everyone who fills in one of your lead-form ads becomes a lead in New Inquiry, and you get an alert.'],
+          ['Match forms to listings', 'Pick the listing each form advertises, so its leads arrive already matched to that listing.'],
+          ['Disconnect', 'Stops new leads from that Page straight away. Leads you already have stay in your CRM.'],
+        ],
+      },
       leads: {
         title: 'Leads',
         intro: 'All your leads as a list you can filter.',
         items: [
           ['Stage filter', 'Shows leads at one stage only.'],
-          ['Source filter', 'Shows leads by where they came from: WhatsApp, a referral, a listing, social media or direct.'],
+          ['Source filter', 'Shows leads by where they came from: a Facebook or Instagram form, WhatsApp, an OMARI enquiry or share link, a referral, a listing, social media or direct.'],
           ['Search leads', 'The search box at the top finds a lead by name.'],
         ],
       },
