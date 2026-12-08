@@ -193,7 +193,7 @@ function whatsappCardHtml(status) {
       <div class="lead-src-row">
         <label for="wa-auto-reply" style="flex:1;font-size:13px;">
           <span style="font-weight:600;">Auto-reply to new chats</span><br>
-          <span style="font-size:12px;color:var(--stone);">Asks budget, area and when they want to move, with tap buttons, and saves the answers to the lead.</span>
+          <span style="font-size:12px;color:var(--stone);">Asks budget, area and when they want to move, with tap buttons, and saves the answers to the lead. Off until you turn it on: replies are free for a while after someone taps your WhatsApp ad, but Meta charges your WhatsApp account for each reply outside that window.</span>
         </label>
         <input type="checkbox" id="wa-auto-reply" ${c.auto_reply ? 'checked' : ''} onchange="whatsappToggleAutoReply(this)" style="width:22px;height:22px;">
       </div>`;

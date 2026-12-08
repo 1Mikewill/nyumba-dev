@@ -90,6 +90,8 @@ router.post('/connect', requireAuth, requireRole('agent'), agentPro, async (req,
       agent_id: req.user.id, waba_id: wabaId, phone_number_id: phoneNumberId,
       display_phone: number?.display_phone_number || null, verified_name: number?.verified_name || null,
       encrypted_token: encryptToken(token), status: 'active',
+      // Off until the agent opts in: Meta charges per reply outside the free window.
+      auto_reply: false,
     });
     res.status(201).json({ message: `WhatsApp ${number?.display_phone_number || ''} connected. New chats will appear in your CRM.`.replace('  ', ' ') });
   } catch (err) {
