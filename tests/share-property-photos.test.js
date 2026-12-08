@@ -115,6 +115,17 @@ describe('link preview tags for a shared listing', () => {
     expect(html).not.toContain('<script>alert(1)</script>');
   });
 
+  // String.replace() reads $&, $' and $` in a replacement string as "paste the
+  // surrounding page here", which scrambled the page for such a listing.
+  it('keeps $ sequences in a listing\'s own words as plain text', () => {
+    const page = '<html><head><title>x</title>\n<meta name="description" id="meta-description" content="x">\n</head><body></body></html>';
+    const text = 'Deposit $\' or $& or $` only';
+    const html = injectMeta(page, listingMeta({ ...row, title: text, description: text }, '/listing/9'), 'https://omariplatform.co.ke');
+    expect(html.split('<head>')).toHaveLength(2);
+    expect(html).toContain('<title>Deposit $&#39; or $&amp; or $` only - OMARI</title>');
+    expect(html).toMatch(/id="meta-description" content="[^"<>]*Deposit \$&#39; or \$&amp; or \$` only[^"<>]*">/);
+  });
+
   it('pages without photos keep the plain summary card', () => {
     const html = injectMeta('<html><head><title>x</title></head></html>', { title: 'OMARI', desc: 'd', url: '/' }, 'https://omariplatform.co.ke');
     expect(html).toContain('<meta name="twitter:card" content="summary">');
@@ -200,9 +211,10 @@ describe('sending the photos (src/js/share-photos.js)', () => {
     });
     vi.stubGlobal('URL', Object.assign(Object.create(URL), { createObjectURL: () => 'blob:x', revokeObjectURL() {} }));
     vi.useFakeTimers();
-    const saved = downloadSharePhotos(listing);
+    // The downloads are only scheduled once the photos have been read, so wait
+    // for that before running the clock.
+    expect(await downloadSharePhotos(listing)).toBe(2);
     await vi.runAllTimersAsync();
-    expect(await saved).toBe(2);
     vi.useRealTimers();
     expect(clicks).toEqual(['omari-listing-7-1.jpg', 'omari-listing-7-2.jpg']);
   });

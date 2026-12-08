@@ -101,11 +101,13 @@ export function injectMeta(html, meta, siteOrigin) {
   const safeTitle = escapeHtml(meta.title);
   const safeDesc = escapeHtml(meta.desc);
 
+  // Replacements are functions so that $&, $' or $` in a listing's own words
+  // stay as typed instead of pasting parts of the page into the tag.
   let out = html
-    .replace(/<title>.*?<\/title>/, `<title>${safeTitle}</title>`)
+    .replace(/<title>.*?<\/title>/, () => `<title>${safeTitle}</title>`)
     .replace(
       /<meta name="description" id="meta-description" content="[^"]*">/,
-      `<meta name="description" id="meta-description" content="${safeDesc}">`
+      () => `<meta name="description" id="meta-description" content="${safeDesc}">`
     );
 
   // Images may be relative (/uploads/...) in local setups; preview apps need
@@ -135,7 +137,7 @@ export function injectMeta(html, meta, siteOrigin) {
     `<script type="application/ld+json">${escapeJsonForScriptTag(JSON.stringify(jsonLd))}</script>`,
   ].join('\n  ');
 
-  out = out.replace('</head>', `  ${extraTags}\n</head>`);
+  out = out.replace('</head>', () => `  ${extraTags}\n</head>`);
   return out;
 }
 
