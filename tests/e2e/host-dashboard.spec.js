@@ -32,10 +32,8 @@ test.describe('Host role and Host Dashboard', () => {
     // what exercises the grouped-under-one-building render path
     // (submitBuilding() in app.js only skips the building wrapper when
     // there's exactly one unit type; see the single-listing test below for
-    // that other path). Scoped to #host-dashboard: the list-property page's
-    // own CTA uses the same "Add a Property" text and is still in the DOM
-    // (just inactive), so an unscoped locator matches both.
-    await page.locator('#host-dashboard button:has-text("Add a Property")').click();
+    // that other path). Scoped to #host-dashboard, the host's own button.
+    await page.locator('#host-dashboard button:has-text("Add BnBs/Stays")').click();
     await expect(page.locator('#m-add-building')).toHaveClass(/op/);
     // A host's type choice is pre-set to Stay and hidden, not asked for.
     await expect(page.locator('#ab-type-wrap')).toBeHidden();
@@ -82,7 +80,7 @@ test.describe('Host role and Host Dashboard', () => {
     await page.goto('/host-dashboard');
     await expect(page.locator('#host-dashboard')).toHaveClass(/act/, { timeout: 10000 });
 
-    await page.locator('#host-dashboard button:has-text("Add a Property")').click();
+    await page.locator('#host-dashboard button:has-text("Add BnBs/Stays")').click();
     await page.fill('#ab-title', 'Solo Studio Stay');
     await page.locator('[data-ta-input="ab-county"]').click();
     await page.locator('[data-ta-input="ab-county"]').fill('Nairobi');

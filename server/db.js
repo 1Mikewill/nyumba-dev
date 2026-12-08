@@ -1,8 +1,10 @@
 import knex from 'knex';
+import { normalizeSkills } from '../shared/service-skills.js';
 import crypto from 'crypto';
 import { DEFAULT_STAY_COMMISSION_RATE } from './commissionRates.js';
 import { freePeriodEnd } from '../shared/plans.js';
 import { nairobiDateString } from '../shared/stay-pricing.js';
+import { CODE_HOLD_DAYS, cleanRentCode, releaseRentCodes } from './rentCodes.js';
 
 const DATABASE_URL = process.env.DATABASE_URL;
 if (!DATABASE_URL) {
@@ -379,6 +381,12 @@ export async function initDB() {
   if (await has('requests') && !await db.schema.hasColumn('requests', 'claimed_at')) {
     await db.schema.alterTable('requests', t => { t.timestamp('claimed_at'); });
   }
+  // What a request asks for beyond type, bedrooms, budget and county -- the
+  // town, land use, stay category and the rest, by kind of request
+  // (shared/request-options.js).
+  if (await has('requests') && !await db.schema.hasColumn('requests', 'details')) {
+    await db.schema.alterTable('requests', t => { t.json('details'); });
+  }
 
   // Audit trail for POST/DELETE /api/requests/:id/claim -- also what the
   // per-agent claim-rate limit counts against. Found necessary after a
@@ -729,6 +737,22 @@ export async function initExtendedDB() {
     });
   }
 
+  // A provider's optional starting price, in the unit they really charge in
+  // (per visit, per job, per hour or per day). Replaces hourly_rate as the
+  // figure shown to customers: most jobs are quoted after the provider sees
+  // them, so a flat hourly rate described a price structure that did not
+  // exist. hourly_rate stays in the table for old rows and old clients but
+  // nothing displays it any more. The backfill runs exactly once, in the same
+  // guarded block that adds the columns, so every existing hourly rate carries
+  // over as a per-hour starting price and later edits are never overwritten.
+  if (await has('service_providers') && !await db.schema.hasColumn('service_providers', 'starting_price')) {
+    await db.schema.alterTable('service_providers', t => {
+      t.decimal('starting_price', 12, 2);
+      t.string('price_unit', 16);
+    });
+    await backfillProviderStartingPrices(db);
+  }
+
   // Service-provider verification documents (national ID, business permit,
   // trade certification) -- mirrors listing_verifications's shape/vocabulary
   // exactly (see that table's comment above): a real submission-and-review
@@ -760,6 +784,21 @@ export async function initExtendedDB() {
   // modeled as a provider-level feature, not a host-specific one -- any
   // provider with more than one distinct offering benefits the same way a
   // landlord with more than one unit type does.
+  // Skills saved before sign-up used the skill pickers were free text
+  // ("Plumbing, Electrical"). Turn any that name a real skill into its value
+  // (shared/service-skills.js), so those providers show under their
+  // category. Runs only on rows that still need it.
+  if (await has('service_providers') && await db.schema.hasColumn('service_providers', 'skills')) {
+    const rows = await db('service_providers').select('id', 'skills');
+    for (const row of rows) {
+      const before = Array.isArray(row.skills) ? row.skills : [];
+      const after = normalizeSkills(before, 10);
+      if (JSON.stringify(before) !== JSON.stringify(after)) {
+        await db('service_providers').where({ id: row.id }).update({ skills: JSON.stringify(after) });
+      }
+    }
+  }
+
   if (!await has('provider_services')) await db.schema.createTable('provider_services', t => {
     t.increments('id');
     t.integer('provider_id').notNullable();
@@ -896,6 +935,12 @@ export async function initExtendedDB() {
     t.decimal('direct_booking_rate', 5, 3).defaultTo(DEFAULT_STAY_COMMISSION_RATE);
     t.timestamps(true, true);
   });
+  // Direct booking links used to be built on omari.co.ke, a domain OMARI
+  // doesn't own. Repoint any stored ones at the real site (shared/site.js);
+  // a no-op once they've all been rewritten.
+  await db('stays_listings')
+    .where('direct_booking_link', 'like', 'omari.co.ke/%')
+    .update({ direct_booking_link: db.raw("'https://omariplatform.co.ke/' || substr(direct_booking_link, 13)") });
 
   // A host's seasonal deals (shared/stay-pricing.js): a named discount for
   // every night between starts_on and ends_on, inclusive -- a percentage off
@@ -936,6 +981,25 @@ export async function initExtendedDB() {
   // host, read when a stay booking is created and frozen onto that booking,
   // so changing it never touches bookings already made. No row means the
   // default: full payment up front, exactly as before deposits existed.
+  // A host asking OMARI to inspect one of their stays for the OMARI Verified
+  // badge (Host Dashboard -> Pricing & Reports). Admins see the queue in the
+  // admin dashboard and move each request along; the host sees its status.
+  if (!await has('stay_inspection_requests')) {
+    await db.schema.createTable('stay_inspection_requests', t => {
+      t.increments('id');
+      t.integer('host_id').notNullable().references('id').inTable('users').onDelete('CASCADE');
+      t.integer('listing_id').notNullable().references('id').inTable('listings').onDelete('CASCADE');
+      t.text('note');
+      t.string('status').notNullable().defaultTo('pending'); // pending, scheduled, done, declined
+      t.text('admin_note');
+      t.integer('handled_by').references('id').inTable('users').onDelete('SET NULL');
+      t.timestamp('handled_at');
+      t.timestamps(true, true);
+      t.index(['status', 'created_at']);
+      t.index(['host_id']);
+    });
+  }
+
   if (!await has('host_booking_settings')) {
     await db.schema.createTable('host_booking_settings', t => {
       t.increments('id');
@@ -1011,6 +1075,55 @@ export async function initExtendedDB() {
     t.string('status').defaultTo('active'); // active, ended, notice
     t.timestamps(true, true);
   });
+  // Set only by a claimed tenant_invites row (server/routes/tenant-invites.js)
+  // -- the tenant explicitly proved they own this record's email by signing
+  // in with it after clicking a landlord-sent invite link, not by the
+  // landlord's own say-so. Plain int, no FK, matching landlord_id/listing_id
+  // above on this same table -- this table has never declared a FK to
+  // another table.
+  if (await has('tenants') && !await db.schema.hasColumn('tenants', 'linked_user_id')) {
+    await db.schema.alterTable('tenants', t => { t.integer('linked_user_id'); });
+  }
+
+  // Permanent rent payment codes (server/rentCodes.js). rent_code is what the
+  // tenant is shown; rent_code_key is what a typed account number is matched on.
+  if (!await has('rent_code_releases')) await db.schema.createTable('rent_code_releases', t => {
+    t.increments('id');
+    t.integer('landlord_id').notNullable();
+    t.integer('tenant_id').notNullable();
+    t.string('code_key').notNullable();
+    t.timestamp('released_at').notNullable().defaultTo(db.fn.now());
+    t.index(['landlord_id', 'code_key']);
+  });
+  if (await has('tenants') && !await db.schema.hasColumn('tenants', 'rent_code')) {
+    // One transaction, so a failed backfill is retried whole on the next boot.
+    await db.transaction(async trx => {
+      await trx.schema.alterTable('tenants', t => { t.string('rent_code'); t.string('rent_code_key'); });
+      // Only current tenants whose house number is theirs alone get a code.
+      // Anyone sharing one is left blank for the landlord to settle.
+      const current = await trx('tenants').whereNot({ status: 'ended' }).select('id', 'landlord_id', 'unit_label');
+      const byHouse = new Map();
+      for (const tenant of current) {
+        const cleaned = cleanRentCode(tenant.unit_label);
+        if (!cleaned.ok) continue;
+        const house = `${tenant.landlord_id}:${cleaned.key}`;
+        byHouse.set(house, [...(byHouse.get(house) || []), { id: tenant.id, ...cleaned }]);
+      }
+      for (const matches of byHouse.values()) {
+        if (matches.length !== 1) continue;
+        const [{ id, code, key }] = matches;
+        await trx('tenants').where({ id }).update({ rent_code: code, rent_code_key: key });
+      }
+      const recentlyEnded = await trx('tenants')
+        .where({ status: 'ended' })
+        .where('updated_at', '>=', new Date(Date.now() - CODE_HOLD_DAYS * 24 * 60 * 60 * 1000));
+      for (const tenant of recentlyEnded) await releaseRentCodes(trx, tenant, [tenant.unit_label]);
+    });
+  }
+  if (await has('tenants')) {
+    await db.raw(`CREATE UNIQUE INDEX IF NOT EXISTS tenants_current_rent_code_unique
+      ON tenants (landlord_id, rent_code_key) WHERE status <> 'ended' AND rent_code_key IS NOT NULL`);
+  }
 
   // Landlord portal: rent collection
   if (!await has('rent_payments')) await db.schema.createTable('rent_payments', t => {
@@ -1149,6 +1262,13 @@ export async function initExtendedDB() {
     t.timestamps(true, true);
   });
 
+  if (!await has('tenant_document_shares')) await db.schema.createTable('tenant_document_shares', t => {
+    t.integer('document_id').notNullable().references('id').inTable('documents').onDelete('CASCADE');
+    t.integer('tenant_id').notNullable().references('id').inTable('tenants').onDelete('CASCADE');
+    t.timestamps(true, true);
+    t.primary(['document_id', 'tenant_id']);
+  });
+
   // Set each time a document is emailed to tenants (POST /documents/:id/send)
   // -- just enough for the landlord portal to show "Sent <date>", not a
   // full per-tenant delivery-audit trail.
@@ -1208,6 +1328,45 @@ export async function initExtendedDB() {
     t.index(['landlord_id']);
   });
 
+  // Landlord portal: every message and rent reminder a landlord sends a
+  // tenant (server/tenantMessaging.js). Tenants are records a landlord keeps,
+  // not OMARI accounts, so this can't just be a `messages` row: one row here
+  // per tenant per send, with `channels` recording what actually happened on
+  // each channel it went out on ({ email: 'sent'|'logged'|'failed',
+  // app: 'delivered', whatsapp: 'opened', sms: 'opened' }). Append-only apart
+  // from adding a WhatsApp/SMS channel to an existing row. rent_payment_ids
+  // lists the charges a rent reminder covered, so the Rent view can show when
+  // each charge was last reminded and the automatic sweep can cap reminders
+  // per charge.
+  if (!await has('tenant_messages')) await db.schema.createTable('tenant_messages', t => {
+    t.increments('id');
+    t.integer('landlord_id').notNullable();
+    t.integer('tenant_id').notNullable().references('id').inTable('tenants').onDelete('CASCADE');
+    t.string('kind').notNullable().defaultTo('message'); // message | rent_reminder
+    t.string('trigger').notNullable().defaultTo('manual'); // manual | auto
+    t.string('audience').notNullable().defaultTo('tenant'); // tenant | listing | all
+    t.text('body').notNullable();
+    t.jsonb('channels').notNullable().defaultTo('{}');
+    t.jsonb('rent_payment_ids');
+    t.decimal('amount_due', 12, 2);
+    t.integer('app_message_id');
+    t.timestamp('created_at', { useTz: true }).notNullable().defaultTo(db.fn.now());
+    t.index(['landlord_id', 'created_at']);
+    t.index(['tenant_id', 'kind', 'created_at']);
+  });
+
+  // One row per landlord, created on first save. auto_remind turns on the
+  // hourly automatic rent-reminder sweep for that landlord's tenants
+  // (sendAutomaticRentReminders in server/tenantMessaging.js). Off by
+  // default: OMARI never emails a landlord's tenants unless the landlord
+  // asked it to.
+  if (!await has('landlord_reminder_settings')) await db.schema.createTable('landlord_reminder_settings', t => {
+    t.increments('id');
+    t.integer('landlord_id').notNullable().unique();
+    t.boolean('auto_remind').notNullable().defaultTo(false);
+    t.timestamps(true, true);
+  });
+
   // Password reset tokens. token_hash stores a SHA-256 digest, never the raw
   // token -- the raw value only ever exists in the emailed link, so a DB leak
   // alone can't be used to hijack a pending reset.
@@ -1215,6 +1374,22 @@ export async function initExtendedDB() {
     t.increments('id');
     t.integer('user_id').notNullable();
     t.string('token_hash').notNullable().unique();
+    t.timestamp('expires_at').notNullable();
+    t.boolean('used').defaultTo(false);
+    t.timestamps(true, true);
+  });
+
+  // Tenant invite/claim tokens -- same token_hash-not-raw-token reasoning as
+  // password_resets just above. email is the tenant's email at send time,
+  // locked in: the claim check is "does the signed-in caller's own email
+  // match this", never a re-read of tenants.email (which the landlord could
+  // still edit after sending the invite).
+  if (!await has('tenant_invites')) await db.schema.createTable('tenant_invites', t => {
+    t.increments('id');
+    t.integer('tenant_id').notNullable();
+    t.integer('landlord_id').notNullable();
+    t.string('token_hash').notNullable().unique();
+    t.string('email').notNullable();
     t.timestamp('expires_at').notNullable();
     t.boolean('used').defaultTo(false);
     t.timestamps(true, true);
@@ -1434,4 +1609,17 @@ export async function initExtendedDB() {
   });
 
   console.log('✅ Extended database tables ready');
+}
+
+// Copies each provider's old hourly rate into the starting-price columns as a
+// per-hour price, for rows that have a rate and no starting price yet. Called
+// once by the migration above; exported so tests can prove the carry-over on
+// rows they insert themselves.
+export async function backfillProviderStartingPrices(conn) {
+  // A table rebuilt by hand without the legacy column has nothing to copy.
+  if (!await conn.schema.hasColumn('service_providers', 'hourly_rate')) return 0;
+  return conn('service_providers')
+    .whereNull('starting_price')
+    .where('hourly_rate', '>', 0)
+    .update({ starting_price: conn.ref('hourly_rate'), price_unit: 'hour' });
 }

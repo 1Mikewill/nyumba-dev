@@ -1,4 +1,5 @@
 /* global google */
+import { opsColumnsHtml, opsNotesHtml } from './ops-board.js';
 import { avatarHtml, photoTileHtml } from './rendering.js';
 import './account-panel.js'; // exposes window.openAccountPanel and saveAccountProfile for the dashboard avatars
 import './search.js'; // exposes window.doSearch/window.runGlobalSearch for the hero search bar
@@ -9,6 +10,8 @@ import './search.js'; // exposes window.doSearch/window.runGlobalSearch for the 
 // itself and registers its own popstate listener + deferred bootstrap
 // dispatch; nothing here needs a named import from it.
 import './router.js';
+import { handleClaimInvite } from './tenant-invite.js';
+window.handleClaimInvite = handleClaimInvite;
 import { renderUserDashboardPage } from './pages/user-dashboard.js';
 import { renderAgentDashboardPage } from './pages/agent-dashboard.js';
 import { renderProviderDashboardPage, loadProviderDashboardData, pdLoadBalance } from './pages/provider-dashboard.js';
@@ -24,9 +27,10 @@ import { renderServicesPage } from './pages/services.js';
 // only things here that used them.
 import { slugifyCounty, unslugifyCounty, PAGE_META, updatePageMeta, dashboardPageForRole, dashboardLabelForRole } from './routing.js';
 import { escapeHtml, safeAssetUrl, safeInteger, escapeInlineHandlerValue } from './rendering.js';
+import { REQUEST_LAYOUT, LAND_USES, STAY_CATEGORIES, STAY_DURATIONS, STAY_GUESTS, requestDetailChips } from '../../shared/request-options.js';
 import { getAIReply as buildAIReply } from './ai-assistant.js';
 import { subscriptionBanner, topbarFor } from './landlord-portal.js';
-import { OM2, CM, T, normalizeKenyanPhone, crmAuthHeaders, timeAgo, toggleTheme } from './ui-primitives.js';
+import { OM2, CM, T, normalizeKenyanPhone, crmAuthHeaders, timeAgo, toggleTheme, showLoadError, apiErrorText } from './ui-primitives.js';
 import { initCountyTypeahead } from './county-typeahead.js';
 import { ensureGoogleMapsLoaded } from './maps-loader.js';
 // Booking creation + M-Pesa payment (WI-19 extraction out of this file --
@@ -68,14 +72,16 @@ window.confirmCancelBooking = confirmCancelBooking;
 // there).
 import {
   loadRealProperties, loadListingsGrid, showRealListingQuickView,
-  openRealPropertyGallery, rvOpenGallery, rvOpenShare, loadMediumStaysGrid,
+  openRealPropertyGallery, openPhotoGallery, rvOpenGallery, rvOpenShare, loadMediumStaysGrid,
 } from './listings.js';
+import { facilityListHtml } from './facility-photos.js';
 
 // Same reasoning as the booking-payment.js block above: these are referenced
 // from inline onclick="" markup (index.html and template strings built in
 // this file), which always resolves against the global scope.
 window.showRealListingQuickView = showRealListingQuickView;
 window.openRealPropertyGallery = openRealPropertyGallery;
+window.openPhotoGallery = openPhotoGallery;
 window.rvOpenGallery = rvOpenGallery;
 window.rvOpenShare = rvOpenShare;
 
@@ -95,7 +101,7 @@ window.rvOpenShare = rvOpenShare;
 import {
   restoreSession, updateNavAuthButton, handleSignOut, initGoogleSignIn,
   togglePasswordVisibility, updatePasswordStrengthHint, handleSignIn,
-  handleForgotPassword, handleResetPassword, handleSignUp, toggleAgentFields,
+  handleForgotPassword, handleResetPassword, handleSignUp, toggleAgentFields, suSkillChanged,
   signupAs, cancelGoogleSignup, handleGoogleCredential, previewSignupPhoto, clearSignupPhoto,
 } from './auth.js';
 
@@ -111,6 +117,7 @@ window.handleForgotPassword = handleForgotPassword;
 window.handleResetPassword = handleResetPassword;
 window.handleSignOut = handleSignOut;
 window.toggleAgentFields = toggleAgentFields;
+window.suSkillChanged = suSkillChanged;
 window.signupAs = signupAs;
 window.cancelGoogleSignup = cancelGoogleSignup;
 // Google's own script calls this as its sign-in callback (initGoogleSignIn);
@@ -137,16 +144,22 @@ import {
   ldpToggleNotifications, ldpNav, ldpTab, ldpToast, ldpSearch,
   ldpSubmitTenant, ldpSubmitMaintenance, ldpSaveNotificationPreferences, ldpSaveProfile,
   ldpGenerateRent, ldpMarkRentPaid, ldpCollectRentMpesa,
-  ldpSavePaybillAccount, ldpRegisterPaybill, ldpTogglePaybillAutoAllocate, ldpPaybillAllocate,
+  ldpSavePaybillAccount, ldpRegisterPaybill, ldpTogglePaybillAutoAllocate, ldpPaybillAllocate, ldpRenderPaybillReceipts,
   ldpWithdraw, ldpSubscribeToPremium, ldpCancelSubscription,
   ldpMarkMaintDone, ldpLoadIncomeStatement, ldpExportIncomeStatementCsv,
   ldpDownloadDocument, ldpUploadDocumentFile, ldpStartVerificationUpload,
   ldpUploadVerificationFile, ldpDeleteDocument,
   ldpToggleSendPicker, ldpSendDocumentToTenants,
   ldpOpenThread, ldpCloseMobileThread, ldpSendMsg,
+  ldpMsgSetTab, ldpOpenTenantThread, ldpUseTemplate, ldpLoadReminder, ldpCancelReminder,
+  ldpSendTenantVia, ldpResendVia, ldpStartEmailEdit, ldpCancelEmailEdit, ldpSaveTenantEmail,
+  ldpInviteTenant, ldpUnlinkTenant,
+  ldpOpenBroadcast, ldpCloseBroadcast, ldpBroadcastScopeChanged, ldpBroadcastWhatsApp,
+  ldpMessageTenant, ldpRemindTenant, ldpToggleAutoRemind, ldpRemindAllUnpaid, ldpDismissRemindResult, ldpAutosizeInput,
   resetLandlordPortalCaches, getLandlordAIContext, refreshLandlordListings, ldpLoadBalance,
 ldpRefreshActivity, ldpToggleVacantOnly,
-ldpListSavedProperty,
+ldpListSavedProperty, ldpAddUnitType, ldpSubmitPrivateUnit, ldpChangeUnitStatus, ldpChangePropertyStatus,
+ldpEditUnit, ldpEditProperty, ldpEditHandlePhotos, ldpSubmitEdit, ldpEditRentCode, ldpSendPaymentInstructions,
 } from './landlord.js';
 
 // Same reasoning as the booking-payment.js/listings.js/auth.js blocks above:
@@ -160,6 +173,16 @@ window.ldpToast = ldpToast;
 window.ldpSearch = ldpSearch;
 window.ldpToggleVacantOnly = ldpToggleVacantOnly;
 window.ldpListSavedProperty = ldpListSavedProperty;
+window.ldpAddUnitType = ldpAddUnitType;
+window.ldpSubmitPrivateUnit = ldpSubmitPrivateUnit;
+window.ldpChangeUnitStatus = ldpChangeUnitStatus;
+window.ldpChangePropertyStatus = ldpChangePropertyStatus;
+window.ldpEditUnit = ldpEditUnit;
+window.ldpEditProperty = ldpEditProperty;
+window.ldpEditHandlePhotos = ldpEditHandlePhotos;
+window.ldpSubmitEdit = ldpSubmitEdit;
+window.ldpEditRentCode = ldpEditRentCode;
+window.ldpSendPaymentInstructions = ldpSendPaymentInstructions;
 window.ldpSubmitTenant = ldpSubmitTenant;
 window.ldpSubmitMaintenance = ldpSubmitMaintenance;
 window.ldpSaveNotificationPreferences = ldpSaveNotificationPreferences;
@@ -171,6 +194,7 @@ window.ldpSavePaybillAccount = ldpSavePaybillAccount;
 window.ldpRegisterPaybill = ldpRegisterPaybill;
 window.ldpTogglePaybillAutoAllocate = ldpTogglePaybillAutoAllocate;
 window.ldpPaybillAllocate = ldpPaybillAllocate;
+window.ldpRenderPaybillReceipts = ldpRenderPaybillReceipts;
 window.ldpWithdraw = ldpWithdraw;
 window.ldpSubscribeToPremium = ldpSubscribeToPremium;
 window.ldpCancelSubscription = ldpCancelSubscription;
@@ -187,6 +211,29 @@ window.ldpDeleteDocument = ldpDeleteDocument;
 window.ldpOpenThread = ldpOpenThread;
 window.ldpCloseMobileThread = ldpCloseMobileThread;
 window.ldpSendMsg = ldpSendMsg;
+// Tenant messages and rent reminders (Messages, Rent Collection and Tenants views).
+window.ldpMsgSetTab = ldpMsgSetTab;
+window.ldpOpenTenantThread = ldpOpenTenantThread;
+window.ldpUseTemplate = ldpUseTemplate;
+window.ldpLoadReminder = ldpLoadReminder;
+window.ldpCancelReminder = ldpCancelReminder;
+window.ldpSendTenantVia = ldpSendTenantVia;
+window.ldpResendVia = ldpResendVia;
+window.ldpStartEmailEdit = ldpStartEmailEdit;
+window.ldpCancelEmailEdit = ldpCancelEmailEdit;
+window.ldpSaveTenantEmail = ldpSaveTenantEmail;
+window.ldpInviteTenant = ldpInviteTenant;
+window.ldpUnlinkTenant = ldpUnlinkTenant;
+window.ldpOpenBroadcast = ldpOpenBroadcast;
+window.ldpCloseBroadcast = ldpCloseBroadcast;
+window.ldpBroadcastScopeChanged = ldpBroadcastScopeChanged;
+window.ldpBroadcastWhatsApp = ldpBroadcastWhatsApp;
+window.ldpMessageTenant = ldpMessageTenant;
+window.ldpRemindTenant = ldpRemindTenant;
+window.ldpToggleAutoRemind = ldpToggleAutoRemind;
+window.ldpRemindAllUnpaid = ldpRemindAllUnpaid;
+window.ldpDismissRemindResult = ldpDismissRemindResult;
+window.ldpAutosizeInput = ldpAutosizeInput;
 
 // Agent CRM / Portal (WI-23 extraction out of this file -- see
 // agent-crm.js's own header comment for the full rationale, including why
@@ -199,7 +246,7 @@ window.ldpSendMsg = ldpSendMsg;
 import {
   setCRMTab, closeAgentPortal, agpSearchLeads, renderKanban, moveLeadForward,
   waLeadChat, renderLeadsList, filterLeads, filterLeadsByStage, filterLeadsBySource,
-  openLeadDetail, openAddLeadModal, submitNewLead, renderViewings, scheduleViewing,
+  openLeadDetail, openAddLeadModal, submitNewLead, renderViewings, scheduleViewing, onViewingLeadChange,
   claimPropertyRequest, releasePropertyRequest, openRequestConversation,
   agpToggleNotifications, agpCloseNotifications,
   markViewingStatus, calcCommissionPreview, renderCommissions, recordCommission,
@@ -231,6 +278,7 @@ window.openAddLeadModal = openAddLeadModal;
 window.submitNewLead = submitNewLead;
 window.renderViewings = renderViewings;
 window.scheduleViewing = scheduleViewing;
+window.onViewingLeadChange = onViewingLeadChange;
 window.markViewingStatus = markViewingStatus;
 window.calcCommissionPreview = calcCommissionPreview;
 window.renderCommissions = renderCommissions;
@@ -282,7 +330,7 @@ import { dealDisplay } from './stay-deals.js';
 // against window -- the window.X lines for these stay where they were.
 import {
   openShareModal, setShareTab, updateShareCopy, copyShareText, copyPropertyLink,
-  shareToWhatsApp, shareToFacebook, shareToInstagram, shareToX, shareToSMS,
+  shareToWhatsApp, shareToFacebook, shareToInstagram, shareToX, shareToSMS, shareWithPhotos, saveSharePhotos,
   applyCurrencyToPrices, toggleCurrencyMenu, setCurrency,
   openAbout, openPrivacyPolicy, openTermsOfService, openSocialComingSoon,
   initSearchOverlay,
@@ -865,12 +913,18 @@ async function renderWish(){
   var realRows = [];
   var token = localStorage.getItem('omari_token');
   if(token){
+    var wishLoaded = false;
     try{
       var res = await fetch('/api/saved-properties', {headers:{Authorization:'Bearer '+token}});
-      if(res.ok) realRows = await res.json();
+      if(res.ok){ realRows = await res.json(); wishLoaded = true; }
     } catch(err){ console.error('Failed to load saved properties:', err); }
+    if(!wishLoaded){
+      if(em) em.style.display='none';
+      showLoadError(e, 'your saved properties', renderWish);
+      return;
+    }
   }
-  realRows.forEach(function(r){ REAL_PROPERTIES_CACHE[r.id]=r; });
+  cacheListingRows(realRows);
   // No longer appends [...wishlist].map(pCard) -- wishlist is the legacy,
   // backend-less Set only the old demo property modal's own "Save" button
   // (tFav()) ever adds to; a real visitor's real saves live in realRows
@@ -907,6 +961,18 @@ function tFav(id){const sv=wishlist.has(id);sv?wishlist.delete(id):wishlist.add(
 // is always the same one.
 let REAL_PROPERTIES_CACHE = {};
 window.REAL_PROPERTIES_CACHE = REAL_PROPERTIES_CACHE;
+
+// Stores listing rows by id, merged over what's already there. Every feed
+// should send a stay's facilities, videos and deal, but if one ever sends a
+// bare row, the merge keeps what the fuller copy already had instead of
+// wiping it (that's how the quick view kept losing them).
+function cacheListingRows(rows){
+  (rows || []).forEach(function(r){
+    if(!r || r.id == null) return;
+    REAL_PROPERTIES_CACHE[r.id] = Object.assign({}, REAL_PROPERTIES_CACHE[r.id], r);
+  });
+}
+window.cacheListingRows = cacheListingRows;
 // SAVED_LISTING_IDS (and toggleSavedListing()/loadSavedListingIdsCache()/
 // refreshSavedHeartIcons() below) stay here too, for a different reason:
 // they're touched by handleSignOut()/persistAuthSession() (session
@@ -935,6 +1001,15 @@ window.resetSavedListingIds = resetSavedListingIds;
 // asserted text is inside the function body, so the function has to
 // actually still live here. Same-family reasoning as ORealLand()/
 // submitLandEnquiry() staying below for the same test file.
+function facilitiesLineHtml(row){
+  var facs = row && row.type==='stay' && Array.isArray(row.facilities) ? row.facilities : [];
+  if(!facs.length) return '';
+  var names = facs.slice(0, 3).map(function(f){ return escapeHtml(f.name); }).join(' · ');
+  var more = facs.length > 3 ? ' +'+(facs.length - 3)+' more' : '';
+  return '<div class="pfac" title="Facilities you can add when booking">✨ '+names+more+'</div>';
+}
+window.facilitiesLineHtml = facilitiesLineHtml;
+
 function realPropCard(row){
   const id = safeInteger(row.id);
   if (id === null) return '';
@@ -961,6 +1036,9 @@ function realPropCard(row){
   }
   var dealNoteHtml = deal ? '<div class="pdeal-note">🏷️ '+escapeHtml(deal.note)+'</div>' : '';
   var hasVideo = row.type==='stay' && Array.isArray(row.videos) && row.videos.length > 0;
+  // The host's facilities (server/stayExtras.js) as one line under the
+  // price, so a guest sees the Spa or Pool before opening the stay.
+  var facilitiesHtml = facilitiesLineHtml(row);
   // weekly_rate/monthly_rate only ever come from GET /api/stays/ext/listings
   // (the medium/long-term stays feed) -- absent for every other card, so
   // this is a no-op everywhere else. The nightly price above stays the
@@ -1004,6 +1082,7 @@ function realPropCard(row){
       +'<div class="plc">📍 '+loc+'</div>'
       +'<div class="pp">'+priceLabel+'</div>'
       +dealNoteHtml
+      +facilitiesHtml
       +stayRatesHtml
       +'<div class="ps">'+specs+'</div>'
       +'<div class="pf">'
@@ -1059,6 +1138,9 @@ function buildingPropCard(group){
       +'<div class="pn">'+title+'</div>'
       +'<div class="plc">📍 '+loc+'</div>'
       +'<div class="pp">'+priceLabel+'</div>'
+      // Facilities belong to the building, so every room type carries the
+      // same list; the first one's is the building's (server/stayExtras.js).
+      +facilitiesLineHtml(first)
       +'<div class="pf">'
         +'<span></span>'
         +'<button class="pcta" onclick="event.stopPropagation();showBuildingQuickView('+propertyId+')">View Unit Types</button>'
@@ -1105,6 +1187,11 @@ async function showBuildingQuickView(propertyId){
           +'</div>';
         }).join('')
       : '<div style="text-align:center;padding:20px;color:var(--stone);font-size:13px;">No unit types currently live.</div>';
+    // The building's facilities, priced, with their photos, under its room types.
+    var facs = Array.isArray(building.facilities) ? building.facilities : [];
+    if(facs.length){
+      document.getElementById('bv-unit-types').innerHTML += '<div class="rv-facilities" style="margin-top:6px;">'+facilityListHtml(facs)+'</div>';
+    }
     OM2('m-building-view');
   } catch(err){
     console.error('Failed to load building:', err);
@@ -1705,14 +1792,15 @@ document.querySelectorAll('.fln').forEach(l=>{
 async function openCompare(){
   if(!window.currentUser){ T('Sign in to save and compare properties'); window.SP('signin'); return; }
   var token = localStorage.getItem('omari_token');
-  var rows = [];
+  var rows = null;
   try{
     var res = await fetch('/api/saved-properties', {headers:{Authorization:'Bearer '+token}});
-    rows = res.ok ? await res.json() : [];
+    if(res.ok) rows = await res.json();
   } catch(err){ console.error('Failed to load saved properties for compare:', err); }
+  if(!rows){ T('We couldn\u2019t load your saved properties to compare. Check your connection and try again.'); return; }
   if(rows.length<2){ T('Save at least 2 properties with ♡ first'); return; }
   rows = rows.slice(0,3);
-  rows.forEach(function(r){ REAL_PROPERTIES_CACHE[r.id]=r; });
+  cacheListingRows(rows);
   // Only real, directly-stored fields -- no derived stat (e.g. price/m²)
   // invented on top of them the way the demo data had one pre-baked in.
   var fields=[
@@ -1902,18 +1990,99 @@ window.openDecorBooking=openDecorBooking;
 // ══════════════════════════════════════════════════
 var REQUEST_TYPE_MAP = {'Buy':'buy','Rent':'rent','Land':'land','Commercial':'commercial','Stay':'stay'};
 
+function rqCurrentType(){
+  var el = document.querySelector('input[name="req-type"]:checked');
+  if(!el) return 'buy';
+  return el.value && REQUEST_LAYOUT[el.value] ? el.value : (REQUEST_TYPE_MAP[el.parentElement.textContent.trim()] || 'buy');
+}
+
+// The request form takes the same shape as the Add a Property form for the
+// kind of property asked for (shared/request-options.js): Buy and Rent get
+// the listing property types, Land gets land use and plot size, a Stay gets
+// stay type, category, booking length and guest type, and the budget is
+// priced per month or per night where that's how those listings are priced.
+function rqTypeChanged(){
+  var type = rqCurrentType();
+  var L = REQUEST_LAYOUT[type] || REQUEST_LAYOUT.buy;
+  var ptypeWrap = document.getElementById('rq-ptype-wrap');
+  var ptype = document.getElementById('rq-ptype');
+  if(ptypeWrap) ptypeWrap.style.display = L.ptypes ? '' : 'none';
+  if(ptype){
+    var keep = ptype.value;
+    var opts = L.ptypes || [];
+    ptype.innerHTML = '<option>Any</option>' + opts.map(function(o){ return '<option>'+escapeHtml(o)+'</option>'; }).join('');
+    ptype.value = opts.indexOf(keep) !== -1 ? keep : (L.defaultPtype || 'Any');
+  }
+  var ptypeLabel = document.getElementById('rq-ptype-label'); if(ptypeLabel) ptypeLabel.textContent = type==='stay' ? 'Stay Type' : 'Property Type';
+  var bedsWrap = document.getElementById('rq-beds-wrap'); if(bedsWrap) bedsWrap.style.display = L.bedrooms ? '' : 'none';
+  var unit = L.budgetUnit ? ' (KES'+L.budgetUnit+')' : ' (KES)';
+  var minLabel = document.getElementById('rq-budget-min-label'); if(minLabel) minLabel.textContent = 'Budget Min'+unit;
+  var maxLabel = document.getElementById('rq-budget-max-label'); if(maxLabel) maxLabel.textContent = 'Budget Max'+unit;
+  var minIn = document.getElementById('rq-budget-min'); if(minIn) minIn.placeholder = L.budgetPh[0];
+  var maxIn = document.getElementById('rq-budget-max'); if(maxIn) maxIn.placeholder = L.budgetPh[1];
+  var extras = document.getElementById('rq-extras'); if(!extras) return;
+  var select = function(id, label, list){
+    return '<div class="fg"><label class="fl">'+label+' <span style="font-weight:400;color:var(--stone);">(optional)</span></label><select class="fs" id="'+id+'"><option value="">Any</option>'
+      + list.map(function(o){ var v = typeof o==='string' ? o : o.value; var t = typeof o==='string' ? o : o.label; return '<option value="'+escapeHtml(v)+'">'+escapeHtml(t)+'</option>'; }).join('')
+      + '</select></div>';
+  };
+  var html = '';
+  L.extras.forEach(function(key){
+    if(key==='off_plan') html += '<label style="display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--text);margin-bottom:12px;cursor:pointer;"><input type="checkbox" id="rq-offplan"> Open to off-plan / pre-construction</label>';
+    if(key==='zoning') html += select('rq-zoning', 'Land Use / Zoning', LAND_USES);
+    if(key==='plot_size') html += '<div class="fg"><label class="fl">Minimum Plot Size (acres) <span style="font-weight:400;color:var(--stone);">(optional)</span></label><input class="fi" type="number" step="0.001" min="0" id="rq-plot" placeholder="e.g. 0.125"></div>';
+    if(key==='stay_vibe') html += select('rq-vibe', 'Stay Category', STAY_CATEGORIES);
+    if(key==='booking_duration') html += select('rq-duration', 'Booking Duration', STAY_DURATIONS);
+    if(key==='target_guest') html += select('rq-guest', 'Best Suited For', STAY_GUESTS);
+  });
+  extras.innerHTML = html;
+}
+window.rqTypeChanged = rqTypeChanged;
+// The form's markup is static, so it can take its Buy shape as soon as the
+// page is parsed.
+if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', rqTypeChanged);
+else rqTypeChanged();
+
+function rqDetails(type){
+  var v = function(id){ var el = document.getElementById(id); return el ? String(el.value || '').trim() : ''; };
+  var d = {};
+  if(v('rq-town')) d.town = v('rq-town');
+  var L = REQUEST_LAYOUT[type] || REQUEST_LAYOUT.buy;
+  L.extras.forEach(function(key){
+    if(key==='off_plan'){ var c = document.getElementById('rq-offplan'); if(c && c.checked) d.off_plan = true; }
+    if(key==='zoning' && v('rq-zoning')) d.zoning = v('rq-zoning');
+    if(key==='plot_size' && v('rq-plot')) d.plot_size = Number(v('rq-plot'));
+    if(key==='stay_vibe' && v('rq-vibe')) d.stay_vibe = v('rq-vibe');
+    if(key==='booking_duration' && v('rq-duration')) d.booking_duration = v('rq-duration');
+    if(key==='target_guest' && v('rq-guest')) d.target_guest = v('rq-guest');
+  });
+  return d;
+}
+
 // timeAgo() moved to ui-primitives.js during a WI-22 code-review fix -- see
 // its header comment there for why (landlord.js needed it too and the bare
 // identifier broke once that code no longer shared this module's scope).
 
+// "3-bed Apartment, Nairobi", "Land, Kiambu", "2-bed Cottage, Kwale" -- a
+// request with no property type is named by what kind of request it is.
+var REQUEST_NOUN = { buy:'Property to buy', rent:'Rental', land:'Land', commercial:'Commercial property', stay:'Stay' };
 function requestSummary(row){
-  if(!row.min_bedrooms && !row.property_type && !row.location) return 'Any property request';
-  var lead = (row.min_bedrooms ? row.min_bedrooms+'-bed ' : '') + (row.property_type || 'property');
+  var noun = row.property_type || REQUEST_NOUN[row.req_type] || 'Property';
+  if(!row.min_bedrooms && !row.property_type && !row.location) return noun === 'Property' ? 'Any property request' : noun + ', any area';
+  var lead = (row.min_bedrooms ? row.min_bedrooms+'-bed ' : '') + noun;
   return row.location ? lead+', '+row.location : lead;
 }
 
+function requestChipsHtml(row){
+  var chips = requestDetailChips(row);
+  if(!chips.length) return '';
+  return '<div style="display:flex;gap:5px;flex-wrap:wrap;margin:6px 0;">'+chips.map(function(c){
+    return '<span style="font-size:10.5px;padding:2px 8px;border-radius:20px;background:var(--sur2);color:var(--text);border:1px solid var(--bdr);">'+escapeHtml(c)+'</span>';
+  }).join('')+'</div>';
+}
+
 function requestBudgetLabel(row){
-  var suffix = row.req_type==='rent' ? '/mo' : '';
+  var suffix = (REQUEST_LAYOUT[row.req_type] || {}).budgetUnit || '';
   if(row.budget_min && row.budget_max) return 'KES '+fmtM(Number(row.budget_min))+'–'+fmtM(Number(row.budget_max))+suffix;
   if(row.budget_min) return 'KES '+fmtM(Number(row.budget_min))+'+'+suffix;
   if(row.budget_max) return 'Under KES '+fmtM(Number(row.budget_max))+suffix;
@@ -1922,12 +2091,12 @@ function requestBudgetLabel(row){
 
 async function submitRequest(){
   if(!window.currentUser){ T('Please sign in to submit a request'); window.SP('signin'); return; }
-  var typeEl = document.querySelector('input[name="req-type"]:checked');
-  var reqType = REQUEST_TYPE_MAP[typeEl ? typeEl.parentElement.textContent.trim() : 'Buy'] || 'buy';
+  var reqType = rqCurrentType();
+  var layout = REQUEST_LAYOUT[reqType] || REQUEST_LAYOUT.buy;
   var ptypeVal = (document.getElementById('rq-ptype')||{}).value;
-  var propertyType = ptypeVal==='Any' ? null : ptypeVal;
+  var propertyType = (!layout.ptypes || !ptypeVal || ptypeVal==='Any') ? null : ptypeVal;
   var bedsVal = (document.getElementById('rq-beds')||{}).value;
-  var minBedrooms = (!bedsVal||bedsVal==='Any') ? null : (parseInt(bedsVal,10) || null);
+  var minBedrooms = (!layout.bedrooms || !bedsVal || bedsVal==='Any') ? null : (parseInt(bedsVal,10) || null);
   var budgetMin = parseFloat((document.getElementById('rq-budget-min')||{}).value) || null;
   var budgetMax = parseFloat((document.getElementById('rq-budget-max')||{}).value) || null;
   var location = (document.getElementById('rq-location')||{}).value.trim() || null;
@@ -1946,16 +2115,17 @@ async function submitRequest(){
       headers:{'Content-Type':'application/json', Authorization:'Bearer '+localStorage.getItem('omari_token')},
       body: JSON.stringify({ req_type:reqType, property_type:propertyType, min_bedrooms:minBedrooms,
         budget_min:budgetMin, budget_max:budgetMax, location:location, features:features,
-        contact_name:contactName, contact_phone:contactPhone, notes:notes }),
+        contact_name:contactName, contact_phone:contactPhone, notes:notes, details:rqDetails(reqType) }),
     });
     var data = await res.json();
     if(!res.ok){ T(data.error || 'Failed to submit request'); return; }
     T('Request submitted! Matching agents will contact you within 24 hours ✓');
-    ['rq-budget-min','rq-budget-max','rq-location','rq-features','rq-name','rq-phone','rq-notes'].forEach(function(id){
+    ['rq-budget-min','rq-budget-max','rq-location','rq-town','rq-features','rq-name','rq-phone','rq-notes'].forEach(function(id){
       var el = document.getElementById(id); if(el) el.value = '';
     });
     var ptypeEl = document.getElementById('rq-ptype'); if(ptypeEl) ptypeEl.selectedIndex = 0;
     var bedsEl = document.getElementById('rq-beds'); if(bedsEl) bedsEl.selectedIndex = 0;
+    rqTypeChanged();
     renderRequests();
   } catch(err){ console.error('Failed to submit request:', err); T('Unable to submit — check your connection'); }
   finally{ if(btn){ btn.disabled = false; btn.textContent = 'Submit Request to Agents'; } }
@@ -1968,16 +2138,26 @@ async function renderRequests(){
   var isAgent = window.currentUser && window.currentUser.role === 'agent';
   if(headingEl) headingEl.textContent = isAgent ? 'Active Requests' : 'Your Requests';
 
+  // Opening /requests directly runs this before the saved session is
+  // restored, which showed a signed-in visitor "Sign in to see your
+  // requests". Wait for the restore when there's a session to restore.
+  if(!window.currentUser && localStorage.getItem('omari_token') && window.sessionRestorePromise){
+    try{ await window.sessionRestorePromise; }catch(e){ /* treat as signed out */ }
+    isAgent = window.currentUser && window.currentUser.role === 'agent';
+    if(headingEl) headingEl.textContent = isAgent ? 'Active Requests' : 'Your Requests';
+  }
+
   if(!window.currentUser){
     el.innerHTML = '<div style="background:var(--sur2);border-radius:var(--r);padding:16px;border:1px solid var(--bdr);font-size:13px;color:var(--stone);">Sign in to see your submitted requests and have agents reach out.</div>';
     return;
   }
 
-  var rows = [];
+  var rows = null;
   try{
     var res = await fetch('/api/requests', { headers:{ Authorization:'Bearer '+localStorage.getItem('omari_token') } });
     if(res.ok) rows = await res.json();
   } catch(err){ console.error('Failed to load requests:', err); }
+  if(!rows){ showLoadError(el, isAgent ? 'the open requests' : 'your requests', renderRequests); return; }
   if(rows.length===0){
     el.innerHTML = '<div style="background:var(--sur2);border-radius:var(--r);padding:16px;border:1px solid var(--bdr);font-size:13px;color:var(--stone);">'
       + (isAgent ? 'No open requests right now.' : 'No requests yet — submit one and agents will be notified.')
@@ -1995,6 +2175,7 @@ async function renderRequests(){
         +'<span style="font-size:10px;padding:2px 8px;border-radius:20px;background:var(--sur2);color:var(--stone);border:1px solid var(--bdr);">'+r.req_type.toUpperCase()+'</span>'
       +'</div>'
       +'<div style="font-size:12px;color:var(--stone);margin-bottom:3px;">💰 Budget: '+requestBudgetLabel(r)+'</div>'
+      +requestChipsHtml(r)
       +'<div style="font-size:11.5px;color:var(--stone);margin-bottom:10px;">'+timeAgo(r.created_at)+' · By: '+r.contact_name+'</div>'
       +'<div style="display:flex;gap:7px;">'+waBtn+'</div>'
     +'</div>';
@@ -2005,6 +2186,7 @@ window.renderRequests = renderRequests;
 // other leaf module reaches an app.js-owned function -- these two are pure
 // formatting helpers with no reason to duplicate.
 window.requestSummary = requestSummary;
+window.requestChipsHtml = requestChipsHtml;
 window.requestBudgetLabel = requestBudgetLabel;
 
 // BOOKING_STATUS_PILL/BOOKING_STATUS_LABEL, bookingFields()/bookingActions(),
@@ -2128,12 +2310,18 @@ function initOmariMap() {
 // all read a listing's real fields from there by id.
 async function loadMapListings() {
   var rows = [];
+  var mapLoaded = false;
   try {
     var res = await fetch('/api/listings?limit=200');
-    var data = res.ok ? await res.json() : { data: [] };
-    rows = Array.isArray(data.data) ? data.data : [];
+    if (res.ok) {
+      var data = await res.json();
+      rows = Array.isArray(data.data) ? data.data : [];
+      mapLoaded = true;
+    }
   } catch (err) { console.error('Map Search listings fetch failed:', err); }
-  rows.forEach(function(row) { REAL_PROPERTIES_CACHE[row.id] = row; });
+  // An empty map would read as "nothing listed here".
+  if (!mapLoaded) T('We couldn\u2019t load the listings for the map. Check your connection, then open Map Search again.');
+  cacheListingRows(rows);
   MAP_LISTINGS.splice(0, MAP_LISTINGS.length);
   rows.forEach(function(row) {
     if (row.lat != null && row.lng != null) MAP_LISTINGS.push(row);
@@ -2836,7 +3024,7 @@ async function renderRecentlyViewed(){
   var sections=document.querySelectorAll('.rv-section');
   if(!sections.length)return;
   await loadRealRecentlyViewed();
-  REAL_RECENTLY_VIEWED_CACHE.forEach(function(r){ REAL_PROPERTIES_CACHE[r.id]=r; });
+  cacheListingRows(REAL_RECENTLY_VIEWED_CACHE);
   // No longer pads out short real history with entries from the legacy
   // `recentlyViewed` array -- trackView() (the only thing that ever adds to
   // it) explicitly refuses any id that isn't a demo PROPS key, so that array
@@ -2881,12 +3069,21 @@ async function renderRecentlyViewed(){
   });
 }
 
-function clearRecentlyViewed(){
-  recentlyViewed=[];
+async function clearRecentlyViewed(){
   var token = localStorage.getItem('omari_token');
   if(token){
-    fetch('/api/recently-viewed', {method:'DELETE', headers:{Authorization:'Bearer '+token}}).catch(function(err){ console.error('Failed to clear recently viewed:', err); });
+    // Cleared on the server first: clearing only the screen would bring the
+    // history back on the next visit while saying it was gone.
+    try{
+      var res = await fetch('/api/recently-viewed', {method:'DELETE', headers:{Authorization:'Bearer '+token}});
+      if(!res.ok) throw new Error('Clear recently viewed failed ('+res.status+')');
+    } catch(err){
+      console.error('Failed to clear recently viewed:', err);
+      T('We couldn\u2019t clear your history. Check your connection and try again.');
+      return;
+    }
   }
+  recentlyViewed=[];
   REAL_RECENTLY_VIEWED_CACHE = [];
   renderRecentlyViewed();
   T('Recently viewed cleared');
@@ -2932,6 +3129,7 @@ var AB_TARGET_COUNTY = null;
 var AB_TARGET_TOWN = null;
 var AB_SAVE_LANDLORD_PROPERTY = false;
 var AB_SUBMIT_PROPERTY_FOR_REVIEW = false;
+var AB_SAVE_PRIVATE_UNITS = false;
 
 function openAddBuildingModal(){
   if(!window.currentUser){ T('Please sign in to add a building'); window.SP('signin'); return; }
@@ -2940,6 +3138,7 @@ function openAddBuildingModal(){
   AB_UNIT_TYPES = []; AB_NEXT_ID = 1;
   AB_TARGET_PROPERTY_ID = null; AB_TARGET_COUNTY = null; AB_TARGET_TOWN = null;
   AB_SAVE_LANDLORD_PROPERTY = false; AB_SUBMIT_PROPERTY_FOR_REVIEW = false;
+  AB_SAVE_PRIVATE_UNITS = false;
   ['ab-title','ab-town','ab-desc'].forEach(function(id){ var el=document.getElementById(id); if(el) el.value=''; });
   var ptypeSel = document.getElementById('ab-ptype'); if(ptypeSel) ptypeSel.value = '';
   var countySel = document.getElementById('ab-county'); if(countySel){ countySel.value=''; countySel.dispatchEvent(new Event('change')); }
@@ -3006,6 +3205,7 @@ function openAddUnitTypeModal(propertyId, title, county, town, submitPropertyFor
   AB_TARGET_PROPERTY_ID = propertyId; AB_TARGET_COUNTY = county; AB_TARGET_TOWN = town;
   AB_SAVE_LANDLORD_PROPERTY = false;
   AB_SUBMIT_PROPERTY_FOR_REVIEW = submitPropertyForReview === true;
+  AB_SAVE_PRIVATE_UNITS = window.currentUser.role === 'landlord' && !AB_SUBMIT_PROPERTY_FOR_REVIEW;
   var titleEl = document.getElementById('ab-modal-title'); if(titleEl) titleEl.textContent = AB_SUBMIT_PROPERTY_FOR_REVIEW ? 'List on Platform' : (window.currentUser.role==='host' ? 'Add Room Type' : 'Add Unit Type');
   var fields = document.getElementById('ab-building-fields'); if(fields) fields.style.display = 'none';
   var unitTypes = document.getElementById('ab-unit-types-section'); if(unitTypes) unitTypes.style.display = '';
@@ -3028,7 +3228,7 @@ function openAddUnitTypeModal(propertyId, title, county, town, submitPropertyFor
   abTypeChanged();
   // abTypeChanged() names the button after the listing type; an existing
   // building keeps its own wording unless it's being listed for review.
-  if(submitBtn) submitBtn.textContent = AB_SUBMIT_PROPERTY_FOR_REVIEW ? abSubmitLabel() : (abCurrentType()==='stay' ? 'Add Room Type(s)' : 'Add Unit Type(s)');
+  if(submitBtn) submitBtn.textContent = AB_SAVE_PRIVATE_UNITS ? 'Save Unit Type(s) Privately' : AB_SUBMIT_PROPERTY_FOR_REVIEW ? abSubmitLabel() : (abCurrentType()==='stay' ? 'Add Room Type(s)' : 'Add Unit Type(s)');
   OM2('m-add-building');
 }
 window.openAddUnitTypeModal = openAddUnitTypeModal;
@@ -3341,6 +3541,24 @@ window.abRenderUnitTypes = abRenderUnitTypes;
 // the listing's own title/description come from the top-level fields (true
 // only for a true standalone listing -- there's no separate "unit" concept
 // for one) or from the unit's own label.
+// Uploads one listing's photos. Returns null when they saved, or a short
+// reason when they didn't, so the person is told instead of the listing
+// quietly going live with no pictures.
+async function abUploadListingPhotos(listingId, files){
+  try{
+    var form = new FormData();
+    files.forEach(function(f){ form.append('photos', f); });
+    var res = await fetch('/api/listings/'+listingId+'/photos', {
+      method:'POST', headers:{Authorization:'Bearer '+localStorage.getItem('omari_token')}, body: form,
+    });
+    if(res.ok) return null;
+    return await apiErrorText(res, 'the photo service did not respond');
+  } catch(err){
+    console.error('Photo upload failed for listing', listingId, err);
+    return 'the connection dropped';
+  }
+}
+
 async function submitBuilding(){
   var addingToExisting = !!AB_TARGET_PROPERTY_ID;
   var saveLandlordProperty = AB_SAVE_LANDLORD_PROPERTY;
@@ -3398,7 +3616,7 @@ async function submitBuilding(){
 
   var btn = document.getElementById('ab-submit-btn');
   var busyLabel = saveLandlordProperty ? 'Saving…' : addingToExisting ? 'Adding…' : 'Submitting…';
-  var doneLabel = saveLandlordProperty ? 'Save Property' : (addingToExisting && !AB_SUBMIT_PROPERTY_FOR_REVIEW) ? (type==='stay' ? 'Add Room Type(s)' : 'Add Unit Type(s)') : abSubmitLabel();
+  var doneLabel = saveLandlordProperty ? 'Save Property' : AB_SAVE_PRIVATE_UNITS ? 'Save Unit Type(s) Privately' : (addingToExisting && !AB_SUBMIT_PROPERTY_FOR_REVIEW) ? (type==='stay' ? 'Add Room Type(s)' : 'Add Unit Type(s)') : abSubmitLabel();
   if(btn){ btn.disabled = true; btn.textContent = busyLabel; }
   try{
     if(saveLandlordProperty){
@@ -3422,16 +3640,12 @@ async function submitBuilding(){
       });
       var listingData = await listingRes.json();
       if(!listingRes.ok){ T(listingData.error || 'Failed to submit listing'); return; }
-      if(unit.photos && unit.photos.length){
-        var photoForm = new FormData();
-        unit.photos.forEach(function(f){ photoForm.append('photos', f); });
-        var photoRes = await fetch('/api/listings/'+listingData.id+'/photos', {
-          method:'POST', headers:{Authorization:'Bearer '+localStorage.getItem('omari_token')}, body: photoForm,
-        });
-        if(!photoRes.ok) console.error('Photo upload failed for listing', listingData.id);
-      }
+      var singlePhotoError = unit.photos && unit.photos.length ? await abUploadListingPhotos(listingData.id, unit.photos) : null;
       CM('m-add-building');
-      T((type==='stay' ? 'Stay' : type==='land' ? 'Land listing' : 'Listing')+' submitted for review — you\'ll be notified once it\'s approved ✓');
+      var submittedWhat = type==='stay' ? 'Stay' : type==='land' ? 'Land listing' : 'Listing';
+      T(singlePhotoError
+        ? submittedWhat+' submitted for review, but its photos did not upload ('+singlePhotoError+'). It was saved without them.'
+        : submittedWhat+' submitted for review — you\'ll be notified once it\'s approved ✓');
     } else {
       var propertyId;
       if(addingToExisting){
@@ -3451,6 +3665,7 @@ async function submitBuilding(){
       // unit type, then its own photo upload), and a partial failure needs to
       // name exactly which unit type failed, not race several at once.
       var failedUnits = [];
+      var photoFailures = [];
       var successfulUnits = 0;
       for(var j=0;j<AB_UNIT_TYPES.length;j++){
         var u2 = AB_UNIT_TYPES[j];
@@ -3458,22 +3673,18 @@ async function submitBuilding(){
           var ulRes = await fetch('/api/listings', {
             method:'POST',
             headers:{'Content-Type':'application/json', Authorization:'Bearer '+localStorage.getItem('omari_token')},
-            body: JSON.stringify(unitListingBody(u2, propertyId)),
+            body: JSON.stringify(Object.assign(unitListingBody(u2, propertyId), AB_SAVE_PRIVATE_UNITS ? { save_as_draft:true } : {})),
           });
-          var ulData = await ulRes.json();
-          if(!ulRes.ok){ failedUnits.push(u2.unit_type); continue; }
+          var ulData = await ulRes.json().catch(function(){ return {}; });
+          if(!ulRes.ok){ failedUnits.push(u2.unit_type+' ('+(ulRes.status < 500 && ulData.error ? ulData.error : 'it could not be saved')+')'); continue; }
           successfulUnits++;
           if(u2.photos && u2.photos.length){
-            var pf = new FormData();
-            u2.photos.forEach(function(f){ pf.append('photos', f); });
-            var pRes = await fetch('/api/listings/'+ulData.id+'/photos', {
-              method:'POST', headers:{Authorization:'Bearer '+localStorage.getItem('omari_token')}, body: pf,
-            });
-            if(!pRes.ok) console.error('Photo upload failed for unit type', u2.unit_type);
+            var unitPhotoError = await abUploadListingPhotos(ulData.id, u2.photos);
+            if(unitPhotoError) photoFailures.push(u2.unit_type+' ('+unitPhotoError+')');
           }
         } catch(unitErr){
           console.error('Failed to submit unit type', u2.unit_type, unitErr);
-          failedUnits.push(u2.unit_type);
+          failedUnits.push(u2.unit_type+' (the connection dropped)');
         }
       }
 
@@ -3491,8 +3702,13 @@ async function submitBuilding(){
       }
 
       CM('m-add-building');
+      var photoNote = photoFailures.length ? ' Photos did not upload for: '+photoFailures.join(', ')+'. Those were saved without photos.' : '';
       if(failedUnits.length){
-        T((addingToExisting ? 'Added, but these unit types failed: ' : 'Building submitted, but these unit types failed: ')+failedUnits.join(', '));
+        T((AB_SAVE_PRIVATE_UNITS ? 'Some unit types could not be saved: ' : addingToExisting ? 'Added, but these unit types failed: ' : 'Building submitted, but these unit types failed: ')+failedUnits.join(', ')+'.'+photoNote);
+      } else if(photoNote){
+        T((AB_SAVE_PRIVATE_UNITS ? 'Unit type(s) saved privately.' : addingToExisting ? 'Unit type(s) added for review.' : AB_SUBMIT_PROPERTY_FOR_REVIEW ? 'Property submitted for platform review.' : 'Building submitted for review.')+photoNote);
+      } else if(AB_SAVE_PRIVATE_UNITS){
+        T('Unit type(s) saved privately.');
       } else if(AB_SUBMIT_PROPERTY_FOR_REVIEW){
         T('Property submitted for platform review — it will appear once approved ✓');
       } else {
@@ -3547,6 +3763,7 @@ var FAC_RATE_UNITS = [
 async function openAddFacilityModal(){
   if(!window.currentUser){ T('Please sign in'); window.SP('signin'); return; }
   FAC_ITEMS = []; FAC_NEXT_ID = 1; FAC_TARGETS = [];
+  facShowFormError('');
   var noTarget = document.getElementById('fac-no-target');
   var formBody = document.getElementById('fac-form-body');
   var targetSel = document.getElementById('fac-target');
@@ -3556,8 +3773,10 @@ async function openAddFacilityModal(){
       fetch('/api/properties/mine', { headers:{ Authorization:'Bearer '+token } }),
       fetch('/api/listings/mine', { headers:{ Authorization:'Bearer '+token } }),
     ]);
-    var properties = resPair[0].ok ? await resPair[0].json() : [];
-    var listings = resPair[1].ok ? await resPair[1].json() : [];
+    // A failed fetch would otherwise read as "add a property first".
+    if(!resPair[0].ok || !resPair[1].ok) throw new Error('Facility targets failed ('+resPair[0].status+'/'+resPair[1].status+')');
+    var properties = await resPair[0].json();
+    var listings = await resPair[1].json();
     // Only a stay belongs under this -- a facility makes sense for a
     // resort/BnB, not a for-sale or rental building.
     var stayListings = listings.filter(function(l){ return l.type==='stay'; });
@@ -3570,6 +3789,8 @@ async function openAddFacilityModal(){
     });
   } catch(err){
     console.error('Failed to load facility targets:', err);
+    T('We couldn\u2019t load your properties. Check your connection and try again.');
+    return;
   }
 
   if(!FAC_TARGETS.length){
@@ -3606,9 +3827,11 @@ window.facUpdateItem = facUpdateItem;
 function facHandlePhotos(id, files){
   var u = FAC_ITEMS.find(function(x){ return x.id===id; });
   if(!u) return;
-  u.photos = Array.prototype.slice.call(files).slice(0,10);
+  var chosen = Array.prototype.slice.call(files);
+  u.photos = chosen.slice(0,10);
   var countEl = document.getElementById('fac-photo-count-'+id);
   if(countEl) countEl.textContent = u.photos.length + ' photo' + (u.photos.length===1?'':'s');
+  if(chosen.length > 10) T('A facility can have up to 10 photos. Only the first 10 will be added.');
 }
 window.facHandlePhotos = facHandlePhotos;
 
@@ -3630,7 +3853,7 @@ function facRenderItems(){
         +FAC_RATE_UNITS.map(function(ru){ return '<option value="'+ru.value+'"'+(u.rate_unit===ru.value?' selected':'')+'>'+ru.label+'</option>'; }).join('')
       +'</select></div>'
       +'<div class="fg"><label class="fl">Photos (up to 10)</label>'
-        +'<input type="file" accept="image/*" multiple style="display:none;" id="fac-photo-input-'+u.id+'" onchange="facHandlePhotos('+u.id+',this.files)">'
+        +'<input type="file" accept="image/jpeg,image/png,image/webp" multiple style="display:none;" id="fac-photo-input-'+u.id+'" onchange="facHandlePhotos('+u.id+',this.files)">'
         +'<button class="btn bg" style="font-size:12px;" onclick="document.getElementById(\'fac-photo-input-'+u.id+'\').click()">📷 Choose Photos</button>'
         +'<span style="font-size:11.5px;color:var(--stone);margin-left:8px;" id="fac-photo-count-'+u.id+'">'+u.photos.length+' photo'+(u.photos.length===1?'':'s')+'</span>'
       +'</div>'
@@ -3656,10 +3879,13 @@ async function submitFacility(){
 
     // Sequential, not Promise.all -- same reasoning as submitBuilding(): a
     // real write per facility, then its own photo upload, and a partial
-    // failure needs to name exactly which facility failed.
-    var failedItems = [];
+    // failure needs to name exactly which facility failed, and why.
+    var failedItems = [];   // not created: stays in the form to fix and retry
+    var photoFailures = []; // created, but its photos didn't save
+    var added = 0;
     for(var j=0;j<FAC_ITEMS.length;j++){
       var item = FAC_ITEMS[j];
+      var itemData = null;
       try{
         var itemRes = await fetch('/api/facilities', {
           method:'POST',
@@ -3668,33 +3894,73 @@ async function submitFacility(){
             name: item.name.trim(), price: parseFloat(item.price), rate_unit: item.rate_unit,
           })),
         });
-        var itemData = await itemRes.json();
-        if(!itemRes.ok){ failedItems.push(item.name); continue; }
-        if(item.photos && item.photos.length){
+        itemData = await itemRes.json().catch(function(){ return {}; });
+        if(!itemRes.ok){ failedItems.push({ item:item, reason:itemData.error || 'it could not be saved' }); continue; }
+      } catch(itemErr){
+        console.error('Failed to add facility', item.name, itemErr);
+        failedItems.push({ item:item, reason:'the connection dropped' });
+        continue;
+      }
+      added++;
+      if(item.photos && item.photos.length){
+        try{
           var photoForm = new FormData();
           item.photos.forEach(function(f){ photoForm.append('photos', f); });
           var photoRes = await fetch('/api/facilities/'+itemData.id+'/photos', {
             method:'POST', headers:{Authorization:'Bearer '+localStorage.getItem('omari_token')}, body: photoForm,
           });
-          if(!photoRes.ok) console.error('Photo upload failed for facility', item.name);
+          if(!photoRes.ok){
+            var photoData = await photoRes.json().catch(function(){ return {}; });
+            photoFailures.push({ name:item.name, reason:photoData.error || 'they could not be uploaded' });
+          }
+        } catch(photoErr){
+          console.error('Photo upload failed for facility', item.name, photoErr);
+          photoFailures.push({ name:item.name, reason:'the connection dropped' });
         }
-      } catch(itemErr){
-        console.error('Failed to add facility', item.name, itemErr);
-        failedItems.push(item.name);
       }
     }
 
+    if(added && typeof loadAndRenderHostFacilities==='function') loadAndRenderHostFacilities();
+    var photoNote = photoFailures.length
+      ? ' Photos for '+photoFailures.map(function(p){ return p.name+' ('+p.reason+')'; }).join(', ')
+        +' did not upload. Use "Add photos" on that facility to try again.'
+      : '';
+    if(failedItems.length){
+      // Keep only the ones that failed, so the host fixes them and presses
+      // Add Facilities again instead of typing everything a second time.
+      FAC_ITEMS = failedItems.map(function(f){ return f.item; });
+      facRenderItems();
+      facShowFormError('Not added: '+failedItems.map(function(f){ return f.item.name+' ('+f.reason+')'; }).join(', ')+'.'
+        +(added ? ' The other '+(added===1?'facility was':added+' were')+' added.' : '')
+        +photoNote);
+      return;
+    }
     CM('m-add-facility');
-    T(failedItems.length
-      ? 'Added, but these facilities failed: '+failedItems.join(', ')
-      : 'Facilities added ✓');
-    if(typeof loadAndRenderHostFacilities==='function') loadAndRenderHostFacilities();
+    T(photoFailures.length ? 'Facilities added.'+photoNote : 'Facilities added ✓');
   } catch(err){
     console.error('Failed to add facility:', err);
-    T('Unable to submit — check your connection');
+    T('Unable to submit. Check your connection and try again.');
   } finally {
     if(btn){ btn.disabled = false; btn.textContent = 'Add Facilities'; }
   }
+}
+
+// A message inside the Add a Facility form itself: a toast disappears in a
+// few seconds, too fast to read which facility failed and why.
+function facShowFormError(msg){
+  var el = document.getElementById('fac-form-error');
+  if(!el && !msg) return;
+  if(!el){
+    var items = document.getElementById('fac-items');
+    if(!items) { T(msg); return; }
+    el = document.createElement('div');
+    el.id = 'fac-form-error';
+    el.className = 'form-error';
+    el.setAttribute('role', 'alert');
+    items.parentNode.insertBefore(el, items);
+  }
+  el.textContent = msg;
+  el.style.display = msg ? '' : 'none';
 }
 window.submitFacility = submitFacility;
 
@@ -4401,6 +4667,8 @@ window.updateShareCopy=updateShareCopy;
 window.copyShareText=copyShareText;
 window.copyPropertyLink=copyPropertyLink;
 window.shareToWhatsApp=shareToWhatsApp;
+window.shareWithPhotos=shareWithPhotos;
+window.saveSharePhotos=saveSharePhotos;
 window.shareToFacebook=shareToFacebook;
 window.shareToInstagram=shareToInstagram;
 window.shareToX=shareToX;
@@ -4621,8 +4889,13 @@ async function loadHostDashboard() {
     const res = await fetch('/api/stays/ext/host-dashboard', {
       headers: { Authorization: 'Bearer ' + localStorage.getItem('omari_token') },
     });
-    const data = await res.json();
-    if (!res.ok) { console.error('Failed to load host dashboard:', data.error); return; }
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      console.error('Failed to load host dashboard:', data.error);
+      // 401/403 is a visitor who isn't a host: the "—" placeholders are right.
+      if (res.status >= 500) hdStatsLoadFailed();
+      return;
+    }
     const s = data.stats || {};
     set('hs-gross-month', 'KES ' + Number(s.gross_month || 0).toLocaleString());
     set('hs-net-month',   'KES ' + Number(s.net_month || 0).toLocaleString());
@@ -4631,12 +4904,19 @@ async function loadHostDashboard() {
     hdSetTopbarStats(Number(s.bookings_month || 0), Number(s.occupancy_pct || 0));
   } catch (err) {
     console.error('Failed to load host dashboard:', err);
+    hdStatsLoadFailed();
   }
+}
+
+// The month's numbers stay "—" and the host is told why, rather than
+// reading the dashes as "no bookings yet".
+function hdStatsLoadFailed() {
+  T('We couldn\u2019t load this month\u2019s numbers. Check your connection and refresh to try again.');
 }
 
 async function fetchPricingSuggestion() {
   const id = document.getElementById('dp-listing-id')?.value.trim();
-  if (!id) { T('Enter a listing ID to check pricing'); return; }
+  if (!id) { T('Choose one of your stays to check its pricing'); return; }
   const set = (elId,v) => { const el=document.getElementById(elId); if(el) el.textContent=v; };
   try {
     const res = await fetch('/api/stays/ext/pricing-suggestion/' + encodeURIComponent(id), {
@@ -4924,6 +5204,9 @@ var _opsJoined = false;
 var _opsView = 'board'; // 'board' | 'map'
 var _opsLastItems = [];
 var _opsLastZones = [];
+var _opsQuery = '';
+var _opsShowDone = false;
+var _opsNotes = new Map(); // open cards: item id -> notes markup
 
 function opsEsc(s) {
   return String(s == null ? '' : s).replace(/[&<>"']/g, function(c) {
@@ -4961,22 +5244,21 @@ async function renderOps() {
     var url = '/api/ops/work-items' + (_opsFilterZone ? ('?zone=' + encodeURIComponent(_opsFilterZone)) : '');
     var res = await fetch(url, { headers: { Authorization: 'Bearer ' + token } });
     if (res.status === 403) { board.innerHTML = '<div class="ops-empty">Admins only.</div>'; return; }
-    if (res.ok) items = await res.json();
-  } catch (err) { console.error('Failed to load work items:', err); }
-
-  board.innerHTML = OPS_STATUSES.map(function(col) {
-    var colItems = items.filter(function(it) { return it.status === col.id; });
-    var cards = colItems.length ? colItems.map(opsCardHtml).join('') : '<div class="ops-empty">Nothing here</div>';
-    return '<div class="ops-col">'
-      + '<div class="ops-col-head"><span>' + col.label + '</span><span class="ops-col-count">' + colItems.length + '</span></div>'
-      + cards
-      + '</div>';
-  }).join('');
+    if (!res.ok) { showLoadError(board, 'the work items', renderOps); return; }
+    items = await res.json();
+  } catch (err) {
+    console.error('Failed to load work items:', err);
+    showLoadError(board, 'the work items', renderOps);
+    return;
+  }
 
   // Cache the last fetch so switching to the Map view (or a live socket
   // re-render while already on it) doesn't need a second round trip.
   _opsLastItems = items;
   _opsLastZones = zones;
+  opsRenderBoard();
+  // A live update may have added notes to an open card.
+  _opsNotes.forEach(function(_notes, id) { opsLoadNotes(id); });
   opsSyncViewUI();
   if (_opsView === 'map') renderOpsMap(items, zones);
 }
@@ -5093,19 +5375,38 @@ function opsCloseBotPopover() {
 }
 window.opsCloseBotPopover = opsCloseBotPopover;
 
-function opsCardHtml(it) {
-  var opts = OPS_STATUSES.map(function(s) {
-    return '<option value="' + s.id + '"' + (s.id === it.status ? ' selected' : '') + '>' + s.label + '</option>';
-  }).join('');
-  return '<div class="ops-card">'
-    + '<div class="ops-card-zone">' + opsEsc(it.zone_name) + '</div>'
-    + '<div class="ops-card-title">' + opsEsc(it.title) + '</div>'
-    + '<div class="ops-card-meta">'
-      + '<span class="ops-card-kind">' + opsEsc(it.kind) + '</span>'
-      + '<span>' + (it.owner ? opsEsc(it.owner) : '—') + '</span>'
-    + '</div>'
-    + '<select onchange="opsUpdateStatus(' + it.id + ', this.value)">' + opts + '</select>'
-  + '</div>';
+function opsRenderBoard() {
+  var board = document.getElementById('ops-board');
+  if (board) board.innerHTML = opsColumnsHtml(_opsLastItems, OPS_STATUSES, { query: _opsQuery, showDone: _opsShowDone, notesById: _opsNotes });
+}
+
+function opsSearch(value) { _opsQuery = value; opsRenderBoard(); }
+window.opsSearch = opsSearch;
+
+function opsToggleDone() { _opsShowDone = !_opsShowDone; opsRenderBoard(); }
+window.opsToggleDone = opsToggleDone;
+
+function opsToggleNotes(id) {
+  if (_opsNotes.has(id)) { _opsNotes.delete(id); opsRenderBoard(); return; }
+  _opsNotes.set(id, '<div class="ops-note">Loading…</div>');
+  opsRenderBoard();
+  opsLoadNotes(id);
+}
+window.opsToggleNotes = opsToggleNotes;
+
+async function opsLoadNotes(id) {
+  var html;
+  try {
+    var res = await fetch('/api/ops/work-items/' + id + '/events', { headers: { Authorization: 'Bearer ' + localStorage.getItem('omari_token') } });
+    if (!res.ok) throw new Error('Notes request failed (' + res.status + ')');
+    html = opsNotesHtml((await res.json()).events);
+  } catch (err) {
+    console.error('Failed to load work item notes:', err);
+    html = '<div class="ops-note">Couldn’t load the notes. Close and open them to try again.</div>';
+  }
+  if (!_opsNotes.has(id)) return; // closed while loading
+  _opsNotes.set(id, html);
+  opsRenderBoard();
 }
 
 function opsRenderFormZoneOptions(zones) {

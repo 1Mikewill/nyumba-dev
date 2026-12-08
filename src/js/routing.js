@@ -1,3 +1,5 @@
+import { listingIdFromPath } from '../../shared/share-photos.js';
+
 // ── URL routing helpers ─────────────────────────────────────────────────
 // Pure functions (no DOM/window access) extracted from app.js so they can be
 // unit-tested in isolation without importing the whole app.js side-effect
@@ -15,6 +17,10 @@ export function pathToRoute(pathname){
   if(pathname==='/'||pathname===''){ return {id:'home'}; }
   var m = pathname.match(/^\/for-(sale|rent)(?:\/([a-z0-9-]+))?\/?$/);
   if(m){ return {id:'properties', mode:(m[1]==='rent'?'rent':'buy'), county:m[2]?unslugifyCounty(m[2]):null}; }
+  // A shared listing link (/listing/123) or a stay's direct booking link
+  // (/stay/<slug>-123) opens that one listing.
+  var listingId = listingIdFromPath(pathname);
+  if(listingId){ return {id:'listing', listingId:listingId}; }
   return {id:pathname.replace(/^\/|\/$/g,'') || 'home'};
 }
 

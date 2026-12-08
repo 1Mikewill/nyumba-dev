@@ -4,7 +4,9 @@
 // section module.
 
 import { escapeHtml } from './rendering.js';
+import { showLoadError } from './ui-primitives.js';
 import { adAuthHeaders, adminIsAuthError, adminShowAuthRequired, renderAdminListSummary, renderAdminTable } from './admin-ui.js';
+import { refreshAdminCounts } from './admin-counts.js';
 
 let ADMIN_LICENCES = [];
 let ADMIN_LICENCES_TOTAL = 0;
@@ -21,17 +23,18 @@ export async function loadAdminLicences(status) {
     const qs = new URLSearchParams({ status: ADMIN_LICENCE_STATUS_FILTER, limit: ADMIN_LICENCES_LIMIT, offset: ADMIN_LICENCES_OFFSET });
     const res = await fetch(`/api/admin/agent-licences?${qs}`, { headers: adAuthHeaders() });
     if (adminIsAuthError(res.status)) { adminShowAuthRequired('ad-licences'); return; }
-    const data = res.ok ? await res.json() : { data: [], total: 0, summary: {} };
+    if (!res.ok) { showLoadError(listEl, 'agent licences', loadAdminLicences); return; }
+    const data = await res.json();
     ADMIN_LICENCES = data.data || [];
     ADMIN_LICENCES_TOTAL = data.total || 0;
     ADMIN_LICENCES_SUMMARY = data.summary || {};
   } catch (err) {
     console.error('Failed to load agent licences:', err);
-    ADMIN_LICENCES = []; ADMIN_LICENCES_TOTAL = 0; ADMIN_LICENCES_SUMMARY = {};
+    showLoadError(listEl, 'agent licences', loadAdminLicences);
+    return;
   }
   renderAdminLicences();
-  const badge = document.getElementById('ad-licence-pending-count');
-  if (badge && ADMIN_LICENCE_STATUS_FILTER === 'pending') badge.textContent = ADMIN_LICENCES_TOTAL;
+  refreshAdminCounts();
 }
 export function adminLicencesPage(direction) { ADMIN_LICENCES_OFFSET = Math.max(0, ADMIN_LICENCES_OFFSET + direction * ADMIN_LICENCES_LIMIT); loadAdminLicences(); }
 

@@ -7,7 +7,7 @@ import { reportError } from '../errors.js';
 import { notifyUser } from '../notify.js';
 import { shouldNotify } from '../notificationPreferences.js';
 import { DEFAULT_STAY_COMMISSION_RATE } from '../commissionRates.js';
-import { stayPriceBreakdown, stayLodging, daysBetween, nairobiDateString } from '../../shared/stay-pricing.js';
+import { stayPriceBreakdown, stayLodging } from '../../shared/stay-pricing.js';
 import { isYmd, addDays } from '../../shared/plans.js';
 import { dealsForListing } from '../stayExtras.js';
 import { hostDepositPercent } from '../stayPayments.js';
@@ -175,7 +175,6 @@ router.post('/', requireAuth, async (req, res) => {
         nightlyRate, nights, cleaningFee, facilitiesTotal, commissionRate,
         lodgingTotal: lodging.lodging,
         depositPercent: await hostDepositPercent(db, stayListing.agent_id),
-        daysUntilCheckIn: daysBetween(nairobiDateString(), check_in),
       });
       Object.assign(insert, {
         total_amount: price.total,

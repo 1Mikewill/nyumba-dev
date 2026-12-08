@@ -4,7 +4,9 @@
 // section module.
 
 import { escapeHtml } from './rendering.js';
+import { showLoadError } from './ui-primitives.js';
 import { adAuthHeaders, adminIsAuthError, adminShowAuthRequired, fmtKES, renderAdminListSummary, renderAdminTable } from './admin-ui.js';
+import { refreshAdminCounts } from './admin-counts.js';
 
 let ADMIN_COMMISSIONS = [];
 let ADMIN_COMMISSIONS_TOTAL = 0;
@@ -21,17 +23,18 @@ export async function loadAdminCommissions(status) {
     const qs = new URLSearchParams({ status: ADMIN_COMMISSION_STATUS_FILTER, limit: ADMIN_COMMISSIONS_LIMIT, offset: ADMIN_COMMISSIONS_OFFSET });
     const res = await fetch(`/api/admin/commissions?${qs}`, { headers: adAuthHeaders() });
     if (adminIsAuthError(res.status)) { adminShowAuthRequired('ad-commissions'); return; }
-    const data = res.ok ? await res.json() : { data: [], total: 0, summary: {} };
+    if (!res.ok) { showLoadError(listEl, 'commissions', loadAdminCommissions); return; }
+    const data = await res.json();
     ADMIN_COMMISSIONS = data.data || [];
     ADMIN_COMMISSIONS_TOTAL = data.total || 0;
     ADMIN_COMMISSIONS_SUMMARY = data.summary || {};
   } catch (err) {
     console.error('Failed to load commissions:', err);
-    ADMIN_COMMISSIONS = []; ADMIN_COMMISSIONS_TOTAL = 0; ADMIN_COMMISSIONS_SUMMARY = {};
+    showLoadError(listEl, 'commissions', loadAdminCommissions);
+    return;
   }
   renderAdminCommissions();
-  const badge = document.getElementById('ad-commission-pending-count');
-  if (badge && ADMIN_COMMISSION_STATUS_FILTER === 'pending') badge.textContent = ADMIN_COMMISSIONS_TOTAL;
+  refreshAdminCounts();
 }
 export function adminCommissionsPage(direction) { ADMIN_COMMISSIONS_OFFSET = Math.max(0, ADMIN_COMMISSIONS_OFFSET + direction * ADMIN_COMMISSIONS_LIMIT); loadAdminCommissions(); }
 

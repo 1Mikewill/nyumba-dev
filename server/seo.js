@@ -10,6 +10,7 @@
 // never disagree about a given URL's title. If those change, update here too.
 
 import { KENYA_COUNTIES } from './data/counties.js';
+import { sharePhotoUrls, sizedPhotoUrl } from '../shared/share-photos.js';
 
 export function slugifyCounty(name) {
   return name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
@@ -55,6 +56,33 @@ export function metaForPath(pathname) {
   return { ...DEFAULT_META, url: pathname };
 }
 
+// Link preview tags for one shared listing (/listing/<id> or a stay's
+// /stay/<slug>-<id> direct booking link). WhatsApp, Facebook and X read these
+// to draw the preview card, so a pasted link shows the listing's own photos
+// (the same ones the share modal sends, shared/share-photos.js), sized to the
+// 1200x630 these apps crop to.
+export function listingMeta(row, pathname) {
+  const kes = n => 'KES ' + Math.round(Number(n) || 0).toLocaleString('en-KE');
+  const unit = row.type === 'rent' ? '/mo' : row.type === 'stay' ? '/night' : '';
+  const kind = row.type === 'rent' ? 'For rent' : row.type === 'stay' ? 'Stay' : row.type === 'land' ? 'Land for sale' : 'For sale';
+  const place = [row.town || row.area, row.county].filter(Boolean).join(', ');
+  const specs = [
+    row.bedrooms ? `${row.bedrooms} bed` : '',
+    row.bathrooms ? `${row.bathrooms} bath` : '',
+    row.size || '',
+  ].filter(Boolean).join(' · ');
+  const summary = String(row.description || '').replace(/\s+/g, ' ').trim();
+  const desc = [`${kind} in ${place || 'Kenya'} · ${kes(row.price)}${unit}`, specs, summary]
+    .filter(Boolean).join('. ').slice(0, 280);
+  return {
+    title: `${row.title} - OMARI`,
+    desc,
+    url: pathname,
+    type: 'listing',
+    images: sharePhotoUrls(row, 2).map(u => sizedPhotoUrl(u, 'c_fill,w_1200,h_630,q_auto,f_jpg')),
+  };
+}
+
 function escapeHtml(s) {
   return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
@@ -73,35 +101,43 @@ export function injectMeta(html, meta, siteOrigin) {
   const safeTitle = escapeHtml(meta.title);
   const safeDesc = escapeHtml(meta.desc);
 
+  // Replacements are functions so that $&, $' or $` in a listing's own words
+  // stay as typed instead of pasting parts of the page into the tag.
   let out = html
-    .replace(/<title>.*?<\/title>/, `<title>${safeTitle}</title>`)
+    .replace(/<title>.*?<\/title>/, () => `<title>${safeTitle}</title>`)
     .replace(
       /<meta name="description" id="meta-description" content="[^"]*">/,
-      `<meta name="description" id="meta-description" content="${safeDesc}">`
+      () => `<meta name="description" id="meta-description" content="${safeDesc}">`
     );
 
+  // Images may be relative (/uploads/...) in local setups; preview apps need
+  // absolute URLs, so those are made absolute against this site.
+  const images = (meta.images || []).map(u => (/^https?:\/\//i.test(u) ? u : siteOrigin + u));
   const jsonLd = {
     '@context': 'https://schema.org',
-    '@type': 'CollectionPage',
+    '@type': meta.type === 'listing' ? 'WebPage' : 'CollectionPage',
     name: meta.title,
     description: meta.desc,
     url: fullUrl,
+    ...(images.length ? { image: images } : {}),
   };
 
   const extraTags = [
     `<meta property="og:title" content="${safeTitle}">`,
     `<meta property="og:description" content="${safeDesc}">`,
-    `<meta property="og:url" content="${fullUrl}">`,
+    `<meta property="og:url" content="${escapeHtml(fullUrl)}">`,
     `<meta property="og:type" content="website">`,
     `<meta property="og:site_name" content="OMARI">`,
-    `<meta name="twitter:card" content="summary">`,
+    ...images.map(u => `<meta property="og:image" content="${escapeHtml(u)}">`),
+    `<meta name="twitter:card" content="${images.length ? 'summary_large_image' : 'summary'}">`,
     `<meta name="twitter:title" content="${safeTitle}">`,
     `<meta name="twitter:description" content="${safeDesc}">`,
+    ...(images.length ? [`<meta name="twitter:image" content="${escapeHtml(images[0])}">`] : []),
     `<link rel="canonical" href="${fullUrl}">`,
     `<script type="application/ld+json">${escapeJsonForScriptTag(JSON.stringify(jsonLd))}</script>`,
   ].join('\n  ');
 
-  out = out.replace('</head>', `  ${extraTags}\n</head>`);
+  out = out.replace('</head>', () => `  ${extraTags}\n</head>`);
   return out;
 }
 

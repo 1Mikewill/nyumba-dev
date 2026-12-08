@@ -98,6 +98,7 @@ export function renderLandlordDashboardPage() {
               </div>
               <div class="ldp-nav-item" onclick="ldpNav(this,'ldp-messages-v')">
                 <span class="ldp-nav-icon">💬</span> Messages
+                <span class="ldp-badge" id="ldp-badge-msgs" style="display:none;"></span>
               </div>
             </div>
           </div>
@@ -276,7 +277,9 @@ export function renderLandlordDashboardPage() {
                 <select id="ldp-nt-listing" style="background:var(--sur2);border:1px solid var(--bdr);border-radius:8px;padding:9px 12px;color:var(--dark);font-size:13px;"><option value="">Select property…</option></select>
                 <input id="ldp-nt-name" placeholder="Tenant name" style="background:var(--sur2);border:1px solid var(--bdr);border-radius:8px;padding:9px 12px;color:var(--dark);font-size:13px;">
                 <input id="ldp-nt-phone" placeholder="Phone" style="background:var(--sur2);border:1px solid var(--bdr);border-radius:8px;padding:9px 12px;color:var(--dark);font-size:13px;">
+                <input id="ldp-nt-email" type="email" placeholder="Email (for messages and rent reminders)" style="background:var(--sur2);border:1px solid var(--bdr);border-radius:8px;padding:9px 12px;color:var(--dark);font-size:13px;">
                 <input id="ldp-nt-unit" placeholder="Unit label (e.g. 3A)" style="background:var(--sur2);border:1px solid var(--bdr);border-radius:8px;padding:9px 12px;color:var(--dark);font-size:13px;">
+                <input id="ldp-nt-code" placeholder="Payment code (uses unit label if empty)" style="background:var(--sur2);border:1px solid var(--bdr);border-radius:8px;padding:9px 12px;color:var(--dark);font-size:13px;">
                 <input id="ldp-nt-rent" type="number" placeholder="Monthly rent (KES)" style="background:var(--sur2);border:1px solid var(--bdr);border-radius:8px;padding:9px 12px;color:var(--dark);font-size:13px;">
                 <input id="ldp-nt-lease-start" type="date" style="background:var(--sur2);border:1px solid var(--bdr);border-radius:8px;padding:9px 12px;color:var(--dark);font-size:13px;">
               </div>
@@ -294,51 +297,50 @@ export function renderLandlordDashboardPage() {
             <div class="ldp-card" style="margin-bottom:16px;" id="ldp-paybill-card">
               <div class="ldp-card-hdr">
                 <div>
-                  <div class="ldp-card-title">Landlord Paybill</div>
-                  <div class="ldp-card-sub">Rent goes directly to your Paybill. OMARI records receipts for reconciliation; funds are not held in your OMARI balance.</div>
+                  <div class="ldp-card-title" data-help="paybill">Your M-Pesa Paybill</div>
+                  <div class="ldp-card-sub">Rent goes straight to your Paybill. OMARI only records it and never holds your money.</div>
                 </div>
               </div>
               <div class="ldp-card-body">
-                <div id="ldp-paybill-state" style="margin-bottom:14px;color:var(--stone);font-size:13px;">Loading Paybill status…</div>
-                <div style="display:flex;gap:14px;flex-wrap:wrap;align-items:center;margin-bottom:14px;">
-                  <label><input type="radio" name="ldp-paybill-path" value="quick" checked> Quick Connect</label>
-                  <label><input type="radio" name="ldp-paybill-path" value="done_for_you"> Done For You</label>
-                  <label><input type="radio" name="ldp-paybill-path" value="manual"> Manual fallback</label>
-                  <span style="font-size:11px;color:var(--stone);">All options securely register the same OMARI callback.</span>
+                <div id="ldp-paybill-state" style="font-size:13px;color:var(--text);">Loading…</div>
+                <div id="ldp-paybill-registration-help" style="margin-top:6px;color:var(--stone);font-size:12.5px;line-height:1.6;"></div>
+                <div id="ldp-paybill-setup" style="display:none;margin-top:14px;">
+                  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;">
+                    <label class="fl">Paybill number<input class="fi" id="ldp-paybill-shortcode" inputmode="numeric" autocomplete="off"></label>
+                    <label class="fl">Consumer key<input class="fi" id="ldp-paybill-consumer-key" autocomplete="off"></label>
+                    <label class="fl">Consumer secret<input class="fi" id="ldp-paybill-consumer-secret" type="password" autocomplete="new-password"></label>
+                  </div>
+                  <div style="font-size:12px;color:var(--stone);margin:8px 0 12px;line-height:1.6;">The key and secret come from your Paybill's app on Safaricom's Daraja developer portal, under My Apps.</div>
+                  <button class="ldp-btn-gold" onclick="ldpSavePaybillAccount()">Connect Paybill</button>
                 </div>
-                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;">
-                  <input id="ldp-paybill-shortcode" inputmode="numeric" autocomplete="off" placeholder="Paybill shortcode">
-                  <input id="ldp-paybill-consumer-key" autocomplete="off" placeholder="Daraja consumer key">
-                  <input id="ldp-paybill-consumer-secret" type="password" autocomplete="new-password" placeholder="Daraja consumer secret">
-                  <button class="ldp-btn-gold" onclick="ldpSavePaybillAccount()">Connect / Update Paybill</button>
+                <div id="ldp-paybill-auto-wrap" style="display:none;margin-top:14px;">
+                  <label style="display:flex;align-items:flex-start;gap:8px;font-size:12.5px;">
+                    <input id="ldp-paybill-auto-allocate" type="checkbox" disabled onchange="ldpTogglePaybillAutoAllocate(this.checked)">
+                    Match payments to rent automatically using each tenant’s payment code, oldest month first.
+                  </label>
                 </div>
-                <label style="display:flex;align-items:center;gap:8px;margin-top:14px;font-size:12px;">
-                  <input id="ldp-paybill-auto-allocate" type="checkbox" disabled onchange="ldpTogglePaybillAutoAllocate(this.checked)">
-                  Automatically allocate verified receipts only when one exact invoice reference matches.
-                </label>
-                <div id="ldp-paybill-registration-help" style="margin-top:10px;color:var(--stone);font-size:12px;"></div>
               </div>
             </div>
-            <div class="ldp-card" style="margin-bottom:16px;">
+            <div class="ldp-card" style="margin-bottom:16px;display:none;" id="ldp-paybill-review-card">
+              <div class="ldp-card-hdr"><div class="ldp-card-title">Needs attention</div></div>
+              <div class="ldp-card-body" id="ldp-paybill-review"></div>
+            </div>
+            <div class="ldp-card" style="margin-bottom:16px;display:none;" id="ldp-paybill-payments-card">
               <div class="ldp-card-hdr">
-                <div><div class="ldp-card-title">Incoming Paybill Receipts</div><div class="ldp-card-sub">Unverified callbacks remain in review until an admin checks landlord statement evidence.</div></div>
-                <select id="ldp-paybill-filter" onchange="ldpRenderPaybillReceipts()" aria-label="Filter Paybill receipts">
-                  <option value="all">All receipts</option><option value="review">Needs review</option><option value="allocated">Allocated</option><option value="unallocated">Unallocated</option>
+                <div><div class="ldp-card-title" data-help="payments">Payments received</div><div class="ldp-card-sub">OMARI checks each payment against your M-Pesa statement before it counts.</div></div>
+                <select id="ldp-paybill-filter" onchange="ldpRenderPaybillReceipts()" aria-label="Show payments" style="margin-left:auto;">
+                  <option value="all">All payments</option><option value="review">Needs attention</option><option value="allocated">Matched to rent</option><option value="unallocated">Not fully matched</option>
                 </select>
               </div>
               <div style="overflow-x:auto;">
-                <table class="ldp-table">
-                  <thead><tr><th>Date</th><th>Amount</th><th>Receipt</th><th>Phone</th><th>Reference</th><th>Status</th><th>Allocated</th><th>Unallocated</th></tr></thead>
-                  <tbody id="ldp-paybill-receipts"><tr><td colspan="8">Loading…</td></tr></tbody>
+                <table class="ldp-table ldp-pay-table">
+                  <thead><tr><th>Date</th><th>Amount</th><th>Status</th><th>Code typed</th><th>Paid from</th><th>M-Pesa code</th></tr></thead>
+                  <tbody id="ldp-paybill-receipts"></tbody>
                 </table>
               </div>
             </div>
             <div class="ldp-card" style="margin-bottom:16px;">
-              <div class="ldp-card-hdr"><div><div class="ldp-card-title">Reconciliation Review</div><div class="ldp-card-sub">Only statement-verified receipts can be assigned to an invoice.</div></div></div>
-              <div class="ldp-card-body" id="ldp-paybill-review">Loading…</div>
-            </div>
-            <div class="ldp-card" style="margin-bottom:16px;">
-              <div class="ldp-card-hdr"><div class="ldp-card-title">Balance Overview</div></div>
+              <div class="ldp-card-hdr"><div class="ldp-card-title" data-help="balance">Balance Overview</div></div>
               <div class="ldp-card-body" style="display:flex;align-items:center;gap:28px;flex-wrap:wrap;">
                 <div><div style="font-size:11px;color:var(--stone);text-transform:uppercase;letter-spacing:.06em;">Available</div><div style="font-size:22px;font-weight:700;color:#2A9D8F;" id="ldp-balance-available">—</div></div>
                 <div><div style="font-size:11px;color:var(--stone);text-transform:uppercase;letter-spacing:.06em;">Pending (held)</div><div style="font-size:22px;font-weight:700;color:var(--dark);" id="ldp-balance-pending">—</div></div>
@@ -356,8 +358,16 @@ export function renderLandlordDashboardPage() {
             <div class="ldp-card">
               <div class="ldp-card-hdr">
                 <div><div class="ldp-card-title">Payment Status</div></div>
-                <div style="display:flex;gap:8px;" id="ldp-rent-status-pills"></div>
+                <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                  <div style="display:flex;gap:8px;" id="ldp-rent-status-pills"></div>
+                  <button class="ldp-btn-outline" id="ldp-rent-remind-all" onclick="ldpRemindAllUnpaid()">🔔 Remind unpaid</button>
+                </div>
               </div>
+              <label class="ldp-auto-remind" for="ldp-auto-remind">
+                <input type="checkbox" id="ldp-auto-remind" onchange="ldpToggleAutoRemind(this.checked)">
+                <span><strong>Remind tenants automatically.</strong> From the due date, OMARI emails a reminder to each tenant who hasn't paid, then again every 3 days, up to 3 times per month's rent, only between 8am and 8pm. Tenants with no email on file are skipped.</span>
+              </label>
+              <div id="ldp-rent-remind-result"></div>
               <div class="ldp-card-body" id="ldp-rent-full"></div>
             </div>
           </div>
@@ -452,16 +462,34 @@ export function renderLandlordDashboardPage() {
           </div>
 
           <!-- ── VIEW: MESSAGES ── -->
+          <!-- Tenants: the landlord's own tenants -- messages and rent
+               reminders by email, OMARI inbox, WhatsApp or SMS
+               (src/js/landlord.js, server/tenantMessaging.js).
+               Inquiries: everyone else who messaged about a listing
+               (the regular /api/messages inbox). -->
           <div class="ldp-view" id="ldp-messages-v">
-            <div style="margin-bottom:16px;"><div style="font-family:'Playfair Display',serif;font-size:22px;font-weight:700;color:var(--dark);">Messages</div>            <div style="font-size:12px;color:var(--stone);margin-top:2px;" id="ldp-msgs-inbox-sub">Inbox</div></div>
-            <div class="ldp-card ldp-msg-grid" id="ldp-msg-grid" style="display:grid;grid-template-columns:260px 1fr;overflow:hidden;min-height:400px;">
-              <div class="ldp-msg-thread-list" style="border-right:1px solid var(--bdr);overflow-y:auto;" id="ldp-msg-threads"></div>
-              <div class="ldp-msg-conversation" style="display:flex;flex-direction:column;">
+            <div class="ldp-msg-top">
+              <div><div style="font-family:'Playfair Display',serif;font-size:22px;font-weight:700;color:var(--dark);">Messages</div><div style="font-size:12px;color:var(--stone);margin-top:2px;" id="ldp-msgs-inbox-sub">Inbox</div></div>
+              <div class="ldp-msg-top-actions">
+                <div class="ldp-msg-tabs" role="tablist" aria-label="Message folders">
+                  <button type="button" role="tab" class="ldp-msg-tab ldp-active" id="ldp-msg-tab-tenants" aria-selected="true" onclick="ldpMsgSetTab('tenants')">Tenants <span class="ldp-msg-tab-count" id="ldp-msg-ten-count"></span></button>
+                  <button type="button" role="tab" class="ldp-msg-tab" id="ldp-msg-tab-inquiries" aria-selected="false" onclick="ldpMsgSetTab('inquiries')">Inquiries <span class="ldp-msg-tab-count" id="ldp-msg-inq-count"></span></button>
+                </div>
+                <button class="ldp-btn-gold" id="ldp-msg-broadcast-btn" onclick="ldpOpenBroadcast()">📣 Message all tenants</button>
+              </div>
+            </div>
+            <div class="ldp-card ldp-msg-grid" id="ldp-msg-grid" style="display:grid;grid-template-columns:280px 1fr;overflow:hidden;min-height:460px;">
+              <div class="ldp-msg-thread-list" style="border-right:1px solid var(--bdr);overflow-y:auto;max-height:640px;" id="ldp-msg-threads"></div>
+              <div class="ldp-msg-conversation" style="display:flex;flex-direction:column;min-width:0;">
                 <button class="ldp-btn-gold ldp-msg-back-btn" style="display:none;margin:10px 10px 0;font-size:12px;padding:6px 10px;align-self:flex-start;" onclick="ldpCloseMobileThread()">← Back</button>
-                <div style="flex:1;padding:18px;font-size:13px;color:var(--stone);display:flex;align-items:center;justify-content:center;" id="ldp-msg-body">Select a conversation</div>
-                <div style="padding:12px 14px;border-top:1px solid var(--bdr);display:flex;gap:8px;">
-                  <input id="ldp-msg-input" class="ldp-searchbar" style="flex:1;width:auto;padding:9px 14px;" placeholder="Type a message…" onkeydown="if(event.key==='Enter')ldpSendMsg()">
-                  <button class="ldp-btn-gold" onclick="ldpSendMsg()">Send</button>
+                <div id="ldp-msg-head"></div>
+                <div class="ldp-msg-body empty" id="ldp-msg-body">Select a conversation</div>
+                <div class="ldp-msg-compose" id="ldp-msg-compose">
+                  <div class="ldp-msg-templates" id="ldp-msg-templates"></div>
+                  <div id="ldp-msg-mode"></div>
+                  <textarea id="ldp-msg-input" class="ldp-msg-input" rows="3" placeholder="Type a message…" aria-label="Message" oninput="ldpAutosizeInput()" onkeydown="if(event.key==='Enter'&&(event.ctrlKey||event.metaKey)){event.preventDefault();ldpSendMsg();}"></textarea>
+                  <div class="ldp-msg-actions" id="ldp-msg-actions"><button class="ldp-btn-gold" id="ldp-msg-send" onclick="ldpSendMsg()">Send</button></div>
+                  <div class="ldp-msg-hint" id="ldp-msg-hint"></div>
                 </div>
               </div>
             </div>

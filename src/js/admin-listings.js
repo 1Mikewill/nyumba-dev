@@ -5,7 +5,9 @@
 // load/render/act/tab sections.
 
 import { escapeHtml } from './rendering.js';
+import { showLoadError } from './ui-primitives.js';
 import { adAuthHeaders, adminIsAuthError, adminShowAuthRequired, renderAdminListSummary, renderAdminTable } from './admin-ui.js';
+import { refreshAdminCounts } from './admin-counts.js';
 
 let ADMIN_LISTINGS = [];
 let ADMIN_LISTINGS_TOTAL = 0;
@@ -22,17 +24,18 @@ export async function loadAdminListings(status) {
     const qs = new URLSearchParams({ status: ADMIN_STATUS_FILTER, limit: ADMIN_LISTINGS_LIMIT, offset: ADMIN_LISTINGS_OFFSET });
     const res = await fetch(`/api/admin/listings?${qs}`, { headers: adAuthHeaders() });
     if (adminIsAuthError(res.status)) { adminShowAuthRequired('ad-listings'); return; }
-    const data = res.ok ? await res.json() : { data: [], total: 0, summary: {} };
+    if (!res.ok) { showLoadError(listEl, 'listings', loadAdminListings); return; }
+    const data = await res.json();
     ADMIN_LISTINGS = data.data || [];
     ADMIN_LISTINGS_TOTAL = data.total || 0;
     ADMIN_LISTINGS_SUMMARY = data.summary || {};
   } catch (err) {
     console.error('Failed to load admin listings:', err);
-    ADMIN_LISTINGS = []; ADMIN_LISTINGS_TOTAL = 0; ADMIN_LISTINGS_SUMMARY = {};
+    showLoadError(listEl, 'listings', loadAdminListings);
+    return;
   }
   renderAdminListings();
-  const badge = document.getElementById('ad-pending-count');
-  if (badge && ADMIN_STATUS_FILTER === 'pending') badge.textContent = ADMIN_LISTINGS_TOTAL;
+  refreshAdminCounts();
 }
 export function adminListingsPage(direction) { ADMIN_LISTINGS_OFFSET = Math.max(0, ADMIN_LISTINGS_OFFSET + direction * ADMIN_LISTINGS_LIMIT); loadAdminListings(); }
 
@@ -112,6 +115,7 @@ export async function adminSetListingFeatured(id, featured) {
     await loadAdminListings();
   } catch (err) {
     console.error(err);
+    if (typeof window.T === 'function') window.T('Unable to update. Check your connection and try again.');
   }
 }
 

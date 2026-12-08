@@ -6,6 +6,7 @@ import { requireAuth, requireRole } from '../middleware/auth.js';
 import { logLandlordActivity } from '../landlordActivity.js';
 import { decryptSecret, encryptSecret, redactForLog } from '../mpesaCredentials.js';
 import { addRentBalances, normalizeRentReference } from '../rentPayments.js';
+import { findTenantForCode } from '../rentCodes.js';
 import { MPESA_BASE } from '../mpesaAuth.js';
 
 const router = Router();
@@ -189,20 +190,46 @@ async function autoAllocateVerifiedReceipt(trx, receipt, actorId) {
     .first();
   if (!account || !account.auto_allocate_enabled || account.verification_state !== 'verified') return false;
 
-  const candidates = await trx('rent_payments')
-    .where({ landlord_id: receipt.landlord_id, payment_reference: normalizeRentReference(receipt.bill_ref_normalized) })
-    .whereNot({ status: 'paid' })
-    .forUpdate();
-  if (candidates.length !== 1) {
+  const hold = async reason => {
     await trx('landlord_mpesa_receipts').where({ id: receipt.id }).update({
       status: 'review',
-      review_reason: candidates.length ? 'ambiguous_reference' : 'no_exact_invoice_reference',
+      review_reason: reason,
       updated_at: new Date(),
     });
     return false;
+  };
+
+  // A single month's own code still pays exactly that month.
+  const exact = await trx('rent_payments')
+    .where({ landlord_id: receipt.landlord_id, payment_reference: normalizeRentReference(receipt.bill_ref_normalized) })
+    .whereNot({ status: 'paid' })
+    .forUpdate()
+    .first();
+  if (exact) {
+    await allocateAmount(trx, receipt, exact, Number(receipt.amount), actorId, 'auto');
+    return true;
   }
 
-  await allocateAmount(trx, receipt, candidates[0], Number(receipt.amount), actorId, 'auto');
+  // Otherwise a tenant's permanent code pays their oldest unpaid rent first.
+  const paidAt = receipt.trans_time || receipt.created_at;
+  const { tenant, reason } = await findTenantForCode(trx, receipt.landlord_id, receipt.bill_ref_normalized, paidAt);
+  if (!tenant) return hold(reason);
+
+  const unpaid = await trx('rent_payments')
+    .where({ landlord_id: receipt.landlord_id, tenant_id: tenant.id })
+    .whereNot({ status: 'paid' })
+    .orderBy([{ column: 'due_date' }, { column: 'id' }])
+    .forUpdate();
+  const owed = (await addRentBalances(unpaid, trx)).filter(rent => rent.remaining_balance > 0);
+  if (!owed.length) return hold('no_unpaid_rent');
+
+  let left = Number(receipt.amount);
+  for (const rent of owed) {
+    if (left <= 0) break;
+    const amount = Math.min(left, rent.remaining_balance);
+    await allocateAmount(trx, receipt, rent, amount, actorId, 'auto');
+    left = Math.round((left - amount) * 100) / 100;
+  }
   return true;
 }
 

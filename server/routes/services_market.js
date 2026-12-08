@@ -10,6 +10,9 @@ import { isValidKenyanPhone } from '../phone.js';
 import { releaseEntriesForSource, postLedgerTransaction } from '../ledger.js';
 import { reportError } from '../errors.js';
 import { csvRow, sendCsv } from '../csv.js';
+import { normalizeProviderStartingPrice, PROVIDER_PRICE_UNITS } from '../../shared/provider-pricing.js';
+import { SKILL_CATEGORIES, SKILL_OPTIONS, normalizeSkill, normalizeSkills, skillsInCategory } from '../../shared/service-skills.js';
+import { sniffImageType } from './avatars.js';
 
 const router = Router();
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -33,6 +36,28 @@ const SERVICE_CATEGORIES = [
   { id: 'pool',        icon: '🏊', name: 'Pool Maintenance',   desc: 'Cleaning, chemicals, pump service',      rate_min: 1800, rate_max: 4000,  deposit_amount: 200 },
   { id: 'moving',      icon: '🚛', name: 'Moving & Removals',  desc: 'Packing, transport, unpacking',          rate_min: 3000, rate_max: 12000, deposit_amount: 300 },
 ];
+
+// A provider's skills use the profile picker's values (service-skills.js),
+// which name three categories differently from SERVICE_CATEGORIES above.
+const SKILL_TO_CATEGORY = { pest_control: 'pest', security_cctv: 'security', pool_maintenance: 'pool' };
+
+// The typical price range for a provider's first skill that has one, shown
+// on their card only when they haven't set a starting price of their own.
+// Skills typed at sign-up are free text ("Pest Control"), so they're
+// normalized to the picker's snake_case form before matching.
+export function priceHintForSkills(skills) {
+  const list = Array.isArray(skills) ? skills : [];
+  for (const raw of list) {
+    const key = String(raw || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
+    const category = SERVICE_CATEGORIES.find(c => c.id === (SKILL_TO_CATEGORY[key] || key));
+    if (category) return { category: category.id, min: category.rate_min, max: category.rate_max };
+  }
+  return null;
+}
+
+function withPriceHint(provider) {
+  return { ...provider, price_hint: priceHintForSkills(provider.skills) };
+}
 const DEFAULT_DEPOSIT_AMOUNT = 200; // a category not in the list above (shouldn't happen from the real UI) still gets a real, if generic, filter fee
 
 // Provider-services (catalog item) photos are public marketplace images --
@@ -142,6 +167,29 @@ async function assertProviderFreeToConfirm(trx, booking, message) {
   }
 }
 
+// Every spelling a stored skill can have for these real skill values: the
+// value itself and its label, lowercased. Unknown text (an "Other" skill)
+// matches itself.
+function skillSpellings(values) {
+  const out = new Set();
+  for (const v of values) {
+    if (!v) continue;
+    out.add(String(v).toLowerCase());
+    const known = SKILL_OPTIONS.find(o => o.value === v);
+    if (known) out.add(known.label.toLowerCase());
+  }
+  return [...out];
+}
+
+function whereHasSkill(query, values) {
+  const spellings = skillSpellings(values);
+  if (!spellings.length) return query.whereRaw('false');
+  return query.whereRaw(
+    `EXISTS (SELECT 1 FROM json_array_elements_text(CASE WHEN json_typeof(sp.skills) = 'array' THEN sp.skills ELSE '[]'::json END) AS s(v) WHERE lower(trim(s.v)) = ANY(?))`,
+    [spellings],
+  );
+}
+
 // GET /api/services/market/providers
 router.get('/providers', async (req, res) => {
   try {
@@ -176,8 +224,29 @@ router.get('/providers', async (req, res) => {
     // match against its text representation instead (a real, live 500 this
     // fixed: whereLike() only ever worked under this project's earlier SQLite
     // mode, where a json column silently degrades to text).
-    if (skill) query = query.whereRaw('sp.skills::text ilike ?', [`%${skill}%`]);
-    res.json(await query);
+    // A skill or a whole category matches a provider whose skills list holds
+    // that exact skill (shared/service-skills.js) -- by its value or, for
+    // skills saved before sign-up used the pickers, its label in any case.
+    // It used to be a substring match on the list's JSON text, and the
+    // Book tab's category chips didn't filter at all.
+    const { category } = req.query;
+    if (skill) query = whereHasSkill(query, [normalizeSkill(skill)]);
+    if (category) {
+      if (!SKILL_CATEGORIES.includes(category)) return res.status(400).json({ error: `category must be one of: ${SKILL_CATEGORIES.join(', ')}` });
+      query = whereHasSkill(query, skillsInCategory(category));
+    }
+    const rows = await query;
+    // The provider's live fixed-price services, for the card: how many and
+    // the cheapest, so a customer can see there's a set price to book at.
+    const ids = rows.map(r => r.id);
+    const services = ids.length
+      ? await db('provider_services').whereIn('provider_id', ids).where({ status: 'live' })
+        .groupBy('provider_id').select('provider_id').count('id as n').min('price as from_price')
+      : [];
+    res.json(rows.map(r => {
+      const svc = services.find(x => x.provider_id === r.id);
+      return withPriceHint({ ...r, services_count: svc ? Number(svc.n) : 0, services_from: svc ? Number(svc.from_price) : null });
+    }));
   } catch (err) { reportError(err, { route: 'GET /api/services/market/providers', userId: req.user?.id }); res.status(500).json({ error: err.message }); }
 });
 
@@ -243,17 +312,19 @@ router.get('/providers/:id', async (req, res) => {
     // busy only, never which job -- the customer side just needs to know the
     // provider can't take a booking right now.
     const busy = !!(await activeJobQuery(db, provider.id).first('id'));
-    res.json({ ...provider, busy, recent_reviews, items });
+    res.json({ ...withPriceHint(provider), busy, recent_reviews, items });
   } catch (err) { reportError(err, { route: 'GET /api/services/market/providers/:id', userId: req.user?.id }); res.status(500).json({ error: err.message }); }
 });
 
 // POST /api/services/market/providers — register as service provider
 router.post('/providers', requireAuth, async (req, res) => {
   try {
-    const { name, phone, skills, location, hourly_rate, bio } = req.body;
+    const { name, phone, skills, location, bio } = req.body;
     if (!name || !phone || !skills) {
       return res.status(400).json({ error: 'name, phone, and skills required' });
     }
+    const pricing = normalizeProviderStartingPrice(req.body.starting_price, req.body.price_unit);
+    if (pricing.error) return res.status(400).json({ error: pricing.error });
     // This phone is what the real Contact-a-provider WhatsApp/Call/SMS links
     // get built from -- required, so it also has to actually be a phone.
     if (!isValidKenyanPhone(phone)) {
@@ -263,8 +334,8 @@ router.post('/providers', requireAuth, async (req, res) => {
     if (existing) return res.status(409).json({ error: 'Already registered as provider' });
     const [{ id }] = await db('service_providers').insert({
       user_id: req.user.id, name, phone,
-      skills: JSON.stringify(Array.isArray(skills) ? skills : [skills]),
-      location, hourly_rate, bio,
+      skills: JSON.stringify(normalizeSkills(skills)),
+      location, bio, starting_price: pricing.starting_price, price_unit: pricing.price_unit,
     }).returning('id');
     res.status(201).json({ id, message: 'Provider profile created — pending verification' });
   } catch (err) { reportError(err, { route: 'POST /api/services/market/providers', userId: req.user.id }); res.status(500).json({ error: err.message }); }
@@ -278,13 +349,33 @@ router.put('/providers/:id', requireAuth, async (req, res) => {
     if (provider.user_id !== req.user.id && req.user.role !== 'admin') {
       return res.status(403).json({ error: 'Not your profile' });
     }
-    const allowed = ['bio','hourly_rate','location','available','skills'];
+    const allowed = ['bio','location','available','skills'];
     const update = {};
     allowed.forEach(k => { if (req.body[k] !== undefined) update[k] = req.body[k]; });
+    // Starting price and unit are validated together. Sending starting_price
+    // as null or '' clears it, so the card goes back to "Quote after viewing".
+    // An old dashboard bundle that still sends hourly_rate updates the
+    // starting price per hour instead of a column nothing displays any more.
+    if (req.body.starting_price !== undefined || req.body.price_unit !== undefined) {
+      const pricing = normalizeProviderStartingPrice(
+        req.body.starting_price !== undefined ? req.body.starting_price : provider.starting_price,
+        req.body.price_unit !== undefined ? req.body.price_unit : provider.price_unit,
+      );
+      if (pricing.error) return res.status(400).json({ error: pricing.error });
+      Object.assign(update, pricing);
+    } else if (req.body.hourly_rate !== undefined) {
+      const pricing = normalizeProviderStartingPrice(req.body.hourly_rate, 'hour');
+      if (pricing.error) return res.status(400).json({ error: pricing.error });
+      Object.assign(update, pricing);
+    }
     // sp.skills is a json column -- pg needs it pre-serialized, same as the
     // POST route above; nothing called this with an array until now, so this
     // 500 (invalid input syntax for type json) went undetected until then.
-    if (update.skills !== undefined) update.skills = JSON.stringify(Array.isArray(update.skills) ? update.skills : [update.skills]);
+    if (update.skills !== undefined) {
+      const skills = normalizeSkills(update.skills);
+      if (!skills.length) return res.status(400).json({ error: 'Pick at least one service you offer' });
+      update.skills = JSON.stringify(skills);
+    }
     await db('service_providers').where({ id: req.params.id }).update(update);
     res.json({ message: 'Profile updated' });
   } catch (err) { reportError(err, { route: 'PUT /api/services/market/providers/:id', userId: req.user.id }); res.status(500).json({ error: err.message }); }
@@ -297,6 +388,40 @@ router.put('/providers/:id', requireAuth, async (req, res) => {
 // above) can add items to their own profile, same openness as the profile
 // itself.
 
+// A fixed-price service a provider offers ("Fix a leaking tap, KES 1,500
+// per job"). Checked the same way whether it's new or edited.
+export const SERVICE_ITEM_UNITS = [...PROVIDER_PRICE_UNITS, 'session', 'event'];
+const MAX_ITEM_PHOTOS = 10;
+function serviceItemFields(body, partial) {
+  const out = {};
+  if (body.name !== undefined || !partial) {
+    const name = typeof body.name === 'string' ? body.name.trim() : '';
+    if (!name || name.length > 80) return { error: 'Give the service a name of up to 80 characters' };
+    out.name = name;
+  }
+  if (body.description !== undefined) {
+    const d = typeof body.description === 'string' ? body.description.trim() : '';
+    if (d.length > 500) return { error: 'Keep the description under 500 characters' };
+    out.description = d || null;
+  }
+  if (body.price !== undefined || !partial) {
+    const price = Number(body.price);
+    if (!(price > 0) || price > 10000000) return { error: 'Enter the price in KES' };
+    out.price = Math.round(price);
+  }
+  if (body.rate_unit !== undefined || !partial) {
+    const unit = body.rate_unit == null || body.rate_unit === '' ? 'job' : body.rate_unit;
+    if (!SERVICE_ITEM_UNITS.includes(unit)) return { error: `rate_unit must be one of: ${SERVICE_ITEM_UNITS.join(', ')}` };
+    out.rate_unit = unit;
+  }
+  if (body.capacity !== undefined) {
+    const cap = body.capacity == null || body.capacity === '' ? null : Number(body.capacity);
+    if (cap !== null && !(Number.isInteger(cap) && cap > 0 && cap <= 10000)) return { error: 'Capacity must be a whole number' };
+    out.capacity = cap;
+  }
+  return { fields: out };
+}
+
 // POST /api/services/market/providers/:id/items — add a catalog item
 router.post('/providers/:id/items', requireAuth, async (req, res) => {
   try {
@@ -305,11 +430,11 @@ router.post('/providers/:id/items', requireAuth, async (req, res) => {
     if (provider.user_id !== req.user.id && req.user.role !== 'admin') {
       return res.status(403).json({ error: 'Not your profile' });
     }
-    const { name, description, price, rate_unit, capacity } = req.body;
-    if (!name || !price) return res.status(400).json({ error: 'name and price are required' });
+    if (!req.body.name || !req.body.price) return res.status(400).json({ error: 'name and price are required' });
+    const checked = serviceItemFields(req.body, false);
+    if (checked.error) return res.status(400).json({ error: checked.error });
     const [{ id }] = await db('provider_services').insert({
-      provider_id: provider.id, name, description, price,
-      rate_unit: rate_unit || 'hour', capacity: capacity || null,
+      provider_id: provider.id, ...checked.fields, status: 'pending',
     }).returning('id');
     res.status(201).json({ id, message: 'Item submitted for review' });
   } catch (err) { reportError(err, { route: 'POST /api/services/market/providers/:id/items', userId: req.user.id }); res.status(500).json({ error: err.message }); }
@@ -325,10 +450,21 @@ router.put('/providers/:id/items/:itemId', requireAuth, async (req, res) => {
     }
     const item = await db('provider_services').where({ id: req.params.itemId, provider_id: provider.id }).first();
     if (!item) return res.status(404).json({ error: 'Item not found' });
-    const allowed = ['name', 'description', 'price', 'rate_unit', 'capacity', 'photos', 'cover_photo'];
-    if (req.user.role === 'admin') allowed.push('status');
-    const update = {};
-    allowed.forEach(k => { if (req.body[k] !== undefined) update[k] = req.body[k]; });
+    // Photos only change through the upload route below (which checks every
+    // file), never by setting a URL here.
+    const checked = serviceItemFields(req.body, true);
+    if (checked.error) return res.status(400).json({ error: checked.error });
+    const update = checked.fields;
+    if (req.user.role === 'admin') {
+      if (req.body.status !== undefined) {
+        if (!['pending', 'live', 'rejected'].includes(req.body.status)) return res.status(400).json({ error: 'status must be pending, live or rejected' });
+        update.status = req.body.status;
+      }
+    } else if (Object.keys(update).length && item.status !== 'pending') {
+      // An owner's change to what customers see goes back for review.
+      update.status = 'pending';
+    }
+    if (!Object.keys(update).length) return res.json({ message: 'Item updated' });
     await db('provider_services').where({ id: item.id }).update(update);
     res.json({ message: 'Item updated' });
   } catch (err) { reportError(err, { route: 'PUT /api/services/market/providers/:id/items/:itemId', userId: req.user.id }); res.status(500).json({ error: err.message }); }
@@ -345,6 +481,11 @@ router.post('/providers/:id/items/:itemId/photos', requireAuth, uploadItemPhotos
     const item = await db('provider_services').where({ id: req.params.itemId, provider_id: provider.id }).first();
     if (!item) return res.status(404).json({ error: 'Item not found' });
     if (!req.files || !req.files.length) return res.status(400).json({ error: 'No photos provided' });
+    if (req.files.some(f => !sniffImageType(f.buffer))) return res.status(400).json({ error: 'Every file must be a JPG, PNG or WebP image.' });
+    const already = Array.isArray(item.photos) ? item.photos.length : 0;
+    if (already + req.files.length > MAX_ITEM_PHOTOS) {
+      return res.status(400).json({ error: `A service can have up to ${MAX_ITEM_PHOTOS} photos.` });
+    }
 
     const uploaded = await Promise.all(
       req.files.map(f => uploadToCloudinary(f.buffer, `omari/provider-services/${item.id}`))

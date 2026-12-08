@@ -2,6 +2,7 @@ import { Router } from 'express';
 import multer from 'multer';
 import path from 'path';
 import fs from 'fs';
+import rateLimit from 'express-rate-limit';
 import { fileURLToPath } from 'url';
 import { db } from '../db.js';
 import { planForUser } from '../billing.js';
@@ -12,7 +13,11 @@ import { csvRow, sendCsv } from '../csv.js';
 import { getNotificationPreferences, setNotificationPreferences, LANDLORD_PREFERENCE_KEYS } from '../notificationPreferences.js';
 import { reportError } from '../errors.js';
 import { addRentBalances, rentPaymentReference } from '../rentPayments.js';
+import { cleanRentCode, currentTenantUsingCode, releaseRentCodes, suggestedRentCode } from '../rentCodes.js';
 import { sendMail } from '../mailer.js';
+import { notifyUser } from '../notify.js';
+import { cleanTenantEmail, dateOnly, nairobiDate } from '../tenantMessaging.js';
+import { createTenantInvite, sendTenantInviteEmail } from '../tenantInvites.js';
 
 const router = Router();
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -92,6 +97,11 @@ router.get('/overview', async (req, res) => {
 });
 
 // ── TENANTS ──────────────────────────────────────────────────────────────────
+const RENT_CODE_INDEX = 'tenants_current_rent_code_unique';
+const codeTaken = (res, code) => res.status(409).json({
+  error: `Another tenant already uses ${code ? 'the payment code ' + code : 'that payment code'}. Choose a different one, such as A-B4.`,
+});
+
 router.get('/tenants', async (req, res) => {
   try {
     const rows = await db('tenants').where({ landlord_id: req.user.id }).orderBy('created_at', 'desc');
@@ -101,10 +111,14 @@ router.get('/tenants', async (req, res) => {
 
 router.post('/tenants', async (req, res) => {
   try {
-    const { listing_id, name, phone, email, unit_label, monthly_rent, lease_start, lease_end } = req.body;
+    const { listing_id, name, phone, unit_label, monthly_rent, lease_start, lease_end } = req.body;
     if (!listing_id || !name || !phone || !monthly_rent) {
       return res.status(400).json({ error: 'listing_id, name, phone and monthly_rent are required' });
     }
+    // Messages and rent reminders are emailed to this address
+    // (server/tenantMessaging.js), so it's checked and normalized here.
+    const email = cleanTenantEmail(req.body.email);
+    if (!email.ok) return res.status(400).json({ error: 'Enter a valid email address, or leave it blank' });
     const listing = await db('listings').where({ id: listing_id, agent_id: req.user.id }).first();
     if (!listing) return res.status(404).json({ error: 'Listing not found' });
     // Landlord plan (shared/plans.js): once the free period and the trial are
@@ -118,13 +132,25 @@ router.post('/tenants', async (req, res) => {
         error: `Your landlord plan is due: ${plan.units} units at KES ${plan.price_month.toLocaleString()} a month. Pay from Settings to add tenants.`,
       });
     }
+    let rentCode;
+    if (String(req.body.rent_code || '').trim()) {
+      rentCode = cleanRentCode(req.body.rent_code);
+      if (!rentCode.ok) return res.status(400).json({ error: rentCode.error });
+      if (await currentTenantUsingCode(db, req.user.id, rentCode.key)) return codeTaken(res, rentCode.code);
+    } else {
+      rentCode = await suggestedRentCode(db, req.user.id, unit_label);
+    }
     const [{ id }] = await db('tenants').insert({
-      landlord_id: req.user.id, listing_id, name, phone, email, unit_label,
+      landlord_id: req.user.id, listing_id, name, phone, email: email.email, unit_label,
       monthly_rent, lease_start, lease_end,
+      rent_code: rentCode?.code || null, rent_code_key: rentCode?.key || null,
     }).returning('id');
     await logLandlordActivity(db, req.user.id, 'tenant_added', { tenant_id: id, name, listing_id, monthly_rent });
-    res.status(201).json({ id, message: 'Tenant added' });
-  } catch (err) { reportError(err, { route: 'POST /api/landlord/tenants', userId: req.user.id }); res.status(500).json({ error: err.message }); }
+    res.status(201).json({ id, rent_code: rentCode?.code || null, message: 'Tenant added' });
+  } catch (err) {
+    if (err.constraint === RENT_CODE_INDEX) return codeTaken(res);
+    reportError(err, { route: 'POST /api/landlord/tenants', userId: req.user.id }); res.status(500).json({ error: err.message });
+  }
 });
 
 router.put('/tenants/:id', async (req, res) => {
@@ -134,24 +160,106 @@ router.put('/tenants/:id', async (req, res) => {
     const allowed = ['name', 'phone', 'email', 'unit_label', 'monthly_rent', 'lease_start', 'lease_end', 'status'];
     const update = {};
     allowed.forEach(k => { if (req.body[k] !== undefined) update[k] = req.body[k]; });
+    if (update.email !== undefined) {
+      const email = cleanTenantEmail(update.email);
+      if (!email.ok) return res.status(400).json({ error: 'Enter a valid email address, or leave it blank' });
+      update.email = email.email;
+    }
+    if (req.body.rent_code !== undefined) {
+      if (!String(req.body.rent_code || '').trim()) {
+        Object.assign(update, { rent_code: null, rent_code_key: null });
+      } else {
+        const rentCode = cleanRentCode(req.body.rent_code);
+        if (!rentCode.ok) return res.status(400).json({ error: rentCode.error });
+        if (await currentTenantUsingCode(db, req.user.id, rentCode.key, tenant.id)) return codeTaken(res, rentCode.code);
+        Object.assign(update, { rent_code: rentCode.code, rent_code_key: rentCode.key });
+      }
+    }
     update.updated_at = new Date();
-    await db('tenants').where({ id: req.params.id }).update(update);
+    const released = [];
+    if (update.status === 'ended' && tenant.status !== 'ended') released.push(tenant.rent_code, tenant.unit_label);
+    if (update.rent_code_key !== undefined && update.rent_code_key !== tenant.rent_code_key) released.push(tenant.rent_code);
+    if (update.unit_label !== undefined && update.unit_label !== tenant.unit_label) released.push(tenant.unit_label);
+    await db.transaction(async trx => {
+      await trx('tenants').where({ id: tenant.id }).update(update);
+      await releaseRentCodes(trx, tenant, released);
+    });
     await logLandlordActivity(db, req.user.id, 'tenant_updated', {
       tenant_id: tenant.id, name: tenant.name, listing_id: tenant.listing_id,
-      changed_fields: Object.keys(update).filter(k => k !== 'updated_at'),
+      changed_fields: Object.keys(update).filter(k => k !== 'updated_at' && k !== 'rent_code_key'),
     });
     res.json({ message: 'Tenant updated' });
-  } catch (err) { reportError(err, { route: 'PUT /api/landlord/tenants/:id', userId: req.user.id }); res.status(500).json({ error: err.message }); }
+  } catch (err) {
+    if (err.constraint === RENT_CODE_INDEX) return codeTaken(res);
+    reportError(err, { route: 'PUT /api/landlord/tenants/:id', userId: req.user.id }); res.status(500).json({ error: err.message });
+  }
 });
 
 router.delete('/tenants/:id', async (req, res) => {
   try {
     const tenant = await db('tenants').where({ id: req.params.id, landlord_id: req.user.id }).first();
     if (!tenant) return res.status(404).json({ error: 'Tenant not found' });
-    await db('tenants').where({ id: req.params.id }).update({ status: 'ended', updated_at: new Date() });
+    await db.transaction(async trx => {
+      await trx('tenants').where({ id: tenant.id }).update({ status: 'ended', updated_at: new Date() });
+      if (tenant.status !== 'ended') await releaseRentCodes(trx, tenant, [tenant.rent_code, tenant.unit_label]);
+    });
     await logLandlordActivity(db, req.user.id, 'tenant_ended', { tenant_id: tenant.id, name: tenant.name, listing_id: tenant.listing_id });
     res.json({ message: 'Tenant marked as ended' });
   } catch (err) { reportError(err, { route: 'DELETE /api/landlord/tenants/:id', userId: req.user.id }); res.status(500).json({ error: err.message }); }
+});
+
+// Lower-frequency, higher-stakes than a routine tenant message (it's what
+// unlocks in-app delivery for that tenant), so its own tighter bucket
+// rather than reusing tenant-messages.js's 60/15min sendLimit.
+const inviteLimit = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  limit: Number(process.env.TENANT_INVITE_RATE_LIMIT_MAX) || 20,
+  keyGenerator: req => String(req.user.id),
+  message: { error: 'Too many invites sent. Please try again later.' },
+});
+
+// POST /api/landlord/tenants/:id/invite -- emails the tenant a one-time
+// link to connect their own OMARI account to this record (see
+// server/tenantInvites.js). Sending a new one invalidates any unclaimed
+// invite already out for this tenant.
+router.post('/tenants/:id/invite', inviteLimit, async (req, res) => {
+  try {
+    const prepared = await db.transaction(async trx => {
+      const tenant = await trx('tenants').where({ id: req.params.id, landlord_id: req.user.id }).forUpdate().first();
+      if (!tenant) return { status: 404, error: 'Tenant not found' };
+      if (!tenant.email) return { status: 400, error: 'Add an email for this tenant before inviting them' };
+      if (tenant.linked_user_id) return { status: 409, error: 'This tenant is already connected to an OMARI account' };
+      const rawToken = await createTenantInvite({ tenantId: tenant.id, landlordId: req.user.id, email: tenant.email }, trx);
+      return { tenant, rawToken };
+    });
+    if (prepared.error) return res.status(prepared.status).json({ error: prepared.error });
+    const { tenant, rawToken } = prepared;
+    const [landlord, listing] = await Promise.all([
+      db('users').where({ id: req.user.id }).select('name').first(),
+      db('listings').where({ id: tenant.listing_id }).select('title').first(),
+    ]);
+    const delivery = await sendTenantInviteEmail({ landlord, tenant, property: listing?.title, rawToken });
+    if (delivery?.devMode) return res.status(503).json({ error: 'Email is not configured; the invite was not sent.' });
+    await logLandlordActivity(db, req.user.id, 'tenant_invited', { tenant_id: tenant.id, name: tenant.name, listing_id: tenant.listing_id });
+    res.status(201).json({ message: 'Invite sent' });
+  } catch (err) { reportError(err, { route: 'POST /api/landlord/tenants/:id/invite', userId: req.user.id }); res.status(500).json({ error: err.message }); }
+});
+
+// POST /api/landlord/tenants/:id/unlink -- disconnects the tenant's OMARI
+// account from this record (e.g. they moved out). Does not touch the
+// tenant_invites history; a fresh invite can be sent to re-link afterward.
+router.post('/tenants/:id/unlink', async (req, res) => {
+  try {
+    const tenant = await db('tenants').where({ id: req.params.id, landlord_id: req.user.id }).first();
+    if (!tenant) return res.status(404).json({ error: 'Tenant not found' });
+    if (!tenant.linked_user_id) return res.status(409).json({ error: 'This tenant is not connected to an OMARI account' });
+    await db.transaction(async trx => {
+      await trx('tenants').where({ id: tenant.id }).update({ linked_user_id: null, updated_at: new Date() });
+      await trx('tenant_document_shares').where({ tenant_id: tenant.id }).delete();
+    });
+    await logLandlordActivity(db, req.user.id, 'tenant_unlinked', { tenant_id: tenant.id, name: tenant.name, listing_id: tenant.listing_id });
+    res.json({ message: 'Unlinked' });
+  } catch (err) { reportError(err, { route: 'POST /api/landlord/tenants/:id/unlink', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 // ── RENT COLLECTION ───────────────────────────────────────────────────────────
@@ -163,10 +271,14 @@ router.get('/rent', async (req, res) => {
       .where('rp.landlord_id', req.user.id)
       .orderBy('rp.due_date', 'desc');
     const balances = await addRentBalances(rows);
-    const today = new Date().toISOString().slice(0, 10);
+    // due_date arrives as a JS Date (a DATE column), so it has to be turned
+    // back into 'YYYY-MM-DD' before comparing: comparing the Date itself
+    // with a string was always false, and no charge was ever shown overdue.
+    // "Today" is Kenya's date, not the server's (see nairobiDate()).
+    const today = nairobiDate();
     res.json(balances.map(row => ({
       ...row,
-      display_status: row.display_status === 'pending' && row.due_date < today ? 'overdue' : row.display_status,
+      display_status: row.display_status === 'pending' && dateOnly(row.due_date) < today ? 'overdue' : row.display_status,
     })));
   } catch (err) { reportError(err, { route: 'GET /api/landlord/rent', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
@@ -569,6 +681,21 @@ router.post('/documents/:id/send', async (req, res) => {
       });
     }
 
+    if (tenants.length) {
+      await db('tenant_document_shares')
+        .insert(tenants.map(tenant => ({ document_id: doc.id, tenant_id: tenant.id })))
+        .onConflict(['document_id', 'tenant_id']).ignore();
+      const users = [...new Set(tenants.map(tenant => tenant.linked_user_id).filter(Boolean))];
+      for (const userId of users) {
+        try {
+          await notifyUser(db, { userId, type: 'tenant_documents_available',
+            text: 'Your landlord shared a document with you', link: 'my-tenancy' });
+        } catch (err) {
+          reportError(err, { route: 'landlord document share notification', userId });
+        }
+      }
+    }
+
     let sent = 0, devMode = 0, failed = 0;
     for (const tenant of recipients) {
       try {
@@ -593,7 +720,7 @@ router.post('/documents/:id/send', async (req, res) => {
       document_id: doc.id, filename: doc.filename, scope, listing_id: scope === 'listing' ? Number(listing_id) : null,
       sent, skipped, failed, dev_mode: devMode,
     });
-    res.json({ sent, skipped, failed, devMode });
+    res.json({ sent, skipped, failed, devMode, shared: tenants.length });
   } catch (err) { reportError(err, { route: 'POST /api/landlord/documents/:id/send', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 

@@ -37,16 +37,18 @@ import {
   ROLE_DASHBOARD_PAGES, applyListPropertyRoleGate, dashboardPageForRole,
 } from './routing.js';
 import { restoreSession, hasResetToken } from './auth.js';
+import { hasClaimInviteToken, renderClaimInvitePage } from './tenant-invite.js';
 import { T, getPropertyCountyFilter, setPropertyCountyFilter } from './ui-primitives.js';
-import { loadListingsGrid, loadRealProperties } from './listings.js';
+import { loadListingsGrid, loadRealProperties, openSharedListing } from './listings.js';
 import { renderBookings } from './booking-payment.js';
-import { renderUserDashboardPage } from './pages/user-dashboard.js';
+import { renderUserDashboardPage, loadUserDashboardDocuments } from './pages/user-dashboard.js';
 import { renderAgentDashboardPage } from './pages/agent-dashboard.js';
 import { renderProviderDashboardPage, loadProviderDashboardData, pdLoadBalance } from './pages/provider-dashboard.js';
 import { renderLandlordDashboardPage } from './pages/landlord-dashboard.js';
 import { renderHostDashboardPage, loadAndRenderHostProperties, loadAndRenderHostFacilities, loadAndRenderHostLinkPicker, loadAndRenderHostBookings, loadAndRenderHostPayments } from './pages/host-dashboard.js';
-import { renderAdminDashboardPage } from './pages/admin-dashboard.js';
+import { renderAdminDashboardPage, startAdminLiveCounts } from './pages/admin-dashboard.js';
 import { renderStaysPage } from './pages/stays.js';
+import { showDashboardHelp } from './dashboard-help.js';
 import { openLandlordPortal } from './landlord.js';
 import { setCRMTab } from './agent-crm.js';
 import { ensureGoogleMapsLoaded } from './maps-loader.js';
@@ -68,8 +70,8 @@ function SP(id,btn){
     T("You're already signed in as "+window.currentUser.name);
     return SP(dashboardPageForRole(window.currentUser.role));
   }
-  if(id==='messages' && !window.currentUser){
-    T('Sign in to view your messages');
+  if((id==='messages'||id==='my-tenancy') && !window.currentUser){
+    T(id==='messages' ? 'Sign in to view your messages' : 'Sign in to view your shared documents');
     return SP('signin');
   }
   if(id==='property-enquiries' && !window.currentUser){
@@ -114,6 +116,17 @@ function SP(id,btn){
     SP('forgot-password');
     return;
   }
+  if(id==='claim-invite' && !hasClaimInviteToken()) {
+    T('This invite link is invalid or has expired — ask your landlord to resend it');
+    SP('home');
+    return;
+  }
+  if(id==='claim-invite') {
+    Promise.resolve(window.sessionRestorePromise).then(function(){
+      if(document.getElementById('claim-invite')?.classList.contains('act')) renderClaimInvitePage();
+    });
+  }
+  if(id==='my-tenancy') loadUserDashboardDocuments('my-tenancy-documents', true);
   if(id==='about'){ var abtV=document.getElementById('abt-video'); if(abtV){ abtV.play().catch(function(){}); } }
   if(id==='wishlist')        window.renderWish();
   if(id==='bookings')        renderBookings();
@@ -122,7 +135,7 @@ function SP(id,btn){
   if(id==='messages')        { if(typeof window.renderMsgThreads==='function') window.renderMsgThreads(); }
   if(id==='property-enquiries') renderPropertyEnquiriesPage();
   if(id==='requests')        { if(typeof window.renderRequests==='function') window.renderRequests(); }
-  if(id==='user-dashboard')  { if(typeof renderUserDashboardPage==='function') renderUserDashboardPage(); }
+  if(id==='user-dashboard')  { if(typeof renderUserDashboardPage==='function') renderUserDashboardPage(); showDashboardHelp('buyer'); }
   if(id==='agent-dashboard') {
     if(typeof window.watchOwnerDecisionUpdates==='function') window.watchOwnerDecisionUpdates();
     if(typeof renderAgentDashboardPage==='function') renderAgentDashboardPage();
@@ -131,6 +144,7 @@ function SP(id,btn){
     // unless .open is present -- the .page/.act toggle alone doesn't show it.
     var agentPortal = document.getElementById('agent-portal');
     if (agentPortal) agentPortal.classList.add('open');
+    showDashboardHelp('agent');
     document.body.classList.add('agent-mode');
     window.lockBodyScroll();
     // Every visit to the agent dashboard should reflect current data (a lead
@@ -157,6 +171,7 @@ function SP(id,btn){
     // unless .open is present -- the .page/.act toggle alone doesn't show it.
     var portal = document.getElementById('landlord-portal');
     if (portal) portal.classList.add('open');
+    showDashboardHelp('landlord');
     document.body.classList.add('landlord-mode');
     window.lockBodyScroll();
   }
@@ -176,6 +191,7 @@ function SP(id,btn){
     if(typeof loadAndRenderHostPayments==='function') loadAndRenderHostPayments();
     var hostPortal = document.getElementById('host-portal');
     if (hostPortal) hostPortal.classList.add('open');
+    showDashboardHelp('host');
     document.body.classList.add('host-mode');
     window.lockBodyScroll();
   }
@@ -189,6 +205,7 @@ function SP(id,btn){
     if (adminPortal) adminPortal.classList.add('open');
     document.body.classList.add('admin-mode');
     window.lockBodyScroll();
+    startAdminLiveCounts();
     // renderAdminDashboardPage() only loads real data on its very first call
     // this session (its own dataset.rendered guard) -- every later visit
     // needs an explicit refresh of whichever section is showing, same
@@ -219,6 +236,7 @@ function SP(id,btn){
     // unless .open is present -- the .page/.act toggle alone doesn't show it.
     var providerPortal = document.getElementById('provider-portal');
     if (providerPortal) providerPortal.classList.add('open');
+    showDashboardHelp('provider');
     document.body.classList.add('provider-mode');
     window.lockBodyScroll();
     // renderProviderDashboardPage() only loads real data on its very first
@@ -344,10 +362,12 @@ document.addEventListener('click', function(e){
     // race, not because they actually lack access. ROLE_DASHBOARD_PAGES is a
     // `var` defined later in the file but already assigned by the time this
     // async callback actually runs (same reasoning as the comment below).
-    if ((typeof ROLE_DASHBOARD_PAGES !== 'undefined' && ROLE_DASHBOARD_PAGES[route.id]) || route.id === 'messages') {
+    if ((typeof ROLE_DASHBOARD_PAGES !== 'undefined' && ROLE_DASHBOARD_PAGES[route.id]) || route.id === 'messages' || route.id === 'my-tenancy') {
       await restoreSession(); // imported from auth.js -- a live binding, always safely callable here
     }
-    if (route.id === 'properties') {
+    if (route.id === 'listing') {
+      await openListingRoute(route.listingId);
+    } else if (route.id === 'properties') {
       setPropertyCountyFilter(route.county);
       SP('properties');
       setTgl(route.mode || 'buy');
@@ -359,14 +379,26 @@ document.addEventListener('click', function(e){
   else setTimeout(dispatch, 0); // defer -- module scripts run before later const/let declarations in this same file are initialized
 })();
 
+// A shared listing link: open the listing over the page it belongs on. A
+// listing that's gone leaves the visitor on the home page with a short note.
+async function openListingRoute(listingId) {
+  const opened = await openSharedListing(listingId, function(row) {
+    if (row.type === 'stay') SP('stays');
+    else if (row.type === 'land') SP('land');
+    else { SP('properties'); setTgl(row.type === 'rent' ? 'rent' : 'buy'); }
+  });
+  if (!opened) window.history.replaceState({}, '', '/');
+}
+
 window.addEventListener('popstate', async function(){
   const route = pathToRoute(window.location.pathname);
+  if (route.id === 'listing') { await openListingRoute(route.listingId); return; }
   if (route.id === 'properties') {
     setPropertyCountyFilter(route.county);
     SP('properties');
     setTgl(route.mode || 'buy');
   } else {
-    if (route.id === 'messages') await restoreSession();
+    if (route.id === 'messages' || route.id === 'my-tenancy') await restoreSession();
     SP(route.id);
   }
 });

@@ -57,6 +57,18 @@ export function advertisedDeal(deals, baseRate, today) {
 
 // Adds `deal` (or null) and `videos` to each stay row of a public listing
 // response, in two queries for the whole page rather than two per listing.
+// The public shape of one facility: what a guest needs to see it and its
+// pictures. photos keeps the cover first, so the first thumbnail a guest
+// sees is the one the host chose.
+export function publicFacility(f) {
+  let photos = f.photos;
+  if (typeof photos === 'string') { try { photos = JSON.parse(photos); } catch { photos = []; } }
+  photos = (Array.isArray(photos) ? photos : []).filter(u => typeof u === 'string' && u);
+  const cover = f.cover_photo || photos[0] || null;
+  if (cover) photos = [cover, ...photos.filter(u => u !== cover)];
+  return { id: f.id, name: f.name, description: f.description || '', price: Number(f.price), rate_unit: f.rate_unit, cover_photo: cover, photos };
+}
+
 export async function attachStayExtras(conn, rows) {
   const stays = (rows || []).filter(r => r && r.type === 'stay');
   if (!stays.length) return rows;
@@ -64,7 +76,12 @@ export async function attachStayExtras(conn, rows) {
   const until = addDays(today, DEAL_ADVERTISE_DAYS);
   const ids = stays.map(r => r.id);
   const hostIds = [...new Set(stays.map(r => r.agent_id).filter(Boolean))];
-  const [deals, videos] = await Promise.all([
+  // A host's facilities (Spa, Pool, Go-Karting...) are offered on every
+  // stay of the property they were added to, or on the one stay they were
+  // added to directly -- the same scoping the booking modal's add-on list
+  // uses (GET /api/facilities/for-listing/:id). Live ones only.
+  const propertyIds = [...new Set(stays.map(r => r.property_id).filter(Boolean))];
+  const [deals, videos, facilities] = await Promise.all([
     conn('stay_deals')
       .where(function () {
         this.whereIn('listing_id', ids)
@@ -73,12 +90,22 @@ export async function attachStayExtras(conn, rows) {
       .where('ends_on', '>=', today)
       .where('starts_on', '<=', until),
     conn('listing_videos').whereIn('listing_id', ids).orderBy('created_at', 'asc'),
+    conn('listing_facilities')
+      .where({ status: 'live' })
+      .where(function () {
+        this.whereIn('listing_id', ids).orWhereIn('property_id', propertyIds.length ? propertyIds : [0]);
+      })
+      .orderBy('id', 'asc')
+      .select('id', 'listing_id', 'property_id', 'name', 'description', 'price', 'rate_unit', 'photos', 'cover_photo'),
   ]);
   for (const row of stays) {
     const own = deals.filter(d => d.listing_id === row.id || (d.listing_id == null && d.host_id === row.agent_id)).map(dealRow);
     row.deal = advertisedDeal(own, baseRateOf(row), today);
     row.videos = videos.filter(v => v.listing_id === row.id)
       .map(v => ({ id: v.id, url: v.url, platform: v.platform, caption: v.caption || '' }));
+    row.facilities = facilities
+      .filter(f => (row.property_id ? f.property_id === row.property_id : f.listing_id === row.id))
+      .map(publicFacility);
   }
   return rows;
 }

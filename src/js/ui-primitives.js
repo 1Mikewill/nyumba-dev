@@ -37,10 +37,60 @@ export function T(msg){
     t.className='toast';
     document.body.appendChild(t);
   }
+  // Read out by screen readers too, not only shown.
+  t.setAttribute('role','status');
+  t.setAttribute('aria-live','polite');
   t.textContent=msg;
   t.classList.add('show');
   clearTimeout(t._tid);
-  t._tid=setTimeout(function(){t.classList.remove('show');},3200);
+  t._tid=setTimeout(function(){t.classList.remove('show');},toastDuration(msg));
+}
+
+// Long enough to read: a short "Saved ✓" goes in about three seconds, a
+// failure that names what went wrong and what to do stays up longer.
+export function toastDuration(msg){
+  var len = String(msg == null ? '' : msg).length;
+  return Math.min(10000, Math.max(3200, len * 60));
+}
+
+// A list or panel that failed to load says so where its content would be,
+// with a Try again button, instead of looking empty ("No bookings yet")
+// when the truth is that it couldn't be fetched. `what` is plain text
+// ("your bookings"); retry is the function that loads it again.
+export function showLoadError(target, what, retry){
+  var el = typeof target === 'string' ? document.getElementById(target) : target;
+  if(!el) return;
+  var label = String(what || 'this').replace(/[&<>"']/g, function(c){ return ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' })[c]; });
+  el.innerHTML = '<div class="load-error" role="alert">'
+    + '<div class="load-error-title">We couldn\u2019t load '+label+'.</div>'
+    + '<div class="load-error-sub">Check your connection, then try again.</div>'
+    + (typeof retry === 'function' ? '<button type="button" class="btn bg load-error-retry">Try again</button>' : '')
+    + '</div>';
+  var btn = el.querySelector('.load-error-retry');
+  if(btn) btn.addEventListener('click', function(){ retry(); });
+}
+
+// A money figure that failed to load must not keep its "—" or an old
+// number as if it were current: it says so, and the person is told.
+export function balanceLoadFailed(ids){
+  (ids || []).forEach(function(id){
+    var el = document.getElementById(id);
+    if(el){ el.textContent = 'Couldn\u2019t load'; el.title = 'Your balance could not be loaded. Refresh to try again.'; }
+  });
+  T('We couldn\u2019t load your balance. Check your connection and refresh to try again.');
+}
+
+// What to tell someone when a request came back with an error. A 4xx
+// carries the server's own reason ("That phone number is already in use");
+// a 5xx's text is meant for us, not them, so it gets the fallback.
+export async function apiErrorText(res, fallback){
+  if(res && res.status < 500){
+    try{
+      var data = await res.clone().json();
+      if(data && typeof data.error === 'string' && data.error) return data.error;
+    } catch(e){ /* not JSON */ }
+  }
+  return fallback;
 }
 
 // The page router (SP, now in router.js -- WI-28, the eighth and last Phase

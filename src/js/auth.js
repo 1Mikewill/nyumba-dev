@@ -72,11 +72,13 @@
 import {
   T, CM, navigate,
   resetSessionScopedCaches, loadSavedListingIdsCache, refreshSavedHeartIcons,
-  resetSavedListingIds, updateProfileDisplay,
+  resetSavedListingIds, updateProfileDisplay, apiErrorText,
 } from './ui-primitives.js';
 import { escapeHtml } from './rendering.js';
+import { skillOptionsHtml } from './service-skills.js';
 import { dashboardPageForRole, personaEntryAction } from './routing.js';
 import { openAccountPanel } from './account-panel.js';
+import { pendingClaimInviteToken } from './tenant-invite.js';
 
 // ── Password-reset deep link ─────────────────────────────────────────────
 // Holds the raw token from a password-reset email link (?reset_token=...)
@@ -158,6 +160,8 @@ export async function restoreSession(attempt){
       // a manual refresh. Retry a couple of times before giving up.
       await new Promise(r => setTimeout(r, 1000));
       return restoreSession(attempt + 1);
+    } else {
+      sessionRestoreFailed();
     }
   } catch(err) {
     if(attempt < 2){
@@ -165,7 +169,14 @@ export async function restoreSession(attempt){
       return restoreSession(attempt + 1);
     }
     console.error('Session restore failed:', err);
+    sessionRestoreFailed();
   }
+}
+
+// The token is kept (this wasn't a "log out" answer), so a refresh tries
+// again. Without this the person just looked signed out, with no reason.
+function sessionRestoreFailed(){
+  T('We couldn\u2019t reach OMARI to sign you back in. Check your connection and refresh the page.');
 }
 
 export function updateNavAuthButton(){
@@ -284,7 +295,8 @@ async function persistAuthSession(data, successMessage){
   refreshSavedHeartIcons();
   updateProfileDisplay();
   if(successMessage){ T(successMessage); }
-  redirectToRoleDashboard();
+  if (pendingClaimInviteToken()) navigate('claim-invite');
+  else redirectToRoleDashboard();
   return true;
 }
 
@@ -367,7 +379,7 @@ export function initGoogleSignIn(retriesLeft){
   const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
   if (!clientId) return; // not configured yet -- button containers just stay empty
   if (!window.google?.accounts?.id) {
-    if (retriesLeft <= 0) return;
+    if (retriesLeft <= 0) { googleSignInUnavailable(); return; }
     setTimeout(() => initGoogleSignIn(retriesLeft - 1), 100);
     return;
   }
@@ -389,7 +401,19 @@ export function initGoogleSignIn(retriesLeft){
     });
   } catch (err) {
     console.error('Google Sign-In failed to initialize:', err);
+    googleSignInUnavailable();
   }
+}
+
+// Google's button didn't load (blocked script, no connection to Google).
+// Say so where the button should be, rather than leaving a blank space.
+function googleSignInUnavailable(){
+  ['google-signin-btn', 'google-signup-btn'].forEach(function(containerId){
+    var container = document.getElementById(containerId);
+    if (container && !container.querySelector('iframe')) {
+      container.innerHTML = '<div class="google-unavailable">Google sign-in isn\u2019t available right now. Use your email and password instead.</div>';
+    }
+  });
 }
 
 export function togglePasswordVisibility(inputId, btn){
@@ -464,12 +488,22 @@ export async function handleForgotPassword(){
   const btn = document.getElementById('fp-submit-btn');
   if(btn){ btn.disabled = true; btn.textContent = 'Sending…'; }
   try {
-    await fetch('/api/auth/forgot-password', {
+    const res = await fetch('/api/auth/forgot-password', {
       method: 'POST', headers: {'Content-Type':'application/json'},
       body: JSON.stringify({ email }),
     });
+    // The server answers the same for every account, so what differs here
+    // is only a request it couldn't process: a mistyped or disposable email
+    // (it says which), too many tries, or a server error. None of these
+    // reveals whether the email has an account.
+    if(!res.ok){
+      T(res.status === 429 ? 'Too many reset requests. Wait a few minutes, then try again.' : await apiErrorText(res, 'We couldn\u2019t send the reset link right now. Please try again in a moment.'));
+      return;
+    }
   } catch(err) {
     console.error('Forgot-password request failed:', err);
+    T('We couldn\u2019t send the reset link. Check your connection and try again.');
+    return;
   } finally {
     if(btn){ btn.disabled = false; btn.textContent = 'Send Reset Link'; }
   }
@@ -500,7 +534,41 @@ export async function handleResetPassword(){
   } catch(err){ console.error(err); T('Unable to reset password — check your connection'); }
 }
 
+// The provider sign-up skill pickers -- the same choices and "Other" box as
+// the dashboard's profile pickers (shared/service-skills.js).
+function fillSignupSkillPickers(){
+  [1,2].forEach(function(n){
+    var sel=document.getElementById('su-skill-'+n);
+    if(sel && !sel.options.length) sel.innerHTML=skillOptionsHtml();
+  });
+}
+export function suSkillChanged(n){
+  var sel=document.getElementById('su-skill-'+n);
+  var other=document.getElementById('su-skill-'+n+'-other');
+  if(!sel||!other) return;
+  other.style.display = sel.value==='other' ? '' : 'none';
+  if(sel.value!=='other') other.value='';
+  var otherSel=document.getElementById('su-skill-'+(n===1?2:1));
+  if(sel.value && sel.value!=='other' && otherSel && sel.value===otherSel.value){
+    T('You already picked that service in the other slot');
+    sel.value='';
+  }
+}
+function readSignupSkills(){
+  var out=[];
+  [1,2].forEach(function(n){
+    var sel=document.getElementById('su-skill-'+n);
+    if(!sel||!sel.value) return;
+    if(sel.value==='other'){
+      var text=(document.getElementById('su-skill-'+n+'-other')||{}).value||'';
+      if(text.trim()) out.push(text.trim());
+    } else out.push(sel.value);
+  });
+  return out;
+}
+
 export function toggleAgentFields(role){
+  if(role==='provider') fillSignupSkillPickers();
   var agentEls=document.querySelectorAll('.agent-only');
   var providerEls=document.querySelectorAll('.provider-only');
   var proEls=document.querySelectorAll('.pro-only'); // agents and providers both: the profile photo field
@@ -540,8 +608,9 @@ export async function handleSignUp(){
   var role=document.getElementById('su-role')?.value || 'buyer';
   var license=document.getElementById('su-license')?.value.trim();
   var agency=document.getElementById('su-agency')?.value.trim();
-  var skills=document.getElementById('su-skills')?.value.trim().split(',').map(function(s){ return s.trim(); }).filter(Boolean);
-  var hourly_rate=parseFloat(document.getElementById('su-hourly-rate')?.value||0);
+  var skills=readSignupSkills();
+  var startPrice=(document.getElementById('su-start-price')?.value||'').trim();
+  var priceUnit=document.getElementById('su-price-unit')?.value||'job';
   var location=document.getElementById('su-location')?.value.trim();
   var agentCounty=document.getElementById('su-agent-county')?.value;
   var password=document.getElementById('su-password')?.value;
@@ -551,11 +620,13 @@ export async function handleSignUp(){
     if(!name){ T('Please enter your name'); return; }
   } else if(!name||!email||!password){ T('Name, email and password are required'); return; }
   if(!termsAccepted){ T('Please accept the Terms of Service and Privacy Policy'); return; }
+  if(role==='provider' && !skills.length){ T('Pick at least one service you offer'); return; }
   try {
     var body={ name, email, phone, role, license_number:license, agency_name:agency, password, terms_accepted:true };
     if(role==='provider'){
       body.skills=skills;
-      body.hourly_rate=hourly_rate;
+      // Optional -- blank means the provider quotes after seeing the job.
+      if(startPrice){ body.starting_price=Number(startPrice); body.price_unit=priceUnit; }
       body.location=location;
     }
     if(role==='agent' && agentCounty){

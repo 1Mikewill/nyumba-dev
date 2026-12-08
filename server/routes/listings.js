@@ -6,6 +6,7 @@ import { fileURLToPath } from 'url';
 import { v2 as cloudinary } from 'cloudinary';
 import { db } from '../db.js';
 import { attachStayExtras } from '../stayExtras.js';
+import { findPublicListing } from '../publicListing.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { reportError } from '../errors.js';
 import { geocodePlace } from './geocode.js';
@@ -134,22 +135,16 @@ router.get('/mine', requireAuth, async (req, res) => {
 // GET /api/listings/:id
 router.get('/:id', async (req, res) => {
   try {
-    const row = await db('listings').where({ id: req.params.id }).first();
-    if (!row) return res.status(404).json({ error: 'Not found' });
     // Non-live is hidden from this public detail endpoint whether the
     // listing stands alone or belongs to a property -- a standalone listing
     // used to skip this check entirely since it only ran inside the
     // property_id branch, leaving pending/rejected standalone listings
     // (and their view counts) fully exposed to anyone who had the id.
-    if (row.status !== 'live') {
-      return res.status(404).json({ error: 'Not found' });
-    }
-    if (row.property_id) {
-      const property = await db('properties').where({ id: row.property_id }).first();
-      if (!property || property.status !== 'live') {
-        return res.status(404).json({ error: 'Not found' });
-      }
-    }
+    // findPublicListing() applies that rule and adds the agent and building
+    // fields a listing card needs, so a shared /listing/<id> link can open
+    // the listing on its own.
+    const row = await findPublicListing(db, req.params.id);
+    if (!row) return res.status(404).json({ error: 'Not found' });
     await db('listings').where({ id: row.id }).increment('views', 1);
     await attachStayExtras(db, [row]);
     res.json(row);
@@ -162,7 +157,7 @@ router.post('/', requireAuth, requireRole('agent','landlord','host','admin'), as
   try {
     const { title, type, property_type, county, town, area, price, price_unit, bedrooms, bathrooms,
             size, description, features, zoning, nightly_rate, cleaning_fee, deposit_amount,
-            property_id, unit_type, unit_count, off_plan,
+            property_id, unit_type, unit_count, off_plan, save_as_draft,
             stay_vibe, target_guest, booking_duration, weekly_rate, monthly_rate } = req.body;
     if (!title || !type || !county || !town || !price) {
       return res.status(400).json({ error: 'title, type, county, town, price required' });
@@ -189,6 +184,10 @@ router.post('/', requireAuth, requireRole('agent','landlord','host','admin'), as
     if (property_id) {
       const owns = await db('properties').where({ id: property_id, agent_id: req.user.id }).first();
       if (!owns) return res.status(403).json({ error: 'Not your property' });
+      if (owns.status === 'archived') return res.status(409).json({ error: 'This property is archived' });
+    }
+    if (save_as_draft === true && (req.user.role !== 'landlord' || !property_id)) {
+      return res.status(400).json({ error: 'Only landlords can save a unit type privately under a property' });
     }
     const slug = title.toLowerCase().replace(/[^a-z0-9]+/g,'-') + '-' + Date.now();
     // Best-effort, never blocks creation: a listing LocationIQ couldn't
@@ -209,7 +208,7 @@ router.post('/', requireAuth, requireRole('agent','landlord','host','admin'), as
       stay_vibe: type === 'stay' ? (stay_vibe || deriveStayVibe(county)) : null,
       property_id: property_id || null, unit_type: unit_type || null, unit_count: unit_count || null,
       lat: geo?.lat ?? null, lng: geo?.lng ?? null,
-      agent_id: req.user.id, status: 'pending',
+      agent_id: req.user.id, status: save_as_draft === true ? 'draft' : 'pending',
     }).returning('id');
     // A stay with search details gets its stays_listings row in the same
     // request, so it shows up under the Monthly Stays tab and its guest-type
@@ -225,8 +224,66 @@ router.post('/', requireAuth, requireRole('agent','landlord','host','admin'), as
         min_nights: nights.min_nights, max_nights: nights.max_nights,
       });
     }
-    res.status(201).json({ id, slug, message: 'Listing submitted for review' });
+    res.status(201).json({ id, slug, message: save_as_draft === true ? 'Unit type saved privately' : 'Listing submitted for review' });
   } catch (err) { reportError(err, { route: 'POST /api/listings', userId: req.user.id }); res.status(500).json({ error: err.message }); }
+});
+
+// Submit a private landlord unit without exposing the other private units.
+router.post('/:id/submit', requireAuth, requireRole('landlord'), async (req, res) => {
+  try {
+    const result = await db.transaction(async trx => {
+      const listing = await trx('listings').where({ id: req.params.id }).forUpdate().first();
+      if (!listing) return { status: 404, error: 'Unit type not found' };
+      if (listing.agent_id !== req.user.id) return { status: 403, error: 'Not your unit type' };
+      if (!['draft', 'unlisted'].includes(listing.status)) {
+        return { status: 409, error: 'Only private or unlisted unit types can be submitted' };
+      }
+      if (listing.property_id) {
+        const property = await trx('properties').where({ id: listing.property_id, agent_id: req.user.id }).forUpdate().first();
+        if (!property || !['draft', 'pending', 'live'].includes(property.status)) {
+          return { status: 409, error: 'This property cannot be submitted for review' };
+        }
+        if (property.status === 'draft') {
+          await trx('properties').where({ id: property.id }).update({ status: 'pending', updated_at: new Date() });
+        }
+      }
+      await trx('listings').where({ id: listing.id }).update({ status: 'pending', updated_at: new Date() });
+      return { status: 200 };
+    });
+    if (result.error) return res.status(result.status).json({ error: result.error });
+    res.json({ message: 'Unit type submitted for review' });
+  } catch (err) {
+    reportError(err, { route: 'POST /api/listings/:id/submit', userId: req.user.id });
+    res.status(500).json({ error: 'Could not submit unit type for review' });
+  }
+});
+
+router.post('/:id/:action(unlist|archive|restore)', requireAuth, requireRole('landlord'), async (req, res) => {
+  try {
+    const transitions = {
+      unlist: { from: ['live', 'pending'], to: 'unlisted', message: 'Unit type unlisted' },
+      archive: { from: ['draft', 'pending', 'live', 'rejected', 'unlisted'], to: 'archived', message: 'Unit type archived' },
+      restore: { from: ['archived'], to: 'draft', message: 'Unit type restored privately' },
+    };
+    const transition = transitions[req.params.action];
+    const result = await db.transaction(async trx => {
+      const listing = await trx('listings').where({ id: req.params.id }).forUpdate().first();
+      if (!listing) return { status: 404, error: 'Unit type not found' };
+      if (listing.agent_id !== req.user.id) return { status: 403, error: 'Not your unit type' };
+      if (!transition.from.includes(listing.status)) return { status: 409, error: 'This action is not available for the current status' };
+      if (listing.property_id) {
+        const property = await trx('properties').where({ id: listing.property_id, agent_id: req.user.id }).first();
+        if (!property || property.status === 'archived') return { status: 409, error: 'This property is archived' };
+      }
+      await trx('listings').where({ id: listing.id }).update({ status: transition.to, updated_at: new Date() });
+      return { status: 200 };
+    });
+    if (result.error) return res.status(result.status).json({ error: result.error });
+    res.json({ message: transition.message, status: transition.to });
+  } catch (err) {
+    reportError(err, { route: 'POST /api/listings/:id/:action', userId: req.user.id });
+    res.status(500).json({ error: 'Could not change unit type status' });
+  }
 });
 
 // PUT /api/listings/:id
@@ -237,6 +294,9 @@ router.put('/:id', requireAuth, async (req, res) => {
     const isAdmin = req.user.role === 'admin';
     if (row.agent_id !== req.user.id && !isAdmin) {
       return res.status(403).json({ error: 'Not your listing' });
+    }
+    if (row.status === 'archived' && !isAdmin) {
+      return res.status(409).json({ error: 'This unit type is archived — restore it first' });
     }
     const allowed = ['title','price','description','features','photos','cover_photo','deposit_amount',
       'property_id','unit_type','unit_count'];
@@ -261,6 +321,9 @@ router.post('/:id/photos', requireAuth, upload.array('photos', 20), async (req, 
     if (!listing) return res.status(404).json({ error: 'Listing not found' });
     if (listing.agent_id !== req.user.id && req.user.role !== 'admin') {
       return res.status(403).json({ error: 'Not your listing' });
+    }
+    if (listing.status === 'archived') {
+      return res.status(409).json({ error: 'This unit type is archived — restore it first' });
     }
     if (!req.files || !req.files.length) return res.status(400).json({ error: 'No photos provided' });
 

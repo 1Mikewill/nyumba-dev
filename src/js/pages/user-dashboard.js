@@ -1,7 +1,8 @@
-import { escapeHtml, safeAssetUrl, safeInteger, avatarHtml } from '../rendering.js';
+import { escapeHtml, escapeInlineHandlerValue, safeAssetUrl, safeInteger, avatarHtml } from '../rendering.js';
 import { getUnreadMessageCount } from '../messages.js';
 import { crmAuthHeaders } from '../ui-primitives.js';
 import { stayPaymentState } from '../stay-payment-state.js';
+import { helpIconHtml } from '../dashboard-help.js';
 
 export function renderUserDashboardPage() {
   const root = document.getElementById('user-dashboard');
@@ -17,10 +18,11 @@ export function renderUserDashboardPage() {
           <div class="st" style="margin-bottom:4px;">${escapeHtml(firstName)} <span>${escapeHtml(label)}</span></div>
           <div class="ssub">Your buyer hub for saved properties, property requests, and fast property matching.</div>
         </div>
-        <div style="display:flex;gap:9px;flex-wrap:wrap;">
+        <div style="display:flex;gap:9px;flex-wrap:wrap;align-items:center;">
           <button class="btn bp" style="font-size:12.5px;" onclick="SP('properties');setTgl('buy')">Browse Properties</button>
           <button class="btn bg" style="font-size:12.5px;" onclick="SP('requests')">My Requests</button>
           <button class="btn bgo" style="font-size:12.5px;" onclick="SP('wishlist')">Saved Properties</button>
+          <span data-help-bar style="display:contents;"></span>
           <div class="ldp-avatar" id="buyer-user-avatar" role="button" tabindex="0" title="My account" onclick="openAccountPanel()" style="cursor:pointer;">${avatarHtml(window.currentUser?.name || 'Buyer', window.currentUser?.avatar_url)}</div>
         </div>
       </div>
@@ -28,6 +30,13 @@ export function renderUserDashboardPage() {
       <!-- The signed-in user's own live state comes first, above the browse
            content. Filled by loadUserDashboardBookings() below. -->
       <div id="user-dashboard-bookings" style="margin-bottom:24px;"></div>
+
+      <!-- Only appears once this user has actually accepted a landlord's
+           invite (tenants.linked_user_id) and that landlord has shared at
+           least one document -- stays empty/hidden for every other buyer,
+           unlike the bookings panel above which always shows something.
+           Filled by loadUserDashboardDocuments() below. -->
+      <div id="user-dashboard-documents"></div>
 
       <!-- auto-fit/minmax instead of a fixed column count: collapses to
            fewer columns on a narrow phone with no separate breakpoint
@@ -70,7 +79,7 @@ export function renderUserDashboardPage() {
         </div>
         <div>
           <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:20px;margin-bottom:20px;">
-            <div class="st" style="font-size:18px;margin-bottom:10px;">Recently Viewed</div>
+            <div class="st" style="font-size:18px;margin-bottom:10px;" data-help="recent">Recently Viewed</div>
             <!-- Unique ids: the home page renders its own Recently Viewed strip
                  and both pages live in the DOM at once, so sharing rv-section/
                  rv-strip meant getElementById always resolved home's copy and
@@ -100,7 +109,7 @@ export function renderUserDashboardPage() {
             </div>
           </div>
           <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:20px;">
-            <div class="st" style="font-size:18px;margin-bottom:12px;">Quick Start</div>
+            <div class="st" style="font-size:18px;margin-bottom:12px;" data-help="quickstart">Quick Start</div>
             <button class="btn bg" style="width:100%;justify-content:center;margin-bottom:10px;padding:13px 17px;min-height:44px;" onclick="SP('requests')">Post a Property Request</button>
             <button class="btn bg" style="width:100%;justify-content:center;margin-bottom:10px;padding:13px 17px;min-height:44px;" onclick="SP('map-search')">Search by Map</button>
             <button class="btn bg" style="width:100%;justify-content:center;padding:13px 17px;min-height:44px;" onclick="OM2('m-mortg');calcMortg()">Open Mortgage Calc</button>
@@ -115,6 +124,7 @@ export function renderUserDashboardPage() {
   if (typeof renderRecentlyViewed === 'function') renderRecentlyViewed();
 
   loadUserDashboardBookings();
+  loadUserDashboardDocuments();
   loadFeaturedListings();
   loadDashboardActivityCounts();
 }
@@ -199,7 +209,7 @@ function bookingsPanel(inner, subtitle) {
     <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:20px;">
       <div style="display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:14px;gap:12px;flex-wrap:wrap;">
         <div>
-          <div class="st" style="margin-bottom:4px;font-size:18px;">Your Bookings</div>
+          <div class="st" style="margin-bottom:4px;font-size:18px;">Your Bookings ${helpIconHtml('buyer', 'bookings')}</div>
           <div class="ssub">${subtitle}</div>
         </div>
         <button class="btn bg" style="font-size:12px;" onclick="SP('bookings')">View all</button>
@@ -263,6 +273,63 @@ async function loadUserDashboardBookings() {
 // booking still showing "Amount due" until the next navigation.
 window.refreshUserDashboardBookings = loadUserDashboardBookings;
 
+// Documents a landlord has shared, once this account is linked to a tenant
+// record (server/routes/my-tenancy.js) -- list and download only, no
+// preview. Stays empty/hidden rather than showing an empty-state card: most
+// buyers are never a linked tenant at all.
+export async function loadUserDashboardDocuments(rootId = 'user-dashboard-documents', showEmpty = false) {
+  const root = document.getElementById(rootId);
+  if (!root) return;
+  const token = localStorage.getItem('omari_token');
+  if (!token) { root.innerHTML = ''; return; }
+
+  let rows = [];
+  try {
+    const res = await fetch('/api/my-tenancy/documents', { headers: { Authorization: `Bearer ${token}` } });
+    if (!res.ok) throw new Error(`Request failed: ${res.status}`);
+    rows = await res.json();
+  } catch (err) {
+    console.error('Failed to load shared documents:', err);
+    root.textContent = 'Unable to load shared documents. Please try again.';
+    return;
+  }
+  if (!Array.isArray(rows)) {
+    console.error('Invalid shared documents response');
+    root.textContent = 'Unable to load shared documents. Please try again.';
+    return;
+  }
+  if (!rows.length) { root.textContent = showEmpty ? 'No documents have been shared with you yet.' : ''; return; }
+
+  root.innerHTML = `
+    <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:var(--rl);padding:20px;margin-bottom:24px;">
+      <div style="font-size:13px;font-weight:700;color:var(--stone);text-transform:uppercase;letter-spacing:.05em;margin-bottom:14px;">Shared with you</div>
+      ${rows.map(doc => `
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--bdr);">
+          <div style="min-width:0;">
+            <div style="font-size:13.5px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(doc.filename)}</div>
+            <div style="font-size:11.5px;color:var(--stone);">${escapeHtml(doc.category || 'Document')}</div>
+          </div>
+          <button class="btn bg" style="font-size:12px;flex-shrink:0;" onclick="downloadMyTenancyDocument(${safeInteger(doc.id)}, ${escapeInlineHandlerValue(doc.filename)})">Download</button>
+        </div>
+      `).join('')}
+    </div>`;
+}
+
+window.downloadMyTenancyDocument = async function(id, filename) {
+  try {
+    const res = await fetch('/api/my-tenancy/documents/' + id + '/file', {
+      headers: { Authorization: `Bearer ${localStorage.getItem('omari_token')}` },
+    });
+    if (!res.ok) { alert('Unable to download this document.'); return; }
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = filename;
+    document.body.appendChild(a); a.click(); a.remove();
+    URL.revokeObjectURL(url);
+  } catch (err) { console.error(err); alert('Unable to download — check your connection.'); }
+};
+
 // "My Activity" consolidation (moved out of the mobile nav menu and onto
 // this dashboard, as its own cards): open Property Requests count and
 // unread Messages count. Both fetch fresh rather than reusing some other
@@ -276,7 +343,9 @@ async function loadDashboardActivityCounts() {
   if (requestsEl) {
     try {
       const res = await fetch('/api/requests', { headers: crmAuthHeaders() });
-      const rows = res.ok ? await res.json() : [];
+      // "—" rather than a 0 that would read as "none".
+      if (!res.ok) throw new Error('Requests count failed (' + res.status + ')');
+      const rows = await res.json();
       requestsEl.textContent = String(Array.isArray(rows) ? rows.length : 0);
     } catch {
       requestsEl.textContent = '—';
@@ -287,7 +356,8 @@ async function loadDashboardActivityCounts() {
   if (enquiriesEl) {
     try {
       const res = await fetch('/api/enquiries/property', { headers: crmAuthHeaders() });
-      const rows = res.ok ? await res.json() : [];
+      if (!res.ok) throw new Error('Enquiries count failed (' + res.status + ')');
+      const rows = await res.json();
       enquiriesEl.textContent = String(Array.isArray(rows) ? rows.length : 0);
     } catch {
       enquiriesEl.textContent = '—';

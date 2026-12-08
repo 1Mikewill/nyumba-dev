@@ -4,6 +4,7 @@
 // section module.
 
 import { escapeHtml } from './rendering.js';
+import { showLoadError } from './ui-primitives.js';
 import { adAuthHeaders, adminIsAuthError, adminShowAuthRequired, fmtKES, renderAdminListSummary, renderAdminTable } from './admin-ui.js';
 
 export async function loadAdminLedgerAccounts() {
@@ -12,11 +13,12 @@ export async function loadAdminLedgerAccounts() {
   try {
     const res = await fetch('/api/admin/ledger/accounts?limit=100', { headers: adAuthHeaders() });
     if (adminIsAuthError(res.status)) { adminShowAuthRequired('ad-ledger-accounts'); return; }
-    const data = res.ok ? await res.json() : { data: [], total: 0, summary: {} };
+    if (!res.ok) { showLoadError(el, 'the ledger accounts', loadAdminLedgerAccounts); return; }
+    const data = await res.json();
     renderAdminLedgerAccounts(data.data || [], data.summary || {}, data.total || 0);
   } catch (err) {
     console.error('Failed to load ledger accounts:', err);
-    if (el) el.innerHTML = '<div style="text-align:center;padding:40px;color:var(--stone);">Unable to load ledger accounts.</div>';
+    showLoadError(el, 'the ledger accounts', loadAdminLedgerAccounts);
   }
 }
 

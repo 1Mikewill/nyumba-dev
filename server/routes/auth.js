@@ -8,6 +8,8 @@ import { requireAuth } from '../middleware/auth.js';
 import { sendMail } from '../mailer.js';
 import { renderEmailHtml, escapeHtml } from '../emailTemplates.js';
 import { isValidKenyanPhone } from '../phone.js';
+import { normalizeProviderStartingPrice } from '../../shared/provider-pricing.js';
+import { normalizeSkills } from '../../shared/service-skills.js';
 import {
   EmailDomainVerificationUnavailableError,
   isDisposableEmailDomain,
@@ -17,6 +19,18 @@ import { passwordStrengthMessage } from '../passwordStrength.js';
 import { reportError } from '../errors.js';
 
 const router = Router();
+
+// A provider signs up with an optional starting price and unit. A browser
+// still running the old bundle sends hourly_rate instead, which carries over
+// as a per-hour starting price so nothing a provider typed is lost.
+function providerPricingFromBody(body) {
+  const { starting_price, price_unit, hourly_rate } = body || {};
+  if (starting_price !== undefined && starting_price !== null && starting_price !== '') {
+    return normalizeProviderStartingPrice(starting_price, price_unit);
+  }
+  if (Number(hourly_rate) > 0) return normalizeProviderStartingPrice(hourly_rate, 'hour');
+  return { starting_price: null, price_unit: null };
+}
 const googleClient = process.env.GOOGLE_CLIENT_ID ? new OAuth2Client(process.env.GOOGLE_CLIENT_ID) : null;
 const RESET_TOKEN_TTL_MS = 60 * 60 * 1000; // 1 hour
 
@@ -80,7 +94,7 @@ function sendWelcomeEmail(user) {
 
 router.post('/register', async (req, res) => {
   try {
-    const { name, email, phone, password, role = 'buyer', license_number, agency_name, skills, hourly_rate, location, terms_accepted } = req.body;
+    const { name, email, phone, password, role = 'buyer', license_number, agency_name, skills, location, terms_accepted } = req.body;
     const allowedRoles = ['buyer', 'agent', 'landlord', 'provider', 'host'];
     if (!name || !email || !password) {
       return res.status(400).json({ error: 'name, email and password are required' });
@@ -121,6 +135,8 @@ router.post('/register', async (req, res) => {
     if (phone && !isValidKenyanPhone(phone)) {
       return res.status(400).json({ error: 'Please enter a valid Kenyan phone number' });
     }
+    const providerPricing = role === 'provider' ? providerPricingFromBody(req.body) : null;
+    if (providerPricing?.error) return res.status(400).json({ error: providerPricing.error });
     const existing = await db('users').where({ email }).first();
     if (existing) return res.status(409).json({ error: 'Email already registered' });
 
@@ -153,9 +169,11 @@ router.post('/register', async (req, res) => {
           user_id: id,
           name,
           phone,
-          skills: JSON.stringify(Array.isArray(skills) ? skills : []),
+          skills: JSON.stringify(normalizeSkills(skills)),
           location: location || null,
-          hourly_rate: hourly_rate || 0,
+          hourly_rate: 0,
+          starting_price: providerPricing?.starting_price ?? null,
+          price_unit: providerPricing?.price_unit ?? null,
           bio: null,
           verified: false,
           available: true,
@@ -346,7 +364,7 @@ router.post('/google', async (req, res) => {
 
 router.post('/google/complete', async (req, res) => {
   try {
-    const { pending_token, name: nameInput, role, phone, license_number, agency_name, skills, hourly_rate, location, terms_accepted } = req.body;
+    const { pending_token, name: nameInput, role, phone, license_number, agency_name, skills, location, terms_accepted } = req.body;
     if (!pending_token) return res.status(400).json({ error: 'pending_token is required' });
 
     let pendingPayload;
@@ -376,6 +394,8 @@ router.post('/google/complete', async (req, res) => {
     if (phone && !isValidKenyanPhone(phone)) {
       return res.status(400).json({ error: 'Please enter a valid Kenyan phone number' });
     }
+    const providerPricing = role === 'provider' ? providerPricingFromBody(req.body) : null;
+    if (providerPricing?.error) return res.status(400).json({ error: providerPricing.error });
 
     // Re-check rather than trust the earlier verification alone -- someone
     // could sit on a 15-minute pending token while a different flow (or a
@@ -403,9 +423,11 @@ router.post('/google/complete', async (req, res) => {
           user_id: id,
           name,
           phone,
-          skills: JSON.stringify(Array.isArray(skills) ? skills : []),
+          skills: JSON.stringify(normalizeSkills(skills)),
           location: location || null,
-          hourly_rate: hourly_rate || 0,
+          hourly_rate: 0,
+          starting_price: providerPricing?.starting_price ?? null,
+          price_unit: providerPricing?.price_unit ?? null,
           bio: null,
           verified: false,
           available: true,
