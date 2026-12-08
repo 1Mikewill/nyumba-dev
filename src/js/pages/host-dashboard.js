@@ -23,7 +23,7 @@ import { pricingListingOptions } from '../listing-pickers.js';
 import { T, navigate, unlockBodyScroll, closePortalSidebar, loadNotifications, renderNotifList, showLoadError, balanceLoadFailed } from '../ui-primitives.js';
 import { DEFAULT_STAY_COMMISSION_RATE, STAY_GUEST_SERVICE_FEE_RATE, formatRatePct } from '../../../shared/commission-rates.js';
 import {
-  STAY_DEPOSIT_PERCENT_OPTIONS, DEFAULT_STAY_DEPOSIT_PERCENT, MIN_STAY_DEPOSIT_PERCENT, STAY_FULL_PAYMENT_WITHIN_DAYS,
+  STAY_DEPOSIT_PERCENT_OPTIONS, DEFAULT_STAY_DEPOSIT_PERCENT, MIN_STAY_DEPOSIT_PERCENT, STAY_BOOKING_FEE_SHARE_PERCENT,
 } from '../../../shared/stay-pricing.js';
 import { hostStayPaymentSummary, kes } from '../stay-payment-state.js';
 import { dealDates, dealOffer, videoPlatformLabel } from '../stay-deals.js';
@@ -287,12 +287,19 @@ export function renderHostDashboardPage() {
                 <div class="hd-dep-options" id="hd-dep-options" role="radiogroup" aria-label="Deposit to book">
                   ${STAY_DEPOSIT_PERCENT_OPTIONS.map(p => `<button type="button" class="hd-dep-opt" role="radio" aria-checked="false" data-pct="${p}" onclick="hdSetDepositPercent(${p})">${p === 100 ? 'Full payment' : p + '%'}</button>`).join('')}
                 </div>
+                <!-- Any other whole percentage, 0 to 100. -->
+                <div class="hd-dep-custom">
+                  <label for="hd-dep-custom-input">Or choose your own</label>
+                  <span class="hd-dep-custom-field"><input type="number" class="fi" id="hd-dep-custom-input" min="${MIN_STAY_DEPOSIT_PERCENT}" max="100" step="1" inputmode="numeric" placeholder="e.g. 40" onkeydown="if(event.key==='Enter'){event.preventDefault();hdSaveCustomDeposit();}"><span aria-hidden="true">%</span></span>
+                  <button type="button" class="btn bg" onclick="hdSaveCustomDeposit()">Save</button>
+                </div>
                 <div class="hd-dep-msg" id="hd-dep-msg" aria-live="polite"></div>
                 <div class="hd-advice">
                   <div class="hd-advice-title">Our advice</div>
                   <p>Keep <strong>full payment</strong> if most of your stays are one or two nights. A guest who doesn't turn up has already paid for the whole stay.</p>
                   <p>If guests usually stay a week or longer, <strong>30%</strong> works well. A smaller amount up front makes a long stay easier to book, and the balance is collected before or at check-in. If a guest doesn't turn up, the deposit is all you'll have been paid.</p>
-                  <p class="hd-advice-foot">Stays starting within ${STAY_FULL_PAYMENT_WITHIN_DAYS} days are always paid in full. OMARI's fees (your ${COMMISSION_PCT} commission and the guest's ${GUEST_FEE_PCT} service fee) come out of the deposit, so ${MIN_STAY_DEPOSIT_PERCENT}% is the lowest option. Changes apply to new bookings only.</p>
+                  <p><strong>0%</strong> makes booking easiest, but nothing reaches you until check-in: if a guest doesn't turn up, you're paid nothing for those nights.</p>
+                  <p class="hd-advice-foot">Your choice applies to every booking, however soon the stay starts. OMARI's fees (your ${COMMISSION_PCT} commission and the guest's ${GUEST_FEE_PCT} service fee, about ${STAY_BOOKING_FEE_SHARE_PERCENT}% of the total) are always paid when booking. So at 0%, or anything below about ${STAY_BOOKING_FEE_SHARE_PERCENT}%, guests pay just those fees to book. Changes apply to new bookings only.</p>
                 </div>
               </div>
               <div class="hd-card">
@@ -615,19 +622,43 @@ function hdAuthHeaders() {
   return headers;
 }
 
+// What a guest pays to book at this deposit, in words.
+export function depositChoiceText(pct) {
+  const n = Number(pct);
+  if (n >= 100) return 'Guests pay the full amount when they book.';
+  if (n < STAY_BOOKING_FEE_SHARE_PERCENT) {
+    return `Guests pay only OMARI's booking fee (about ${STAY_BOOKING_FEE_SHARE_PERCENT}% of the total) when they book. Everything you earn is due at check-in.`;
+  }
+  return `Guests pay ${n}% when they book and the rest by check-in.`;
+}
+
 function hdRenderDepositChoice(pct) {
+  let matched = false;
   document.querySelectorAll('#hd-dep-options .hd-dep-opt').forEach(btn => {
     const on = Number(btn.dataset.pct) === Number(pct);
+    if (on) matched = true;
     btn.classList.toggle('on', on);
     btn.setAttribute('aria-checked', on ? 'true' : 'false');
   });
+  // A percentage that isn't a quick pick shows in the box instead.
+  const custom = document.getElementById('hd-dep-custom-input');
+  if (custom) custom.value = matched ? '' : String(pct);
   const msg = document.getElementById('hd-dep-msg');
-  if (msg) {
-    msg.textContent = Number(pct) >= 100
-      ? 'Guests pay the full amount when they book.'
-      : `Guests pay ${pct}% when they book and the rest by check-in.`;
-  }
+  if (msg) msg.textContent = depositChoiceText(pct);
 }
+
+export function hdSaveCustomDeposit() {
+  const input = document.getElementById('hd-dep-custom-input');
+  const raw = input ? input.value.trim() : '';
+  const n = Number(raw);
+  if (raw === '' || !Number.isInteger(n) || n < MIN_STAY_DEPOSIT_PERCENT || n > 100) {
+    T(`Enter a whole number from ${MIN_STAY_DEPOSIT_PERCENT} to 100`);
+    if (input) input.focus();
+    return;
+  }
+  hdSetDepositPercent(n);
+}
+window.hdSaveCustomDeposit = hdSaveCustomDeposit;
 
 export async function loadAndRenderHostPayments() {
   hdRenderDepositChoice(DEFAULT_STAY_DEPOSIT_PERCENT);
@@ -668,7 +699,10 @@ export async function hdSetDepositPercent(pct) {
     const data = await res.json().catch(() => ({}));
     if (!res.ok) { T(data.error || 'Unable to save your deposit setting'); return; }
     hdRenderDepositChoice(data.deposit_percent);
-    T(Number(data.deposit_percent) >= 100 ? 'Guests now pay in full when they book' : `Guests now pay a ${data.deposit_percent}% deposit to book`);
+    const saved = Number(data.deposit_percent);
+    T(saved >= 100 ? 'Guests now pay in full when they book'
+      : saved < STAY_BOOKING_FEE_SHARE_PERCENT ? 'Guests now pay only OMARI\u2019s booking fee to book'
+      : `Guests now pay a ${saved}% deposit to book`);
   } catch (err) {
     console.error('Failed to save deposit setting:', err);
     T('Unable to reach the server — check your connection');

@@ -6,7 +6,7 @@ import {
   commissionRateByBooking, totalCommission, bookingHostGross, bookingCommission,
 } from '../commissionRates.js';
 import {
-  STAY_DEPOSIT_PERCENT_OPTIONS, MIN_STAY_DEPOSIT_PERCENT, STAY_FULL_PAYMENT_WITHIN_DAYS, isStayDepositPercent,
+  STAY_DEPOSIT_PERCENT_OPTIONS, MIN_STAY_DEPOSIT_PERCENT, STAY_BOOKING_FEE_SHARE_PERCENT, isStayDepositPercent,
   nairobiDateString,
 } from '../../shared/stay-pricing.js';
 import { hostDepositPercent, setHostDepositPercent } from '../stayPayments.js';
@@ -435,7 +435,6 @@ router.get('/booking-terms/:listing_id', async (req, res) => {
     res.json({
       deposit_percent: await hostDepositPercent(db, listing.agent_id),
       service_fee_rate: STAY_GUEST_SERVICE_FEE_RATE,
-      full_payment_within_days: STAY_FULL_PAYMENT_WITHIN_DAYS,
       deals: await dealsForListing(db, listing, today, addDays(today, 730)),
     });
   } catch (err) { reportError(err, { route: 'GET /api/stays/ext/booking-terms/:listing_id', userId: req.user?.id }); res.status(500).json({ error: err.message }); }
@@ -443,14 +442,15 @@ router.get('/booking-terms/:listing_id', async (req, res) => {
 
 // GET/PUT /api/stays/ext/host-dashboard/booking-settings — how much the
 // host's guests pay to book. Role-agnostic like the rest of the host
-// dashboard routes: a "host" is anyone with a stay listing. Only the fixed
-// options are accepted; changing the setting affects new bookings only.
+// dashboard routes: a "host" is anyone with a stay listing. Any whole
+// percentage from 0 to 100 is accepted (options are the dashboard's quick
+// picks); changing the setting affects new bookings only.
 function bookingSettingsBody(depositPercent) {
   return {
     deposit_percent: depositPercent,
     options: STAY_DEPOSIT_PERCENT_OPTIONS,
     min_deposit_percent: MIN_STAY_DEPOSIT_PERCENT,
-    full_payment_within_days: STAY_FULL_PAYMENT_WITHIN_DAYS,
+    booking_fee_share_percent: STAY_BOOKING_FEE_SHARE_PERCENT,
     commission_rate: DEFAULT_STAY_COMMISSION_RATE,
     service_fee_rate: STAY_GUEST_SERVICE_FEE_RATE,
   };
@@ -505,7 +505,7 @@ router.put('/host-dashboard/booking-settings', requireAuth, async (req, res) => 
   try {
     const value = req.body?.deposit_percent;
     if (!isStayDepositPercent(value)) {
-      return res.status(400).json({ error: `deposit_percent must be one of ${STAY_DEPOSIT_PERCENT_OPTIONS.join(', ')}` });
+      return res.status(400).json({ error: `Choose a deposit from ${MIN_STAY_DEPOSIT_PERCENT}% to 100%, in whole numbers.` });
     }
     await setHostDepositPercent(db, req.user.id, Number(value));
     res.json(bookingSettingsBody(Number(value)));

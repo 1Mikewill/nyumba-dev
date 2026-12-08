@@ -11,23 +11,30 @@
 // money it can't collect.
 import { DEFAULT_STAY_COMMISSION_RATE, STAY_GUEST_SERVICE_FEE_RATE } from './commission-rates.js';
 
-// What a host can ask a guest to pay when booking. 100 is the full amount up
-// front: the default, and the only behaviour before deposits existed.
-export const STAY_DEPOSIT_PERCENT_OPTIONS = [100, 50, 30, 20];
+// What a host can ask a guest to pay when booking: any whole percentage from
+// 0 to 100 (the owner opened it up from fixed 100/50/30/20 on 2026-12-07).
+// These are the quick picks the host dashboard shows; any other whole number
+// in range is just as valid. 100 is the full amount up front: the default.
+export const STAY_DEPOSIT_PERCENT_OPTIONS = [100, 50, 30, 20, 0];
 export const DEFAULT_STAY_DEPOSIT_PERCENT = 100;
+export const MIN_STAY_DEPOSIT_PERCENT = 0;
 
-// OMARI's fees come to about 7.7% of what the guest pays, and they are taken
-// from the deposit. 20% covers them with room to spare.
-export const MIN_STAY_DEPOSIT_PERCENT = 20;
+// OMARI's fees (the guest's service fee and the host's commission) are always
+// paid when booking, whatever the deposit: about this share of what the guest
+// pays, rounded up. A deposit below it (0% included) means the guest pays just
+// those fees to book, and everything that goes to the host is due at check-in.
+export const STAY_BOOKING_FEE_SHARE_PERCENT = Math.ceil(
+  ((DEFAULT_STAY_COMMISSION_RATE + STAY_GUEST_SERVICE_FEE_RATE) / (1 + STAY_GUEST_SERVICE_FEE_RATE)) * 100,
+);
 
-// A stay starting within this many days is paid in full, whatever the host's
-// deposit setting. There's no time between booking and arrival for a deposit
-// to do its job, and a last-minute no-show would leave the host holding only
-// the deposit.
-export const STAY_FULL_PAYMENT_WITHIN_DAYS = 7;
+// The host's deposit applies to every booking, however soon the stay starts
+// (there used to be a rule forcing full payment within 7 days of check-in;
+// the owner removed it on 2026-12-07 so a host's choice always applies).
 
 export function isStayDepositPercent(value) {
-  return value !== null && value !== '' && STAY_DEPOSIT_PERCENT_OPTIONS.includes(Number(value));
+  if (value === null || value === undefined || value === '' || typeof value === 'boolean') return false;
+  const n = Number(value);
+  return Number.isInteger(n) && n >= MIN_STAY_DEPOSIT_PERCENT && n <= 100;
 }
 
 // Today's date in Kenya as YYYY-MM-DD, whatever time zone the machine is in.
@@ -120,7 +127,6 @@ export function stayPriceBreakdown({
   commissionRate = DEFAULT_STAY_COMMISSION_RATE,
   serviceFeeRate = STAY_GUEST_SERVICE_FEE_RATE,
   depositPercent = DEFAULT_STAY_DEPOSIT_PERCENT,
-  daysUntilCheckIn = null,
 }) {
   // lodgingTotal is the nights' price after seasonal deals (stayLodging());
   // without it every night is at the full nightly rate.
@@ -133,16 +139,15 @@ export function stayPriceBreakdown({
   const total = money(subtotal + serviceFee);
   const platformFees = serviceFee + commission;
 
-  const requested = isStayDepositPercent(depositPercent) ? Number(depositPercent) : DEFAULT_STAY_DEPOSIT_PERCENT;
-  const shortNotice = requested < 100
-    && daysUntilCheckIn !== null && daysUntilCheckIn !== undefined
-    && Number(daysUntilCheckIn) < STAY_FULL_PAYMENT_WITHIN_DAYS;
-  const percent = shortNotice ? 100 : requested;
+  const percent = isStayDepositPercent(depositPercent) ? Number(depositPercent) : DEFAULT_STAY_DEPOSIT_PERCENT;
 
   // Whole shillings, rounded up, and never less than OMARI's fees.
-  let deposit = percent >= 100 ? total : Math.ceil((total * percent) / 100);
-  deposit = Math.min(total, Math.max(deposit, platformFees));
+  const asked = percent >= 100 ? total : Math.ceil((total * percent) / 100);
+  const deposit = Math.min(total, Math.max(asked, platformFees));
   const balance = money(total - deposit);
+  // The host asked for less than OMARI's fees (0% included): the guest pays
+  // just those fees now, and everything the host earns at check-in.
+  const feesOnly = balance > 0 && asked < platformFees;
 
   return {
     lodging,
@@ -157,6 +162,6 @@ export function stayPriceBreakdown({
     depositPercent: balance > 0 ? percent : 100,
     deposit,
     balance,
-    shortNotice,
+    feesOnly,
   };
 }

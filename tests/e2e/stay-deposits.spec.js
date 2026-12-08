@@ -57,7 +57,7 @@ test.describe('stay deposits', () => {
       await expect(page.locator('#hd-payments')).toHaveClass(/active/);
       await expect(page.locator('.hd-dep-opt[data-pct="100"]')).toHaveAttribute('aria-checked', 'true', { timeout: 10000 });
       await expect(page.locator('#hd-payments')).toContainText('Our advice');
-      await expect(page.locator('#hd-payments')).toContainText('20% is the lowest option');
+      await expect(page.locator('#hd-payments')).toContainText('guests pay just those fees to book');
       await expect(page.locator('#hd-bal-available')).toHaveText('KES 0');
 
       await page.locator('.hd-dep-opt[data-pct="30"]').click();
@@ -94,14 +94,42 @@ test.describe('stay deposits', () => {
       await expect(guestPage.locator('#bks-tot-label')).toHaveText('Total');
       await expect(guestPage.locator('#bks-submit-btn')).toHaveText('Pay KES 4,992 Deposit with M-Pesa');
 
-      // A stay starting this week is paid in full.
-      await guestPage.fill('#bks-in', ymdPlus(2));
-      await guestPage.fill('#bks-out', ymdPlus(5));
-      await expect(guestPage.locator('#bks-dep-box')).toBeHidden();
-      await expect(guestPage.locator('#bks-short-note')).toHaveText('Stays starting within 7 days are paid in full when you book.');
-      await expect(guestPage.locator('#bks-tot-label')).toHaveText('Total Due');
-      await expect(guestPage.locator('#bks-submit-btn')).toHaveText('Pay with M-Pesa');
+      // A stay starting today still takes the host's deposit (the old rule
+      // forcing full payment within 7 days of check-in is gone).
+      await guestPage.fill('#bks-in', ymdPlus(0));
+      await guestPage.fill('#bks-out', ymdPlus(3));
+      await expect(guestPage.locator('#bks-dep-box')).toBeVisible();
+      await expect(guestPage.locator('#bks-dep-label')).toHaveText('Pay now (30% deposit)');
+      await expect(guestPage.locator('#bks-submit-btn')).toHaveText('Pay KES 4,992 Deposit with M-Pesa');
+
+      // The host goes to 0%: the guest pays just OMARI's booking fee now.
+      await page.locator('.hd-dep-opt[data-pct="0"]').click();
+      await expect(page.locator('#hd-dep-msg')).toHaveText('Guests pay only OMARI\'s booking fee (about 8% of the total) when they book. Everything you earn is due at check-in.');
+      await expect.poll(async () => (await db('host_booking_settings').where({ host_id: ctx.host.user.id }).first())?.deposit_percent).toBe(0);
+      await guestPage.locator('#m-book-stay .mx').first().click();
+      await guestPage.evaluate(id => window.OS_stay(id), ctx.listingId);
+      await guestPage.fill('#bks-in', ymdPlus(30));
+      await guestPage.fill('#bks-out', ymdPlus(33));
+      await expect(guestPage.locator('#bks-dep-label')).toHaveText('Pay now (booking fee)', { timeout: 10000 });
+      await expect(guestPage.locator('#bks-dep')).toHaveText('KES 1,280');
+      await expect(guestPage.locator('#bks-bal')).toHaveText('KES 15,360');
+      await expect(guestPage.locator('#bks-submit-btn')).toHaveText('Pay KES 1,280 Booking Fee with M-Pesa');
       await guestPage.close();
+
+      // Any other whole percentage, typed in.
+      await page.fill('#hd-dep-custom-input', '40');
+      await page.locator('#hd-payments .hd-dep-custom button:has-text("Save")').click();
+      await expect(page.locator('#hd-dep-msg')).toHaveText('Guests pay 40% when they book and the rest by check-in.');
+      await expect.poll(async () => (await db('host_booking_settings').where({ host_id: ctx.host.user.id }).first())?.deposit_percent).toBe(40);
+      await expect(page.locator('#hd-dep-options .hd-dep-opt.on')).toHaveCount(0);
+      await page.fill('#hd-dep-custom-input', '120');
+      await page.locator('#hd-payments .hd-dep-custom button:has-text("Save")').click();
+      await expect(page.locator('#toast')).toHaveText('Enter a whole number from 0 to 100');
+      // It sticks across a reload, shown in the box.
+      await page.reload();
+      await expect(page.locator('#host-dashboard')).toHaveClass(/act/, { timeout: 10000 });
+      await openHostView(page, 'Finance', 'Payments & Deposits');
+      await expect(page.locator('#hd-dep-custom-input')).toHaveValue('40', { timeout: 10000 });
     } finally {
       await cleanup(db, ctx);
       await db.destroy();
