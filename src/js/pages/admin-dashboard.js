@@ -746,6 +746,7 @@ export function renderAdminDashboardPage() {
           <button class="btn bp" onclick="opsCreateItem()">Add</button>
         </div>
 
+        <input id="ops-search" class="ops-input ops-search" type="search" placeholder="Search by title or WI number" aria-label="Search work items" oninput="opsSearch(this.value)" />
         <div id="ops-filters" class="ops-filters"></div>
         <div id="ops-board" class="ops-board">Loading…</div>
 
