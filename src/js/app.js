@@ -1,4 +1,5 @@
 /* global google */
+import { opsColumnsHtml, opsNotesHtml } from './ops-board.js';
 import { avatarHtml, photoTileHtml } from './rendering.js';
 import './account-panel.js'; // exposes window.openAccountPanel and saveAccountProfile for the dashboard avatars
 import './search.js'; // exposes window.doSearch/window.runGlobalSearch for the hero search bar
@@ -5191,6 +5192,9 @@ var _opsJoined = false;
 var _opsView = 'board'; // 'board' | 'map'
 var _opsLastItems = [];
 var _opsLastZones = [];
+var _opsQuery = '';
+var _opsShowDone = false;
+var _opsNotes = new Map(); // open cards: item id -> notes markup
 
 function opsEsc(s) {
   return String(s == null ? '' : s).replace(/[&<>"']/g, function(c) {
@@ -5236,19 +5240,13 @@ async function renderOps() {
     return;
   }
 
-  board.innerHTML = OPS_STATUSES.map(function(col) {
-    var colItems = items.filter(function(it) { return it.status === col.id; });
-    var cards = colItems.length ? colItems.map(opsCardHtml).join('') : '<div class="ops-empty">Nothing here</div>';
-    return '<div class="ops-col">'
-      + '<div class="ops-col-head"><span>' + col.label + '</span><span class="ops-col-count">' + colItems.length + '</span></div>'
-      + cards
-      + '</div>';
-  }).join('');
-
   // Cache the last fetch so switching to the Map view (or a live socket
   // re-render while already on it) doesn't need a second round trip.
   _opsLastItems = items;
   _opsLastZones = zones;
+  opsRenderBoard();
+  // A live update may have added notes to an open card.
+  _opsNotes.forEach(function(_notes, id) { opsLoadNotes(id); });
   opsSyncViewUI();
   if (_opsView === 'map') renderOpsMap(items, zones);
 }
@@ -5365,19 +5363,38 @@ function opsCloseBotPopover() {
 }
 window.opsCloseBotPopover = opsCloseBotPopover;
 
-function opsCardHtml(it) {
-  var opts = OPS_STATUSES.map(function(s) {
-    return '<option value="' + s.id + '"' + (s.id === it.status ? ' selected' : '') + '>' + s.label + '</option>';
-  }).join('');
-  return '<div class="ops-card">'
-    + '<div class="ops-card-zone">' + opsEsc(it.zone_name) + '</div>'
-    + '<div class="ops-card-title">' + opsEsc(it.title) + '</div>'
-    + '<div class="ops-card-meta">'
-      + '<span class="ops-card-kind">' + opsEsc(it.kind) + '</span>'
-      + '<span>' + (it.owner ? opsEsc(it.owner) : '—') + '</span>'
-    + '</div>'
-    + '<select onchange="opsUpdateStatus(' + it.id + ', this.value)">' + opts + '</select>'
-  + '</div>';
+function opsRenderBoard() {
+  var board = document.getElementById('ops-board');
+  if (board) board.innerHTML = opsColumnsHtml(_opsLastItems, OPS_STATUSES, { query: _opsQuery, showDone: _opsShowDone, notesById: _opsNotes });
+}
+
+function opsSearch(value) { _opsQuery = value; opsRenderBoard(); }
+window.opsSearch = opsSearch;
+
+function opsToggleDone() { _opsShowDone = !_opsShowDone; opsRenderBoard(); }
+window.opsToggleDone = opsToggleDone;
+
+function opsToggleNotes(id) {
+  if (_opsNotes.has(id)) { _opsNotes.delete(id); opsRenderBoard(); return; }
+  _opsNotes.set(id, '<div class="ops-note">Loading…</div>');
+  opsRenderBoard();
+  opsLoadNotes(id);
+}
+window.opsToggleNotes = opsToggleNotes;
+
+async function opsLoadNotes(id) {
+  var html;
+  try {
+    var res = await fetch('/api/ops/work-items/' + id + '/events', { headers: { Authorization: 'Bearer ' + localStorage.getItem('omari_token') } });
+    if (!res.ok) throw new Error('Notes request failed (' + res.status + ')');
+    html = opsNotesHtml((await res.json()).events);
+  } catch (err) {
+    console.error('Failed to load work item notes:', err);
+    html = '<div class="ops-note">Couldn’t load the notes. Close and open them to try again.</div>';
+  }
+  if (!_opsNotes.has(id)) return; // closed while loading
+  _opsNotes.set(id, html);
+  opsRenderBoard();
 }
 
 function opsRenderFormZoneOptions(zones) {
