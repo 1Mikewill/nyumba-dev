@@ -6,6 +6,7 @@
 import { escapeHtml } from './rendering.js';
 import { showLoadError } from './ui-primitives.js';
 import { adAuthHeaders, adminIsAuthError, adminShowAuthRequired, renderAdminListSummary, renderAdminTable } from './admin-ui.js';
+import { refreshAdminCounts } from './admin-counts.js';
 
 let ADMIN_VERIFICATIONS = [];
 let ADMIN_VERIFICATIONS_TOTAL = 0;
@@ -33,8 +34,7 @@ export async function loadAdminVerifications(status) {
     return;
   }
   renderAdminVerifications();
-  const badge = document.getElementById('ad-verification-pending-count');
-  if (badge && ADMIN_VERIFICATION_STATUS_FILTER === 'pending') badge.textContent = ADMIN_VERIFICATIONS_TOTAL;
+  refreshAdminCounts();
 }
 export function adminVerificationsPage(direction) { ADMIN_VERIFICATIONS_OFFSET = Math.max(0, ADMIN_VERIFICATIONS_OFFSET + direction * ADMIN_VERIFICATIONS_LIMIT); loadAdminVerifications(); }
 

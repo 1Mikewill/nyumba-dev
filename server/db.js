@@ -935,6 +935,12 @@ export async function initExtendedDB() {
     t.decimal('direct_booking_rate', 5, 3).defaultTo(DEFAULT_STAY_COMMISSION_RATE);
     t.timestamps(true, true);
   });
+  // Direct booking links used to be built on omari.co.ke, a domain OMARI
+  // doesn't own. Repoint any stored ones at the real site (shared/site.js);
+  // a no-op once they've all been rewritten.
+  await db('stays_listings')
+    .where('direct_booking_link', 'like', 'omari.co.ke/%')
+    .update({ direct_booking_link: db.raw("'https://omariplatform.co.ke/' || substr(direct_booking_link, 13)") });
 
   // A host's seasonal deals (shared/stay-pricing.js): a named discount for
   // every night between starts_on and ends_on, inclusive -- a percentage off

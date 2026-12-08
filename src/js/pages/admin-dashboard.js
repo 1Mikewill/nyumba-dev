@@ -16,6 +16,7 @@
 
 import { navigate, unlockBodyScroll, closePortalSidebar } from '../ui-primitives.js';
 import { loadAdminAvatarReports } from '../admin-avatars.js';
+import { startAdminCounts } from '../admin-counts.js';
 import { avatarHtml } from '../rendering.js';
 import { statCard, fmtKES, renderTrendChart, renderListingsByCountyChart, adminChartTooltipShow, adminChartTooltipTouch, adminChartTooltipHide, adminTrendCrosshair, adAuthHeaders } from '../admin-ui.js';
 
@@ -39,9 +40,9 @@ import { loadAdminUsers, adminUsersSearch, adminUsersFilterRole, adminUsersFilte
 // ── Overview ─────────────────────────────────────────────────────────────
 // Small enough (one fetch, one render, no queue/tab/mutate actions) that it
 // stays here rather than becoming a 13th single-purpose module.
-async function loadAdminOverview() {
+async function loadAdminOverview({ quiet = false } = {}) {
   const el = document.getElementById('ad-overview');
-  if (el) el.innerHTML = '<div style="text-align:center;padding:40px;color:var(--stone);">Loading…</div>';
+  if (el && !quiet) el.innerHTML = '<div style="text-align:center;padding:40px;color:var(--stone);">Loading…</div>';
   try {
     const res = await fetch('/api/admin/overview', { headers: adAuthHeaders() });
     if (res.status === 401 || res.status === 403) {
@@ -52,7 +53,7 @@ async function loadAdminOverview() {
     renderAdminOverview(await res.json());
   } catch (err) {
     console.error('Failed to load admin overview:', err);
-    if (el) el.innerHTML = '<div style="text-align:center;padding:40px;color:var(--stone);">Unable to load overview — check your connection.</div>';
+    if (el && !quiet) el.innerHTML = '<div style="text-align:center;padding:40px;color:var(--stone);">Unable to load overview — check your connection.</div>';
   }
 }
 
@@ -88,6 +89,14 @@ function renderAdminOverview(o) {
     ${renderTrendChart(o.bookingsTrend || [], { title: 'Bookings, last 30 days', unitLabel: 'booking' })}
     ${renderListingsByCountyChart(o.listingsByCounty || { data: [], total: 0 })}
   </div>`;
+}
+
+// Keeps the sidebar numbers (and the Overview cards, while they're showing)
+// current while the dashboard is open. Called on every visit (router.js).
+export function startAdminLiveCounts() {
+  startAdminCounts(() => {
+    if (document.getElementById('ad-section-overview')?.classList.contains('active')) loadAdminOverview({ quiet: true });
+  });
 }
 
 // Same dispatch shape as ldpNav()/pdNav() (see app.js / provider-dashboard.js),
@@ -270,22 +279,23 @@ export function renderAdminDashboardPage() {
           </div>
 
           <div class="ldp-nav-group collapsed">
-            <div class="ldp-nav-label" onclick="toggleNavGroup(this)">Moderation <span class="ldp-nav-chevron">▾</span></div>
+            <div class="ldp-nav-label" onclick="toggleNavGroup(this)">Moderation <span class="ldp-badge ad-group-total" id="ad-moderation-total" style="display:none;">0</span><span class="ldp-nav-chevron">▾</span></div>
             <div class="ldp-nav-group-items">
               <div class="ldp-nav-item" onclick="adminSetSection('listings', this)">
                 <span class="ldp-nav-icon">🏘</span> Listings
+                <span class="ldp-badge" id="ad-listing-pending-count" style="display:none;">0</span>
               </div>
               <div class="ldp-nav-item" onclick="adminSetSection('properties', this)">
                 <span class="ldp-nav-icon">🏢</span> Buildings
-                <span class="ldp-badge" id="ad-property-pending-count">0</span>
+                <span class="ldp-badge" id="ad-property-pending-count" style="display:none;">0</span>
               </div>
               <div class="ldp-nav-item" onclick="adminSetSection('avatars', this)">
                 <span class="ldp-nav-icon">📷</span> Profile Photos
-                <span class="ldp-badge" id="ad-avatar-report-count">0</span>
+                <span class="ldp-badge" id="ad-avatar-report-count" style="display:none;">0</span>
               </div>
               <div class="ldp-nav-item" onclick="adminSetSection('licences', this)">
                 <span class="ldp-nav-icon">🎖</span> Agent Licences
-                <span class="ldp-badge" id="ad-licence-pending-count">0</span>
+                <span class="ldp-badge" id="ad-licence-pending-count" style="display:none;">0</span>
               </div>
               <div class="ldp-nav-item" onclick="adminSetSection('inspections', this)">
                 <span class="ldp-nav-icon">🔍</span> Inspection Requests
@@ -293,17 +303,17 @@ export function renderAdminDashboardPage() {
               </div>
               <div class="ldp-nav-item" onclick="adminSetSection('verifications', this)">
                 <span class="ldp-nav-icon">✅</span> Listing Verifications
-                <span class="ldp-badge" id="ad-verification-pending-count">0</span>
+                <span class="ldp-badge" id="ad-verification-pending-count" style="display:none;">0</span>
               </div>
               <div class="ldp-nav-item" onclick="adminSetSection('providers', this)">
                 <span class="ldp-nav-icon">🔧</span> Service Providers
-                <span class="ldp-badge" id="ad-provider-verification-pending-count">0</span>
+                <span class="ldp-badge" id="ad-provider-verification-pending-count" style="display:none;">0</span>
               </div>
             </div>
           </div>
 
           <div class="ldp-nav-group collapsed">
-            <div class="ldp-nav-label" onclick="toggleNavGroup(this)">Finance <span class="ldp-nav-chevron">▾</span></div>
+            <div class="ldp-nav-label" onclick="toggleNavGroup(this)">Finance <span class="ldp-badge ad-group-total" id="ad-finance-total" style="display:none;">0</span><span class="ldp-nav-chevron">▾</span></div>
             <div class="ldp-nav-group-items">
               <div class="ldp-nav-item" onclick="adminSetSection('bookings', this)">
                 <span class="ldp-nav-icon">📅</span> Bookings
@@ -313,17 +323,18 @@ export function renderAdminDashboardPage() {
               </div>
               <div class="ldp-nav-item" onclick="adminSetSection('commissions', this)">
                 <span class="ldp-nav-icon">💰</span> Commissions
-                <span class="ldp-badge" id="ad-commission-pending-count">0</span>
+                <span class="ldp-badge" id="ad-commission-pending-count" style="display:none;">0</span>
               </div>
               <div class="ldp-nav-item" onclick="adminSetSection('payouts', this)">
                 <span class="ldp-nav-icon">↗</span> Payouts
-                <span class="ldp-badge" id="ad-payout-pending-count">0</span>
+                <span class="ldp-badge" id="ad-payout-pending-count" style="display:none;">0</span>
               </div>
               <div class="ldp-nav-item" onclick="adminSetSection('ledger', this)">
                 <span class="ldp-nav-icon">📊</span> Ledger
               </div>
               <div class="ldp-nav-item" onclick="adminSetSection('paybill', this)">
                 <span class="ldp-nav-icon">💸</span> Landlord Paybill
+                <span class="ldp-badge" id="ad-paybill-pending-count" style="display:none;">0</span>
               </div>
             </div>
           </div>

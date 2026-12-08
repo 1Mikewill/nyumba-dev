@@ -2,6 +2,7 @@
 
 import { escapeHtml, safeAssetUrl } from './rendering.js';
 import { adAuthHeaders, adminIsAuthError, adminShowAuthRequired, renderAdminListSummary, renderAdminTable } from './admin-ui.js';
+import { refreshAdminCounts } from './admin-counts.js';
 
 let ADMIN_PROPERTIES = [];
 let ADMIN_PROPERTIES_TOTAL = 0;
@@ -54,6 +55,7 @@ export async function loadAdminProperties(status) {
   }
   renderAdminProperties();
   updatePendingCount();
+  refreshAdminCounts();
 }
 
 function updatePendingCount() {

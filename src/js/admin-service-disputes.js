@@ -7,6 +7,7 @@
 import { escapeHtml } from './rendering.js';
 import { showLoadError } from './ui-primitives.js';
 import { adAuthHeaders, adminIsAuthError, adminShowAuthRequired, renderAdminListSummary, renderAdminTable } from './admin-ui.js';
+import { refreshAdminCounts } from './admin-counts.js';
 
 let ADMIN_SERVICE_DISPUTES = [];
 let ADMIN_SERVICE_DISPUTES_TOTAL = 0;
@@ -34,8 +35,7 @@ export async function loadAdminServiceDisputes(status) {
     return;
   }
   renderAdminServiceDisputes();
-  const badge = document.getElementById('ad-service-disputes-pending-count');
-  if (badge && ADMIN_SERVICE_DISPUTES_STATUS_FILTER === 'pending') badge.textContent = ADMIN_SERVICE_DISPUTES_TOTAL;
+  refreshAdminCounts();
 }
 export function adminServiceDisputesPage(direction) { ADMIN_SERVICE_DISPUTES_OFFSET = Math.max(0, ADMIN_SERVICE_DISPUTES_OFFSET + direction * ADMIN_SERVICE_DISPUTES_LIMIT); loadAdminServiceDisputes(); }
 
