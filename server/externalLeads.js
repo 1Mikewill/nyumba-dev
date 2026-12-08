@@ -12,6 +12,7 @@
 import { normalizeKenyanPhone } from './phone.js';
 import { notifyUser } from './notify.js';
 import { leadSourceLabel } from '../shared/lead-sources.js';
+import { queueLeadStageEvent } from './capi.js';
 
 function phoneVariants(raw) {
   const out = new Set();
@@ -76,6 +77,9 @@ export async function createExternalLead(conn, {
     notes,
     ...values,
   }).returning('id');
+
+  // The first stage Meta's lead optimisation wants reported (server/capi.js).
+  await queueLeadStageEvent(conn, id, 'new_inquiry');
 
   if (notify) {
     const sendPush = await notifyUser(conn, {

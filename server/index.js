@@ -52,6 +52,7 @@ import facilitiesRoutes from './routes/facilities.js';
 import metaRoutes from './routes/meta.js';
 import whatsappRoutes from './routes/whatsapp.js';
 import { retryFailedMetaEvents } from './metaLeads.js';
+import { processCapiQueue } from './capi.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app  = express();
@@ -324,6 +325,10 @@ async function start() {
   setInterval(() => {
     retryFailedMetaEvents(db).catch(err => console.error('retryFailedMetaEvents sweep failed:', err.message));
   }, 5 * 60 * 1000);
+  // CRM progress reported back to Meta (off unless META_CAPI_* is set).
+  setInterval(() => {
+    processCapiQueue(db).catch(err => console.error('processCapiQueue sweep failed:', err.message));
+  }, 60 * 1000);
 }
 
 // Only auto-start (bind a port, run migrations) when this file is the actual
