@@ -42,3 +42,19 @@ export function leadOriginText(lead) {
   if (!parts.length && lead.ad_id) parts.push(`ad ${lead.ad_id}`);
   return parts.length ? `${label}: ${parts.join(', ')}` : label;
 }
+
+// WhatsApp links from a listing to its agent pre-fill this reference, so when
+// the agent's number is connected to OMARI the chat is matched to the
+// listing (server/whatsappLeads.js reads it back with LISTING_REF_PATTERN).
+export const LISTING_REF_PATTERN = /OMARI listing #(\d{1,10})/i;
+
+export function listingWhatsAppText(listing) {
+  const title = listing && listing.title ? `"${String(listing.title).trim()}"` : 'your listing';
+  const id = listing && listing.id != null ? ` (OMARI listing #${listing.id})` : '';
+  return `Hi, I'm interested in ${title} on OMARI${id}. Is it still available?`;
+}
+
+export function listingIdFromWhatsAppText(text) {
+  const m = LISTING_REF_PATTERN.exec(String(text || ''));
+  return m ? Number(m[1]) : null;
+}

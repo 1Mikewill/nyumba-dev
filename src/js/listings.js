@@ -86,6 +86,7 @@ import {
   getPropertyCache, renderPropertyCard, renderBuildingCard, applyCurrency, openLandEnquiry, openShare,
 } from './ui-primitives.js';
 import { escapeHtml, safeAssetUrl, safeInteger, avatarHtml } from './rendering.js';
+import { listingWhatsAppText } from '../../shared/lead-sources.js';
 import { OS_stay, ORent, OBuy } from './booking-payment.js';
 import { dealDisplay, videoPlatformLabel } from './stay-deals.js';
 import { facilityListHtml } from './facility-photos.js';
@@ -176,7 +177,7 @@ export function showRealListingQuickView(id){
     agentEl.innerHTML = '<div style="width:36px;height:36px;border-radius:50%;background:var(--dark);color:var(--gold);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px;flex-shrink:0;overflow:hidden;">'+avatarHtml(row.agent_name, row.agent_avatar_url)+'</div>'
       +'<div style="flex:1;min-width:0;"><div style="font-weight:600;font-size:13px;">'+escapeHtml(row.agent_name)+(row.verification_tier==='verified'?' <span style="color:#2A9D8F;">✓</span>':'')+'</div><div style="font-size:11.5px;color:var(--stone);">'+(row.type === 'stay' ? 'Stay Host' : 'Listing Agent')+'</div></div>'
       +(agentId !== null ? '<button class="btn bg" onclick="startListingConversation('+safeInteger(row.id)+')">'+(row.type === 'stay' ? 'Message Host' : 'Message')+'</button>' : '')
-      +(waDigits ? '<a class="wa-btn" href="https://wa.me/'+waDigits+'" target="_blank" rel="noopener">WhatsApp</a>' : '');
+      +(waDigits ? '<a class="wa-btn" href="https://wa.me/'+waDigits+'?text='+encodeURIComponent(listingWhatsAppText(row))+'" target="_blank" rel="noopener">WhatsApp</a>' : '');
   } else {
     agentEl.innerHTML = '';
   }

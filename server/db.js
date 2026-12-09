@@ -1673,6 +1673,64 @@ export async function initExtendedDB() {
     t.index(['status']);
   });
 
+  // ── WhatsApp chats into the CRM (server/whatsappLeads.js). An agent's
+  // WhatsApp Business number, connected with Coexistence so they keep using
+  // the app on their phone. The business token is encrypted
+  // (server/metaTokens.js) and wiped on disconnect.
+  if (!await has('agent_whatsapp_connections')) await db.schema.createTable('agent_whatsapp_connections', t => {
+    t.increments('id');
+    t.integer('agent_id').notNullable().references('id').inTable('users').onDelete('CASCADE');
+    t.string('waba_id').notNullable();
+    t.string('phone_number_id').notNullable();
+    t.string('display_phone');
+    t.string('verified_name');
+    t.text('encrypted_token');
+    t.string('status').notNullable().defaultTo('active'); // active | disconnected | error
+    t.string('last_error');
+    // Off until the agent turns it on: outside the free window after an ad
+    // click, Meta charges the agent for every automated reply.
+    t.boolean('auto_reply').notNullable().defaultTo(false);
+    t.timestamp('connected_at').defaultTo(db.fn.now());
+    t.timestamps(true, true);
+    t.index(['phone_number_id', 'status']);
+  });
+
+  // One row per person chatting with an agent: their lead, when they last
+  // wrote (WhatsApp only allows free-form replies within 24 hours of that),
+  // and how far the auto-reply's questions have got.
+  if (!await has('whatsapp_threads')) await db.schema.createTable('whatsapp_threads', t => {
+    t.increments('id');
+    t.integer('agent_id').notNullable().references('id').inTable('users').onDelete('CASCADE');
+    t.integer('lead_id');
+    t.string('customer_wa_id').notNullable();
+    t.timestamp('last_inbound_at');
+    t.string('qualifier_step'); // null | budget | area | move_in | done
+    t.timestamps(true, true);
+    t.unique(['agent_id', 'customer_wa_id']);
+  });
+
+  // Every message in or out, shown in the lead detail.
+  if (!await has('whatsapp_messages')) await db.schema.createTable('whatsapp_messages', t => {
+    t.increments('id');
+    t.integer('agent_id').notNullable();
+    t.integer('lead_id');
+    t.integer('connection_id');
+    t.string('direction').notNullable(); // in | out
+    t.string('wa_message_id').notNullable().unique();
+    t.string('msg_type');
+    t.text('body');
+    t.boolean('auto').notNullable().defaultTo(false);
+    t.string('error', 300);
+    t.timestamp('sent_at').defaultTo(db.fn.now());
+    t.timestamps(true, true);
+    t.index(['lead_id']);
+  });
+
+  if (await has('leads')) {
+    if (!await db.schema.hasColumn('leads', 'move_in')) await db.schema.alterTable('leads', t => t.string('move_in'));
+    if (!await db.schema.hasColumn('leads', 'auto_qualified_at')) await db.schema.alterTable('leads', t => t.timestamp('auto_qualified_at'));
+  }
+
   console.log('✅ Extended database tables ready');
 }
 

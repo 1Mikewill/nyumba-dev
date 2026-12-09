@@ -26,6 +26,7 @@ export function leadOriginHtml(lead) {
 }
 
 let META_STATUS = null;
+let WA_STATUS = null;
 
 async function fetchJson(url, opts = {}) {
   const res = await fetch(url, { headers: crmAuthHeaders(), ...opts });
@@ -38,11 +39,12 @@ export async function loadLeadSources() {
   const box = document.getElementById('lead-sources-body');
   if (!box) return;
   box.innerHTML = '<div style="font-size:13px;color:var(--stone);padding:12px 0;">Loading your connected accounts…</div>';
-  let r;
-  try { r = await fetchJson('/api/meta/status'); } catch { r = { ok: false }; }
-  if (!r.ok) { showLoadError(box, 'your connected accounts', loadLeadSources); return; }
+  let r, w;
+  try { [r, w] = await Promise.all([fetchJson('/api/meta/status'), fetchJson('/api/whatsapp/status')]); } catch { r = { ok: false }; }
+  if (!r.ok || !w?.ok) { showLoadError(box, 'your connected accounts', loadLeadSources); return; }
   META_STATUS = r.data;
-  box.innerHTML = facebookCardHtml(r.data) + '<div id="lead-forms-box"></div>';
+  WA_STATUS = w.data;
+  box.innerHTML = whatsappCardHtml(w.data) + facebookCardHtml(r.data) + '<div id="lead-forms-box"></div>';
   if ((r.data.connections || []).some(c => c.status === 'active')) loadLeadForms();
 }
 
@@ -173,3 +175,156 @@ export function handleMetaReturn() {
 }
 
 export function metaStatusSnapshot() { return META_STATUS; }
+
+// ── WhatsApp (phase 2) ─────────────────────────────────────────────────────
+function whatsappCardHtml(status) {
+  const c = status.connection;
+  let body;
+  if (c && c.status === 'active') {
+    body = `
+      <div class="lead-src-row">
+        <div style="flex:1;min-width:0;">
+          <div style="font-weight:600;font-size:13px;">${escapeHtml(c.display_phone || 'Your WhatsApp number')}${c.verified_name ? ' · ' + escapeHtml(c.verified_name) : ''}</div>
+          <div style="font-size:12px;color:var(--stone);">Keep chatting from the WhatsApp Business app on your phone. OMARI files each new chat as a lead.</div>
+        </div>
+        <span class="lead-src-state on">Connected</span>
+        <button type="button" class="btn bg" style="font-size:12px;padding:6px 10px;" onclick="whatsappDisconnect()">Disconnect</button>
+      </div>
+      <div class="lead-src-row">
+        <label for="wa-auto-reply" style="flex:1;font-size:13px;">
+          <span style="font-weight:600;">Auto-reply to new chats</span><br>
+          <span style="font-size:12px;color:var(--stone);">Asks budget, area and when they want to move, with tap buttons, and saves the answers to the lead. Off until you turn it on: replies are free for a while after someone taps your WhatsApp ad, but Meta charges your WhatsApp account for each reply outside that window.</span>
+        </label>
+        <input type="checkbox" id="wa-auto-reply" ${c.auto_reply ? 'checked' : ''} onchange="whatsappToggleAutoReply(this)" style="width:22px;height:22px;">
+      </div>`;
+  } else if (c) {
+    body = `<div class="lead-src-note" role="alert">${escapeHtml(c.last_error || 'Your WhatsApp connection needs reconnecting.')}</div>`;
+  } else {
+    body = '<div style="font-size:12.5px;color:var(--stone);margin-bottom:10px;">No number connected yet. You’ll need the WhatsApp Business app on your phone (free), not personal WhatsApp.</div>';
+  }
+  const action = !status.configured
+    ? `<div class="lead-src-note" role="status">Connecting WhatsApp isn’t switched on for OMARI yet. Once it is, this button will work.</div>
+       <button type="button" class="btn bp" disabled aria-disabled="true">Connect WhatsApp</button>`
+    : (c && c.status === 'active' ? '' : '<button type="button" class="btn bp" id="wa-connect-btn" onclick="whatsappConnect()">Connect WhatsApp</button>');
+  return `
+    <div class="lead-src-card">
+      <div style="display:flex;align-items:center;gap:12px;margin-bottom:10px;">
+        <span aria-hidden="true" class="lead-src-icon" style="background:#E1F0E6;color:#1E6B3E;">WA</span>
+        <div style="flex:1;">
+          <div style="font-weight:700;font-size:14px;">WhatsApp Business</div>
+          <div style="font-size:12.5px;color:var(--stone);">Chats from your Click-to-WhatsApp ads and OMARI listing links arrive as leads, matched to the listing.</div>
+        </div>
+      </div>
+      ${body}
+      ${action ? `<div style="display:flex;flex-direction:column;gap:8px;align-items:flex-start;margin-top:10px;">${action}</div>` : ''}
+      <div style="font-size:11.5px;color:var(--stone);margin-top:10px;">${Number(status.whatsapp_leads) || 0} leads have arrived from WhatsApp so far.</div>
+    </div>`;
+}
+
+// Facebook's JS SDK, loaded only when an agent actually connects.
+let fbSdkPromise = null;
+function loadFacebookSdk(appId, version) {
+  if (window.FB) return Promise.resolve(window.FB);
+  if (fbSdkPromise) return fbSdkPromise;
+  fbSdkPromise = new Promise((resolve, reject) => {
+    window.fbAsyncInit = () => {
+      window.FB.init({ appId, autoLogAppEvents: true, xfbml: false, version });
+      resolve(window.FB);
+    };
+    const s = document.createElement('script');
+    s.src = 'https://connect.facebook.net/en_US/sdk.js';
+    s.async = true; s.defer = true; s.crossOrigin = 'anonymous';
+    s.onerror = () => { fbSdkPromise = null; reject(new Error('sdk')); };
+    document.head.appendChild(s);
+  });
+  return fbSdkPromise;
+}
+
+// Embedded Signup with Coexistence: the agent keeps their WhatsApp Business
+// app; Facebook's popup reports the account ids by postMessage and hands back
+// a code OMARI's server swaps for a token.
+export async function whatsappConnect() {
+  const st = WA_STATUS;
+  const btn = document.getElementById('wa-connect-btn');
+  const reset = () => { if (btn) { btn.disabled = false; btn.textContent = 'Connect WhatsApp'; } };
+  if (!st || !st.configured || !st.config_id) { T('Connecting WhatsApp isn’t switched on for OMARI yet.'); return; }
+  if (btn) { btn.disabled = true; btn.textContent = 'Opening WhatsApp signup…'; }
+  let FB;
+  try { FB = await loadFacebookSdk(st.app_id, st.graph_version); }
+  catch { T('Couldn’t load Facebook’s signup. Check your connection, or turn off any blocker for facebook.com, and try again.'); reset(); return; }
+
+  const session = {};
+  const onMessage = event => {
+    if (!/(^|\.)facebook\.com$/.test(new URL(event.origin).hostname)) return;
+    let data = event.data;
+    try { if (typeof data === 'string') data = JSON.parse(data); } catch { return; }
+    if (!data || data.type !== 'WA_EMBEDDED_SIGNUP') return;
+    if (String(data.event).startsWith('FINISH')) Object.assign(session, data.data || {});
+    if (data.event === 'CANCEL') session.cancelled = true;
+  };
+  window.addEventListener('message', onMessage);
+
+  FB.login(async response => {
+    // The session message can land just after the login callback.
+    await new Promise(r => setTimeout(r, 400));
+    window.removeEventListener('message', onMessage);
+    const code = response && response.authResponse && response.authResponse.code;
+    if (!code || !session.waba_id) {
+      T(session.cancelled ? 'WhatsApp wasn’t connected. You can try again whenever you’re ready.' : 'WhatsApp signup didn’t finish. Please try again.');
+      reset();
+      return;
+    }
+    try {
+      const r = await fetchJson('/api/whatsapp/connect', {
+        method: 'POST',
+        body: JSON.stringify({ code, waba_id: session.waba_id, phone_number_id: session.phone_number_id || null }),
+      });
+      T(r.ok ? r.data.message : (r.data?.error || 'WhatsApp couldn’t be connected. Please try again.'));
+    } catch { T('Couldn’t reach OMARI. Check your connection and try again.'); }
+    loadLeadSources();
+  }, {
+    config_id: st.config_id,
+    response_type: 'code',
+    override_default_response_type: true,
+    extras: { setup: {}, featureType: 'whatsapp_business_app_onboarding', sessionInfoVersion: '3' },
+  });
+}
+
+export async function whatsappToggleAutoReply(box) {
+  box.disabled = true;
+  try {
+    const r = await fetchJson('/api/whatsapp/settings', { method: 'PATCH', body: JSON.stringify({ auto_reply: box.checked }) });
+    if (!r.ok) box.checked = !box.checked;
+    T(r.ok ? r.data.message : (r.data?.error || 'Couldn’t save that setting'));
+  } catch { box.checked = !box.checked; T('Couldn’t reach OMARI. Check your connection and try again.'); }
+  box.disabled = false;
+}
+
+export async function whatsappDisconnect() {
+  if (!window.confirm('Disconnect WhatsApp from OMARI? New chats will stop arriving as leads. Your number keeps working in the WhatsApp Business app.')) return;
+  try {
+    const r = await fetchJson('/api/whatsapp/connection', { method: 'DELETE' });
+    T(r.ok ? r.data.message : (r.data?.error || 'Couldn’t disconnect WhatsApp'));
+  } catch { T('Couldn’t reach OMARI. Check your connection and try again.'); }
+  loadLeadSources();
+}
+
+// The lead detail shows the WhatsApp conversation, if there is one.
+export async function renderLeadConversation(lead) {
+  const box = document.getElementById('lead-detail-extra');
+  if (!box || !lead) return;
+  box.innerHTML = '';
+  let r;
+  try { r = await fetchJson(`/api/whatsapp/leads/${Number(lead.id)}/messages`); } catch { r = { ok: false }; }
+  if (!r.ok) { showLoadError(box, 'the WhatsApp conversation', () => renderLeadConversation(lead)); return; }
+  const msgs = r.data.messages || [];
+  if (!msgs.length) return;
+  box.innerHTML = `
+    <div style="font-size:12px;font-weight:700;margin-bottom:8px;">WhatsApp conversation</div>
+    <div class="wa-thread" id="lead-wa-thread">${msgs.map(m => `
+      <div class="wa-msg ${m.direction === 'in' ? 'in' : 'out'}">
+        <div class="wa-who">${m.direction === 'in' ? 'Buyer' : (m.auto ? 'Auto-reply' : 'You')}</div>
+        <div>${escapeHtml(m.body || '(' + (m.msg_type || 'message') + ')')}</div>
+        ${m.error ? '<div class="wa-err">Not delivered: ' + escapeHtml(m.error) + '</div>' : ''}
+      </div>`).join('')}</div>`;
+}

@@ -1,6 +1,7 @@
 /* global google */
 import { opsColumnsHtml, opsNotesHtml } from './ops-board.js';
 import { avatarHtml, photoTileHtml } from './rendering.js';
+import { listingWhatsAppText } from '../../shared/lead-sources.js';
 import './account-panel.js'; // exposes window.openAccountPanel and saveAccountProfile for the dashboard avatars
 import './search.js'; // exposes window.doSearch/window.runGlobalSearch for the hero search bar
 // Page router (WI-28, the eighth and last Phase 4 split): SP, the nav
@@ -243,7 +244,7 @@ window.ldpAutosizeInput = ldpAutosizeInput;
 // import: the Agent Portal's open sequence is inlined in this file's own
 // SP() router (the id==='agent-dashboard' branch further down), which now
 // just calls the imported setCRMTab() instead of a local one.
-import { metaConnectFacebook, metaDisconnectPage, metaSaveFormListing } from './lead-sources-ui.js';
+import { metaConnectFacebook, metaDisconnectPage, metaSaveFormListing, whatsappConnect, whatsappToggleAutoReply, whatsappDisconnect, renderLeadConversation } from './lead-sources-ui.js';
 import {
   setCRMTab, closeAgentPortal, agpSearchLeads, renderKanban, moveLeadForward,
   waLeadChat, renderLeadsList, filterLeads, filterLeadsByStage, filterLeadsBySource,
@@ -264,6 +265,10 @@ window.setCRMTab = setCRMTab;
 window.metaConnectFacebook = metaConnectFacebook;
 window.metaDisconnectPage = metaDisconnectPage;
 window.metaSaveFormListing = metaSaveFormListing;
+window.whatsappConnect = whatsappConnect;
+window.whatsappToggleAutoReply = whatsappToggleAutoReply;
+window.whatsappDisconnect = whatsappDisconnect;
+window.onLeadDetailOpen = renderLeadConversation;
 window.closeAgentPortal = closeAgentPortal;
 window.agpSearchLeads = agpSearchLeads;
 window.renderKanban = renderKanban;
@@ -1093,7 +1098,7 @@ function realPropCard(row){
         +(row.agent_name ? '<div class="pag"><div class="agn">'+row.agent_name+'</div></div>' : '<span></span>')
         +'<div style="display:flex;gap:5px;align-items:center;">'
           +(agentId !== null ? '<button class="pcta" onclick="event.stopPropagation();startListingConversation('+row.id+')">'+(row.type === 'stay' ? 'Message Host' : 'Message')+'</button>' : '')
-          +(waDigits ? '<a class="wa-btn" href="https://wa.me/'+waDigits+'" target="_blank" rel="noopener" onclick="event.stopPropagation()">WhatsApp</a>' : '')
+          +(waDigits ? '<a class="wa-btn" href="https://wa.me/'+waDigits+'?text='+encodeURIComponent(listingWhatsAppText(row))+'" target="_blank" rel="noopener" onclick="event.stopPropagation()">WhatsApp</a>' : '')
           +actionBtn
           +'<button class="pcta" onclick="event.stopPropagation();showRealListingQuickView('+row.id+')">View</button>'
         +'</div>'

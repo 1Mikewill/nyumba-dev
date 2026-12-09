@@ -372,11 +372,13 @@ export const DASHBOARD_HELP = {
       },
       sources: {
         title: 'Lead Sources',
-        intro: 'Connect the accounts your ads run from, and the people who respond land in your pipeline on their own.',
+        intro: 'Connect your Facebook Page and WhatsApp Business number, and the people who respond to your ads land in your pipeline on their own.',
         items: [
           ['Connect Facebook', 'Links your Facebook Page, and the Instagram account tied to it. Everyone who fills in one of your lead-form ads becomes a lead in New Inquiry, and you get an alert.'],
           ['Match forms to listings', 'Pick the listing each form advertises, so its leads arrive already matched to that listing.'],
-          ['Disconnect', 'Stops new leads from that Page straight away. Leads you already have stay in your CRM.'],
+          ['Connect WhatsApp', 'Links your WhatsApp Business number. You keep chatting from the app on your phone, and every new chat becomes a lead, matched to the listing when it came from your ad or an OMARI share link.'],
+          ['Auto-reply to new chats', 'Off until you turn it on. It asks budget, area and move-in date with tap buttons and saves the answers. Meta charges your WhatsApp account for each reply outside the free window after an ad tap.'],
+          ['Disconnect', 'Stops new leads from that Page or number straight away. Leads you already have stay in your CRM.'],
         ],
       },
       leads: {
