@@ -8,6 +8,7 @@ import fs from 'fs';
 import { fileURLToPath } from 'url';
 import { db, initDB, initExtendedDB } from './db.js';
 import { metaForPath, injectMeta, listingMeta, buildSitemapXml, buildRobotsTxt } from './seo.js';
+import { LEGAL_PAGES, renderLegalPage } from './legalPages.js';
 import { findPublicListing } from './publicListing.js';
 import { reportError } from './errors.js';
 import { listingIdFromPath } from '../shared/share-photos.js';
@@ -238,6 +239,12 @@ app.get('/sitemap.xml', (req, res) => {
 app.get('/robots.txt', (req, res) => {
   const siteOrigin = `${req.protocol}://${req.get('host')}`;
   res.type('text/plain').send(buildRobotsTxt(siteOrigin));
+});
+
+// ── Legal pages: /privacy, /terms, /data-deletion as plain HTML, in every
+// env, so Meta's app settings and anyone without JavaScript can read them.
+app.get(Object.keys(LEGAL_PAGES), (req, res) => {
+  res.type('html').send(renderLegalPage(req.path));
 });
 
 // ── Serve frontend in production ─────────────────────────────
