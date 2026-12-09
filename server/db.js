@@ -1731,6 +1731,26 @@ export async function initExtendedDB() {
     if (!await db.schema.hasColumn('leads', 'auto_qualified_at')) await db.schema.alterTable('leads', t => t.timestamp('auto_qualified_at'));
   }
 
+  // Conversions API: CRM progress reported back to Meta (server/capi.js),
+  // one row per lead per event, with whether and when it was sent.
+  if (!await has('capi_events')) await db.schema.createTable('capi_events', t => {
+    t.increments('id');
+    t.integer('lead_id').notNullable();
+    t.integer('agent_id');
+    t.string('kind').notNullable();        // crm | messaging
+    t.string('event_name').notNullable();
+    t.json('payload').notNullable();
+    t.string('status').notNullable().defaultTo('pending'); // pending | retry | sent | failed
+    t.integer('attempts').notNullable().defaultTo(0);
+    t.string('last_error', 500);
+    t.string('fbtrace_id');
+    t.timestamp('next_attempt_at');
+    t.timestamp('sent_at');
+    t.timestamps(true, true);
+    t.unique(['lead_id', 'event_name']);
+    t.index(['status']);
+  });
+
   console.log('✅ Extended database tables ready');
 }
 

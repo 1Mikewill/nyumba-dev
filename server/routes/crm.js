@@ -4,6 +4,7 @@ import { requireAgentPro } from '../billing.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { reportError } from '../errors.js';
 import { csvRow, sendCsv } from '../csv.js';
+import { queueLeadStageEvent } from '../capi.js';
 
 const router = Router();
 
@@ -69,6 +70,8 @@ router.patch('/leads/:id/stage', requireAuth, requireRole('agent', 'admin'), age
     const lead = await db('leads').where({ id: req.params.id, agent_id: req.user.id }).first();
     if (!lead) return res.status(404).json({ error: 'Lead not found' });
     await db('leads').where({ id: req.params.id }).update({ stage, updated_at: new Date() });
+    // Tells Meta how far an ad's lead got (off unless set up; never fails the request).
+    await queueLeadStageEvent(db, { ...lead, stage }, stage);
     res.json({ message: 'Stage updated', stage });
   } catch (err) { reportError(err, { route: 'PATCH /api/crm/leads/:id/stage', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
@@ -84,6 +87,7 @@ router.put('/leads/:id', requireAuth, requireRole('agent', 'admin'), agentPro, a
     allowed.forEach(k => { if (req.body[k] !== undefined) update[k] = req.body[k]; });
     update.updated_at = new Date();
     await db('leads').where({ id: req.params.id }).update(update);
+    if (update.stage && update.stage !== lead.stage) await queueLeadStageEvent(db, { ...lead, ...update }, update.stage);
     res.json({ message: 'Lead updated' });
   } catch (err) { reportError(err, { route: 'PUT /api/crm/leads/:id', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
@@ -170,6 +174,7 @@ router.post('/viewings', requireAuth, requireRole('agent', 'admin'), agentPro, a
     }).returning('id');
     // Also move lead to 'viewing_booked' stage
     await db('leads').where({ id: lead_id }).update({ stage: 'viewing_booked', updated_at: new Date() });
+    await queueLeadStageEvent(db, lead_id, 'viewing_booked');
     res.status(201).json({ id, message: 'Viewing scheduled' });
   } catch (err) { reportError(err, { route: 'POST /api/crm/viewings', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
@@ -188,6 +193,7 @@ router.patch('/viewings/:id', requireAuth, requireRole('agent', 'admin'), agentP
     // If completed, move lead to 'viewed'
     if (status === 'completed' && viewing.lead_id) {
       await db('leads').where({ id: viewing.lead_id }).update({ stage: 'viewed', updated_at: new Date() });
+      await queueLeadStageEvent(db, viewing.lead_id, 'viewed');
     }
     res.json({ message: 'Viewing updated' });
   } catch (err) { reportError(err, { route: 'PATCH /api/crm/viewings/:id', userId: req.user.id }); res.status(500).json({ error: err.message }); }
