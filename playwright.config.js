@@ -112,6 +112,16 @@ export default defineConfig({
         SMTP_USER: process.env.SMTP_USER,
         SMTP_PASS: process.env.SMTP_PASS,
         DATABASE_URL: process.env.DATABASE_URL,
+        // Meta lead ads (tests/e2e/meta-leads.spec.js): test-only values, and a
+        // local fake Graph API the spec starts itself, so no run ever talks
+        // to Meta. Production reads its real values from the host's env, and
+        // ignores META_GRAPH_BASE_URL entirely.
+        META_APP_SECRET: 'playwright-meta-app-secret',
+        META_WEBHOOK_VERIFY_TOKEN: 'playwright-meta-verify-token',
+        META_LOGIN_CONFIG_ID: '424242',
+        META_TOKEN_KEY: 'b'.repeat(64),
+        META_GRAPH_BASE_URL: 'http://127.0.0.1:5198',
+        WHATSAPP_ES_CONFIG_ID: '434343',
       },
     },
     {

@@ -8,6 +8,7 @@ import fs from 'fs';
 import { fileURLToPath } from 'url';
 import { db, initDB, initExtendedDB } from './db.js';
 import { metaForPath, injectMeta, listingMeta, buildSitemapXml, buildRobotsTxt } from './seo.js';
+import { LEGAL_PAGES, renderLegalPage } from './legalPages.js';
 import { findPublicListing } from './publicListing.js';
 import { reportError } from './errors.js';
 import { listingIdFromPath } from '../shared/share-photos.js';
@@ -49,6 +50,10 @@ import pushRoutes from './routes/push.js';
 import platformRoutes from './routes/platform.js';
 import billingRoutes from './routes/billing.js';
 import facilitiesRoutes from './routes/facilities.js';
+import metaRoutes from './routes/meta.js';
+import whatsappRoutes from './routes/whatsapp.js';
+import { retryFailedMetaEvents } from './metaLeads.js';
+import { processCapiQueue } from './capi.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app  = express();
@@ -138,6 +143,10 @@ app.use(helmet({
   crossOriginOpenerPolicy: { policy: 'same-origin-allow-popups' },
 }));
 app.use(cors({ origin: PROD ? process.env.ALLOWED_ORIGIN : '*' }));
+// Meta's webhook signature (X-Hub-Signature-256) is an HMAC of the exact
+// bytes Meta sent, so this one route keeps its raw body; express.json below
+// skips a body that's already been read.
+app.use('/api/meta/webhook', express.raw({ type: '*/*', limit: '2mb' }));
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
@@ -146,7 +155,14 @@ app.use(express.urlencoded({ extended: true }));
 // large Playwright suite can itself approach this ceiling, purely from real
 // page loads and dashboard interactions) can raise it for that context
 // without ever touching the real, unset-by-default production value.
-app.use('/api/', rateLimit({ windowMs: 15 * 60 * 1000, max: Number(process.env.API_RATE_LIMIT_MAX) || 300 }));
+// Meta's webhook is exempt: every lead for every agent arrives from Meta's
+// own servers, and a burst of leads must never be turned away (Meta would
+// only retry them later). It's protected by its signature check instead.
+app.use('/api/', rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: Number(process.env.API_RATE_LIMIT_MAX) || 300,
+  skip: req => req.path === '/meta/webhook',
+}));
 // Scoped to the actual credential-guessing/abuse-sensitive endpoints, not the
 // whole /api/auth/ prefix -- GET/PUT /api/auth/me already require a valid JWT
 // (requireAuth), so there's no brute-force surface there for this limiter to
@@ -202,6 +218,8 @@ app.use('/api/push', pushRoutes);
 app.use('/api/ops', opsRoutes);
 app.use('/api/platform', platformRoutes);
 app.use('/api/billing', billingRoutes);
+app.use('/api/meta', metaRoutes);
+app.use('/api/whatsapp', whatsappRoutes);
 
 // ── Health check ─────────────────────────────────────────────
 // Used to just return "ok" unconditionally -- Render's own load balancer
@@ -238,6 +256,12 @@ app.get('/sitemap.xml', (req, res) => {
 app.get('/robots.txt', (req, res) => {
   const siteOrigin = `${req.protocol}://${req.get('host')}`;
   res.type('text/plain').send(buildRobotsTxt(siteOrigin));
+});
+
+// ── Legal pages: /privacy, /terms, /data-deletion as plain HTML, in every
+// env, so Meta's app settings and anyone without JavaScript can read them.
+app.get(Object.keys(LEGAL_PAGES), (req, res) => {
+  res.type('html').send(renderLegalPage(req.path));
 });
 
 // ── Serve frontend in production ─────────────────────────────
@@ -304,6 +328,14 @@ async function start() {
   setInterval(() => {
     processQueuedPaybillReceipts().catch(err => console.error('processQueuedPaybillReceipts sweep failed:', err.message));
   }, 15 * 1000);
+  // Meta lead notifications a Graph or token problem left unfiled.
+  setInterval(() => {
+    retryFailedMetaEvents(db).catch(err => console.error('retryFailedMetaEvents sweep failed:', err.message));
+  }, 5 * 60 * 1000);
+  // CRM progress reported back to Meta (off unless META_CAPI_* is set).
+  setInterval(() => {
+    processCapiQueue(db).catch(err => console.error('processCapiQueue sweep failed:', err.message));
+  }, 60 * 1000);
 }
 
 // Only auto-start (bind a port, run migrations) when this file is the actual

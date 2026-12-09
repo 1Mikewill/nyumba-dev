@@ -106,6 +106,9 @@ export function renderAgentDashboardPage() {
                 <span class="ldp-nav-icon">🏘️</span> Requests
                 <span class="ldp-badge" id="agp-badge-requests">—</span>
               </div>
+              <div class="ldp-nav-item" id="agp-nav-sources" onclick="setCRMTab('sources',this)">
+                <span class="ldp-nav-icon">🔗</span> Lead Sources
+              </div>
             </div>
           </div>
 
@@ -215,6 +218,11 @@ export function renderAgentDashboardPage() {
             <div class="hscroll-fade" id="kanban-board"></div>
           </div>
 
+          <div id="crm-panel-sources" style="display:none;">
+            <div style="font-size:12px;color:var(--stone);margin-bottom:16px;">Connect the accounts your ads run from, and new contacts arrive in your pipeline on their own.</div>
+            <div id="lead-sources-body"></div>
+          </div>
+
           <div id="crm-panel-leads" style="display:none;">
             <div style="display:flex;gap:10px;margin-bottom:18px;flex-wrap:wrap;">
               <input class="fi" id="lead-search" placeholder="Search by name or phone…" style="flex:1;font-size:13px;" oninput="filterLeads(this.value)">
@@ -230,7 +238,12 @@ export function renderAgentDashboardPage() {
               </select>
               <select class="fi" id="lead-source-filter" style="font-size:13px;" onchange="filterLeadsBySource(this.value)">
                 <option value="">All sources</option>
+                <option value="facebook_form">Facebook form</option>
+                <option value="instagram_form">Instagram form</option>
+                <option value="whatsapp_ad">WhatsApp ad</option>
                 <option value="whatsapp">WhatsApp</option>
+                <option value="omari_share">OMARI share link</option>
+                <option value="enquiry">OMARI enquiry</option>
                 <option value="referral">Referral</option>
                 <option value="listing">Listing</option>
                 <option value="social">Social Media</option>
