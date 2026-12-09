@@ -1608,6 +1608,71 @@ export async function initExtendedDB() {
     t.timestamps(true, true);
   });
 
+  // ── Leads from Meta (Facebook/Instagram lead forms) and, from phase 2,
+  // WhatsApp. Leads from people without an OMARI account record where they
+  // came from; see server/externalLeads.js and server/metaLeads.js.
+  if (await has('leads')) {
+    const leadCols = {
+      meta_lead_id: t => t.string('meta_lead_id'),
+      ad_id: t => t.string('ad_id'),
+      form_id: t => t.string('form_id'),
+      campaign: t => t.string('campaign'),
+      ctwa_clid: t => t.string('ctwa_clid'),
+      source_detail: t => t.string('source_detail'),
+    };
+    for (const [col, add] of Object.entries(leadCols)) {
+      if (!await db.schema.hasColumn('leads', col)) await db.schema.alterTable('leads', add);
+    }
+  }
+
+  // One row per Facebook Page an agent has connected. The Page token is
+  // encrypted (server/metaTokens.js) and wiped on disconnect.
+  if (!await has('agent_meta_connections')) await db.schema.createTable('agent_meta_connections', t => {
+    t.increments('id');
+    t.integer('agent_id').notNullable().references('id').inTable('users').onDelete('CASCADE');
+    t.string('page_id').notNullable();
+    t.string('page_name');
+    t.text('encrypted_token');
+    t.string('status').notNullable().defaultTo('active'); // active | disconnected | error
+    t.string('last_error');
+    t.timestamp('connected_at').defaultTo(db.fn.now());
+    t.timestamp('last_lead_at');
+    t.timestamps(true, true);
+    t.unique(['agent_id', 'page_id']);
+    t.index(['page_id', 'status']);
+  });
+
+  // Which of the agent's listings each lead form advertises, chosen by the
+  // agent in the CRM; leads from that form are matched to it.
+  if (!await has('meta_form_listings')) await db.schema.createTable('meta_form_listings', t => {
+    t.increments('id');
+    t.integer('agent_id').notNullable().references('id').inTable('users').onDelete('CASCADE');
+    t.string('page_id').notNullable();
+    t.string('form_id').notNullable();
+    t.string('form_name');
+    t.integer('listing_id').references('id').inTable('listings').onDelete('SET NULL');
+    t.timestamps(true, true);
+    t.unique(['agent_id', 'form_id']);
+  });
+
+  // Every webhook notification from Meta, recorded once by its own id so a
+  // retried webhook never files a lead twice, with the outcome of filing it.
+  if (!await has('meta_webhook_events')) await db.schema.createTable('meta_webhook_events', t => {
+    t.increments('id');
+    t.string('kind').notNullable();        // leadgen (phase 2 adds whatsapp_message)
+    t.string('external_id').notNullable(); // Meta's leadgen_id / message id
+    t.string('page_id');
+    t.integer('agent_id');
+    t.integer('lead_id');
+    t.json('payload');
+    t.string('status').notNullable().defaultTo('pending'); // pending | done | ignored | retry | failed
+    t.integer('attempts').notNullable().defaultTo(0);
+    t.string('error', 500);
+    t.timestamps(true, true);
+    t.unique(['kind', 'external_id']);
+    t.index(['status']);
+  });
+
   console.log('✅ Extended database tables ready');
 }
 
