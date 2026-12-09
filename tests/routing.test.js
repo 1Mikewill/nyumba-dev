@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { slugifyCounty, unslugifyCounty, pageToPath, pathToRoute, personaEntryAction, ROLE_DASHBOARD_PAGES } from '../src/js/routing.js';
+import { slugifyCounty, unslugifyCounty, pageToPath, pathToRoute, personaEntryAction, ROLE_DASHBOARD_PAGES, homeRolesVisible } from '../src/js/routing.js';
 
 describe('slugifyCounty / unslugifyCounty', () => {
   it('slugifies a multi-word county name', () => {
@@ -105,5 +105,18 @@ describe('personaEntryAction ("Get Started as <role>" cards)', () => {
       action: 'deny',
       message: "Your account doesn't have access to the Host Dashboard.",
     });
+  });
+});
+
+describe('homeRolesVisible (the homepage "Who OMARI is for" cards)', () => {
+  it('shows them to a signed-out visitor with no saved session', () => {
+    expect(homeRolesVisible(null, false)).toBe(true);
+  });
+  it('hides them from anyone signed in', () => {
+    expect(homeRolesVisible({ role: 'buyer' }, true)).toBe(false);
+    expect(homeRolesVisible({ role: 'agent' }, false)).toBe(false);
+  });
+  it('hides them while a saved session is still being restored, so they never flash', () => {
+    expect(homeRolesVisible(null, true)).toBe(false);
   });
 });

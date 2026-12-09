@@ -76,7 +76,7 @@ import {
 } from './ui-primitives.js';
 import { escapeHtml } from './rendering.js';
 import { skillOptionsHtml } from './service-skills.js';
-import { dashboardPageForRole, personaEntryAction } from './routing.js';
+import { dashboardPageForRole, personaEntryAction, homeRolesVisible, savedSessionToken } from './routing.js';
 import { openAccountPanel } from './account-panel.js';
 import { pendingClaimInviteToken } from './tenant-invite.js';
 
@@ -179,6 +179,12 @@ function sessionRestoreFailed(){
   T('We couldn\u2019t reach OMARI to sign you back in. Check your connection and refresh the page.');
 }
 
+function updateHomeRolesSection(){
+  const section = document.getElementById('home-roles');
+  if(!section) return;
+  section.hidden = !homeRolesVisible(window.currentUser, savedSessionToken());
+}
+
 export function updateNavAuthButton(){
   const loggedIn = !!window.currentUser;
   // Desktop "Account" now actually opens the real account/profile panel
@@ -198,6 +204,8 @@ export function updateNavAuthButton(){
 
   const btn = document.getElementById('nav-account-btn');
   if(btn){ btn.textContent = label; btn.onclick = loggedIn ? () => openAccountPanel() : () => navigate('signin'); }
+
+  updateHomeRolesSection();
 
   // Homepage hero's 4th CTA -- previously always said "My Dashboard" even
   // for a guest who had never signed up, where it silently just opened the

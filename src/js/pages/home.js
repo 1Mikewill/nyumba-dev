@@ -105,6 +105,7 @@
 import { skillsByCategory } from '../service-skills.js';
 import { initHomeCardPhotos } from '../home-card-photos.js';
 import { latestInsightCardHtml } from '../blog.js';
+import { homeRolesVisible, savedSessionToken } from '../routing.js';
 
 export function renderHomePage() {
   const root = document.getElementById('home');
@@ -259,31 +260,13 @@ export function renderHomePage() {
         </div>
         <div style="flex-shrink:0;"><button class="btn bgo" onclick="openBlogArticle('b6')">Learn More →</button></div>
       </div>
-      <div class="diaspora-mini-fan">
-        <div class="diaspora-mini-card dmf-1">
-          <div class="diaspora-mini-icon"><i></i><i></i><i></i><i></i></div>
-          <div class="diaspora-mini-title">Virtual Viewings</div>
-          <div class="diaspora-mini-body">Tour any listing remotely before you commit to a trip home.</div>
-        </div>
-        <div class="diaspora-mini-card dmf-2">
-          <div class="diaspora-mini-icon"><i></i><i></i><i></i><i></i></div>
-          <div class="diaspora-mini-title">USD/GBP Pricing</div>
-          <div class="diaspora-mini-body">See listing prices in the currency you actually earn in.</div>
-        </div>
-        <div class="diaspora-mini-card dmf-3">
-          <div class="diaspora-mini-icon"><i></i><i></i><i></i><i></i></div>
-          <div class="diaspora-mini-title">Title Deed Checks</div>
-          <div class="diaspora-mini-body">Every property is verified before it's ever listed.</div>
-        </div>
-        <div class="diaspora-mini-card dmf-4">
-          <div class="diaspora-mini-icon"><i></i><i></i><i></i><i></i></div>
-          <div class="diaspora-mini-title">Legal Escrow</div>
-          <div class="diaspora-mini-body">SWIFT-friendly funds held safely until the deal closes.</div>
-        </div>
-      </div>
     </div>
 
-    <!-- WHO OMARI IS FOR -->
+    <!-- WHO OMARI IS FOR: for visitors who haven't signed up yet. Hidden once
+         someone is signed in (they already have their space), and toggled by
+         updateNavAuthButton() (auth.js), which runs on every sign-in, sign-out
+         and session restore, so it changes without a page reload. -->
+    <section id="home-roles" aria-label="Who OMARI is for"${homeRolesVisible(window.currentUser, savedSessionToken()) ? '' : ' hidden'}>
     <div class="shdr" style="margin-top:48px;"><div><div class="st">Who <span>OMARI</span> is for</div><div class="ssub">Whatever brings you here, there's a dedicated space built for it</div></div></div>
     <div class="pcg">
       <div class="pcard" style="background-image:url('/persona-buyer.jpg');">
@@ -337,6 +320,7 @@ export function renderHomePage() {
         <button class="btn bg" onclick="signupAs('provider')">Get Started as a Provider →</button>
       </div>
     </div>
+    </section>
   </div>
 `;
 

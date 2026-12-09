@@ -139,3 +139,19 @@ export function personaEntryAction(targetRole, currentUser){
     message: (account ? 'Your ' + account + ' account' : 'Your account') + " doesn't have access to the " + dashboard + '.',
   };
 }
+
+// The homepage's "Who OMARI is for" cards explain the platform to people who
+// haven't signed up yet; someone with an account doesn't need them, and on a
+// phone they take several screens. Hidden while signed in, and also while a
+// saved session is still being restored (a token in storage, no user yet),
+// so a returning user never sees them flash in and out. A restore that
+// clears the token shows them again through its own updateNavAuthButton().
+export function homeRolesVisible(user, hasToken){
+  return !user && !hasToken;
+}
+
+// Whether a saved sign-in token is in this browser. Storage can throw (some
+// private modes), which counts as no token.
+export function savedSessionToken(){
+  try { return !!localStorage.getItem('omari_token'); } catch (e) { return false; }
+}
