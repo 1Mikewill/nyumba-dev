@@ -264,7 +264,7 @@ export async function whatsappConnect() {
   };
   window.addEventListener('message', onMessage);
 
-  FB.login(async response => {
+  const finish = async response => {
     // The session message can land just after the login callback.
     await new Promise(r => setTimeout(r, 400));
     window.removeEventListener('message', onMessage);
@@ -282,12 +282,23 @@ export async function whatsappConnect() {
       T(r.ok ? r.data.message : (r.data?.error || 'WhatsApp couldn’t be connected. Please try again.'));
     } catch { T('Couldn’t reach OMARI. Check your connection and try again.'); }
     loadLeadSources();
-  }, {
-    config_id: st.config_id,
-    response_type: 'code',
-    override_default_response_type: true,
-    extras: { setup: {}, featureType: 'whatsapp_business_app_onboarding', sessionInfoVersion: '3' },
-  });
+  };
+
+  try {
+    // Facebook's SDK only accepts a plain function here: it throws on an async
+    // one before the signup window opens.
+    FB.login(response => { finish(response); }, {
+      config_id: st.config_id,
+      response_type: 'code',
+      override_default_response_type: true,
+      extras: { setup: {}, featureType: 'whatsapp_business_app_onboarding', sessionInfoVersion: '3' },
+    });
+  } catch (err) {
+    console.error('WhatsApp signup could not open:', err);
+    window.removeEventListener('message', onMessage);
+    T('WhatsApp signup couldn’t open. Reload the page and try again.');
+    reset();
+  }
 }
 
 export async function whatsappToggleAutoReply(box) {
