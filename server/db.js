@@ -466,6 +466,14 @@ export async function initDB() {
     });
   }
 
+  // Which provider (Safaricom's Daraja or KCB Buni) sent each prompt, so a result
+  // message is only ever accepted by the provider that owns the payment.
+  if (await has('mpesa_transactions') && !await db.schema.hasColumn('mpesa_transactions', 'provider')) {
+    await db.schema.alterTable('mpesa_transactions', t => {
+      t.string('provider').notNullable().defaultTo('daraja');
+    });
+  }
+
   // NOTE: the service_providers location-tracking columns used to be added
   // here. They now live in initExtendedDB(), immediately after the table is
   // created -- see the comment there (H3).
