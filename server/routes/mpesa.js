@@ -8,6 +8,7 @@ import { notifyUser } from '../notify.js';
 import { shouldNotify } from '../notificationPreferences.js';
 import { requireAuth } from '../middleware/auth.js';
 import { planForUser, periodFrom } from '../billing.js';
+import { paymentProvider, kcbConfigured, kcbStkPush, parseKcbCallback, kcbCallbackAllowed } from '../kcbBuni.js';
 
 const router = Router();
 
@@ -458,6 +459,33 @@ function buildPassword() {
   return { ts, pwd };
 }
 
+// Sends the payment prompt through whichever provider is switched on
+// (PAYMENT_PROVIDER, default Safaricom's Daraja). The Safaricom request is
+// exactly what /stk and the subscription sweep used to build inline.
+async function sendStkPush({ msisdn, amount, description }) {
+  if (paymentProvider() === 'kcb') return kcbStkPush({ msisdn, amount, description });
+  const token = await getToken();
+  const { ts, pwd } = buildPassword();
+  const { data } = await axios.post(
+    `${BASE}/mpesa/stkpush/v1/processrequest`,
+    {
+      BusinessShortCode: SHORTCODE,
+      Password:          pwd,
+      Timestamp:         ts,
+      TransactionType:   'CustomerPayBillOnline',
+      Amount:            Math.ceil(Number(amount)),
+      PartyA:            msisdn,
+      PartyB:            SHORTCODE,
+      PhoneNumber:       msisdn,
+      CallBackURL:       CALLBACK_URL,
+      AccountReference:  'OMARI',
+      TransactionDesc:   description,
+    },
+    { headers: { Authorization: `Bearer ${token}` } }
+  );
+  return { checkoutRequestId: data.CheckoutRequestID, merchantRequestId: data.MerchantRequestID, customerMessage: data.CustomerMessage };
+}
+
 // POST /api/mpesa/stk — initiate STK Push
 //
 // requireAuth + an ownership check are both mandatory here: this route fires
@@ -566,33 +594,16 @@ router.post('/stk', requireAuth, async (req, res) => {
 
     const msisdn = normalizeKenyanPhone(phone);
 
-    const token       = await getToken();
-    const { ts, pwd } = buildPassword();
-
-    const payload = {
-      BusinessShortCode: SHORTCODE,
-      Password:          pwd,
-      Timestamp:         ts,
-      TransactionType:   'CustomerPayBillOnline',
-      Amount:            Math.ceil(payAmount),
-      PartyA:            msisdn,
-      PartyB:            SHORTCODE,
-      PhoneNumber:       msisdn,
-      CallBackURL:       CALLBACK_URL,
-      AccountReference:  'OMARI',
-      TransactionDesc:   description || 'OMARI Payment',
-    };
-
-    const { data } = await axios.post(
-      `${BASE}/mpesa/stkpush/v1/processrequest`,
-      payload,
-      { headers: { Authorization: `Bearer ${token}` } }
-    );
+    if (paymentProvider() === 'kcb' && !kcbConfigured()) {
+      return res.status(503).json({ error: 'Payments are not set up yet. Please try again later.' });
+    }
+    const stk = await sendStkPush({ msisdn, amount: payAmount, description: description || 'OMARI Payment' });
 
     // Save transaction record
     await db('mpesa_transactions').insert({
-      checkout_request_id: data.CheckoutRequestID,
-      merchant_request_id: data.MerchantRequestID,
+      checkout_request_id: stk.checkoutRequestId,
+      merchant_request_id: stk.merchantRequestId,
+      provider:            paymentProvider(),
       phone:               msisdn,
       amount:              Math.ceil(payAmount),
       description:         description || 'OMARI Payment',
@@ -604,9 +615,9 @@ router.post('/stk', requireAuth, async (req, res) => {
 
     res.json({
       success:            true,
-      checkout_request_id: data.CheckoutRequestID,
-      merchant_request_id: data.MerchantRequestID,
-      customer_message:   data.CustomerMessage,
+      checkout_request_id: stk.checkoutRequestId,
+      merchant_request_id: stk.merchantRequestId,
+      customer_message:   stk.customerMessage,
     });
 
   } catch (err) {
@@ -615,28 +626,11 @@ router.post('/stk', requireAuth, async (req, res) => {
   }
 });
 
-// POST /api/mpesa/callback — Safaricom sends payment result here
-router.post('/callback', async (req, res) => {
-  try {
-    const body     = req.body?.Body?.stkCallback;
-    if (!body) return res.status(400).json({ error: 'Invalid callback' });
-
-    const checkoutId = body.CheckoutRequestID;
-    const resultCode = body.ResultCode;      // 0 = success
-    const resultDesc = body.ResultDesc;
-
-    // Safaricom's basic Daraja integration has no request signing, so this
-    // endpoint can't cryptographically verify the caller is really Safaricom.
-    // The real, available mitigation: only ever act on a transaction that (a)
-    // exists and (b) is still 'pending' -- a forged callback for a random or
-    // already-resolved checkout_request_id is silently ignored rather than
-    // able to flip an unrelated/already-settled booking to paid.
-    const existing = await db('mpesa_transactions').where({ checkout_request_id: checkoutId }).first();
-    if (!existing || existing.status !== 'pending') {
-      console.warn(`⚠️ M-Pesa callback ignored: unknown or already-resolved checkout_request_id ${checkoutId}`);
-      return res.json({ ResultCode: 0, ResultDesc: 'Accepted' }); // still ack so Safaricom stops retrying
-    }
-
+// Marks one waiting collection paid or failed from the result message of
+// whichever provider sent it, and applies the money (source record paid +
+// ledger posted) in one transaction. Shared by Safaricom's /callback and
+// KCB's /kcb/callback; the body is the old /callback code, moved unchanged.
+async function resolveCollection(existing, { checkoutId, resultCode, resultDesc, body }) {
     if (resultCode === 0) {
       // Payment successful — extract receipt. Note: the ledger posts against
       // existing.amount (the server's own trusted figure captured at STK-push
@@ -674,11 +668,74 @@ router.post('/callback', async (req, res) => {
       console.log(`❌ M-Pesa payment failed: ${resultDesc}`);
     }
 
+}
+
+// POST /api/mpesa/callback — Safaricom sends payment result here
+router.post('/callback', async (req, res) => {
+  try {
+    const body     = req.body?.Body?.stkCallback;
+    if (!body) return res.status(400).json({ error: 'Invalid callback' });
+
+    const checkoutId = body.CheckoutRequestID;
+    const resultCode = body.ResultCode;      // 0 = success
+    const resultDesc = body.ResultDesc;
+
+    // Safaricom's basic Daraja integration has no request signing, so this
+    // endpoint can't cryptographically verify the caller is really Safaricom.
+    // The real, available mitigation: only ever act on a transaction that (a)
+    // exists and (b) is still 'pending' -- a forged callback for a random or
+    // already-resolved checkout_request_id is silently ignored rather than
+    // able to flip an unrelated/already-settled booking to paid.
+    const existing = await db('mpesa_transactions').where({ checkout_request_id: checkoutId }).first();
+    if (!existing || existing.status !== 'pending' || existing.provider === 'kcb') {
+      console.warn(`⚠️ M-Pesa callback ignored: unknown or already-resolved checkout_request_id ${checkoutId}`);
+      return res.json({ ResultCode: 0, ResultDesc: 'Accepted' }); // still ack so Safaricom stops retrying
+    }
+
+    await resolveCollection(existing, { checkoutId, resultCode, resultDesc, body });
+
     // Always respond 200 to Safaricom
     res.json({ ResultCode: 0, ResultDesc: 'Accepted' });
 
   } catch (err) {
     console.error('M-Pesa callback error:', err.message);
+    res.status(500).json({ ResultCode: 1, ResultDesc: err.message });
+  }
+});
+
+// POST /api/mpesa/kcb/callback — KCB reports the payment result here.
+// Same rule as /callback: only a KCB payment still waiting can be settled, and
+// the amount applied is OMARI's own stored figure, never the message's.
+router.post('/kcb/callback', async (req, res) => {
+  try {
+    if (!kcbCallbackAllowed(req.query.k)) return res.status(403).json({ error: 'Not allowed' });
+    const cb = parseKcbCallback(req.body);
+    if (!cb) return res.status(400).json({ error: 'Invalid callback' });
+
+    // The payment's own checkout id is what identifies it. The merchant id is
+    // only a fallback for a payment where KCB gave us just that one id (we then
+    // stored it as both), so an unknown checkout id can never settle a payment
+    // by borrowing a merchant id.
+    const kcbPayments = () => db('mpesa_transactions').where({ provider: 'kcb' });
+    let existing = cb.checkoutRequestId
+      ? await kcbPayments().where({ checkout_request_id: cb.checkoutRequestId }).first()
+      : null;
+    if (!existing && cb.merchantRequestId) {
+      existing = await kcbPayments()
+        .where({ merchant_request_id: cb.merchantRequestId })
+        .whereRaw('checkout_request_id = merchant_request_id')
+        .first();
+    }
+    if (!existing || existing.status !== 'pending') {
+      console.warn('⚠️ KCB callback ignored: unknown or already-resolved payment');
+      return res.json({ ResultCode: 0, ResultDesc: 'Accepted' });
+    }
+    await resolveCollection(existing, {
+      checkoutId: existing.checkout_request_id, resultCode: cb.resultCode, resultDesc: cb.resultDesc, body: cb.body,
+    });
+    res.json({ ResultCode: 0, ResultDesc: 'Accepted' });
+  } catch (err) {
+    console.error('KCB callback error:', err.message);
     res.status(500).json({ ResultCode: 1, ResultDesc: err.message });
   }
 });
@@ -732,6 +789,14 @@ router.post('/query', requireAuth, async (req, res) => {
     const existingSourceId = existing.source_id || existing.booking_id;
     if (!(await userOwnsSource(req.user, existingSourceTable, existingSourceId))) {
       return res.status(403).json({ error: 'Not authorized to query this transaction' });
+    }
+
+    if (existing.provider === 'kcb') {
+      // No Safaricom query for these: the result arrives by KCB's callback.
+      // The wording matters, the pop-up keeps waiting on "processing".
+      if (existing.status === 'success') return res.json({ result_code: '0', result_desc: 'Payment received' });
+      if (existing.status === 'failed') return res.json({ result_code: '1', result_desc: 'Payment was not completed.' });
+      return res.json({ result_code: '1037', result_desc: 'The payment is still being processed' });
     }
 
     const token       = await getToken();
@@ -822,16 +887,11 @@ export async function chargeLandlordSubscriptions() {
       }).returning('id');
 
       const msisdn = normalizeKenyanPhone(landlord.phone);
-      const token = await getToken();
-      const { ts, pwd } = buildPassword();
-      const { data } = await axios.post(`${BASE}/mpesa/stkpush/v1/processrequest`, {
-        BusinessShortCode: SHORTCODE, Password: pwd, Timestamp: ts, TransactionType: 'CustomerPayBillOnline',
-        Amount: Math.ceil(Number(sub.amount)), PartyA: msisdn, PartyB: SHORTCODE, PhoneNumber: msisdn,
-        CallBackURL: CALLBACK_URL, AccountReference: 'OMARI', TransactionDesc: 'OMARI Rent Collection Premium',
-      }, { headers: { Authorization: `Bearer ${token}` } });
+      if (paymentProvider() === 'kcb' && !kcbConfigured()) throw new Error('KCB payments are not configured');
+      const stk = await sendStkPush({ msisdn, amount: sub.amount, description: 'OMARI Rent Collection Premium' });
 
       await db('mpesa_transactions').insert({
-        checkout_request_id: data.CheckoutRequestID, merchant_request_id: data.MerchantRequestID,
+        checkout_request_id: stk.checkoutRequestId, merchant_request_id: stk.merchantRequestId, provider: paymentProvider(),
         phone: msisdn, amount: Math.ceil(Number(sub.amount)), description: 'OMARI Rent Collection Premium',
         source_table: 'landlord_subscription_charges', source_id: chargeId, status: 'pending',
       });
