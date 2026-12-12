@@ -58,6 +58,21 @@ export function priceHintForSkills(skills) {
 function withPriceHint(provider) {
   return { ...provider, price_hint: priceHintForSkills(provider.skills) };
 }
+// TESTING SWITCH. While SERVICE_DEPOSIT_OVERRIDE_KES is set to a whole number
+// of shillings (1 or more), every open booking asks for that deposit instead
+// of its category's figure, so a real-money payment can be tried for a few
+// shillings. Remove the setting and the normal amounts return, with no
+// release needed. Anything that is not a whole number of 1 or more is ignored
+// rather than guessed at. Bookings already made keep the deposit they were
+// created with.
+export function serviceDepositFor(category) {
+  const raw = process.env.SERVICE_DEPOSIT_OVERRIDE_KES;
+  if (raw !== undefined && raw !== '' && /^[0-9]+$/.test(String(raw).trim())) {
+    const override = Number(raw);
+    if (override >= 1) return override;
+  }
+  return category?.deposit_amount ?? DEFAULT_DEPOSIT_AMOUNT;
+}
 const DEFAULT_DEPOSIT_AMOUNT = 200; // a category not in the list above (shouldn't happen from the real UI) still gets a real, if generic, filter fee
 
 // Provider-services (catalog item) photos are public marketplace images --
@@ -716,7 +731,7 @@ router.post('/bookings', requireAuth, async (req, res) => {
       if (emergency) quoted_amount *= 1.5;
     } else {
       const category = SERVICE_CATEGORIES.find(c => c.id === service_category);
-      deposit_amount = category?.deposit_amount ?? DEFAULT_DEPOSIT_AMOUNT;
+      deposit_amount = serviceDepositFor(category);
     }
 
     const [{ id }] = await db('service_bookings').insert({
@@ -1082,7 +1097,7 @@ router.post('/bookings/:id/review', requireAuth, async (req, res) => {
 
 // GET /api/services/market/categories — static list with price ranges
 router.get('/categories', async (_req, res) => {
-  res.json(SERVICE_CATEGORIES);
+  res.json(SERVICE_CATEGORIES.map(c => ({ ...c, deposit_amount: serviceDepositFor(c) })));
 });
 
 // GET /api/services/market/stats — marketplace stats
