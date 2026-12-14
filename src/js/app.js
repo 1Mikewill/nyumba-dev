@@ -43,7 +43,7 @@ import {
   OBuy, startBuyBooking, ORent, startRentBooking, submitPropertyEnquiry,
   OS_stay, calcBookStay, startStayBooking,
   startStkPayment as bpStartStkPayment, retryStkQuery, resumeStkPayment, resumeBalancePayment,
-  openCancelModal, renderBookings, confirmCancelBooking,
+  openCancelModal, renderBookings, confirmCancelBooking, setBookingKindFilter,
   getActiveBooking, setActiveBooking,
 } from './booking-payment.js';
 
@@ -65,6 +65,7 @@ window.resumeBalancePayment = resumeBalancePayment;
 window.openCancelModal = openCancelModal;
 window.renderBookings = renderBookings;
 window.confirmCancelBooking = confirmCancelBooking;
+window.setBookingKindFilter = setBookingKindFilter;
 
 // Real-listings grid loading, quick-view modal, and photo gallery (WI-20
 // extraction out of this file -- see listings.js's own header comment for
@@ -315,7 +316,7 @@ import {
   bookProvider as _bookProvider, initServiceRequestAutocomplete, useCurrentLocationForRequest,
   submitServiceRequest as _submitServiceRequest, payForServiceRequest, openJoinAsProvider,
   openEmergencyBooking as _openEmergencyBooking, assignProviderForProblem,
-  svcBookingStatusBadge, loadMyServiceBookings, renderMyServiceBookings, paySvcBooking,
+  svcBookingStatusBadge, loadMyServiceBookings, renderMyServiceBookings, serviceBookingCardHtml, paySvcBooking,
   paySvcDeposit, approveSvcQuote, markSvcDone, requestSvcRefund,
   cancelSvcBooking, reviewSvcBooking, initTrackMap, updateProviderMarker, getLiveSocket,
   openTracking, closeTracking, trackStatusLabel, applyTrackStatus, getTrackMapState,
@@ -363,6 +364,7 @@ window.payForServiceRequest = payForServiceRequest;
 window.openJoinAsProvider = openJoinAsProvider;
 window.assignProviderForProblem = assignProviderForProblem;
 window.paySvcBooking = paySvcBooking;
+window.serviceBookingCardHtml = serviceBookingCardHtml;
 window.paySvcDeposit = paySvcDeposit;
 window.approveSvcQuote = approveSvcQuote;
 window.markSvcDone = markSvcDone;
