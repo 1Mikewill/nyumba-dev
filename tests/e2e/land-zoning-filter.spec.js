@@ -32,16 +32,20 @@ test.describe('Land & Plots — zoning filter actually filters', () => {
 
     try {
       await page.goto('/land');
-      await expect(page.getByText(`${marker} Residential Plot`)).toBeVisible();
-      await expect(page.getByText(`${marker} Agricultural Land`)).toBeVisible();
+      // The home page's featured strip can show the same land listings (it
+      // falls back to the newest listings of any type), so look only at the
+      // Land & Plots grid.
+      const land = page.locator('#g-land');
+      await expect(land.getByText(`${marker} Residential Plot`)).toBeVisible();
+      await expect(land.getByText(`${marker} Agricultural Land`)).toBeVisible();
 
       await page.locator('#land-filters .fc', { hasText: 'Residential' }).click();
-      await expect(page.getByText(`${marker} Residential Plot`)).toBeVisible();
-      await expect(page.getByText(`${marker} Agricultural Land`)).not.toBeVisible();
+      await expect(land.getByText(`${marker} Residential Plot`)).toBeVisible();
+      await expect(land.getByText(`${marker} Agricultural Land`)).not.toBeVisible();
 
       await page.locator('#land-filters .fc', { hasText: 'All' }).click();
-      await expect(page.getByText(`${marker} Residential Plot`)).toBeVisible();
-      await expect(page.getByText(`${marker} Agricultural Land`)).toBeVisible();
+      await expect(land.getByText(`${marker} Residential Plot`)).toBeVisible();
+      await expect(land.getByText(`${marker} Agricultural Land`)).toBeVisible();
     } finally {
       await db.destroy();
     }
