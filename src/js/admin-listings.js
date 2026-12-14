@@ -62,12 +62,13 @@ function renderListingFlagsStrip(flags) {
   return `<div style="background:rgba(230,126,34,.1);border:1px solid rgba(230,126,34,.3);border-radius:8px;padding:8px 12px;margin-top:8px;font-size:11.5px;color:#E67E22;display:flex;flex-direction:column;gap:3px;">${items.join('')}</div>`;
 }
 
-// Whether an agent's EARB licence is verified, shown beside the owner. An
-// agent's listings are featured only with a verified licence or an admin's
-// approval (shared/featuring.js), so the admin can grant or withdraw that
-// approval here. Not shown for landlords or hosts.
+// Beside an agent's name: their EARB licence status and whether they're a
+// featured agent (shared/featuring.js: a verified EARB licence, or an
+// admin's approval). The admin can approve or withdraw featuring for an
+// agent without a verified licence. Listings themselves can be featured
+// whatever this says. Not shown for landlords or hosts.
 const ADMIN_EARB_NOTE = {
-  verified: ['#1E6B3E', 'EARB licence verified'],
+  verified: ['#1E6B3E', 'EARB licence verified · featured agent'],
   pending: ['#9C6B1F', 'EARB licence waiting for review'],
   rejected: ['#A32020', 'EARB licence not accepted'],
   expired: ['#A32020', 'EARB licence expired'],
@@ -78,20 +79,20 @@ function adminListingEarbNote(l) {
   const [color, text] = ADMIN_EARB_NOTE[l.agent_earb_status] || ADMIN_EARB_NOTE.none;
   const verified = l.agent_earb_status === 'verified';
   const approval = verified ? '' : (l.agent_featuring_override
-    ? `<div style="font-size:11px;color:#1E6B3E;margin-top:2px;">Featuring approved by admin · <button type="button" class="ad-feat-approval" style="font-size:11px;background:none;border:0;padding:0;color:var(--stone);text-decoration:underline;cursor:pointer;" onclick="adminSetFeaturingApproval(${l.agent_id},false)">Withdraw</button></div>`
-    : `<div style="font-size:11px;color:var(--stone);margin-top:2px;">Can’t be featured without approval · <button type="button" class="ad-feat-approval" style="font-size:11px;background:none;border:0;padding:0;color:var(--dark);text-decoration:underline;cursor:pointer;" onclick="adminSetFeaturingApproval(${l.agent_id},true)">Approve featuring</button></div>`);
+    ? `<div style="font-size:11px;color:#1E6B3E;margin-top:2px;">Featured agent by admin approval · <button type="button" class="ad-feat-approval" style="font-size:11px;background:none;border:0;padding:0;color:var(--stone);text-decoration:underline;cursor:pointer;" onclick="adminSetFeaturingApproval(${l.agent_id},false)">Withdraw</button></div>`
+    : `<div style="font-size:11px;color:var(--stone);margin-top:2px;">Not a featured agent · <button type="button" class="ad-feat-approval" style="font-size:11px;background:none;border:0;padding:0;color:var(--dark);text-decoration:underline;cursor:pointer;" onclick="adminSetFeaturingApproval(${l.agent_id},true)">Make featured agent</button></div>`);
   return `<div class="ad-earb-note" style="font-size:11px;color:${color};margin-top:2px;">${text}</div>${approval}`;
 }
 
-// Approve (or withdraw) featuring for an agent whose EARB licence isn't
-// verified. Applies to all of that agent's listings.
+// Make an agent without a verified EARB licence a featured agent, or take
+// that back.
 export async function adminSetFeaturingApproval(userId, approved) {
   try {
     const res = await fetch(`/api/admin/agents/${userId}/featuring-approval`, {
       method: 'PUT', headers: adAuthHeaders(), body: JSON.stringify({ approved }),
     });
     const data = await res.json().catch(() => ({}));
-    if (typeof window.T === 'function') window.T(res.ok ? data.message : (data.error || 'Couldn’t update featuring approval. Try again.'));
+    if (typeof window.T === 'function') window.T(res.ok ? data.message : (data.error || 'Couldn’t update featured agent approval. Try again.'));
     if (res.ok) await loadAdminListings();
   } catch (err) {
     console.error(err);
@@ -141,21 +142,12 @@ export function renderAdminListings() {
   el.innerHTML = summaryHtml + tableHtml;
 }
 
-export async function adminSetListingFeatured(id, featured, approveWithoutEarb = false) {
+export async function adminSetListingFeatured(id, featured) {
   try {
     const res = await fetch(`/api/admin/listings/${id}/featured`, {
-      method: 'PATCH', headers: adAuthHeaders(),
-      body: JSON.stringify(approveWithoutEarb ? { featured, approve_without_earb: true } : { featured }),
+      method: 'PATCH', headers: adAuthHeaders(), body: JSON.stringify({ featured }),
     });
     const data = await res.json();
-    // An agent without a verified EARB licence: featuring their listing is
-    // the admin approving it, so ask first, then send the approval.
-    if (res.status === 409 && data.code === 'earb_required') {
-      if (window.confirm(`${data.error}\n\nFeature this listing anyway, with your approval?`)) {
-        return adminSetListingFeatured(id, featured, true);
-      }
-      return;
-    }
     if (!res.ok) { if (typeof window.T === 'function') window.T(data.error || 'Failed to update'); return; }
     if (typeof window.T === 'function') window.T(data.message);
     await loadAdminListings();

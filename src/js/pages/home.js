@@ -242,7 +242,7 @@ export function renderHomePage() {
     <div class="pg" id="g-home"></div>
     <div class="shdr" style="margin-top:48px;"><div><div class="st">BnB &amp; <span>Stays</span></div><div class="ssub">Short-term rentals - book by the night</div></div><button class="btn bg" onclick="SP('stays')">View all →</button></div>
     <div class="pg" id="g-home-stays"></div>
-    <div class="shdr" style="margin-top:48px;"><div><div class="st">Top <span>Agents</span></div><div class="ssub">Verified professionals across Kenya</div></div><button class="btn bg" onclick="SP('agents')">All agents →</button></div>
+    <div class="shdr" style="margin-top:48px;"><div><div class="st">Featured <span>Agents</span></div><div class="ssub">EARB-licensed agents, verified by OMARI</div></div><button class="btn bg" onclick="SP('agents')">All agents →</button></div>
     <div class="agd" id="g-home-agents"></div>
 
 

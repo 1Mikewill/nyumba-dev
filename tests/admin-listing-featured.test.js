@@ -7,8 +7,8 @@ import { makeAuthedUser } from './helpers/auth.js';
 beforeAll(async () => { await ensureTestSchema(); });
 beforeEach(async () => { await truncateAll(); });
 
-// An agent whose EARB licence is verified, so their listings can be
-// featured. `earb: false` gives an agent with no licence.
+// An agent with an EARB licence in the given state (verified by default).
+// `earb: false` gives an agent with no licence.
 async function makeAgent({ earb = 'verified', expiry = null } = {}) {
   const agent = await makeAuthedUser({ role: 'agent' });
   if (earb) {
@@ -137,98 +137,94 @@ describe('any property can be featured', () => {
   });
 });
 
-describe('featuring an agent’s listing needs a verified EARB licence, unless an admin approves it', () => {
-  const feature = (token, id, body) => request(app).patch(`/api/admin/listings/${id}/featured`)
-    .set('Authorization', `Bearer ${token}`).send(body);
-  const featuredIds = async () => (await request(app).get('/api/listings?featured=true')).body.data.map(l => l.id);
-
-  it('a verified-EARB agent’s listing is featured straight away', async () => {
-    const admin = await makeAuthedUser({ role: 'admin' });
-    const agent = await makeAgent();
-    const id = await makeListing({ agent_id: agent.user.id });
-    const res = await feature(admin.token, id, { featured: true });
-    expect(res.status).toBe(200);
-    expect((await db('listings').where({ id }).first()).featured_override).toBe(false);
-    expect(await featuredIds()).toContain(id);
-  });
-
-  it('an unverified agent’s listing is held back until the admin confirms, and the approval is recorded', async () => {
-    const admin = await makeAuthedUser({ role: 'admin' });
-    const agent = await makeAgent({ earb: 'pending' });
-    const id = await makeListing({ agent_id: agent.user.id });
-
-    const blocked = await feature(admin.token, id, { featured: true });
-    expect(blocked.status).toBe(409);
-    expect(blocked.body.code).toBe('earb_required');
-    expect(blocked.body.error).toMatch(/EARB licence isn’t verified/);
-    expect((await db('listings').where({ id }).first()).featured).toBe(false);
-
-    const approved = await feature(admin.token, id, { featured: true, approve_without_earb: true });
-    expect(approved.status).toBe(200);
-    const row = await db('listings').where({ id }).first();
-    expect(row).toMatchObject({ featured: true, featured_override: true });
-    expect(await featuredIds()).toContain(id);
-    const log = await db('admin_audit_log').where({ action: 'listing.featured', target_id: id }).first();
-    expect(log.details).toEqual({ from: false, to: true, approved_without_earb: true });
-  });
-
-  it('an admin’s featuring approval for an agent lets all their listings be featured, and withdrawing it takes them back off', async () => {
+describe('listings: an admin features any agent’s listing, licence or not', () => {
+  it('features an unlicensed agent’s listing straight away and it shows in the featured list', async () => {
     const admin = await makeAuthedUser({ role: 'admin' });
     const agent = await makeAgent({ earb: false });
     const id = await makeListing({ agent_id: agent.user.id });
+    const res = await request(app).patch(`/api/admin/listings/${id}/featured`)
+      .set('Authorization', `Bearer ${admin.token}`).send({ featured: true });
+    expect(res.status).toBe(200);
+    expect(res.body.message).toBe('Listing marked featured');
+    const ids = (await request(app).get('/api/listings?featured=true')).body.data.map(l => l.id);
+    expect(ids).toContain(id);
+  });
+});
 
-    const grant = await request(app).put(`/api/admin/agents/${agent.user.id}/featuring-approval`)
-      .set('Authorization', `Bearer ${admin.token}`).send({ approved: true });
+describe('featured agents: a verified EARB licence, or an admin’s approval', () => {
+  const featuredAgentIds = async () => (await request(app).get('/api/agents?featured=true&limit=50')).body.map(a => a.user_id);
+  const allAgents = async () => (await request(app).get('/api/agents?limit=50')).body;
+  const approve = (token, userId, approved) => request(app).put(`/api/admin/agents/${userId}/featuring-approval`)
+    .set('Authorization', `Bearer ${token}`).send({ approved });
+
+  it('an agent with a verified EARB licence is a featured agent', async () => {
+    const agent = await makeAgent();
+    expect(await featuredAgentIds()).toContain(agent.user.id);
+    const row = (await allAgents()).find(a => a.user_id === agent.user.id);
+    expect(row.is_featured).toBe(true);
+  });
+
+  it('an agent without a verified licence is listed but not featured', async () => {
+    const pending = await makeAgent({ earb: 'pending' });
+    await db('agents').where({ user_id: pending.user.id }).update({ verified: true });
+    expect(await featuredAgentIds()).not.toContain(pending.user.id);
+    const row = (await allAgents()).find(a => a.user_id === pending.user.id);
+    expect(row.is_featured).toBe(false);
+  });
+
+  it('an admin’s approval makes an agent featured, and withdrawing it takes that away', async () => {
+    const admin = await makeAuthedUser({ role: 'admin' });
+    const agent = await makeAgent({ earb: false });
+    await db('agents').insert({ user_id: agent.user.id, verified: true });
+    expect(await featuredAgentIds()).not.toContain(agent.user.id);
+
+    const grant = await approve(admin.token, agent.user.id, true);
     expect(grant.status).toBe(200);
-    expect((await feature(admin.token, id, { featured: true })).status).toBe(200);
-    expect(await featuredIds()).toContain(id);
+    expect(grant.body.message).toMatch(/is now a featured agent/);
+    expect(await featuredAgentIds()).toContain(agent.user.id);
 
-    const revoke = await request(app).put(`/api/admin/agents/${agent.user.id}/featuring-approval`)
-      .set('Authorization', `Bearer ${admin.token}`).send({ approved: false });
+    const revoke = await approve(admin.token, agent.user.id, false);
     expect(revoke.status).toBe(200);
-    expect(await featuredIds()).not.toContain(id);
+    expect(await featuredAgentIds()).not.toContain(agent.user.id);
 
     const actions = (await db('admin_audit_log').where({ action: 'agent.featuring_approval' }).orderBy('id')).map(r => r.details);
     expect(actions).toEqual([{ from: false, to: true }, { from: true, to: false }]);
-    const notes = await db('notifications').where({ user_id: agent.user.id, type: 'featuring_approval' });
+    const notes = await db('notifications').where({ user_id: agent.user.id, type: 'featuring_approval' }).orderBy('id');
     expect(notes).toHaveLength(2);
+    expect(notes[0].text).toMatch(/featured agent/);
   });
 
-  it('a featured listing drops out of featured placement when the agent’s licence expires', async () => {
-    const admin = await makeAuthedUser({ role: 'admin' });
+  it('an agent drops out of the featured agents when their licence expires', async () => {
     const agent = await makeAgent({ earb: 'verified', expiry: '2099-01-01' });
-    const id = await makeListing({ agent_id: agent.user.id });
-    expect((await feature(admin.token, id, { featured: true })).status).toBe(200);
-    expect(await featuredIds()).toContain(id);
+    expect(await featuredAgentIds()).toContain(agent.user.id);
     await db('agent_licences').update({ expiry_date: '2020-01-01' });
-    expect(await featuredIds()).not.toContain(id);
+    expect(await featuredAgentIds()).not.toContain(agent.user.id);
   });
 
-  it('landlords and hosts are unaffected: their listings are featured without any licence', async () => {
+  it('landlords and hosts are unaffected: their listings feature as before and they can’t be made featured agents', async () => {
     const admin = await makeAuthedUser({ role: 'admin' });
     const landlord = await makeAuthedUser({ role: 'landlord' });
     const host = await makeAuthedUser({ role: 'host' });
     const a = await makeListing({ agent_id: landlord.user.id, type: 'rent' });
     const b = await makeListing({ agent_id: host.user.id, type: 'stay' });
-    expect((await feature(admin.token, a, { featured: true })).status).toBe(200);
-    expect((await feature(admin.token, b, { featured: true })).status).toBe(200);
-    expect(await featuredIds()).toEqual(expect.arrayContaining([a, b]));
-    const noApproval = await request(app).put(`/api/admin/agents/${landlord.user.id}/featuring-approval`)
-      .set('Authorization', `Bearer ${admin.token}`).send({ approved: true });
-    expect(noApproval.status).toBe(400);
+    for (const id of [a, b]) {
+      expect((await request(app).patch(`/api/admin/listings/${id}/featured`)
+        .set('Authorization', `Bearer ${admin.token}`).send({ featured: true })).status).toBe(200);
+    }
+    const ids = (await request(app).get('/api/listings?featured=true')).body.data.map(l => l.id);
+    expect(ids).toEqual(expect.arrayContaining([a, b]));
+    expect((await approve(admin.token, landlord.user.id, true)).status).toBe(400);
   });
 
-  it('only an admin can grant featuring approval', async () => {
+  it('only an admin can approve a featured agent', async () => {
     const agent = await makeAgent({ earb: false });
-    const res = await request(app).put(`/api/admin/agents/${agent.user.id}/featuring-approval`)
-      .set('Authorization', `Bearer ${agent.token}`).send({ approved: true });
-    expect(res.status).toBe(403);
+    expect((await approve(agent.token, agent.user.id, true)).status).toBe(403);
   });
 
-  it('tells the agent whether their listings can be featured', async () => {
+  it('tells the agent whether they are a featured agent', async () => {
     const agent = await makeAgent({ earb: 'pending' });
     const res = await request(app).get('/api/crm/licence').set('Authorization', `Bearer ${agent.token}`);
     expect(res.status).toBe(200);
-    expect(res.body.featuring).toEqual({ allowed: false, approved_by_admin: false, earb_verified: false });
+    expect(res.body.featuring).toEqual({ featured_agent: false, approved_by_admin: false, earb_verified: false });
   });
 });

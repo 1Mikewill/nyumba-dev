@@ -855,7 +855,7 @@ function renderAgentCard(agent, compact){
   const tags = !compact && specialties.length ? `<div class="agtgs">${specialties.slice(0,4).map(t=>`<span class="atg">${t}</span>`).join('')}</div>` : '';
   return `<div class="agc pro-card">`
     + `<div class="pro-head"><div class="pro-tile pro-tile-agent">${photoTileHtml(rawName, agent.avatar_url)}</div>`
-    + `<div class="pro-info"><div class="pro-name pro-name-agent">${name}</div><div class="pro-sub">${title} · ${location}</div>${photoReport}</div></div>`
+    + `<div class="pro-info">${agent.is_featured ? '<span class="agent-featured-badge" style="display:inline-block;font-size:10.5px;font-weight:700;color:#6A5212;background:#F3EAD0;border-radius:999px;padding:2px 8px;margin-bottom:4px;">Featured agent</span>' : ''}<div class="pro-name pro-name-agent">${name}</div><div class="pro-sub">${title} · ${location}</div>${photoReport}</div></div>`
     + `<div class="pro-stats"><span><strong>${sales}</strong> Sales</span>${rating ? `<span><strong>⭐ ${rating}</strong></span>` : `<span>Not yet rated</span>`}<span><strong>${experience}</strong></span></div>`
     + tags
     + `<button class="btn bp pro-cta" ${contactBtn}>Contact Agent</button>`
@@ -901,7 +901,9 @@ async function renderHomeAgents(){
   const el=document.getElementById('g-home-agents');
   if(!el) return;
   try {
-    const res = await fetch('/api/agents?limit=3');
+    // Featured agents only: a verified EARB licence, or an admin's approval
+    // (shared/featuring.js). With none yet, the section says so.
+    const res = await fetch('/api/agents?featured=true&limit=3');
     if(res.ok){
       const agents = await res.json();
       if(Array.isArray(agents) && agents.length){
@@ -909,6 +911,8 @@ async function renderHomeAgents(){
         el.innerHTML = agents.slice(0,3).map(agent => renderAgentCard(agent, true)).join('');
         return;
       }
+      el.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:28px;color:var(--stone);font-size:13px;">No featured agents yet. Browse all agents to find one near you.</div>';
+      return;
     }
   } catch(err){ console.error('Failed to load home agents:', err); }
   // Same retired fake-agent fallback as renderAgents() above -- on the home

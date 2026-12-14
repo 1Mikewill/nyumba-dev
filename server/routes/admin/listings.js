@@ -4,8 +4,7 @@ import { sendMail } from '../../mailer.js';
 import { renderEmailHtml, escapeHtml } from '../../emailTemplates.js';
 import { slugifyCounty } from '../../seo.js';
 import { notifyUser } from '../../notify.js';
-import { featuringStatusByUser, listingFeaturingDecision } from '../../featuring.js';
-import { featuringAllowed, FEATURING_ADMIN_BLOCKED_MESSAGE } from '../../../shared/featuring.js';
+import { featuringStatusByUser } from '../../featuring.js';
 import { createLeadForAgent } from '../../leads.js';
 import { computeListSummary, logAdminAction } from './helpers.js';
 import { reportError } from '../../errors.js';
@@ -167,19 +166,19 @@ router.get('/listings', async (req, res) => {
       .orderBy('l.created_at', 'asc').limit(Math.min(Number(limit) || 50, 100)).offset(Number(offset) || 0)
       .select('l.*', 'u.name as agent_name', 'u.email as agent_email', 'u.phone as agent_phone', 'u.role as agent_role');
 
-    // Any type of listing can be featured. An agent's listing needs their
-    // EARB licence verified, or an admin's approval (shared/featuring.js), so
-    // the admin sees the licence status and whether featuring is approved
-    // for that agent.
+    // Any listing can be featured, whatever its type or owner. Beside an
+    // agent's name the admin also sees whether that agent is a featured agent
+    // (shared/featuring.js: a verified EARB licence, or an admin's approval)
+    // and can approve or withdraw that here.
     const agentUserIds = [...new Set(rows.filter(r => r.agent_role === 'agent').map(r => r.agent_id))];
     if (agentUserIds.length) {
       const statuses = await featuringStatusByUser(db, agentUserIds);
       for (const row of rows) {
-        const s = row.agent_role === 'agent' && statuses.get(row.agent_id);
-        if (!s) continue;
-        row.agent_earb_status = s.earbStatus;
-        row.agent_featuring_override = s.agentOverride;
-        row.featuring_allowed = featuringAllowed({ ...s, listingOverride: !!row.featured_override });
+        const st = row.agent_role === 'agent' && statuses.get(row.agent_id);
+        if (!st) continue;
+        row.agent_earb_status = st.earbStatus;
+        row.agent_featuring_override = st.agentOverride;
+        row.agent_featured = st.featured;
       }
     }
 
@@ -256,38 +255,21 @@ router.patch('/listings/:id/status', async (req, res) => {
 // those readers; the write side was simply never built.
 router.patch('/listings/:id/featured', async (req, res) => {
   try {
-    const { featured, approve_without_earb: approve } = req.body;
+    const { featured } = req.body;
     if (typeof featured !== 'boolean') {
       return res.status(400).json({ error: 'featured must be a boolean' });
     }
     const listing = await db('listings').where({ id: req.params.id }).first();
     if (!listing) return res.status(404).json({ error: 'Listing not found' });
-    // An agent's listing is featured only with a verified EARB licence or an
-    // admin's approval. Featuring it here IS the admin approving, but it has
-    // to be deliberate: without approve_without_earb the admin gets a 409 and
-    // the screen asks them to confirm. The approval is stored on the listing
-    // and in the audit log.
-    let listingOverride = false;
-    if (featured) {
-      const decision = await listingFeaturingDecision(db, { ...listing, featured_override: false });
-      if (!decision.allowed) {
-        if (approve !== true) {
-          return res.status(409).json({ error: FEATURING_ADMIN_BLOCKED_MESSAGE, code: 'earb_required', earb_status: decision.earbStatus });
-        }
-        listingOverride = true;
-      }
-    }
-    await db('listings').where({ id: req.params.id })
-      .update({ featured, featured_override: featured ? listingOverride : false, updated_at: new Date() });
-    await logAdminAction(db, req.user.id, 'listing.featured', 'listing', listing.id,
-      { from: listing.featured, to: featured, ...(listingOverride ? { approved_without_earb: true } : {}) });
-    res.json({ message: featured ? (listingOverride ? 'Listing featured with your approval (agent not EARB-verified)' : 'Listing marked featured') : 'Listing removed from featured' });
+    await db('listings').where({ id: req.params.id }).update({ featured, updated_at: new Date() });
+    await logAdminAction(db, req.user.id, 'listing.featured', 'listing', listing.id, { from: listing.featured, to: featured });
+    res.json({ message: featured ? 'Listing marked featured' : 'Listing removed from featured' });
   } catch (err) { reportError(err, { route: 'PATCH /api/admin/listings/:id/featured', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
-// PUT /api/admin/agents/:userId/featuring-approval {approved}: lets an
-// agent's listings be featured without a verified EARB licence, or takes
-// that back. Audit-logged; the agent is told either way.
+// PUT /api/admin/agents/:userId/featuring-approval {approved}: makes an
+// agent a featured agent without a verified EARB licence, or takes that
+// back. Audit-logged; the agent is told either way.
 router.put('/agents/:userId/featuring-approval', async (req, res) => {
   try {
     const { approved } = req.body;
@@ -295,7 +277,7 @@ router.put('/agents/:userId/featuring-approval', async (req, res) => {
     const userId = Number(req.params.userId);
     const user = Number.isSafeInteger(userId) ? await db('users').where({ id: userId }).first('id', 'role', 'name') : null;
     if (!user) return res.status(404).json({ error: 'Agent not found' });
-    if (user.role !== 'agent') return res.status(400).json({ error: 'Only agents need featuring approval. Landlords’ and hosts’ listings can be featured as they are.' });
+    if (user.role !== 'agent') return res.status(400).json({ error: 'Only estate agents can be featured agents.' });
     const had = !!(await db('featuring_overrides').where({ user_id: userId }).first());
     if (approved && !had) await db('featuring_overrides').insert({ user_id: userId, granted_by: req.user.id });
     if (!approved && had) await db('featuring_overrides').where({ user_id: userId }).delete();
@@ -304,11 +286,11 @@ router.put('/agents/:userId/featuring-approval', async (req, res) => {
       await notifyUser(db, {
         userId, type: 'featuring_approval', link: 'my-dashboard',
         text: approved
-          ? 'OMARI admin has approved featuring for your listings.'
-          : 'OMARI admin has withdrawn featuring approval. Your listings can be featured again once your EARB licence is verified.',
+          ? 'OMARI admin has made you a featured agent. Your card now shows in OMARI’s featured agents.'
+          : 'OMARI admin has withdrawn your featured agent approval. A verified EARB licence makes you a featured agent again.',
       });
     }
-    res.json({ message: approved ? `Featuring approved for ${user.name}` : `Featuring approval withdrawn for ${user.name}` });
+    res.json({ message: approved ? `${user.name} is now a featured agent` : `${user.name} is no longer a featured agent by approval` });
   } catch (err) { reportError(err, { route: 'PUT /api/admin/agents/:userId/featuring-approval', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 

@@ -1,20 +1,20 @@
-// Server side of the featuring rule in shared/featuring.js: an agent's
-// listings are featured only while their EARB licence is verified (status
-// 'verified' and not past its expiry date), unless an admin has approved
-// featuring for that agent (featuring_overrides) or for that one listing
-// (listings.featured_override, set when an admin features it anyway).
+// Server side of the featured-agent rule in shared/featuring.js: an agent's
+// card is featured only while their EARB licence is verified (status
+// 'verified' and not past its expiry date), or while an admin has approved
+// featuring for them (one row in featuring_overrides). Listings are not
+// covered: any listing an admin features shows as featured.
 //
-// The public featured strip runs every featured listing through
-// whereFeaturedVisible(), so a listing whose agent's licence expires or is
-// revoked drops out of featured placement without anyone touching it.
+// GET /api/agents?featured=true runs through whereAgentFeatured(), so an
+// agent whose licence expires or is revoked drops out of the featured agents
+// without anyone touching it.
 
-import { featuringAllowed, featuringReason } from '../shared/featuring.js';
+import { agentIsFeatured } from '../shared/featuring.js';
 
 function today() {
   return new Date().toISOString().slice(0, 10);
 }
 
-// Map of user id -> { isAgent, earbStatus, earbVerified, agentOverride }.
+// Map of user id -> { isAgent, earbStatus, earbVerified, agentOverride, featured }.
 export async function featuringStatusByUser(db, userIds) {
   const ids = [...new Set((userIds || []).filter(Boolean).map(Number))];
   const out = new Map();
@@ -33,42 +33,44 @@ export async function featuringStatusByUser(db, userIds) {
     const expiry = lic?.expiry_date ? new Date(lic.expiry_date).toISOString().slice(0, 10) : null;
     let earbStatus = lic?.status || 'none';
     if (earbStatus === 'verified' && expiry && expiry < now) earbStatus = 'expired';
-    out.set(u.id, {
+    const s = {
       isAgent: u.role === 'agent',
       earbStatus,
       earbVerified: earbStatus === 'verified',
       agentOverride: overrideSet.has(u.id),
-    });
+    };
+    s.featured = s.isAgent && agentIsFeatured(s);
+    out.set(u.id, s);
   }
   return out;
 }
 
 export async function featuringStatusForUser(db, userId) {
   const map = await featuringStatusByUser(db, [userId]);
-  return map.get(Number(userId)) || { isAgent: false, earbStatus: 'none', earbVerified: false, agentOverride: false };
+  return map.get(Number(userId)) || { isAgent: false, earbStatus: 'none', earbVerified: false, agentOverride: false, featured: false };
 }
 
-// Whether a listing may be featured, and why.
-export async function listingFeaturingDecision(db, listing) {
-  const s = await featuringStatusForUser(db, listing.agent_id);
-  const input = { ...s, listingOverride: !!listing.featured_override };
-  return { ...s, reason: featuringReason(input), allowed: featuringAllowed(input) };
-}
-
-// Narrows a listings query (aliases l = listings, u = owning user) to the
-// featured listings that are allowed to show as featured right now.
-export function whereFeaturedVisible(query, db, l = 'l', u = 'u') {
+// SQL for "this agent is featured right now", for an agents query where
+// userCol names the agent's user id (e.g. 'agents.user_id').
+export function agentFeaturedSql(db, userCol) {
   const now = today();
-  return query.where(`${l}.featured`, true).where(function () {
-    this.whereNot(`${u}.role`, 'agent')
-      .orWhere(`${l}.featured_override`, true)
-      .orWhereExists(db('featuring_overrides as fo').whereRaw(`fo.user_id = ${l}.agent_id`).select(db.raw('1')))
-      .orWhereExists(
-        db('agents as fa').join('agent_licences as fal', 'fal.agent_id', 'fa.id')
-          .whereRaw(`fa.user_id = ${l}.agent_id`)
-          .where('fal.status', 'verified')
-          .where(b => b.whereNull('fal.expiry_date').orWhere('fal.expiry_date', '>=', now))
-          .select(db.raw('1')),
-      );
-  });
+  const licence = db('agents as fa').join('agent_licences as fal', 'fal.agent_id', 'fa.id')
+    .whereRaw(`fa.user_id = ${userCol}`)
+    .where('fal.status', 'verified')
+    .where(b => b.whereNull('fal.expiry_date').orWhere('fal.expiry_date', '>=', now))
+    .select(db.raw('1'));
+  const override = db('featuring_overrides as fo').whereRaw(`fo.user_id = ${userCol}`).select(db.raw('1'));
+  return { licence, override };
+}
+
+// Narrows an agents query to featured agents.
+export function whereAgentFeatured(query, db, userCol = 'agents.user_id') {
+  const { licence, override } = agentFeaturedSql(db, userCol);
+  return query.where(function () { this.whereExists(licence).orWhereExists(override); });
+}
+
+// Adds an is_featured column to an agents query.
+export function selectAgentFeatured(query, db, userCol = 'agents.user_id') {
+  const { licence, override } = agentFeaturedSql(db, userCol);
+  return query.select(db.raw('(exists (?) or exists (?)) as is_featured', [licence, override]));
 }

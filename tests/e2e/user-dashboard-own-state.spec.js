@@ -133,8 +133,7 @@ test.describe('buyer dashboard renders real listing data, not placeholders', () 
       price: 12000000, price_unit: 'KES', bedrooms: 3, bathrooms: 2,
       description: 'Seeded by tests/e2e/user-dashboard-own-state.spec.js.',
       features: JSON.stringify([]), agent_id: agentId, status: 'live',
-      // featured_override: an unverified agent's listing is featured only with an admin's approval.
-      featured: true, featured_override: true, cover_photo: coverPhoto, photos: JSON.stringify([coverPhoto]),
+      featured: true, cover_photo: coverPhoto, photos: JSON.stringify([coverPhoto]),
     }).returning('id');
 
     const buyer = await request.post('/api/auth/register', {
