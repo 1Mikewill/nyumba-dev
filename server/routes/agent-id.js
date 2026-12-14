@@ -23,7 +23,7 @@ async function earbStatus(userId) {
 }
 
 // GET /api/agent-id — this agent's ID status, plus where their EARB licence
-// stands (it decides whether their listings can be featured).
+// stands (a verified licence makes them a featured agent).
 router.get('/', async (req, res) => {
   try {
     const doc = await db('agent_id_documents').where({ user_id: req.user.id }).first();

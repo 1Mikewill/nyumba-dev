@@ -40,7 +40,7 @@ test('an agent uploads an ID before their first listing', async ({ page, request
 
     await expect(page.locator('#toast')).toContainText('You can list now while OMARI reviews it.');
     await expect(page.locator('#toast')).toContainText('Add your EARB registration number');
-    await expect(page.locator('#toast')).toContainText('Featuring your listings needs a verified EARB licence, unless OMARI admin approves it');
+    await expect(page.locator('#toast')).toContainText('A verified EARB licence makes you a featured agent on OMARI, unless OMARI admin approves featuring for you');
     await expect(page.locator('#m-add-building')).toHaveClass(/op/);
     await expect(step).not.toHaveClass(/op/);
     expect(await db('agent_id_documents').where({ user_id: userId }).first()).toMatchObject({ document_type: 'passport', status: 'pending' });
