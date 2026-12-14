@@ -260,7 +260,34 @@ var LISTING_STATUS_STYLE = {
   pending:  { bg: '#FFF3CD', color: '#7A5B00', label: 'Pending Review' },
   live:     { bg: '#E3F5EE', color: '#1D7A5F', label: 'Live' },
   rejected: { bg: '#FBE3E3', color: '#A32020', label: 'Rejected' },
+  unlisted: { bg: 'var(--sur2)', color: 'var(--stone)', label: 'Unlisted' },
 };
+
+// Unlist hides a listing from the public site without deleting it; Relist
+// puts it back (live again if it was live, else back to review).
+function listingVisibilityButton(row) {
+  if (row.status === 'live' || row.status === 'pending') {
+    return '<button class="btn bg" type="button" style="font-size:11px;padding:6px 10px;flex-shrink:0;" onclick="agpChangeListingVisibility(' + row.id + ',\'unlist\')">Unlist</button>';
+  }
+  if (row.status === 'unlisted') {
+    return '<button class="btn bp" type="button" style="font-size:11px;padding:6px 10px;flex-shrink:0;" onclick="agpChangeListingVisibility(' + row.id + ',\'relist\')">Relist</button>';
+  }
+  return '';
+}
+
+export async function agpChangeListingVisibility(id, action) {
+  if (action === 'unlist' && !confirm('Unlist this listing? It will stop showing on OMARI straight away. Its photos, enquiries and bookings stay, and you can relist it any time.')) return;
+  try {
+    const res = await fetch('/api/listings/' + id + '/' + action, { method: 'POST', headers: crmAuthHeaders() });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) { T(data.error || 'Could not change this listing. Please try again.'); return; }
+    T(data.message);
+    refreshAgentListings();
+  } catch (err) {
+    T('Could not reach OMARI. Check your connection and try again.');
+  }
+}
+window.agpChangeListingVisibility = agpChangeListingVisibility;
 
 function renderMyListings() {
   var list = document.getElementById('agp-listings-list');
@@ -276,14 +303,15 @@ function renderMyListings() {
       ? ' · Ownership verified'
       : row.verification_tier === 'rejected' ? ' · Ownership verification rejected' : '';
     var cover = row.cover_photo ? '<img src="' + row.cover_photo + '" style="width:64px;height:52px;object-fit:cover;border-radius:8px;flex-shrink:0;">' : '<div style="width:64px;height:52px;border-radius:8px;background:var(--sur2);display:flex;align-items:center;justify-content:center;font-size:20px;flex-shrink:0;">🏠</div>';
-    return '<div style="display:flex;align-items:center;gap:14px;background:var(--sur);border:1px solid var(--bdr);border-radius:12px;padding:12px 14px;margin-bottom:10px;">'
+    return '<div style="display:flex;flex-wrap:wrap;align-items:center;gap:14px;background:var(--sur);border:1px solid var(--bdr);border-radius:12px;padding:12px 14px;margin-bottom:10px;">'
       + cover
       + '<div style="flex:1;min-width:0;">'
         + '<div style="font-size:13.5px;font-weight:700;color:var(--dark);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + escapeHtml(row.title) + '</div>'
         + '<div style="font-size:12px;color:var(--stone);margin-top:2px;">' + escapeHtml(row.town || row.area || '') + (row.county ? ', ' + escapeHtml(row.county) : '') + ' · ' + priceLabel + escapeHtml(verificationLabel) + '</div>'
       + '</div>'
       + '<div style="font-size:11px;font-weight:700;padding:4px 10px;border-radius:20px;background:' + st.bg + ';color:' + st.color + ';white-space:nowrap;">' + st.label + '</div>'
-      + '<button class="btn bg" style="font-size:11px;padding:6px 10px;flex-shrink:0;" onclick="openShareModal(' + row.id + ')" title="Share this listing">📢 Share</button>'
+      + (row.status === 'unlisted' ? '' : '<button class="btn bg" style="font-size:11px;padding:6px 10px;flex-shrink:0;" onclick="openShareModal(' + row.id + ')" title="Share this listing">📢 Share</button>')
+      + listingVisibilityButton(row)
     + '</div>';
   }).join('');
 }
