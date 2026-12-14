@@ -28,6 +28,7 @@ import enquiriesRoutes   from './routes/enquiries.js';
 import messagesRoutes, { setMessagesSocketIO } from './routes/messages.js';
 import maintenanceRoutes from './routes/maintenance.js';
 import crmRoutes        from './routes/crm.js';
+import agentIdRoutes    from './routes/agent-id.js';
 import svcMktRoutes, { setBookingSocketIO } from './routes/services_market.js';
 import portfolioRoutes  from './routes/provider-portfolio.js';
 import opsRoutes, { setOpsSocketIO } from './routes/ops.js';
@@ -204,6 +205,7 @@ app.use('/api/landlord/tenant-messages', tenantMessagesRoutes);
 app.use('/api/tenant-invites', tenantInvitesRoutes);
 app.use('/api/my-tenancy', myTenancyRoutes);
 app.use('/api/crm',         crmRoutes);
+app.use('/api/agent-id',    agentIdRoutes);
 app.use('/api/services/market', svcMktRoutes);
 app.use('/api/services/market', portfolioRoutes); // /providers/:id/portfolio... -- a provider's work photos and video links
 app.use('/api/stays/ext',   staysRoutes);

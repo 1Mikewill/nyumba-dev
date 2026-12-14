@@ -1,5 +1,6 @@
 import 'dotenv/config';
 import { test, expect } from '@playwright/test';
+import { giveAgentId } from './helpers/agent-id.js';
 
 // Covers the landlord-specific private-save step followed by the separate
 // listing submission. The agent's standalone listing flow remains covered
@@ -192,6 +193,7 @@ test.describe('Landlord private save and platform listing flow', () => {
     const reg = await request.post('/api/auth/register', {
       data: { name: 'Solo Listing Agent', email, password: 'Omari9!Falcon2', terms_accepted: true, phone: '0700888999', role: 'agent' },
     }).then(r => r.json());
+    await giveAgentId(reg.user.id);
 
     await page.goto('/');
     await page.evaluate(token => localStorage.setItem('omari_token', token), reg.token);
@@ -232,6 +234,7 @@ test.describe('Landlord private save and platform listing flow', () => {
     const reg = await request.post('/api/auth/register', {
       data: { name: 'Land Listing Agent', email, password: 'Omari9!Falcon2', terms_accepted: true, phone: '0700111222', role: 'agent' },
     }).then(r => r.json());
+    await giveAgentId(reg.user.id);
 
     await page.goto('/');
     await page.evaluate(token => localStorage.setItem('omari_token', token), reg.token);

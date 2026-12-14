@@ -21,6 +21,13 @@ export async function makeUser(overrides = {}) {
     token_version: overrides.token_version ?? 0,
   }).returning('id');
   const user = await db('users').where({ id }).first();
+  // Agents must have an ID document on file before they can list
+  // (server/agentIdentity.js). Most tests are about something else, so test
+  // agents get one waiting for review; pass agentId: false for an agent
+  // without one (the tests of that rule itself).
+  if (user.role === 'agent' && overrides.agentId !== false) {
+    await db('agent_id_documents').insert({ user_id: user.id, document_type: 'national_id', files: '[]', status: 'pending' });
+  }
   return user;
 }
 

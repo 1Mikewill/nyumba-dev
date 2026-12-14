@@ -666,6 +666,22 @@ export async function initExtendedDB() {
     t.text('rejection_reason');
     t.timestamps(true, true);
   });
+  // An agent's identity document (national ID or passport), required before
+  // they can list (server/agentIdentity.js). One submission per agent; a new
+  // upload replaces the files and goes back to waiting for review. files is a
+  // JSON list of { filename, file_path, file_size, mime } stored privately
+  // under data/uploads/identity (server/identityDocs.js), never served publicly.
+  if (!await has('agent_id_documents')) await db.schema.createTable('agent_id_documents', t => {
+    t.increments('id');
+    t.integer('user_id').notNullable().unique().references('id').inTable('users').onDelete('CASCADE');
+    t.string('document_type').notNullable(); // national_id, passport
+    t.text('files').notNullable();
+    t.string('status').notNullable().defaultTo('pending'); // pending, verified, rejected
+    t.text('rejection_reason');
+    t.integer('reviewed_by');
+    t.timestamp('reviewed_at');
+    t.timestamps(true, true);
+  });
   // Existing databases predate the rejection_reason column -- add it if missing.
   if (await has('agent_licences') && !await db.schema.hasColumn('agent_licences', 'rejection_reason')) {
     await db.schema.alterTable('agent_licences', t => { t.text('rejection_reason'); });

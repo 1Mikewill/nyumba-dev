@@ -8,6 +8,7 @@ import { db } from '../db.js';
 import { attachStayExtras } from '../stayExtras.js';
 import { findPublicListing } from '../publicListing.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
+import { agentListingBlock, AGENT_ID_REQUIRED_CODE } from '../agentIdentity.js';
 import { reportError } from '../errors.js';
 import { geocodePlace } from './geocode.js';
 import { deriveStayVibe, STAY_VIBES } from '../stayVibe.js';
@@ -162,6 +163,8 @@ router.post('/', requireAuth, requireRole('agent','landlord','host','admin'), as
     if (!title || !type || !county || !town || !price) {
       return res.status(400).json({ error: 'title, type, county, town, price required' });
     }
+    const idBlock = await agentListingBlock(db, req.user);
+    if (idBlock) return res.status(403).json({ error: idBlock, code: AGENT_ID_REQUIRED_CODE });
     // Stay search details from the Add a Stay form. Each is checked against
     // the exact codes the Stays page filters on, so a listing can never be
     // stored under a category, guest type or duration no filter will ever

@@ -230,7 +230,7 @@ export async function setCRMTab(tab, navEl) {
   if (tab === 'sources')     loadLeadSources();
   if (tab === 'commission')  { renderCommissions(); commLoadBalance(); }
   if (tab === 'performance') renderPerformance();
-  if (tab === 'earb')        loadEARBStatus();
+  if (tab === 'earb')        { loadEARBStatus(); if (typeof window.loadAgentIdCard === 'function') window.loadAgentIdCard(); }
   if (tab === 'listings')    renderMyListings();
   loadAgentPlan();
 }

@@ -3,6 +3,7 @@ import multer from 'multer';
 import { v2 as cloudinary } from 'cloudinary';
 import { db } from '../db.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
+import { agentListingBlock, AGENT_ID_REQUIRED_CODE } from '../agentIdentity.js';
 import { reportError } from '../errors.js';
 import { publicFacility } from '../stayExtras.js';
 
@@ -69,6 +70,8 @@ router.post('/', requireAuth, requireRole('landlord','agent','host','admin'), as
     if (!title || !county || !town) {
       return res.status(400).json({ error: 'title, county, town required' });
     }
+    const idBlock = await agentListingBlock(db, req.user);
+    if (idBlock) return res.status(403).json({ error: idBlock, code: AGENT_ID_REQUIRED_CODE });
     const [{ id }] = await db('properties').insert({
       title, county, town, area, description, lat, lng,
       agent_id: req.user.id,

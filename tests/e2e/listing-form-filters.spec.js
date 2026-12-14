@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import { test, expect } from '@playwright/test';
 import knex from 'knex';
+import { giveAgentId } from './helpers/agent-id.js';
 
 // The add-property form and the browse filters work as one system: what a
 // host, agent or landlord fills in on Add a Stay / Add Land Listing / Add a
@@ -126,6 +127,7 @@ test.describe('Add-property form feeds the browse filters', () => {
     const reg = await request.post('/api/auth/register', {
       data: { name: 'Form Filter Agent', email: `form_filter_agent_${stamp}@example.com`, password: 'Omari9!Falcon2', terms_accepted: true, phone: '0700525252', role: 'agent' },
     }).then(r => r.json());
+    await giveAgentId(reg.user.id);
 
     try {
       await page.goto('/');
