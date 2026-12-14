@@ -172,52 +172,63 @@ async function openProviderProfileModal() {
 }
 window.openProviderProfileModal = openProviderProfileModal;
 
-// ── Provider identity/compliance verification upload ────────────────────────
-// Mirrors the landlord portal's ownership-verification upload
-// (ldpStartVerificationUpload/ldpUploadVerificationFile in app.js) -- same
-// hidden-file-input + multipart POST shape, just against the provider's own
-// document endpoint (POST /api/services/market/providers/:id/verification)
-// instead of a listing's.
-function pdStartVerificationUpload() {
-  if (!_ppProviderId) { window.T('Complete your provider profile first'); return; }
-  var input = document.getElementById('pd-verify-file-input');
-  if (input) input.click();
-}
-window.pdStartVerificationUpload = pdStartVerificationUpload;
+// ── Provider documents: an ID, and a trade permit or accredited certificate ──
+// Both must be verified before customers can find the provider and before
+// any of their services go live (shared/provider-documents.js). Each is
+// uploaded here as 1 to 3 photos or a PDF; the files are private, so viewing
+// one fetches it with the provider's own token.
+const PD_DOC_STATUS = {
+  pending: ['#FFF6E0', '#9C6B1F', 'Waiting for review'],
+  verified: ['#E8F5EE', '#1E6B3E', 'Verified'],
+  rejected: ['#FBE9E7', '#A32020', 'Not accepted'],
+};
+let _pdDocs = null;
+const _pdDocFormOpen = {};
 
-async function pdUploadVerificationFile(file) {
-  if (!file || !_ppProviderId) return;
-  var body = new FormData();
-  body.append('document', file);
-  body.append('document_type', 'id_document');
-  try {
-    const token = localStorage.getItem('omari_token');
-    const res = await fetch('/api/services/market/providers/' + _ppProviderId + '/verification', {
-      method: 'POST',
-      headers: token ? { Authorization: 'Bearer ' + token } : {},
-      body,
-    });
-    const data = await res.json();
-    if (!res.ok) { window.T(data.error || 'Upload failed'); return; }
-    window.T('Verification document submitted ✓');
-    await pdLoadVerificationStatus();
-  } catch (err) { console.error(err); window.T('Unable to upload — check your connection'); }
+function pdDocFormHtml(slot) {
+  const typeField = slot === 'identity'
+    ? '<input type="hidden" id="pd-doc-identity-type" value="id_document">'
+    : `<div class="fg"><label class="fl" for="pd-doc-trade-type">Document</label>
+        <select class="fs" id="pd-doc-trade-type" onchange="pdDocTypeChanged()">
+          <option value="business_permit">Trade or business permit</option>
+          <option value="certification">Certificate from an accredited institution</option>
+        </select></div>
+      <div class="fg" id="pd-doc-trade-issuer-wrap" style="display:none;"><label class="fl" for="pd-doc-trade-issuer">Issued by (the institution)</label>
+        <input class="fi" id="pd-doc-trade-issuer" maxlength="200" placeholder="e.g. NITA, KNEC, a registered polytechnic">
+        <div style="font-size:11.5px;color:var(--stone);margin-top:4px;">The certificate should be for the services you offer.</div></div>`;
+  return `<div style="margin-top:10px;">${typeField}
+    <div class="fg"><label class="fl" for="pd-doc-${slot}-files">Photos or scan (up to 3 files)</label>
+      <input class="fi" id="pd-doc-${slot}-files" type="file" accept="image/jpeg,image/png,image/webp,application/pdf" multiple>
+      <div style="font-size:11.5px;color:var(--stone);margin-top:4px;">${slot === 'identity' ? 'Both sides of an ID card, or the photo page of a passport.' : 'The whole permit or certificate, readable.'} JPG, PNG, WebP or PDF, 8 MB each at most. Only you and OMARI's reviewers can see it.</div>
+    </div>
+    <div class="form-error" id="pd-doc-${slot}-error" role="alert" style="display:none;"></div>
+    <button class="btn bp" type="button" id="pd-doc-${slot}-btn" onclick="pdUploadProviderDoc('${slot}')">Upload</button>
+  </div>`;
 }
-window.pdUploadVerificationFile = pdUploadVerificationFile;
 
-function pdVerificationStatusHtml(row) {
-  if (!row) {
-    return '<span class="vbdg" style="background:#FBE9E7;color:#C0392B;">Not submitted</span> '
-      + '<span class="ldp-card-act" onclick="pdStartVerificationUpload()">Submit for Verification</span>';
-  }
-  if (row.status === 'verified') {
-    return '<span class="vbdg" style="background:#E8F5EE;color:#2A9D8F;">Verified</span>';
-  }
-  if (row.status === 'rejected') {
-    return '<span class="vbdg" style="background:#FBE9E7;color:#C0392B;">Rejected' + (row.rejection_reason ? ': ' + escapeHtml(row.rejection_reason) : '') + '</span> '
-      + '<span class="ldp-card-act" onclick="pdStartVerificationUpload()">Resubmit</span>';
-  }
-  return '<span class="vbdg" style="background:#FFF6E0;color:#9C6B1F;">Pending Review</span>';
+function pdDocBlockHtml(slot, row) {
+  const title = slot === 'identity' ? 'ID (national ID or passport)' : 'Trade permit, or a certificate from an accredited institution';
+  const st = row ? PD_DOC_STATUS[row.status] : null;
+  const badge = st ? `<span class="vbdg" style="background:${st[0]};color:${st[1]};">${st[2]}</span>` : '<span class="vbdg" style="background:#FBE9E7;color:#A32020;">Not uploaded</span>';
+  const what = row ? escapeHtml(row.document_type === 'certification' ? `Certificate${row.issuer ? ' from ' + row.issuer : ''}` : row.document_type === 'business_permit' ? 'Trade or business permit' : 'ID') : '';
+  const files = row && row.files.length ? '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;">' + row.files.map(f => `<button type="button" class="btn bg" style="font-size:11.5px;padding:4px 8px;" onclick="pdViewProviderDoc(${Number(row.id)},${Number(f.index)})">View ${escapeHtml(f.filename)}</button>`).join('') + '</div>' : '';
+  const reason = row && row.status === 'rejected' && row.rejection_reason ? `<div style="font-size:12px;color:#A32020;margin-top:4px;">Reason: ${escapeHtml(row.rejection_reason)}</div>` : '';
+  const showForm = !row || row.status === 'rejected' || _pdDocFormOpen[slot];
+  const replace = !showForm ? `<button type="button" class="btn bg" style="font-size:11.5px;padding:4px 8px;margin-top:6px;" onclick="pdShowDocForm('${slot}')">Replace</button>` : '';
+  return `<div class="pd-doc" id="pd-doc-${slot}" style="padding:12px 0;border-top:1px solid var(--bdr);">
+    <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center;"><b style="font-size:13px;">${title}</b>${badge}</div>
+    ${what ? `<div style="font-size:12px;color:var(--stone);margin-top:2px;">${what}</div>` : ''}${reason}${files}${replace}
+    ${showForm ? pdDocFormHtml(slot) : ''}
+  </div>`;
+}
+
+function pdRenderDocs() {
+  const el = document.getElementById('pd-verification-status');
+  if (!el || !_pdDocs) return;
+  el.innerHTML = (_pdDocs.complete
+    ? '<div style="font-size:12.5px;color:#1E6B3E;font-weight:600;margin-bottom:6px;">Both documents are verified. Customers can find and book you.</div>'
+    : '<div style="font-size:12.5px;color:var(--stone);margin-bottom:6px;">Customers can find you, and your services can go live, once both are verified.</div>')
+    + pdDocBlockHtml('identity', _pdDocs.identity) + pdDocBlockHtml('trade', _pdDocs.trade);
 }
 
 export async function pdLoadVerificationStatus() {
@@ -225,17 +236,74 @@ export async function pdLoadVerificationStatus() {
   if (!el || !_ppProviderId) return;
   try {
     const res = await fetch('/api/services/market/providers/' + _ppProviderId + '/verification', { headers: pdAuthHeaders() });
-    // Nothing submitted yet comes back as 200 with null. A failure must not
-    // read as "Not submitted".
     if (!res.ok) throw new Error('Verification status request failed (' + res.status + ')');
-    el.innerHTML = pdVerificationStatusHtml(await res.json());
+    _pdDocs = await res.json();
+    pdRenderDocs();
   } catch (err) {
     console.error('Failed to load provider verification status:', err);
-    el.innerHTML = '<span class="vbdg" style="background:var(--sur2);color:var(--stone);">Couldn\u2019t check</span> '
+    el.innerHTML = '<span class="vbdg" style="background:var(--sur2);color:var(--stone);">Couldn’t check</span> '
       + '<span class="ldp-card-act" onclick="pdLoadVerificationStatus()">Try again</span>';
   }
 }
 window.pdLoadVerificationStatus = pdLoadVerificationStatus;
+
+function pdShowDocForm(slot) { _pdDocFormOpen[slot] = true; pdRenderDocs(); }
+window.pdShowDocForm = pdShowDocForm;
+
+function pdDocTypeChanged() {
+  const type = document.getElementById('pd-doc-trade-type');
+  const wrap = document.getElementById('pd-doc-trade-issuer-wrap');
+  if (wrap) wrap.style.display = type && type.value === 'certification' ? '' : 'none';
+}
+window.pdDocTypeChanged = pdDocTypeChanged;
+
+async function pdUploadProviderDoc(slot) {
+  if (!_ppProviderId) { window.T('Complete your provider profile first'); return; }
+  const errEl = document.getElementById('pd-doc-' + slot + '-error');
+  const btn = document.getElementById('pd-doc-' + slot + '-btn');
+  const showErr = msg => { if (errEl) { errEl.textContent = msg; errEl.style.display = 'block'; } };
+  if (errEl) errEl.style.display = 'none';
+  const files = Array.from((document.getElementById('pd-doc-' + slot + '-files') || {}).files || []);
+  if (!files.length) { showErr('Choose a photo or scan first.'); return; }
+  if (files.length > 3) { showErr('Choose up to 3 files.'); return; }
+  const type = (document.getElementById('pd-doc-' + slot + '-type') || {}).value || 'id_document';
+  const issuer = ((document.getElementById('pd-doc-trade-issuer') || {}).value || '').trim();
+  if (type === 'certification' && issuer.length < 3) { showErr('Name the institution that issued the certificate.'); return; }
+  const body = new FormData();
+  body.append('document_type', type);
+  if (type === 'certification') body.append('issuer', issuer);
+  files.forEach(f => body.append('files', f));
+  if (btn) { btn.disabled = true; btn.textContent = 'Uploading…'; }
+  try {
+    const token = localStorage.getItem('omari_token');
+    const res = await fetch('/api/services/market/providers/' + _ppProviderId + '/verification', {
+      method: 'POST', headers: token ? { Authorization: 'Bearer ' + token } : {}, body,
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) { showErr(data.error || 'Your document could not be uploaded. Please try again.'); return; }
+    window.T(data.message);
+    _pdDocFormOpen[slot] = false;
+    await pdLoadVerificationStatus();
+  } catch (err) {
+    console.error(err);
+    showErr('Could not reach OMARI. Check your connection and try again.');
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = 'Upload'; }
+  }
+}
+window.pdUploadProviderDoc = pdUploadProviderDoc;
+
+async function pdViewProviderDoc(rowId, index) {
+  try {
+    const token = localStorage.getItem('omari_token');
+    const res = await fetch('/api/services/market/providers/' + _ppProviderId + '/verification/' + Number(rowId) + '/files/' + Number(index), { headers: token ? { Authorization: 'Bearer ' + token } : {} });
+    if (!res.ok) { window.T('Could not open the file'); return; }
+    const url = URL.createObjectURL(await res.blob());
+    window.open(url, '_blank', 'noopener');
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  } catch (err) { window.T('Could not open the file. Check your connection and try again.'); }
+}
+window.pdViewProviderDoc = pdViewProviderDoc;
 
 async function submitProviderProfile() {
   const skills = readPpSkills();
@@ -670,7 +738,8 @@ async function pdRenderSteps(provider) {
   const steps = [
     { done: (provider.skills || []).length > 0 && !!provider.location && !!provider.bio, label: 'Complete your profile (services, area and a short bio)', action: 'openProviderProfileModal()', cta: 'Edit profile' },
     { done: hasPhoto, label: 'Add a profile photo', action: 'openAccountPanel()', cta: 'Add photo' },
-    { done: !!verification, label: verification && verification.status === 'rejected' ? 'Resubmit your verification document' : 'Send a verification document (ID, permit or certificate)', action: 'pdStartVerificationUpload()', cta: verification && verification.status === 'rejected' ? 'Resubmit' : 'Upload' },
+    { done: !!(verification && verification.identity && verification.identity.status !== 'rejected'), label: verification && verification.identity && verification.identity.status === 'rejected' ? 'Upload a new ID (the last one wasn\u2019t accepted)' : 'Upload your national ID or passport', action: "pdNav(null,'pd-availability')", cta: 'Upload ID' },
+    { done: !!(verification && verification.trade && verification.trade.status !== 'rejected'), label: verification && verification.trade && verification.trade.status === 'rejected' ? 'Upload a new trade permit or certificate (the last one wasn\u2019t accepted)' : 'Upload a trade permit, or a certificate from an accredited institution', action: "pdNav(null,'pd-availability')", cta: 'Upload' },
     { done: !!provider.verified, label: provider.verified ? 'Verified by OMARI' : 'Wait for OMARI to verify you (customers see you once verified)', action: '', cta: '' },
     { done: portfolioPhotos > 0, label: 'Add photos of your work', action: "pdNav(null,'pd-portfolio')", cta: 'Add photos' },
     { done: _pdItems.length > 0, label: 'Add a fixed-price service customers can book', action: 'pdOpenServiceForm()', cta: 'Add service' },
@@ -983,9 +1052,8 @@ export function renderProviderDashboardPage() {
             </div>
             <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:20px;margin-bottom:20px;">
               <div style="font-size:14px;font-weight:700;margin-bottom:8px;">Verification</div>
-              <div style="font-size:12.5px;color:var(--stone);margin-bottom:12px;">Submit a government ID, business permit, or trade certification for admin review. Verified providers get a badge and appear in the public marketplace.</div>
+              <div style="font-size:12.5px;color:var(--stone);margin-bottom:12px;">Upload your national ID or passport, and a trade permit (or a certificate from an accredited institution for the services you offer, in its place). OMARI reviews both; verified providers get a badge, appear in the marketplace, and their services can go live.</div>
               <div id="pd-verification-status" style="font-size:12.5px;">Loading…</div>
-              <input type="file" id="pd-verify-file-input" style="display:none;" accept=".pdf,.jpg,.jpeg,.png,.doc,.docx" onchange="pdUploadVerificationFile(this.files[0]);this.value=''">
             </div>
             <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:20px;">
               <div style="font-size:14px;font-weight:700;margin-bottom:12px;">Top Skills</div>

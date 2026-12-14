@@ -13,6 +13,11 @@ import { csvRow, sendCsv } from '../csv.js';
 import { normalizeProviderStartingPrice, PROVIDER_PRICE_UNITS } from '../../shared/provider-pricing.js';
 import { SKILL_CATEGORIES, SKILL_OPTIONS, normalizeSkill, normalizeSkills, skillsInCategory } from '../../shared/service-skills.js';
 import { sniffImageType } from './avatars.js';
+import {
+  identityUpload, checkIdentityFiles, saveIdentityFiles, removeIdentityFiles,
+  parseIdentityFiles, publicFileList, sendIdentityFile,
+} from '../identityDocs.js';
+import { PROVIDER_DOC_TYPES, providerDocSlot, providerDocsComplete } from '../../shared/provider-documents.js';
 
 const router = Router();
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -93,36 +98,16 @@ function uploadToCloudinary(buffer, folder) {
   });
 }
 
-// Provider verification documents (national ID, business permit, trade
-// certification) -- local disk, same pattern as server/routes/listings.js's
-// ownership-verification uploads (see that file's comment): these are
-// private identity/compliance documents, not public marketplace photos, so
-// they don't go through the Cloudinary path other provider-facing uploads
-// might use.
+// Provider verification documents used to be written here; new uploads go
+// through server/identityDocs.js (private, type-checked). The folder is kept
+// so older files can still be found and removed. The allowed types below are
+// also what dispute evidence accepts.
 const PROVIDER_VERIFICATION_UPLOAD_DIR = path.join(ROOT, 'data', 'uploads', 'provider-verifications');
 const PROVIDER_VERIFICATION_ALLOWED_MIME = new Set([
   'application/pdf', 'image/jpeg', 'image/png',
   'application/msword',
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
 ]);
-const uploadProviderVerificationDoc = multer({
-  storage: multer.diskStorage({
-    destination: (req, _file, cb) => {
-      const dir = path.join(PROVIDER_VERIFICATION_UPLOAD_DIR, String(req.params.id));
-      fs.mkdirSync(dir, { recursive: true });
-      cb(null, dir);
-    },
-    filename: (_req, file, cb) => {
-      const safeName = file.originalname.replace(/[^a-zA-Z0-9.\-_]/g, '_');
-      cb(null, `${Date.now()}-${Math.round(Math.random() * 1e9)}-${safeName}`);
-    },
-  }),
-  limits: { fileSize: 10 * 1024 * 1024 },
-  fileFilter: (_req, file, cb) => {
-    if (!PROVIDER_VERIFICATION_ALLOWED_MIME.has(file.mimetype)) return cb(new Error('Unsupported file type'));
-    cb(null, true);
-  },
-});
 
 // Set once at server boot (server/index.js) so a completed HTTP status
 // transition below can also push a live 'booking:status' event to anyone
@@ -473,6 +458,10 @@ router.put('/providers/:id/items/:itemId', requireAuth, async (req, res) => {
     if (req.user.role === 'admin') {
       if (req.body.status !== undefined) {
         if (!['pending', 'live', 'rejected'].includes(req.body.status)) return res.status(400).json({ error: 'status must be pending, live or rejected' });
+        if (req.body.status === 'live' && item.status !== 'live') {
+          const docs = await db('provider_verifications').where({ provider_id: provider.id });
+          if (!providerDocsComplete(docs)) return res.status(409).json({ error: 'This provider needs a verified ID and a verified trade permit or accredited certificate before their services can go live.' });
+        }
         update.status = req.body.status;
       }
     } else if (Object.keys(update).length && item.status !== 'pending') {
@@ -516,56 +505,79 @@ router.post('/providers/:id/items/:itemId/photos', requireAuth, uploadItemPhotos
   } catch (err) { reportError(err, { route: 'POST /api/services/market/providers/:id/items/:itemId/photos', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
-// POST /api/services/market/providers/:id/verification — submit an identity
-// or compliance document (national ID, business permit, certification) for
-// admin review. One active submission per provider; resubmitting replaces it
-// and resets status back to pending. Same shape as
-// POST /api/listings/:id/verification.
-router.post('/providers/:id/verification', requireAuth, (req, res, next) => {
-  uploadProviderVerificationDoc.single('document')(req, res, err => {
-    if (err) return res.status(400).json({ error: err.message });
-    next();
-  });
-}, async (req, res) => {
+// The files a verification row holds: new uploads keep up to 3 in `files`;
+// rows from before that kept one in file_path/filename.
+export function providerVerificationFiles(row) {
+  const files = parseIdentityFiles(row.files);
+  if (files.length) return files;
+  return row.file_path ? [{ filename: row.filename, file_path: row.file_path, file_size: row.file_size }] : [];
+}
+
+function removeProviderVerificationFiles(row) {
+  if (row.files) return removeIdentityFiles(row.files);
+  if (row.file_path) {
+    const abs = path.join(ROOT, row.file_path);
+    if (abs.startsWith(PROVIDER_VERIFICATION_UPLOAD_DIR)) fs.unlink(abs, () => {});
+  }
+}
+
+function publicVerificationRow(row) {
+  return {
+    id: row.id, slot: row.slot || providerDocSlot(row.document_type), document_type: row.document_type,
+    issuer: row.issuer || null, status: row.status, rejection_reason: row.rejection_reason,
+    files: publicFileList(providerVerificationFiles(row)), created_at: row.created_at, reviewed_at: row.reviewed_at,
+  };
+}
+
+// POST /api/services/market/providers/:id/verification — multipart:
+// document_type (id_document | business_permit | certification), files[]
+// (1 to 3 photos or a PDF), and issuer (the institution) for a certificate.
+// A provider keeps one ID and one trade document (shared/provider-
+// documents.js); uploading into a slot replaces what was there and sends it
+// back for review, and the provider is only verified while both are.
+router.post('/providers/:id/verification', requireAuth, identityUpload('files'), async (req, res) => {
   try {
     const provider = await db('service_providers').where({ id: req.params.id }).first();
     if (!provider) return res.status(404).json({ error: 'Service provider not found' });
     if (provider.user_id !== req.user.id && req.user.role !== 'admin') {
       return res.status(403).json({ error: 'Not your provider profile' });
     }
-    if (!req.file) return res.status(400).json({ error: 'document is required' });
-
-    const existing = await db('provider_verifications').where({ provider_id: provider.id }).first();
-    if (existing) {
-      const oldPath = path.join(ROOT, existing.file_path);
-      fs.unlink(oldPath, () => {});
+    const documentType = req.body.document_type;
+    if (!PROVIDER_DOC_TYPES[documentType]) {
+      return res.status(400).json({ error: 'Choose what this is: your ID, a trade permit, or a certificate.' });
     }
+    const issuer = String(req.body.issuer || '').trim().slice(0, 200);
+    if (documentType === 'certification' && issuer.length < 3) {
+      return res.status(400).json({ error: 'Name the accredited institution that issued the certificate.' });
+    }
+    const fileError = checkIdentityFiles(req.files);
+    if (fileError) return res.status(400).json({ error: fileError });
 
-    const relPath = path.relative(ROOT, req.file.path);
+    const slot = providerDocSlot(documentType);
+    const files = saveIdentityFiles('providers', provider.id, req.files);
     const record = {
-      provider_id: provider.id,
-      submitted_by: req.user.id,
-      document_type: req.body.document_type || 'id_document',
-      filename: req.file.originalname,
-      file_path: relPath,
-      file_size: req.file.size,
-      status: 'pending',
-      rejection_reason: null,
-      reviewed_by: null,
-      reviewed_at: null,
-      updated_at: new Date(),
+      provider_id: provider.id, submitted_by: req.user.id, document_type: documentType, slot,
+      issuer: documentType === 'certification' ? issuer : null,
+      files: JSON.stringify(files), filename: files[0].filename, file_path: files[0].file_path, file_size: files[0].file_size,
+      status: 'pending', rejection_reason: null, reviewed_by: null, reviewed_at: null, updated_at: new Date(),
     };
-    if (existing) {
-      await db('provider_verifications').where({ id: existing.id }).update(record);
-    } else {
-      await db('provider_verifications').insert(record);
-    }
-    res.status(201).json({ message: 'Verification document submitted' });
-  } catch (err) { reportError(err, { route: 'POST /api/services/market/providers/:id/verification', userId: req.user.id }); res.status(500).json({ error: err.message }); }
+    const existing = await db('provider_verifications').where({ provider_id: provider.id, slot }).first();
+    await db.transaction(async trx => {
+      if (existing) await trx('provider_verifications').where({ id: existing.id }).update(record);
+      else await trx('provider_verifications').insert(record);
+      const rows = await trx('provider_verifications').where({ provider_id: provider.id });
+      await trx('service_providers').where({ id: provider.id }).update({ verified: providerDocsComplete(rows) });
+    });
+    if (existing) removeProviderVerificationFiles(existing);
+    res.status(201).json({ message: slot === 'identity' ? 'ID submitted for review.' : 'Trade document submitted for review.' });
+  } catch (err) {
+    reportError(err, { route: 'POST /api/services/market/providers/:id/verification', userId: req.user.id });
+    res.status(500).json({ error: 'Your document could not be saved. Please try again.' });
+  }
 });
 
 // GET /api/services/market/providers/:id/verification — the owner's own
-// submission status. Same shape as GET /api/listings/:id/verification.
+// documents, one per slot, and whether both are verified.
 router.get('/providers/:id/verification', requireAuth, async (req, res) => {
   try {
     const provider = await db('service_providers').where({ id: req.params.id }).first();
@@ -573,10 +585,24 @@ router.get('/providers/:id/verification', requireAuth, async (req, res) => {
     if (provider.user_id !== req.user.id && req.user.role !== 'admin') {
       return res.status(403).json({ error: 'Not your provider profile' });
     }
-    const row = await db('provider_verifications').where({ provider_id: req.params.id })
-      .select('id', 'document_type', 'filename', 'status', 'rejection_reason', 'created_at', 'reviewed_at').first();
-    res.json(row || null);
+    const rows = await db('provider_verifications').where({ provider_id: provider.id });
+    const bySlot = Object.fromEntries(rows.map(r => [r.slot || providerDocSlot(r.document_type), publicVerificationRow(r)]));
+    res.json({ identity: bySlot.identity || null, trade: bySlot.trade || null, complete: providerDocsComplete(rows) });
   } catch (err) { reportError(err, { route: 'GET /api/services/market/providers/:id/verification', userId: req.user.id }); res.status(500).json({ error: err.message }); }
+});
+
+// GET /api/services/market/providers/:id/verification/:rowId/files/:index —
+// the owner opens their own file (admins have their own route).
+router.get('/providers/:id/verification/:rowId/files/:index', requireAuth, async (req, res) => {
+  try {
+    const provider = await db('service_providers').where({ id: req.params.id }).first();
+    if (!provider || provider.user_id !== req.user.id) return res.status(404).json({ error: 'File not found' });
+    const row = await db('provider_verifications').where({ id: req.params.rowId, provider_id: provider.id }).first();
+    return sendIdentityFile(res, row ? providerVerificationFiles(row)[Number(req.params.index)] : null);
+  } catch (err) {
+    reportError(err, { route: 'GET /api/services/market/providers/:id/verification/:rowId/files/:index', userId: req.user.id });
+    res.status(500).json({ error: 'Could not open the file.' });
+  }
 });
 
 // ── SERVICE BOOKINGS ───────────────────────────────────────────────────────

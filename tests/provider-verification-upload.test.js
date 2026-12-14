@@ -22,7 +22,7 @@ describe('provider verification -- submission and admin review access', () => {
     const res = await request(app).post(`/api/services/market/providers/${providerId}/verification`)
       .set('Authorization', `Bearer ${token}`)
       .field('document_type', 'id_document')
-      .attach('document', Buffer.from('%PDF-fake-content'), 'id.pdf');
+      .attach('files', Buffer.from('%PDF-fake-content'), 'id.pdf');
     expect(res.status).toBe(201);
     const row = await db('provider_verifications').where({ provider_id: providerId }).first();
     expect(row.status).toBe('pending');
@@ -35,7 +35,8 @@ describe('provider verification -- submission and admin review access', () => {
     const providerId = await makeProvider(owner.user.id);
     const res = await request(app).post(`/api/services/market/providers/${providerId}/verification`)
       .set('Authorization', `Bearer ${attacker.token}`)
-      .attach('document', Buffer.from('%PDF-fake-content'), 'id.pdf');
+      .field('document_type', 'id_document')
+      .attach('files', Buffer.from('%PDF-fake-content'), 'id.pdf');
     expect(res.status).toBe(403);
   });
 
@@ -45,7 +46,8 @@ describe('provider verification -- submission and admin review access', () => {
     const providerId = await makeProvider(owner.user.id);
     await request(app).post(`/api/services/market/providers/${providerId}/verification`)
       .set('Authorization', `Bearer ${owner.token}`)
-      .attach('document', Buffer.from('%PDF-fake-content'), 'id.pdf');
+      .field('document_type', 'id_document')
+      .attach('files', Buffer.from('%PDF-fake-content'), 'id.pdf');
     const res = await request(app).get(`/api/services/market/providers/${providerId}/verification`)
       .set('Authorization', `Bearer ${attacker.token}`);
     expect(res.status).toBe(403);
@@ -56,18 +58,20 @@ describe('provider verification -- submission and admin review access', () => {
     const providerId = await makeProvider(user.id);
     const first = await request(app).post(`/api/services/market/providers/${providerId}/verification`)
       .set('Authorization', `Bearer ${token}`)
-      .attach('document', Buffer.from('%PDF-fake-content-1'), 'first.pdf');
+      .field('document_type', 'id_document')
+      .attach('files', Buffer.from('%PDF-fake-content-1'), 'first.pdf');
     expect(first.status).toBe(201);
     const firstRow = await db('provider_verifications').where({ provider_id: providerId }).first();
     await db('provider_verifications').where({ id: firstRow.id }).update({ status: 'rejected', rejection_reason: 'bad scan' });
 
     const second = await request(app).post(`/api/services/market/providers/${providerId}/verification`)
       .set('Authorization', `Bearer ${token}`)
-      .attach('document', Buffer.from('%PDF-fake-content-2'), 'second.pdf');
+      .field('document_type', 'id_document')
+      .attach('files', Buffer.from('%PDF-fake-content-2'), 'second.pdf');
     expect(second.status).toBe(201);
 
     const rows = await db('provider_verifications').where({ provider_id: providerId });
-    expect(rows.length).toBe(1); // replaced, not appended
+    expect(rows.length).toBe(1); // replaced, not appended (same slot)
     expect(rows[0].filename).toBe('second.pdf');
     expect(rows[0].status).toBe('pending'); // reset
     expect(rows[0].rejection_reason).toBeNull();
@@ -83,7 +87,8 @@ describe('provider verification -- submission and admin review access', () => {
     const providerId = await makeProvider(user.id);
     const upload = await request(app).post(`/api/services/market/providers/${providerId}/verification`)
       .set('Authorization', `Bearer ${token}`)
-      .attach('document', Buffer.from('%PDF-fake-content'), 'id.pdf');
+      .field('document_type', 'id_document')
+      .attach('files', Buffer.from('%PDF-fake-content'), 'id.pdf');
     expect(upload.status).toBe(201);
     const row = await db('provider_verifications').where({ provider_id: providerId }).first();
 
@@ -98,7 +103,8 @@ describe('provider verification -- submission and admin review access', () => {
     const providerId = await makeProvider(user.id);
     const res = await request(app).post(`/api/services/market/providers/${providerId}/verification`)
       .set('Authorization', `Bearer ${admin.token}`)
-      .attach('document', Buffer.from('%PDF-fake-content'), 'id.pdf');
+      .field('document_type', 'id_document')
+      .attach('files', Buffer.from('%PDF-fake-content'), 'id.pdf');
     expect(res.status).toBe(201);
   });
 });

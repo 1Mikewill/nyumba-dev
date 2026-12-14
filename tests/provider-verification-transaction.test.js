@@ -21,9 +21,13 @@ async function makeProviderWithVerification(userId, overrides = {}) {
 }
 
 describe('provider verification approval -- transactional consistency', () => {
-  it('approving flips provider_verifications.status AND service_providers.verified together', async () => {
+  it('approving the second of the two documents flips service_providers.verified in the same step', async () => {
     const provider = await makeAuthedUser({ role: 'provider' });
     const { providerId, verificationId } = await makeProviderWithVerification(provider.user.id);
+    await db('provider_verifications').insert({
+      provider_id: providerId, submitted_by: provider.user.id, document_type: 'business_permit', slot: 'trade',
+      filename: 'permit.pdf', file_path: 'data/uploads/identity/providers/x/permit.pdf', status: 'verified',
+    });
     const admin = await makeAuthedUser({ role: 'admin' });
 
     const res = await request(app).patch(`/api/admin/provider-verifications/${verificationId}/status`)
@@ -36,6 +40,16 @@ describe('provider verification approval -- transactional consistency', () => {
     expect(verification.reviewed_by).toBe(admin.user.id);
     expect(verification.reviewed_at).not.toBeNull();
     expect(sp.verified).toBe(true);
+  });
+
+  it('approving only the ID leaves the provider unverified until the trade document is verified too', async () => {
+    const provider = await makeAuthedUser({ role: 'provider' });
+    const { providerId, verificationId } = await makeProviderWithVerification(provider.user.id);
+    const admin = await makeAuthedUser({ role: 'admin' });
+    const res = await request(app).patch(`/api/admin/provider-verifications/${verificationId}/status`)
+      .set('Authorization', `Bearer ${admin.token}`).send({ status: 'verified' });
+    expect(res.status).toBe(200);
+    expect((await db('service_providers').where({ id: providerId }).first()).verified).toBe(false);
   });
 
   it('rejecting records the reason and flips service_providers.verified back to false', async () => {

@@ -33,7 +33,8 @@ test.describe('provider journey', () => {
       // What's left to do, with the buttons that do it.
       const steps = page.locator('#pd-steps-card');
       await expect(steps).toBeVisible({ timeout: 10000 });
-      await expect(steps).toContainText('Send a verification document');
+      await expect(steps).toContainText('Upload your national ID or passport');
+      await expect(steps).toContainText('Upload a trade permit, or a certificate from an accredited institution');
       await expect(steps).toContainText('Add a fixed-price service');
       await expect(page.locator('#pd-rating')).toHaveText('New');
 

@@ -18,6 +18,10 @@ import { sniffImageType } from './routes/avatars.js';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(__dirname, '..');
 export const IDENTITY_UPLOAD_DIR = path.join(ROOT, 'data', 'uploads', 'identity');
+// Provider documents uploaded before this module existed live here; they can
+// still be opened by the same owner/admin-only routes.
+const LEGACY_PRIVATE_DIRS = [path.join(ROOT, 'data', 'uploads', 'provider-verifications')];
+const isPrivatePath = abs => [IDENTITY_UPLOAD_DIR, ...LEGACY_PRIVATE_DIRS].some(dir => abs.startsWith(dir + path.sep));
 
 export const IDENTITY_MAX_FILE_BYTES = 8 * 1024 * 1024;
 export const IDENTITY_MAX_FILES = 3;
@@ -88,7 +92,7 @@ export function parseIdentityFiles(value) {
 export function removeIdentityFiles(files) {
   for (const f of parseIdentityFiles(files)) {
     const abs = path.join(ROOT, f.file_path);
-    if (abs.startsWith(IDENTITY_UPLOAD_DIR)) fs.unlink(abs, () => {});
+    if (abs.startsWith(IDENTITY_UPLOAD_DIR + path.sep)) fs.unlink(abs, () => {});
   }
 }
 
@@ -96,10 +100,10 @@ export function removeIdentityFiles(files) {
 export function sendIdentityFile(res, file) {
   if (!file) return res.status(404).json({ error: 'File not found' });
   const abs = path.join(ROOT, file.file_path);
-  if (!abs.startsWith(IDENTITY_UPLOAD_DIR) || !fs.existsSync(abs)) return res.status(404).json({ error: 'File missing on server' });
+  if (!isPrivatePath(abs) || !fs.existsSync(abs)) return res.status(404).json({ error: 'File missing on server' });
   res.set('Cache-Control', 'private, no-store');
   res.set('X-Content-Type-Options', 'nosniff');
-  res.type(file.mime || 'application/octet-stream');
+  res.type(file.mime || path.extname(abs) || 'application/octet-stream');
   res.set('Content-Disposition', `inline; filename="${String(file.filename).replace(/[^\w.\- ]/g, '_')}"`);
   return res.sendFile(abs);
 }

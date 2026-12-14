@@ -329,7 +329,7 @@ export const DASHBOARD_HELP = {
         intro: 'Whether you’re taking new jobs, and what you do.',
         items: [
           ['Availability', 'Turn it off when you can’t take new jobs; customers can’t book you until you turn it back on.'],
-          ['Verification', 'Upload your ID. Once OMARI checks it, customers see you’re verified.'],
+          ['Verification', 'Upload your national ID or passport, and a trade permit or a certificate from an accredited institution for your trade. Once OMARI verifies both, customers see you’re verified and your services can go live.'],
           ['Top Skills', 'The skills customers find you by.'],
         ],
       },

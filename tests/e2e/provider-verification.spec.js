@@ -9,7 +9,7 @@ import knex from 'knex';
 // admin reviews it from a real queue instead of just flipping a switch.
 
 test.describe('Provider verification: real document upload and admin review', () => {
-  test('a provider uploads a verification document from their own dashboard and sees Pending Review', async ({ page, request }) => {
+  test('a provider uploads an ID and a certificate from their own dashboard and both wait for review', async ({ page, request }) => {
     test.setTimeout(60000);
     const db = knex({ client: 'pg', connection: process.env.DATABASE_URL });
     const email = `pv_upload_${Date.now()}@example.com`;
@@ -28,19 +28,32 @@ test.describe('Provider verification: real document upload and admin review', ()
     await page.evaluate(() => window.pdNav(null, 'pd-availability'));
     await page.waitForTimeout(500);
 
-    await expect(page.locator('#pd-verification-status')).toContainText('Not submitted');
+    const status = page.locator('#pd-verification-status');
+    await expect(status.locator('#pd-doc-identity')).toContainText('Not uploaded');
+    await expect(status.locator('#pd-doc-trade')).toContainText('Not uploaded');
 
-    await page.setInputFiles('#pd-verify-file-input', {
-      name: 'national-id.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-fake-id-content'),
-    });
-    await page.waitForTimeout(800);
+    // The ID: two photos (front and back).
+    await page.setInputFiles('#pd-doc-identity-files', [
+      { name: 'id-front.png', mimeType: 'image/png', buffer: Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex') },
+      { name: 'id-back.png', mimeType: 'image/png', buffer: Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex') },
+    ]);
+    await page.click('#pd-doc-identity-btn');
+    await expect(status.locator('#pd-doc-identity')).toContainText('Waiting for review', { timeout: 10000 });
+    await expect(status.locator('#pd-doc-identity')).toContainText('View id-back.png');
 
-    await expect(page.locator('#pd-verification-status')).toContainText('Pending Review');
+    // A certificate in place of a trade permit needs the issuing institution.
+    await page.selectOption('#pd-doc-trade-type', 'certification');
+    await page.setInputFiles('#pd-doc-trade-files', { name: 'cert.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-fake-cert') });
+    await page.click('#pd-doc-trade-btn');
+    await expect(page.locator('#pd-doc-trade-error')).toContainText('Name the institution');
+    await page.fill('#pd-doc-trade-issuer', 'National Industrial Training Authority');
+    await page.click('#pd-doc-trade-btn');
+    await expect(status.locator('#pd-doc-trade')).toContainText('Certificate from National Industrial Training Authority', { timeout: 10000 });
 
-    const row = await db('provider_verifications').where({ provider_id: providerId }).first();
-    expect(row).toBeTruthy();
-    expect(row.status).toBe('pending');
-    expect(row.filename).toBe('national-id.pdf');
+    const rows = await db('provider_verifications').where({ provider_id: providerId }).orderBy('slot');
+    expect(rows.map(r => [r.slot, r.document_type, r.status])).toEqual([['identity', 'id_document', 'pending'], ['trade', 'certification', 'pending']]);
+    expect(JSON.parse(rows[0].files)).toHaveLength(2);
+    expect((await db('service_providers').where({ id: providerId }).first()).verified).toBe(false);
 
     await db('provider_verifications').where({ provider_id: providerId }).delete();
     await db('service_providers').where({ id: providerId }).delete();
@@ -61,8 +74,13 @@ test.describe('Provider verification: real document upload and admin review', ()
     const { id: providerId } = await db('service_providers').where({ user_id: providerUser.user.id }).first();
     const [{ id: verificationId }] = await db('provider_verifications').insert({
       provider_id: providerId, submitted_by: providerUser.user.id, document_type: 'id_document',
-      filename: 'permit.pdf', file_path: 'data/uploads/provider-verifications/x/permit.pdf', status: 'pending',
+      filename: 'id.pdf', file_path: 'data/uploads/provider-verifications/x/id.pdf', status: 'pending',
     }).returning('id');
+    // The trade permit is already verified; approving the ID completes the pair.
+    await db('provider_verifications').insert({
+      provider_id: providerId, submitted_by: providerUser.user.id, document_type: 'business_permit', slot: 'trade',
+      filename: 'permit.pdf', file_path: 'data/uploads/provider-verifications/x/permit.pdf', status: 'verified',
+    });
 
     // The public register endpoint rejects role: 'admin' outright
     // (allowedRoles in server/routes/auth.js) -- there is no self-serve path
@@ -92,6 +110,7 @@ test.describe('Provider verification: real document upload and admin review', ()
     await page.waitForTimeout(800);
 
     await expect(page.locator('#ad-provider-verifications')).toContainText('Verify Review Provider');
+    await expect(page.locator('#ad-provider-verifications')).toContainText('Trade permit or certificate: verified');
 
     page.once('dialog', dialog => dialog.dismiss()); // in case a stray confirm/prompt fires
     await page.evaluate(id => window.adminSetProviderVerificationStatus(id, 'verified'), verificationId);
