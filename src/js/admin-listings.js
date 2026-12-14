@@ -63,44 +63,6 @@ function renderListingFlagsStrip(flags) {
   return `<div style="background:rgba(230,126,34,.1);border:1px solid rgba(230,126,34,.3);border-radius:8px;padding:8px 12px;margin-top:8px;font-size:11.5px;color:#E67E22;display:flex;flex-direction:column;gap:3px;">${items.join('')}</div>`;
 }
 
-// A stay's Stays category (the Browse Stays pills), changeable here: e.g. a
-// town BnB whose county filed it under Lakeside can move to BnBs. Saved via
-// PATCH /api/admin/listings/:id/stay-category, which writes the audit log.
-function adminStayCategoryPicker(l) {
-  if (l.type !== 'stay') return '';
-  const opts = [{ value: '', label: 'No category (All Stays only)' }].concat(STAY_CATEGORIES)
-    .map(o => `<option value="${o.value}"${(l.stay_vibe || '') === o.value ? ' selected' : ''}>${escapeHtml(o.label)}</option>`).join('');
-  return `<label style="display:flex;align-items:center;gap:6px;font-size:11px;color:var(--stone);margin-top:4px;">Stays category
-    <select class="fs ad-stay-category" data-listing-id="${Number(l.id)}" style="font-size:11.5px;padding:3px 6px;width:auto;" onchange="adminSetStayCategory(${Number(l.id)}, this)">${opts}</select></label>`;
-}
-
-export async function adminSetStayCategory(id, selectEl) {
-  const listing = ADMIN_LISTINGS.find(x => x.id === id);
-  const value = selectEl.value;
-  const label = (STAY_CATEGORIES.find(o => o.value === value) || { label: 'no category' }).label;
-  if (!window.confirm(`Move "${listing ? listing.title : 'this stay'}" to ${label} on the Stays page? The host is told, and the change is logged.`)) {
-    selectEl.value = listing ? (listing.stay_vibe || '') : '';
-    return;
-  }
-  try {
-    const res = await fetch(`/api/admin/listings/${id}/stay-category`, {
-      method: 'PATCH', headers: adAuthHeaders(), body: JSON.stringify({ stay_vibe: value || null }),
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      if (typeof window.T === 'function') window.T(data.error || 'Could not change the category');
-      selectEl.value = listing ? (listing.stay_vibe || '') : '';
-      return;
-    }
-    if (listing) listing.stay_vibe = data.stay_vibe;
-    if (typeof window.T === 'function') window.T(data.message);
-  } catch (err) {
-    console.error(err);
-    if (typeof window.T === 'function') window.T('Could not change the category. Check your connection and try again.');
-    selectEl.value = listing ? (listing.stay_vibe || '') : '';
-  }
-}
-
 export function renderAdminListings() {
   const el = document.getElementById('ad-listings');
   const pageInfo = document.getElementById('ad-listings-page-info');
@@ -127,7 +89,7 @@ export function renderAdminListings() {
     offset: ADMIN_LISTINGS_OFFSET,
     emptyMessage: `No ${ADMIN_STATUS_FILTER} listings.`,
     rows: ADMIN_LISTINGS.map(l => [
-      `<strong>${escapeHtml(l.title)}</strong><div style="font-size:11px;color:var(--stone);">${escapeHtml(l.type)} · ${escapeHtml(l.area || l.town)}, ${escapeHtml(l.county)}</div>${adminStayCategoryPicker(l)}`,
+      `<strong>${escapeHtml(l.title)}</strong><div style="font-size:11px;color:var(--stone);">${escapeHtml(l.type)} · ${escapeHtml(l.area || l.town)}, ${escapeHtml(l.county)}</div>`,
       `${escapeHtml(l.agent_name)}<div style="font-size:11px;color:var(--stone);">${escapeHtml(l.agent_email)}${l.agent_phone ? ', ' + escapeHtml(l.agent_phone) : ''}</div>`,
       `KES ${Number(l.price).toLocaleString()}`,
       new Date(l.created_at).toLocaleDateString('en-KE', { year: 'numeric', month: 'short', day: 'numeric' }),
@@ -137,7 +99,7 @@ export function renderAdminListings() {
         ${ADMIN_STATUS_FILTER !== 'rejected' ? `<button class="btn bg" style="font-size:12px;" onclick="adminSetListingStatus(${l.id},'rejected')">Reject</button>` : ''}
         ${ADMIN_STATUS_FILTER !== 'pending' ? `<button class="btn bg" style="font-size:12px;" onclick="adminSetListingStatus(${l.id},'pending')">Reset</button>` : ''}
         ${ADMIN_STATUS_FILTER === 'live' ? `<button class="btn ${l.featured ? 'bda' : 'bg'}" style="font-size:12px;" onclick="adminSetListingFeatured(${l.id},${!l.featured})">${l.featured ? '★ Unfeature' : '☆ Feature'}</button>` : ''}
-      </div>`,
+      </div>${adminStayCategoryPicker(l)}`,
     ]),
   });
   el.innerHTML = summaryHtml + tableHtml;
@@ -180,4 +142,42 @@ export function adminSetTab(status, el) {
   });
   if (el) { el.style.background = 'var(--sur2)'; el.style.color = 'var(--dark)'; }
   loadAdminListings(status);
+}
+
+// A stay's Stays category (the Browse Stays pills), changeable here: e.g. a
+// town BnB whose county filed it under Lakeside can move to BnBs. Saved via
+// PATCH /api/admin/listings/:id/stay-category, which writes the audit log.
+function adminStayCategoryPicker(l) {
+  if (l.type !== 'stay') return '';
+  const opts = [{ value: '', label: 'No category (All Stays only)' }].concat(STAY_CATEGORIES)
+    .map(o => `<option value="${o.value}"${(l.stay_vibe || '') === o.value ? ' selected' : ''}>${escapeHtml(o.label)}</option>`).join('');
+  return `<label style="display:flex;align-items:center;gap:6px;font-size:11px;color:var(--stone);margin-top:4px;">Stays category
+    <select class="fs ad-stay-category" data-listing-id="${Number(l.id)}" style="font-size:11.5px;padding:3px 6px;width:auto;" onchange="adminSetStayCategory(${Number(l.id)}, this)">${opts}</select></label>`;
+}
+
+export async function adminSetStayCategory(id, selectEl) {
+  const listing = ADMIN_LISTINGS.find(x => x.id === id);
+  const value = selectEl.value;
+  const label = (STAY_CATEGORIES.find(o => o.value === value) || { label: 'no category' }).label;
+  if (!window.confirm(`Move "${listing ? listing.title : 'this stay'}" to ${label} on the Stays page? The host is told, and the change is logged.`)) {
+    selectEl.value = listing ? (listing.stay_vibe || '') : '';
+    return;
+  }
+  try {
+    const res = await fetch(`/api/admin/listings/${id}/stay-category`, {
+      method: 'PATCH', headers: adAuthHeaders(), body: JSON.stringify({ stay_vibe: value || null }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      if (typeof window.T === 'function') window.T(data.error || 'Could not change the category');
+      selectEl.value = listing ? (listing.stay_vibe || '') : '';
+      return;
+    }
+    if (listing) listing.stay_vibe = data.stay_vibe;
+    if (typeof window.T === 'function') window.T(data.message);
+  } catch (err) {
+    console.error(err);
+    if (typeof window.T === 'function') window.T('Could not change the category. Check your connection and try again.');
+    selectEl.value = listing ? (listing.stay_vibe || '') : '';
+  }
 }
