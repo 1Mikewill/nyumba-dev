@@ -45,6 +45,8 @@ describe('dashboard help content', () => {
       it('explains every page of the dashboard', () => {
         if (!view) { expect(pageTopicKey(role, null)).toBe('overview'); return; }
         const ids = [...source.matchAll(view)].map(m => m[1]);
+        // Messages views built by src/js/portal-inbox.js's portalInboxViewHtml().
+        ids.push(...[...source.matchAll(/portalInboxViewHtml\('([^']+)'/g)].map(m => m[1]));
         expect(ids.length).toBeGreaterThan(2);
         for (const id of ids) {
           expect(help.pages[id], `${role}: no help for page ${id}`).toBeTruthy();
