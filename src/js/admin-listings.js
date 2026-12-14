@@ -83,6 +83,22 @@ function adminListingEarbNote(l) {
   return `<div class="ad-earb-note" style="font-size:11px;color:${color};margin-top:2px;">${text}</div>${approval}`;
 }
 
+// Approve (or withdraw) featuring for an agent whose EARB licence isn't
+// verified. Applies to all of that agent's listings.
+export async function adminSetFeaturingApproval(userId, approved) {
+  try {
+    const res = await fetch(`/api/admin/agents/${userId}/featuring-approval`, {
+      method: 'PUT', headers: adAuthHeaders(), body: JSON.stringify({ approved }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (typeof window.T === 'function') window.T(res.ok ? data.message : (data.error || 'Couldn’t update featuring approval. Try again.'));
+    if (res.ok) await loadAdminListings();
+  } catch (err) {
+    console.error(err);
+    if (typeof window.T === 'function') window.T('Unable to update. Check your connection and try again.');
+  }
+}
+
 export function renderAdminListings() {
   const el = document.getElementById('ad-listings');
   const pageInfo = document.getElementById('ad-listings-page-info');
@@ -171,20 +187,4 @@ export function adminSetTab(status, el) {
   });
   if (el) { el.style.background = 'var(--sur2)'; el.style.color = 'var(--dark)'; }
   loadAdminListings(status);
-}
-
-// Approve (or withdraw) featuring for an agent whose EARB licence isn't
-// verified. Applies to all of that agent's listings.
-export async function adminSetFeaturingApproval(userId, approved) {
-  try {
-    const res = await fetch(`/api/admin/agents/${userId}/featuring-approval`, {
-      method: 'PUT', headers: adAuthHeaders(), body: JSON.stringify({ approved }),
-    });
-    const data = await res.json().catch(() => ({}));
-    if (typeof window.T === 'function') window.T(res.ok ? data.message : (data.error || 'Couldn’t update featuring approval. Try again.'));
-    if (res.ok) await loadAdminListings();
-  } catch (err) {
-    console.error(err);
-    if (typeof window.T === 'function') window.T('Unable to update. Check your connection and try again.');
-  }
 }
