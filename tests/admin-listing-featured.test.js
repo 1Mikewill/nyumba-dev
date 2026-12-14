@@ -83,3 +83,44 @@ describe('PATCH /api/admin/listings/:id/featured', () => {
     expect(entry.details).toEqual({ from: false, to: true });
   });
 });
+
+describe('any property can be featured', () => {
+  it('features a rental, a stay, land and a landlord-owned listing, and the featured list returns them all', async () => {
+    const admin = await makeAuthedUser({ role: 'admin' });
+    const landlord = await makeAuthedUser({ role: 'landlord' });
+    const ids = [
+      await makeListing({ type: 'rent', title: 'Featured rental' }),
+      await makeListing({ type: 'stay', title: 'Featured stay' }),
+      await makeListing({ type: 'land', title: 'Featured land' }),
+      await makeListing({ type: 'buy', title: 'Landlord house', agent_id: landlord.user.id }),
+    ];
+    for (const id of ids) {
+      const res = await request(app).patch(`/api/admin/listings/${id}/featured`)
+        .set('Authorization', `Bearer ${admin.token}`).send({ featured: true });
+      expect(res.status).toBe(200);
+    }
+    await makeListing({ type: 'buy', title: 'Not featured' });
+
+    const list = await request(app).get('/api/listings?featured=true&limit=6');
+    expect(list.status).toBe(200);
+    expect(list.body.data.map(l => l.title).sort()).toEqual(['Featured land', 'Featured rental', 'Featured stay', 'Landlord house']);
+  });
+
+  it('shows the admin whether an agent owner has a verified EARB licence, and nothing for a landlord', async () => {
+    const admin = await makeAuthedUser({ role: 'admin' });
+    const verifiedAgent = await makeAuthedUser({ role: 'agent' });
+    const landlord = await makeAuthedUser({ role: 'landlord' });
+    const [{ id: agentRowId }] = await db('agents').insert({ user_id: verifiedAgent.user.id, verified: true }).returning('id');
+    await db('agent_licences').insert({ agent_id: agentRowId, earb_number: 'EARB/1234', status: 'verified' });
+    await makeListing({ title: 'Verified agent listing', agent_id: verifiedAgent.user.id });
+    await makeListing({ title: 'Unlicensed agent listing' });
+    await makeListing({ title: 'Landlord listing', agent_id: landlord.user.id });
+
+    const res = await request(app).get('/api/admin/listings?status=live').set('Authorization', `Bearer ${admin.token}`);
+    expect(res.status).toBe(200);
+    const byTitle = Object.fromEntries(res.body.data.map(l => [l.title, l]));
+    expect(byTitle['Verified agent listing'].agent_earb_status).toBe('verified');
+    expect(byTitle['Unlicensed agent listing'].agent_earb_status).toBe('none');
+    expect(byTitle['Landlord listing'].agent_earb_status).toBeUndefined();
+  });
+});

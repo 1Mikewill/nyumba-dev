@@ -351,7 +351,7 @@ export async function loadListingsGrid(gridId, mode, county, extra, emptyNoun){
   grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:40px;color:var(--stone);">Loading…</div>';
   try{
     var limit = (extra && extra.limit) ? extra.limit : 50;
-    var qs = 'type='+encodeURIComponent(mode)+(county?'&county='+encodeURIComponent(county):'')+'&limit='+limit;
+    var qs = (mode ? 'type='+encodeURIComponent(mode)+'&' : '')+(county?'county='+encodeURIComponent(county)+'&':'')+'limit='+limit;
     if(extra){
       if(extra.min_price) qs += '&min_price='+encodeURIComponent(extra.min_price);
       if(extra.max_price) qs += '&max_price='+encodeURIComponent(extra.max_price);
@@ -362,6 +362,7 @@ export async function loadListingsGrid(gridId, mode, county, extra, emptyNoun){
       if(extra.off_plan)  qs += '&off_plan=true';
       if(extra.stay_vibe) qs += '&stay_vibe='+encodeURIComponent(extra.stay_vibe);
       if(extra.destination) qs += '&destination='+encodeURIComponent(extra.destination);
+      if(extra.featured)  qs += '&featured=true';
     }
     var res = await fetch('/api/listings?'+qs);
     // A server error goes to the catch below ("Unable to load"), not "No listings found".
@@ -382,6 +383,33 @@ export async function loadListingsGrid(gridId, mode, county, extra, emptyNoun){
     console.error('Failed to load '+gridId+':', err);
     grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:40px;color:var(--stone);">Unable to load listings — check your connection.</div>';
   }
+}
+
+// The home page's "Featured listings" strip: whatever OMARI has featured,
+// any type (sale, rental, stay, land, commercial). Until something is
+// featured, the newest live listings of any type fill it instead of an
+// empty "No listings" box.
+export async function loadHomeFeatured(){
+  var grid = document.getElementById('g-home');
+  if(!grid) return;
+  try{
+    var res = await fetch('/api/listings?featured=true&limit=6');
+    if(!res.ok) throw new Error('Featured listings request failed ('+res.status+')');
+    var data = await res.json();
+    var featured = (data.data || []).length > 0;
+    var sub = document.getElementById('g-home-sub');
+    if(sub) sub.textContent = featured ? 'Handpicked by OMARI: homes for sale and rent, stays, land and commercial space' : 'The newest homes, stays, land and commercial space on OMARI';
+    if(featured){
+      cacheRows(data.data);
+      var groups = partitionRowsByBuilding(data.data);
+      grid.innerHTML = groups.map(function(g){ return g.kind==='standalone' ? renderPropertyCard(g.row) : renderBuildingCard(g); }).join('');
+      applyCurrency();
+      return;
+    }
+  } catch(err){
+    console.error('Failed to load featured listings:', err);
+  }
+  return loadListingsGrid('g-home', null, null, {limit:6}, 'listings');
 }
 
 export async function loadRealProperties(mode, county, extra){

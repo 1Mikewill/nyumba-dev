@@ -62,6 +62,21 @@ function renderListingFlagsStrip(flags) {
   return `<div style="background:rgba(230,126,34,.1);border:1px solid rgba(230,126,34,.3);border-radius:8px;padding:8px 12px;margin-top:8px;font-size:11.5px;color:#E67E22;display:flex;flex-direction:column;gap:3px;">${items.join('')}</div>`;
 }
 
+// Whether an agent's EARB licence is verified, shown beside the owner so an
+// admin choosing what to feature can see it. Not shown for landlords or hosts.
+const ADMIN_EARB_NOTE = {
+  verified: ['#1E6B3E', 'EARB licence verified'],
+  pending: ['#9C6B1F', 'EARB licence waiting for review'],
+  rejected: ['#A32020', 'EARB licence not accepted'],
+  expired: ['#A32020', 'EARB licence expired'],
+  none: ['var(--stone)', 'No EARB licence submitted'],
+};
+function adminListingEarbNote(l) {
+  if (!l.agent_earb_status) return '';
+  const [color, text] = ADMIN_EARB_NOTE[l.agent_earb_status] || ADMIN_EARB_NOTE.none;
+  return `<div class="ad-earb-note" style="font-size:11px;color:${color};margin-top:2px;">${text}</div>`;
+}
+
 export function renderAdminListings() {
   const el = document.getElementById('ad-listings');
   const pageInfo = document.getElementById('ad-listings-page-info');
@@ -89,7 +104,7 @@ export function renderAdminListings() {
     emptyMessage: `No ${ADMIN_STATUS_FILTER} listings.`,
     rows: ADMIN_LISTINGS.map(l => [
       `<strong>${escapeHtml(l.title)}</strong><div style="font-size:11px;color:var(--stone);">${escapeHtml(l.type)} · ${escapeHtml(l.area || l.town)}, ${escapeHtml(l.county)}</div>`,
-      `${escapeHtml(l.agent_name)}<div style="font-size:11px;color:var(--stone);">${escapeHtml(l.agent_email)}${l.agent_phone ? ', ' + escapeHtml(l.agent_phone) : ''}</div>`,
+      `${escapeHtml(l.agent_name)}<div style="font-size:11px;color:var(--stone);">${escapeHtml(l.agent_email)}${l.agent_phone ? ', ' + escapeHtml(l.agent_phone) : ''}</div>${adminListingEarbNote(l)}`,
       `KES ${Number(l.price).toLocaleString()}`,
       new Date(l.created_at).toLocaleDateString('en-KE', { year: 'numeric', month: 'short', day: 'numeric' }),
       renderListingFlagsStrip(l.flags) || '—',

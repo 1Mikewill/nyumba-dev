@@ -72,7 +72,7 @@ window.confirmCancelBooking = confirmCancelBooking;
 // and the saved-listing/wishlist trio all stay below instead of moving
 // there).
 import {
-  loadRealProperties, loadListingsGrid, showRealListingQuickView,
+  loadRealProperties, loadListingsGrid, loadHomeFeatured, showRealListingQuickView,
   openRealPropertyGallery, openPhotoGallery, rvOpenGallery, rvOpenShare, loadMediumStaysGrid,
 } from './listings.js';
 import { facilityListHtml } from './facility-photos.js';
@@ -716,7 +716,7 @@ function renderAll(){
   renderBlogPage();
   renderServicesPage();
   if(typeof PROPS==='undefined'||typeof AGENTS==='undefined')return;
-  loadListingsGrid('g-home', 'buy', null, {limit:3}, 'listings');
+  loadHomeFeatured();
   loadListingsGrid('g-home-stays', 'stay', null, {limit:3}, 'stays');
   // g-props/g-stays/g-land are intentionally NOT boot-populated here --
   // they're loaded on demand the moment their page is actually shown, by

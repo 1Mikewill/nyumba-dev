@@ -163,7 +163,19 @@ router.get('/listings', async (req, res) => {
     const total = await query.clone().count('l.id as count').first();
     const rows = await query.clone()
       .orderBy('l.created_at', 'asc').limit(Math.min(Number(limit) || 50, 100)).offset(Number(offset) || 0)
-      .select('l.*', 'u.name as agent_name', 'u.email as agent_email', 'u.phone as agent_phone');
+      .select('l.*', 'u.name as agent_name', 'u.email as agent_email', 'u.phone as agent_phone', 'u.role as agent_role');
+
+    // Any live listing can be featured, whatever its type or owner. For an
+    // agent's listing the admin also sees whether OMARI has verified their
+    // EARB licence (agent_licences via agents.user_id), so a verified agent
+    // can be favoured when choosing what to feature. Context, not a gate.
+    const agentUserIds = [...new Set(rows.filter(r => r.agent_role === 'agent').map(r => r.agent_id))];
+    if (agentUserIds.length) {
+      const licences = await db('agents as a').join('agent_licences as al', 'al.agent_id', 'a.id')
+        .whereIn('a.user_id', agentUserIds).select('a.user_id', 'al.status');
+      const byUser = Object.fromEntries(licences.map(l => [l.user_id, l.status]));
+      for (const row of rows) if (row.agent_role === 'agent') row.agent_earb_status = byUser[row.agent_id] || 'none';
+    }
 
     // Fraud/plausibility signals -- computed fresh on every request, never
     // persisted (see docs/IMPLEMENTATION_PLAN.md: a stored flag would go stale as
