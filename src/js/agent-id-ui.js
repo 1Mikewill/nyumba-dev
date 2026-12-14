@@ -15,7 +15,7 @@ const STATUS_TEXT = {
   rejected: ['Not accepted', 'Upload a new one to keep listing.'],
 };
 
-export const EARB_FEATURING_REMINDER = 'Add your EARB registration number under EARB Licence. OMARI checks it against the EARB register, and a verified licence earns the Verified Agent badge and puts your listings forward for featured placement.';
+export const EARB_FEATURING_REMINDER = 'Add your EARB registration number under EARB Licence. Featuring your listings needs a verified EARB licence, unless OMARI admin approves it. OMARI checks your number against the EARB register, and a verified licence also earns the Verified Agent badge.';
 
 let AGENT_ID_STATE = null;
 let PENDING_LIST_CONTINUE = null;
