@@ -20,7 +20,7 @@ import { startAdminCounts } from '../admin-counts.js';
 import { avatarHtml } from '../rendering.js';
 import { statCard, fmtKES, renderTrendChart, renderListingsByCountyChart, adminChartTooltipShow, adminChartTooltipTouch, adminChartTooltipHide, adminTrendCrosshair, adAuthHeaders } from '../admin-ui.js';
 
-import { loadAdminListings, adminListingsPage, adminSetListingFeatured, adminSetListingStatus, adminSetTab } from '../admin-listings.js';
+import { loadAdminListings, adminListingsPage, adminSetListingFeatured, adminSetFeaturingApproval, adminSetListingStatus, adminSetTab } from '../admin-listings.js';
 import { loadAdminProperties, adminPropertiesPage, adminSetPropertyStatus, adminSetPropertyTab } from '../admin-properties.js';
 import { loadAdminLicences, adminLicencesPage, adminSetLicenceStatus, adminRejectLicence, adminSetLicenceTab, adminMarkEarbChecked } from '../admin-licences.js';
 import { loadAdminInspections, adminInspectionsPage, adminSetInspectionStatus, adminBookInspection, adminDeclineInspection, adminSetInspectionTab } from '../admin-inspections.js';
@@ -188,6 +188,7 @@ window.adminSetPropertyStatus = adminSetPropertyStatus;
 window.adminSetPropertyTab = adminSetPropertyTab;
 window.adminSetListingStatus = adminSetListingStatus;
 window.adminSetListingFeatured = adminSetListingFeatured;
+window.adminSetFeaturingApproval = adminSetFeaturingApproval;
 window.adminSetLicenceTab = adminSetLicenceTab;
 window.adminLicencesPage = adminLicencesPage;
 window.adminInspectionsPage = adminInspectionsPage;

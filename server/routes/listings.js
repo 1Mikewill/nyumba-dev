@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { whereFeaturedVisible } from '../featuring.js';
 import multer from 'multer';
 import path from 'path';
 import fs from 'fs';
@@ -100,7 +101,9 @@ router.get('/', async (req, res) => {
       const dest = findDestination(String(destination));
       query = dest ? whereInDestination(query, dest, 'l') : query.whereRaw('false');
     }
-    if (featured)     query = query.where('l.featured', true);
+    // Featured placement: only listings allowed to show as featured right now
+    // (an agent's need a verified EARB licence or an admin's approval).
+    if (featured)     query = whereFeaturedVisible(query, db);
     if (building_id)  query = query.where('l.property_id', building_id);
     if (q) {
       const s = `%${q}%`;

@@ -20,6 +20,8 @@ test.describe('home featured strip', () => {
         const [{ id }] = await db('listings').insert({
           slug: `feat-strip-${type}-${stamp}`, title, type, county: 'Nakuru', town: 'Nakuru',
           price: 5000, agent_id: agent.user.id, status: 'live', featured,
+          // The agent has no verified EARB licence, so featuring needs an admin's approval.
+          featured_override: featured,
         }).returning('id');
         ids.push(id);
       }

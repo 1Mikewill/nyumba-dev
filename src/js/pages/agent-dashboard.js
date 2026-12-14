@@ -379,7 +379,7 @@ export function renderAgentDashboardPage() {
                 <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:24px;margin-bottom:16px;">
                   <div style="font-size:14px;font-weight:700;margin-bottom:8px;">🏅 EARB Licence Verification</div>
                   <div style="font-size:13px;color:var(--stone);line-height:1.7;margin-bottom:18px;">
-                    The Estate Agents Registration Board (EARB) licence is mandatory for practising agents in Kenya. Before granting the <strong>Verified Agent</strong> badge on your profile and listings, OMARI cross-checks your registration against EARB's own public directory - not just the number you submit.
+                    The Estate Agents Registration Board (EARB) licence is mandatory for practising agents in Kenya. Before granting the <strong>Verified Agent</strong> badge on your profile and listings, OMARI cross-checks your registration against EARB's own public directory - not just the number you submit. Featured placement for your listings also needs a verified EARB licence, unless OMARI admin approves it.
                   </div>
                   <div style="display:flex;flex-direction:column;gap:10px;">
                     <div class="fg"><label class="fl">EARB Licence Number</label>
