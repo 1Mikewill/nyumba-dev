@@ -133,6 +133,7 @@ import {
   showLoadError, balanceLoadFailed,
 } from './ui-primitives.js';
 import { escapeHtml } from './rendering.js';
+import { commissionStatusLabel, commissionModeNote } from './commission-wording.js';
 import { viewingListingLabel, viewingListingOptions } from './listing-pickers.js';
 import { ldpTenantInitials } from './landlord.js';
 import { downloadCsv } from './download.js';
@@ -174,6 +175,10 @@ let CRM_LOADED = false;
 // WI-47: the server's own stats object, not a client-computed estimate --
 // same reasoning as the ledger balance tiles elsewhere in this app.
 let CRM_COMMISSION_STATS = { earned_this_month: 0, pending_total: 0 };
+// Agora Prasis Group agents are paid commission through OMARI: their deals
+// wait as expected income until an admin verifies them, then they withdraw.
+// Everyone else's deals are their own records (server/companyAgents.js).
+let CRM_COMPANY_AGENT = false;
 
 async function loadCRMData(force) {
   if (CRM_LOADED && !force) return;
@@ -189,6 +194,7 @@ async function loadCRMData(force) {
     const commData = commRes.ok ? await commRes.json() : { commissions: [] };
     CRM_COMMISSIONS = commData.commissions || [];
     CRM_COMMISSION_STATS = commData.stats || CRM_COMMISSION_STATS;
+    CRM_COMPANY_AGENT = commData.company_agent === true;
     CRM_LISTINGS = listingsRes.ok ? await listingsRes.json() : [];
     // Feeds openShareModal()/shareTo*() -- they all read a real listing from
     // REAL_PROPERTIES_CACHE by id. Without this, sharing one of the agent's
@@ -765,9 +771,18 @@ export function calcCommissionPreview() {
 }
 
 export function renderCommissions() {
+  const note = document.getElementById('comm-mode-note');
+  if (note) { note.textContent = commissionModeNote(CRM_COMPANY_AGENT); note.style.display = ''; }
+  const wd = document.getElementById('comm-withdraw-btn');
+  if (wd) wd.style.display = CRM_COMPANY_AGENT ? '' : 'none';
+  const pl = document.getElementById('comm-pending-label');
+  if (pl) pl.textContent = CRM_COMPANY_AGENT ? 'Expected income' : 'Tracked deals';
+
   // Stats
   const paid    = CRM_COMMISSIONS.filter(c => c.status === 'verified');
-  const pending = CRM_COMMISSIONS.filter(c => c.status === 'pending');
+  // "Pending" is a company agent's expected income, or an independent
+  // agent's tracked deals (plus any from before tracking existed).
+  const pending = CRM_COMMISSIONS.filter(c => c.status === 'pending' || c.status === 'tracked');
   const now     = new Date();
   const thisMonthPaid = paid.filter(c => {
     const d = new Date(c.paid_date || '');
@@ -790,7 +805,7 @@ export function renderCommissions() {
   const el = document.getElementById('commissions-list');
   if (!el) return;
   el.innerHTML = CRM_COMMISSIONS.map(c => {
-    const statusColor = { verified: '#2A9D8F', pending: '#C8A84B', rejected: '#E63946' };
+    const statusColor = { verified: '#2A9D8F', pending: '#C8A84B', tracked: 'var(--stone)', rejected: '#E63946' };
     return `
     <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:12px;padding:14px;margin-bottom:10px;">
       <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:8px;">
@@ -801,7 +816,7 @@ export function renderCommissions() {
         </div>
         <div style="text-align:right;">
           <div style="font-size:15px;font-weight:700;font-family:'Playfair Display',serif;color:var(--dark);">KES ${Number(c.commission_amount).toLocaleString()}</div>
-          <span style="font-size:11px;color:${statusColor[c.status]};font-weight:600;text-transform:uppercase;">${c.status === 'pending' ? 'Awaiting admin verification' : c.status}</span>
+          <span style="font-size:11px;color:${statusColor[c.status]};font-weight:600;text-transform:uppercase;">${escapeHtml(commissionStatusLabel(c.status, CRM_COMPANY_AGENT))}</span>
         </div>
       </div>
     </div>`;
@@ -821,9 +836,9 @@ export async function recordCommission() {
     });
     const data = await res.json();
     if (!res.ok) { T(data.error || 'Failed to record commission'); return; }
-    CRM_COMMISSIONS.unshift({ id: data.id, deal_type: type, property_price: price, commission_rate: rate, commission_amount: data.commission_amount, status: 'pending', expected_date });
+    CRM_COMMISSIONS.unshift({ id: data.id, deal_type: type, property_price: price, commission_rate: rate, commission_amount: data.commission_amount, status: data.status || 'pending', expected_date });
     renderCommissions();
-    T('Commission deal recorded ✓');
+    T(data.message ? data.message + ' ✓' : 'Commission deal recorded ✓');
   } catch (err) { console.error(err); T('Unable to record commission — check your connection'); }
 }
 
@@ -887,7 +902,7 @@ export function renderPerformance() {
   // WI-47: Balance Overview card's Outstanding/Monthly Revenue -- the
   // server's own stats.pending_total/earned_this_month (crm.js), already
   // computed, just never painted anywhere before this.
-  set('comm-balance-outstanding', 'KES ' + Number(CRM_COMMISSION_STATS.pending_total || 0).toLocaleString());
+  set('comm-balance-outstanding', 'KES ' + (Number(CRM_COMMISSION_STATS.pending_total || 0) + Number(CRM_COMMISSION_STATS.tracked_total || 0)).toLocaleString());
   set('comm-balance-monthly', 'KES ' + Number(CRM_COMMISSION_STATS.earned_this_month || 0).toLocaleString());
 
   // Lead sources bar chart

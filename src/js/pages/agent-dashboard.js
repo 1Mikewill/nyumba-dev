@@ -305,13 +305,16 @@ export function renderAgentDashboardPage() {
           </div>
 
           <div id="crm-panel-commission" style="display:none;">
+            <!-- Filled by renderCommissions(): Agora Prasis Group agents are paid
+                 commission through OMARI; everyone else tracks their own. -->
+            <div id="comm-mode-note" style="background:var(--sur2);border:1px solid var(--bdr);border-radius:12px;padding:12px 16px;margin-bottom:16px;font-size:12.5px;color:var(--stone);display:none;"></div>
             <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:18px;margin-bottom:16px;display:flex;align-items:center;gap:28px;flex-wrap:wrap;">
               <div><div style="font-size:11px;color:var(--stone);text-transform:uppercase;letter-spacing:.06em;">Available Balance</div><div style="font-size:22px;font-weight:700;color:#2A9D8F;" id="comm-balance-available">—</div></div>
               <div><div style="font-size:11px;color:var(--stone);text-transform:uppercase;letter-spacing:.06em;">Pending (held)</div><div style="font-size:22px;font-weight:700;color:var(--dark);" id="comm-balance-pending">—</div></div>
               <div><div style="font-size:11px;color:var(--stone);text-transform:uppercase;letter-spacing:.06em;">Outstanding</div><div style="font-size:22px;font-weight:700;color:#C8963C;" id="comm-balance-outstanding">—</div></div>
               <div><div style="font-size:11px;color:var(--stone);text-transform:uppercase;letter-spacing:.06em;">Monthly Revenue</div><div style="font-size:22px;font-weight:700;color:var(--dark);" id="comm-balance-monthly">—</div></div>
               <button class="btn bg" style="margin-left:auto;font-size:12.5px;" onclick="commExportCsv()">⬇ Export CSV</button>
-              <button class="btn bp" style="font-size:12.5px;" onclick="commWithdraw()">↗ Withdraw</button>
+              <button class="btn bp" style="font-size:12.5px;" id="comm-withdraw-btn" onclick="commWithdraw()">↗ Withdraw</button>
             </div>
             <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:24px;">
               <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:12px;padding:16px;text-align:center;">
@@ -319,7 +322,7 @@ export function renderAgentDashboardPage() {
                 <div style="font-size:22px;font-weight:700;font-family:'Playfair Display',serif;color:#2A9D8F;" id="comm-month">KES 0</div>
               </div>
               <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:12px;padding:16px;text-align:center;">
-                <div style="font-size:11px;color:var(--stone);text-transform:uppercase;letter-spacing:.05em;margin-bottom:6px;">Pending</div>
+                <div style="font-size:11px;color:var(--stone);text-transform:uppercase;letter-spacing:.05em;margin-bottom:6px;" id="comm-pending-label">Pending</div>
                 <div style="font-size:22px;font-weight:700;font-family:'Playfair Display',serif;color:#C8A84B;" id="comm-pending">KES 0</div>
               </div>
               <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:12px;padding:16px;text-align:center;">
