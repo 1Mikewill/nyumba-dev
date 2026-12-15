@@ -701,8 +701,6 @@ export async function loadAndRenderHostPayments() {
       fetch('/api/payouts/balance', { headers: hdAuthHeaders() }),
       fetch('/api/payouts/method', { headers: hdAuthHeaders() }),
     ]);
-    if (methodRes.ok) hdRenderPayoutMethod(await methodRes.json());
-    else hdPayoutMessage('We couldn\u2019t load your payout details. Refresh to try again before changing them.');
     if (settingsRes.ok) hdRenderDepositChoice((await settingsRes.json()).deposit_percent);
     // The default shown above would otherwise look like the host's saved choice.
     else hdDepositLoadFailed();
@@ -714,6 +712,9 @@ export async function loadAndRenderHostPayments() {
     } else {
       balanceLoadFailed(['hd-bal-available', 'hd-bal-pending']);
     }
+    // Where withdrawals go (GET /api/payouts/method).
+    if (methodRes.ok) hdRenderPayoutMethod(await methodRes.json());
+    else hdPayoutMessage('We couldn\u2019t load your payout details. Refresh to try again before changing them.');
   } catch (err) {
     console.error('Failed to load host payments:', err);
     hdDepositLoadFailed();
