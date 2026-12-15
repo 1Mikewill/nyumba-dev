@@ -474,6 +474,14 @@ export async function initDB() {
     });
   }
 
+  // Notices a bank sends about money arriving in a landlord's own account.
+  // Recorded only, for now (routes/jenga-ipn.js).
+  if (!await has('bank_notices')) await db.schema.createTable('bank_notices', t => {
+    t.increments('id'); t.string('source').notNullable();
+    t.boolean('accepted').notNullable(); t.string('auth_scheme'); t.string('content_type');
+    t.text('body'); t.timestamps(true, true);
+  });
+
   // NOTE: the service_providers location-tracking columns used to be added
   // here. They now live in initExtendedDB(), immediately after the table is
   // created -- see the comment there (H3).
