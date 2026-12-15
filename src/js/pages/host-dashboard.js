@@ -28,12 +28,53 @@ import {
 import { hostStayPaymentSummary, kes } from '../stay-payment-state.js';
 import { dealDates, dealOffer, videoPlatformLabel } from '../stay-deals.js';
 import { nairobiDateString } from '../../../shared/stay-pricing.js';
+import { formatYmd } from '../plan-state.js';
 import { kraYearRange } from './stays.js';
 import { INSPECTION_STATUS_LABEL } from '../../../shared/inspection-requests.js';
 import { facilityThumbHtml, facilityPhotoUrls } from '../facility-photos.js';
 
-const COMMISSION_PCT = formatRatePct(DEFAULT_STAY_COMMISSION_RATE);
 const GUEST_FEE_PCT = formatRatePct(STAY_GUEST_SERVICE_FEE_RATE);
+
+// What the host pays OMARI on a booking made today. Starts at the standard
+// rate and is replaced from GET /api/stays/ext/host-dashboard/booking-settings
+// (loadAndRenderHostPayments, which runs when the dashboard opens): during
+// OMARI's launch free period commission is 0 until freeUntil.
+let HD_COMMISSION = {
+  rate: DEFAULT_STAY_COMMISSION_RATE,
+  standard: DEFAULT_STAY_COMMISSION_RATE,
+  freeUntil: null,
+  feeShare: STAY_BOOKING_FEE_SHARE_PERCENT,
+};
+
+// "4% commission", or "no commission until 28 Feb 2027 (then 4%)".
+export function hostCommissionPhrase(c = HD_COMMISSION) {
+  if (Number(c.rate) === 0 && c.freeUntil) {
+    return `no commission until ${formatYmd(c.freeUntil)} (then ${formatRatePct(c.standard)})`;
+  }
+  return `${formatRatePct(c.rate)} commission`;
+}
+
+// OMARI's fees, as the deposit advice words them.
+export function hostFeesPhrase(c = HD_COMMISSION) {
+  if (Number(c.rate) === 0) return `the guest's ${GUEST_FEE_PCT} service fee, about ${c.feeShare}% of the total, while you pay no commission`;
+  return `your ${formatRatePct(c.rate)} commission and the guest's ${GUEST_FEE_PCT} service fee, about ${c.feeShare}% of the total`;
+}
+
+function hdApplyCommissionTerms(data) {
+  if (!data || data.commission_rate === undefined || data.commission_rate === null) return;
+  HD_COMMISSION = {
+    rate: Number(data.commission_rate),
+    standard: data.standard_commission_rate != null ? Number(data.standard_commission_rate) : DEFAULT_STAY_COMMISSION_RATE,
+    freeUntil: data.commission_free_until || null,
+    feeShare: Number.isFinite(Number(data.booking_fee_share_percent)) ? Number(data.booking_fee_share_percent) : STAY_BOOKING_FEE_SHARE_PERCENT,
+  };
+  const link = document.getElementById('hd-link-commission');
+  if (link) link.textContent = hostCommissionPhrase();
+  const fees = document.getElementById('hd-advice-fees');
+  if (fees) fees.textContent = hostFeesPhrase();
+  const share = document.getElementById('hd-advice-share');
+  if (share) share.textContent = String(HD_COMMISSION.feeShare);
+}
 const KRA_YEAR_OPTIONS = kraYearRange().map(y => `<option value="${y}">${y}</option>`).join('');
 
 // Sidebar-portal shell, same shape as Provider/Landlord/Agent/Admin
@@ -206,7 +247,7 @@ export function renderHostDashboardPage() {
               </div>
               <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:20px;">
                 <div style="font-weight:700;font-size:14px;margin-bottom:4px;">🔗 Your Direct Booking Link</div>
-                <div style="font-size:12.5px;color:var(--stone);margin-bottom:12px;">Share on WhatsApp, Instagram, with repeat guests — you pay <strong>${COMMISSION_PCT} commission</strong> on every booking.</div>
+                <div style="font-size:12.5px;color:var(--stone);margin-bottom:12px;">Share on WhatsApp, Instagram, with repeat guests — you pay <strong id="hd-link-commission">${hostCommissionPhrase()}</strong> on every booking.</div>
                 <div style="background:var(--sur2);border-radius:8px;padding:10px 14px;font-size:12px;font-family:monospace;color:var(--dark);margin-bottom:10px;word-break:break-all;" id="direct-link-display">Select a listing above</div>
                 <div style="display:flex;gap:7px;">
                   <button class="btn bg" style="flex:1;justify-content:center;font-size:11.5px;" onclick="copyDirectLink()">📋 Copy Link</button>
@@ -299,7 +340,7 @@ export function renderHostDashboardPage() {
                   <p>Keep <strong>full payment</strong> if most of your stays are one or two nights. A guest who doesn't turn up has already paid for the whole stay.</p>
                   <p>If guests usually stay a week or longer, <strong>30%</strong> works well. A smaller amount up front makes a long stay easier to book, and the balance is collected before or at check-in. If a guest doesn't turn up, the deposit is all you'll have been paid.</p>
                   <p><strong>0%</strong> makes booking easiest, but nothing reaches you until check-in: if a guest doesn't turn up, you're paid nothing for those nights.</p>
-                  <p class="hd-advice-foot">Your choice applies to every booking, however soon the stay starts. OMARI's fees (your ${COMMISSION_PCT} commission and the guest's ${GUEST_FEE_PCT} service fee, about ${STAY_BOOKING_FEE_SHARE_PERCENT}% of the total) are always paid when booking. So at 0%, or anything below about ${STAY_BOOKING_FEE_SHARE_PERCENT}%, guests pay just those fees to book. Changes apply to new bookings only.</p>
+                  <p class="hd-advice-foot">Your choice applies to every booking, however soon the stay starts. OMARI's fees (<span id="hd-advice-fees">${hostFeesPhrase()}</span>) are always paid when booking. So at 0%, or anything below about <span id="hd-advice-share">${HD_COMMISSION.feeShare}</span>%, guests pay just those fees to book. Changes apply to new bookings only.</p>
                 </div>
               </div>
               <div class="hd-card">
@@ -624,11 +665,11 @@ function hdAuthHeaders() {
 }
 
 // What a guest pays to book at this deposit, in words.
-export function depositChoiceText(pct) {
+export function depositChoiceText(pct, feeShare = HD_COMMISSION.feeShare) {
   const n = Number(pct);
   if (n >= 100) return 'Guests pay the full amount when they book.';
-  if (n < STAY_BOOKING_FEE_SHARE_PERCENT) {
-    return `Guests pay only OMARI's booking fee (about ${STAY_BOOKING_FEE_SHARE_PERCENT}% of the total) when they book. Everything you earn is due at check-in.`;
+  if (n < feeShare) {
+    return `Guests pay only OMARI's booking fee (about ${feeShare}% of the total) when they book. Everything you earn is due at check-in.`;
   }
   return `Guests pay ${n}% when they book and the rest by check-in.`;
 }
@@ -668,7 +709,11 @@ export async function loadAndRenderHostPayments() {
       fetch('/api/stays/ext/host-dashboard/booking-settings', { headers: hdAuthHeaders() }),
       fetch('/api/payouts/balance', { headers: hdAuthHeaders() }),
     ]);
-    if (settingsRes.ok) hdRenderDepositChoice((await settingsRes.json()).deposit_percent);
+    if (settingsRes.ok) {
+      const settings = await settingsRes.json();
+      hdApplyCommissionTerms(settings);
+      hdRenderDepositChoice(settings.deposit_percent);
+    }
     // The default shown above would otherwise look like the host's saved choice.
     else hdDepositLoadFailed();
     if (balanceRes.ok) {
@@ -699,10 +744,11 @@ export async function hdSetDepositPercent(pct) {
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) { T(data.error || 'Unable to save your deposit setting'); return; }
+    hdApplyCommissionTerms(data);
     hdRenderDepositChoice(data.deposit_percent);
     const saved = Number(data.deposit_percent);
     T(saved >= 100 ? 'Guests now pay in full when they book'
-      : saved < STAY_BOOKING_FEE_SHARE_PERCENT ? 'Guests now pay only OMARI\u2019s booking fee to book'
+      : saved < HD_COMMISSION.feeShare ? 'Guests now pay only OMARI\u2019s booking fee to book'
       : `Guests now pay a ${saved}% deposit to book`);
   } catch (err) {
     console.error('Failed to save deposit setting:', err);
@@ -1258,7 +1304,7 @@ export function copyDirectLink() {
   if (!listing || !listing.direct_booking_link) { T('Configure this listing for stays first to get its link'); return; }
   const link = listing.direct_booking_link;
   navigator.clipboard?.writeText(link).then(function() {
-    T('Direct booking link copied! Bookings through this link pay only ' + COMMISSION_PCT + ' commission ✓');
+    T('Direct booking link copied! Bookings through this link pay ' + hostCommissionPhrase() + ' ✓');
   });
 }
 window.copyDirectLink = copyDirectLink;

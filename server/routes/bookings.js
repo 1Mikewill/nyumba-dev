@@ -6,7 +6,7 @@ import { reverseLedgerTransaction } from '../ledger.js';
 import { reportError } from '../errors.js';
 import { notifyUser } from '../notify.js';
 import { shouldNotify } from '../notificationPreferences.js';
-import { DEFAULT_STAY_COMMISSION_RATE } from '../commissionRates.js';
+import { stayCommissionRate } from '../billing.js';
 import { stayPriceBreakdown, stayLodging } from '../../shared/stay-pricing.js';
 import { isYmd, addDays } from '../../shared/plans.js';
 import { dealsForListing } from '../stayExtras.js';
@@ -152,16 +152,16 @@ router.post('/', requireAuth, async (req, res) => {
       // it carries the guest fee and the host commission like everything
       // else the guest is paying the host for.
       //
-      // The host's commission comes from this listing's own rate, or the
-      // standard rate for a stay listing nobody has configured (at payment
-      // time that case used to fall through to a 0% commission). The deposit
-      // comes from the host's own setting. Every figure is frozen onto the
-      // booking: the ledger splits payments from what's stored here, so a
-      // later rate or setting change never alters this booking.
+      // The host's commission is 0 while OMARI's launch free period runs
+      // (server/billing.js stayCommissionRate). Otherwise it comes from this
+      // listing's own rate, or the standard rate for a stay listing nobody
+      // has configured (at payment time that case used to fall through to a
+      // 0% commission). The deposit comes from the host's own setting. Every
+      // figure is frozen onto the booking: the ledger splits payments from
+      // what's stored here, so a later rate, setting or free-period change
+      // never alters this booking.
       const staysRow = await db('stays_listings').where({ listing_id: stayListing.id }).first('direct_booking_rate');
-      const commissionRate = staysRow?.direct_booking_rate != null
-        ? Number(staysRow.direct_booking_rate)
-        : DEFAULT_STAY_COMMISSION_RATE;
+      const commissionRate = await stayCommissionRate(db, staysRow?.direct_booking_rate ?? null);
       // The host's seasonal deals price the nights one by one: a deal that
       // covers only some of the stay discounts only those nights.
       const checkInYmd = String(check_in).slice(0, 10);

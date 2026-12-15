@@ -20,10 +20,10 @@ export async function loadAdminBilling() {
     const data = await res.json();
     if (!res.ok) { el.innerHTML = '<div style="color:var(--stone);font-size:13px;">' + escapeHtml(data.error || 'Unable to load') + '</div>'; return; }
     const status = !data.free_until
-      ? 'There is no free period: agent and landlord plans are charged.'
+      ? 'There is no free period: agent and landlord plans and host commission are charged.'
       : data.free_period_active
-        ? `Agent and landlord plans are free until ${formatYmd(data.free_until)}. Charging starts the day after.`
-        : `The free period ended on ${formatYmd(data.free_until)}. Agent and landlord plans are charged.`;
+        ? `Agent and landlord plans and host commission on stays are free until ${formatYmd(data.free_until)}. Charging starts the day after.`
+        : `The free period ended on ${formatYmd(data.free_until)}. Agent and landlord plans and host commission are charged.`;
     const paying = data.paying || {};
     el.innerHTML = `
       <div class="hd-card" style="max-width:640px;">
@@ -34,7 +34,7 @@ export async function loadAdminBilling() {
           <input class="fi" type="date" id="ad-free-until" value="${escapeHtml(data.free_until || '')}" style="max-width:200px;">
           <button class="btn bp" style="font-size:12.5px;" onclick="adminSaveFreeUntil()">Save</button>
         </div>
-        <div class="hd-card-sub" style="margin-top:10px;margin-bottom:0;">While it runs, agents and landlords pay nothing for their plans. Stay fees are not affected: hosts and guests pay them from day one.</div>
+        <div class="hd-card-sub" style="margin-top:10px;margin-bottom:0;">While it runs, agents and landlords pay nothing for their plans, and hosts pay no commission on stays booked in that time (each booking keeps the rate it was made at). Guests still pay the service fee.</div>
       </div>
       <div class="hd-card" style="max-width:640px;margin-top:16px;">
         <div class="hd-card-title">💳 Plans</div>

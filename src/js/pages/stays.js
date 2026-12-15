@@ -13,7 +13,8 @@
 // dashboard pages, so navigating away and back doesn't wipe whatever tab
 // or filter the user had selected.
 
-import { DEFAULT_STAY_COMMISSION_RATE, formatRatePct } from '../../../shared/commission-rates.js';
+import { DEFAULT_STAY_COMMISSION_RATE, formatRatePct, stayCommissionRateOn } from '../../../shared/commission-rates.js';
+import { formatYmd } from '../plan-state.js';
 
 // Tax years offered by the KRA report picker, newest first.
 //
@@ -207,11 +208,11 @@ export function renderStaysPage() {
          pitch is for -- someone not a host yet, deciding whether to be. -->
     <div style="background:linear-gradient(135deg,#1B4332,#2A9D8F);color:#fff;border-radius:14px;padding:16px 20px;margin-bottom:24px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;max-width:480px;margin-left:auto;margin-right:auto;">
       <div>
-        <div style="font-weight:700;font-size:15px;margin-bottom:3px;">Keep ${formatRatePct(1 - DEFAULT_STAY_COMMISSION_RATE)} of every booking</div>
-        <div style="font-size:12.5px;opacity:.85;">${commissionPct} commission · Full payment or a deposit, your choice · M-Pesa payouts · KRA-ready tax reports</div>
+        <div style="font-weight:700;font-size:15px;margin-bottom:3px;" id="stays-host-keep">Keep ${formatRatePct(1 - DEFAULT_STAY_COMMISSION_RATE)} of every booking</div>
+        <div style="font-size:12.5px;opacity:.85;"><span id="stays-host-commission">${commissionPct} commission</span> · Full payment or a deposit, your choice · M-Pesa payouts · KRA-ready tax reports</div>
       </div>
       <div style="display:flex;gap:20px;flex-wrap:wrap;">
-        <div style="text-align:center;"><div style="font-size:22px;font-weight:700;">${commissionPct}</div><div style="font-size:10px;opacity:.8;text-transform:uppercase;">Commission</div></div>
+        <div style="text-align:center;"><div style="font-size:22px;font-weight:700;" id="stays-host-rate">${commissionPct}</div><div style="font-size:10px;opacity:.8;text-transform:uppercase;" id="stays-host-rate-label">Commission</div></div>
         <div style="text-align:center;"><div style="font-size:22px;font-weight:700;">At check-in</div><div style="font-size:10px;opacity:.8;text-transform:uppercase;">M-Pesa Payout</div></div>
         <div style="text-align:center;"><div style="font-size:22px;font-weight:700;">KES</div><div style="font-size:10px;opacity:.8;text-transform:uppercase;">Native Currency</div></div>
       </div>
@@ -228,4 +229,47 @@ export function renderStaysPage() {
 `;
 
   root.dataset.rendered = '1';
+  loadStaysCommissionTerms();
+}
+
+// The host pitch above is rendered at the standard rate. While OMARI's launch
+// free period runs (GET /api/platform/free-period, the same date that makes
+// agent and landlord plans free) hosts pay no commission, so the banner says
+// that instead. If the request fails the standard rate stays up, which is
+// what hosts pay once the period ends.
+export function staysCommissionBanner(freePeriod) {
+  const today = freePeriod?.today || null;
+  const freeUntil = freePeriod?.free_until || null;
+  const rate = stayCommissionRateOn(today, freeUntil);
+  const standard = formatRatePct(DEFAULT_STAY_COMMISSION_RATE);
+  if (rate === 0 && freeUntil) {
+    const until = formatYmd(freeUntil);
+    return {
+      keep: `Keep 100% of every booking until ${until}`,
+      commission: `No commission until ${until}, then ${standard}`,
+      rate: '0%',
+      rateLabel: `Commission to ${until}`,
+    };
+  }
+  return {
+    keep: `Keep ${formatRatePct(1 - DEFAULT_STAY_COMMISSION_RATE)} of every booking`,
+    commission: `${standard} commission`,
+    rate: standard,
+    rateLabel: 'Commission',
+  };
+}
+
+async function loadStaysCommissionTerms() {
+  try {
+    const res = await fetch('/api/platform/free-period');
+    if (!res.ok) return;
+    const b = staysCommissionBanner(await res.json());
+    const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+    set('stays-host-keep', b.keep);
+    set('stays-host-commission', b.commission);
+    set('stays-host-rate', b.rate);
+    set('stays-host-rate-label', b.rateLabel);
+  } catch (err) {
+    console.error('Failed to load the stay commission free period:', err);
+  }
 }

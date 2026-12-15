@@ -2,11 +2,11 @@ import { Router } from 'express';
 import { db } from '../db.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import {
-  DEFAULT_STAY_COMMISSION_RATE, STAY_GUEST_SERVICE_FEE_RATE, AIRBNB_BENCHMARK_RATE,
+  STAY_GUEST_SERVICE_FEE_RATE, AIRBNB_BENCHMARK_RATE,
   commissionRateByBooking, totalCommission, bookingHostGross, bookingCommission,
 } from '../commissionRates.js';
 import {
-  STAY_DEPOSIT_PERCENT_OPTIONS, MIN_STAY_DEPOSIT_PERCENT, STAY_BOOKING_FEE_SHARE_PERCENT, isStayDepositPercent,
+  STAY_DEPOSIT_PERCENT_OPTIONS, MIN_STAY_DEPOSIT_PERCENT, bookingFeeSharePercent, isStayDepositPercent,
   nairobiDateString,
 } from '../../shared/stay-pricing.js';
 import { hostDepositPercent, setHostDepositPercent } from '../stayPayments.js';
@@ -14,7 +14,7 @@ import { notifyUser } from '../notify.js';
 import { attachStayExtras, dealsForListing, validateDeal, MAX_LISTING_VIDEOS } from '../stayExtras.js';
 import { parseVideoLinkFor, STAY_VIDEO_HOSTS } from '../videoLinks.js';
 import { addDays } from '../../shared/plans.js';
-import { ymdOf } from '../billing.js';
+import { ymdOf, stayCommissionRate, stayCommissionTerms } from '../billing.js';
 import { reportError } from '../errors.js';
 import { OPEN_INSPECTION_STATUSES, INSPECTION_NOTE_MAX } from '../../shared/inspection-requests.js';
 import { getNotificationPreferences, setNotificationPreferences, HOST_PREFERENCE_KEYS } from '../notificationPreferences.js';
@@ -147,10 +147,10 @@ router.get('/pricing-suggestion/:listing_id', requireAuth, async (req, res) => {
     // 0.08, implying OMARI takes 10% -- a fourth number disagreeing with the
     // 3% the ledger actually charges (M6). Quoting a saving the host does not
     // actually receive is the one version of this bug that is a promise.
+    // During the launch free period that rate is 0 (server/billing.js), so
+    // the saving shown is the one the host gets on a booking made today.
     const staysRow = await db('stays_listings').where({ listing_id: listing.id }).first();
-    const omariRate = staysRow?.direct_booking_rate != null
-      ? Number(staysRow.direct_booking_rate)
-      : DEFAULT_STAY_COMMISSION_RATE;
+    const omariRate = await stayCommissionRate(db, staysRow?.direct_booking_rate ?? null);
     // AIRBNB_BENCHMARK_RATE is Airbnb's combined host + guest take, so it is
     // compared with OMARI's combined take: this listing's commission plus the
     // guest service fee, which OMARI now keeps in full.
@@ -432,9 +432,14 @@ router.get('/booking-terms/:listing_id', async (req, res) => {
     // Every seasonal deal on this stay from today on, so the preview can
     // price a stay night by night the way POST /api/bookings does.
     const today = nairobiDateString();
+    // The host's commission doesn't change what the guest pays, but it sets
+    // the smallest amount a deposit can be (OMARI's fees are always paid when
+    // booking), so the preview needs the same rate the booking will freeze.
+    const staysRow = await db('stays_listings').where({ listing_id: listing.id }).first('direct_booking_rate');
     res.json({
       deposit_percent: await hostDepositPercent(db, listing.agent_id),
       service_fee_rate: STAY_GUEST_SERVICE_FEE_RATE,
+      commission_rate: await stayCommissionRate(db, staysRow?.direct_booking_rate ?? null, today),
       deals: await dealsForListing(db, listing, today, addDays(today, 730)),
     });
   } catch (err) { reportError(err, { route: 'GET /api/stays/ext/booking-terms/:listing_id', userId: req.user?.id }); res.status(500).json({ error: err.message }); }
@@ -445,13 +450,17 @@ router.get('/booking-terms/:listing_id', async (req, res) => {
 // dashboard routes: a "host" is anyone with a stay listing. Any whole
 // percentage from 0 to 100 is accepted (options are the dashboard's quick
 // picks); changing the setting affects new bookings only.
-function bookingSettingsBody(depositPercent) {
+// commission_rate is what a booking made today pays (0 during the launch
+// free period); standard_commission_rate is what applies after it, and
+// commission_free_until is the period's last day while it runs.
+async function bookingSettingsBody(depositPercent) {
+  const terms = await stayCommissionTerms(db);
   return {
     deposit_percent: depositPercent,
     options: STAY_DEPOSIT_PERCENT_OPTIONS,
     min_deposit_percent: MIN_STAY_DEPOSIT_PERCENT,
-    booking_fee_share_percent: STAY_BOOKING_FEE_SHARE_PERCENT,
-    commission_rate: DEFAULT_STAY_COMMISSION_RATE,
+    booking_fee_share_percent: bookingFeeSharePercent(terms.commission_rate, STAY_GUEST_SERVICE_FEE_RATE),
+    ...terms,
     service_fee_rate: STAY_GUEST_SERVICE_FEE_RATE,
   };
 }
@@ -498,7 +507,7 @@ router.get('/host-dashboard/inspection-requests', requireAuth, async (req, res) 
 
 router.get('/host-dashboard/booking-settings', requireAuth, async (req, res) => {
   try {
-    res.json(bookingSettingsBody(await hostDepositPercent(db, req.user.id)));
+    res.json(await bookingSettingsBody(await hostDepositPercent(db, req.user.id)));
   } catch (err) { reportError(err, { route: 'GET /api/stays/ext/host-dashboard/booking-settings', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 router.put('/host-dashboard/booking-settings', requireAuth, async (req, res) => {
@@ -508,7 +517,7 @@ router.put('/host-dashboard/booking-settings', requireAuth, async (req, res) => 
       return res.status(400).json({ error: `Choose a deposit from ${MIN_STAY_DEPOSIT_PERCENT}% to 100%, in whole numbers.` });
     }
     await setHostDepositPercent(db, req.user.id, Number(value));
-    res.json(bookingSettingsBody(Number(value)));
+    res.json(await bookingSettingsBody(Number(value)));
   } catch (err) { reportError(err, { route: 'PUT /api/stays/ext/host-dashboard/booking-settings', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 

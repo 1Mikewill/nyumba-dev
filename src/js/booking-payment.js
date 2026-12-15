@@ -292,9 +292,13 @@ export function calcBookStay(){
   // The host's seasonal deals price the nights one by one, exactly as
   // POST /api/bookings does (shared/stay-pricing.js's stayLodging()).
   var lodging=stayLodging({ baseRate:nl, checkIn:i.value, nights:nights, deals:Array.isArray(terms.deals)?terms.deals:[] });
+  // The host's commission (0 during OMARI's launch free period) sets the
+  // smallest deposit, since OMARI's fees are paid when booking. Until the
+  // terms load, the standard rate is assumed, as before.
   var price=stayPriceBreakdown({
     nightlyRate:nl, nights:nights, cleaningFee:cl, facilitiesTotal:facTotal, lodgingTotal:lodging.lodging,
     serviceFeeRate:feeRate, depositPercent:terms.deposit_percent,
+    ...(terms.commission_rate!=null ? { commissionRate:Number(terms.commission_rate) } : {}),
   });
   var set=function(id,v){ var el=document.getElementById(id); if(el) el.textContent=v; };
   set('bks-l1','KES '+nl.toLocaleString()+' × '+nights+' night'+(nights>1?'s':''));

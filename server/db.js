@@ -1528,8 +1528,9 @@ export async function initExtendedDB() {
   // ── Subscriptions: December 2026 pricing (shared/plans.js) ────────────────
   // Platform-wide settings an admin can change without a deploy. The first is
   // free_until: the last day of the launch free period, during which agents
-  // and landlords pay nothing for their plans (server/billing.js). Stay fees
-  // are not part of it.
+  // and landlords pay nothing for their plans and hosts pay no commission on
+  // stays booked in that time (server/billing.js). The guest service fee is
+  // still charged.
   if (!await has('platform_settings')) await db.schema.createTable('platform_settings', t => {
     t.string('key').primary();
     t.text('value');
