@@ -141,7 +141,7 @@ window.clearSignupPhoto = clearSignupPhoto;
 // agpUpdateBadges(), moved to src/js/agent-crm.js in the Agent CRM extraction
 // (WI-23) below, and that sibling leaf module imports ldpTenantInitials
 // directly from landlord.js instead.
-import { ldpSetUpEquity, ldpTurnOffEquity, ldpToggleEquityAutoAllocate } from './landlord-equity.js';
+import { ldpSetUpBank, ldpTurnOffBank, ldpToggleBankAutoAllocate } from './landlord-bank-notices.js';
 import {
   openLandlordPortal, closeLandlordPortal, ldpCloseNotifications,
   ldpToggleNotifications, ldpNav, ldpTab, ldpToast, ldpSearch,
@@ -197,9 +197,9 @@ window.ldpSavePaybillAccount = ldpSavePaybillAccount;
 window.ldpRegisterPaybill = ldpRegisterPaybill;
 window.ldpTogglePaybillAutoAllocate = ldpTogglePaybillAutoAllocate;
 window.ldpPaybillAllocate = ldpPaybillAllocate;
-window.ldpSetUpEquity = ldpSetUpEquity;
-window.ldpTurnOffEquity = ldpTurnOffEquity;
-window.ldpToggleEquityAutoAllocate = ldpToggleEquityAutoAllocate;
+window.ldpSetUpBank = ldpSetUpBank;
+window.ldpTurnOffBank = ldpTurnOffBank;
+window.ldpToggleBankAutoAllocate = ldpToggleBankAutoAllocate;
 window.ldpRenderPaybillReceipts = ldpRenderPaybillReceipts;
 window.ldpWithdraw = ldpWithdraw;
 window.ldpSubscribeToPremium = ldpSubscribeToPremium;

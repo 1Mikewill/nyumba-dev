@@ -32,7 +32,7 @@ import { loadAdminProviders, adminProvidersSearch, adminProvidersFilterVerified,
 import { loadAdminServiceDisputes, adminServiceDisputesPage, adminSetServiceDisputeStatus, adminRejectServiceDispute, adminSetServiceDisputeTab, adminDownloadServiceDisputeEvidence } from '../admin-service-disputes.js';
 import { loadAdminBookings, adminBookingsSearch, adminBookingsFilterStatus, adminBookingsFilterPayment, adminBookingsPage } from '../admin-bookings.js';
 import { loadAdminMpesa, adminMpesaSearch, adminMpesaFilterStatus, adminMpesaPage } from '../admin-mpesa.js';
-import { loadAdminPaybill, adminVerifyPaybillAccount, adminVerifyPaybillReceipt, adminRejectPaybillReceipt, adminAssignPaybillReceipt, adminVerifyEquityAccount } from '../admin-paybill.js';
+import { loadAdminPaybill, adminVerifyPaybillAccount, adminVerifyPaybillReceipt, adminRejectPaybillReceipt, adminAssignPaybillReceipt, adminVerifyBankAccount } from '../admin-paybill.js';
 import { loadAdminAudit, adminAuditFilterAction, adminAuditPage } from '../admin-audit.js';
 import { loadAdminBilling, adminSaveFreeUntil } from '../admin-billing.js';
 import { loadAdminUsers, adminUsersSearch, adminUsersFilterRole, adminUsersFilterSuspended, adminUsersPage, adminToggleUserSuspend, adminToggleLandlordSubscription, adminChangeUserRole } from '../admin-users.js';
@@ -245,7 +245,7 @@ window.adminSetPayoutTab = adminSetPayoutTab;
 window.adminRunLedgerReconcile = adminRunLedgerReconcile;
 window.loadAdminPaybill = loadAdminPaybill;
 window.adminVerifyPaybillAccount = adminVerifyPaybillAccount;
-window.adminVerifyEquityAccount = adminVerifyEquityAccount;
+window.adminVerifyBankAccount = adminVerifyBankAccount;
 window.adminVerifyPaybillReceipt = adminVerifyPaybillReceipt;
 window.adminRejectPaybillReceipt = adminRejectPaybillReceipt;
 window.adminAssignPaybillReceipt = adminAssignPaybillReceipt;
@@ -683,8 +683,8 @@ export function renderAdminDashboardPage() {
         <button class="btn bg" style="margin-bottom:16px;" onclick="loadAdminPaybill()">Refresh queues</button>
         <h3>Paybill accounts</h3>
         <div id="ad-paybill-accounts"></div>
-        <h3 style="margin-top:24px;">Equity accounts</h3>
-        <div id="ad-equity-accounts"></div>
+        <h3 style="margin-top:24px;">Bank accounts (Equity, KCB)</h3>
+        <div id="ad-bank-accounts"></div>
         <h3 style="margin-top:24px;">Receipts awaiting evidence review</h3>
         <div id="ad-paybill-receipts"></div>
         <h3 style="margin-top:24px;">Unknown-shortcode quarantine</h3>

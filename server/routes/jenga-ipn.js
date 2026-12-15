@@ -1,7 +1,9 @@
 import { Router } from 'express';
 import crypto from 'node:crypto';
 import { db } from '../db.js';
-import { equityRentEnabled, parseEquityNotice, passwordDigest, recordEquityReceipt } from '../jengaNotices.js';
+import { bankRentEnabled, maskNotice, parseEquityNotice, passwordDigest, recordBankReceipt, recordNotice } from '../bankNotices.js';
+
+export { maskNotice };
 
 // Step 1 of Equity (Jenga) rent notices: a LISTEN-ONLY address. It records what
 // Jenga sends so we can see which kinds of payment into an Equity account
@@ -12,7 +14,7 @@ import { equityRentEnabled, parseEquityNotice, passwordDigest, recordEquityRecei
 // Off unless JENGA_IPN_USERNAME and JENGA_IPN_PASSWORD are both set.
 
 const router = Router();
-const KEEP_ROWS = 200;
+const record = (req, { accepted, body }) => recordNotice(req, { source: 'jenga', accepted, body });
 
 // Read per request so a settings change needs only a restart, and tests can set
 // their own.
@@ -41,29 +43,6 @@ function authorised(req, creds, digest = value => value) {
   return userOk && passOk;
 }
 
-// Only the shape of a notice matters for this step, so phone numbers and
-// people's names are masked before anything is stored.
-export function maskNotice(text) {
-  return String(text)
-    .replace(/(?:254|0)[17]\d{8}/g, number => '*'.repeat(number.length - 3) + number.slice(-3))
-    .replace(/("[A-Za-z_]*name"\s*:\s*)"(?:[^"\\]|\\.)*"/gi, '$1"(name)"')
-    .replace(/((?:^|&)[A-Za-z_.]*name=)[^&]*/gi, '$1(name)');
-}
-
-async function record(req, { accepted, body }) {
-  const [{ id }] = await db('bank_notices').insert({
-    source: 'jenga',
-    accepted,
-    // The kind of sign-in only, never its value: if Jenga turns out to use
-    // something other than Basic, this is how we find out.
-    auth_scheme: String(req.headers.authorization || '').split(' ')[0].slice(0, 20) || 'none',
-    content_type: String(req.headers['content-type'] || '').slice(0, 100),
-    body,
-  }).returning('id');
-  // A public address can be hit by anyone, so the table never grows without end.
-  await db('bank_notices').where('id', '<=', id - KEEP_ROWS).delete();
-}
-
 router.post('/ipn', async (req, res) => {
   const creds = credentials();
   if (!creds) return res.status(404).json({ error: 'Not found' });
@@ -84,9 +63,9 @@ router.post('/ipn', async (req, res) => {
 // One landlord's own address: the notice becomes a receipt in their queue.
 // Separate from the test address above, and absent until switched on.
 router.post('/ipn/:publicKey', async (req, res) => {
-  if (!equityRentEnabled()) return res.status(404).json({ error: 'Not found' });
+  if (!bankRentEnabled('equity')) return res.status(404).json({ error: 'Not found' });
   try {
-    const account = await db('landlord_equity_accounts').where({ public_key: String(req.params.publicKey) }).first();
+    const account = await db('landlord_bank_accounts').where({ provider: 'equity', public_key: String(req.params.publicKey) }).first();
     // An unknown address and a wrong password answer alike.
     if (!account) return res.status(401).json({ error: 'Not authorised' });
     if (!authorised(req, { username: account.username, password: account.password_hash }, passwordDigest)) {
@@ -96,8 +75,8 @@ router.post('/ipn/:publicKey', async (req, res) => {
     const raw = Buffer.isBuffer(req.body) ? req.body.toString('utf8') : '';
     await record(req, { accepted: true, body: maskNotice(raw) });
     const payment = parseEquityNotice(raw);
-    if (payment) await recordEquityReceipt(account, payment);
-    await db('landlord_equity_accounts').where({ id: account.id }).update({ last_notice_at: new Date() });
+    if (payment) await recordBankReceipt('equity', account, payment);
+    await db('landlord_bank_accounts').where({ id: account.id }).update({ last_notice_at: new Date() });
     res.status(200).json({ status: 'received' });
   } catch (err) {
     // A 500 lets Jenga try again; nothing is half-applied.

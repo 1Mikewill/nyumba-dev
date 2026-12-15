@@ -147,7 +147,7 @@
 // Phone numbers go through landlord-portal.js's tenantPhoneDigits(), which
 // wraps ui-primitives.js's normalizeKenyanPhone().
 
-import { ldpLoadEquity } from './landlord-equity.js';
+import { ldpLoadBankNotices } from './landlord-bank-notices.js';
 import { avatarHtml } from './rendering.js';
 import {
   T, navigate, crmAuthHeaders, getPropertyCache,
@@ -291,7 +291,7 @@ async function ldpLoadAll(force) {
 export async function openLandlordPortal(force) {
   await ldpLoadAll(force);
   await ldpLoadPaybill();
-  ldpLoadEquity();
+  ldpLoadBankNotices();
   ldpRenderOccChart();
   ldpRenderTenants();
   ldpRenderRentFull();
@@ -400,9 +400,9 @@ export function ldpRenderPaybillReceipts() {
   }).join('');
 }
 
-// An Equity reference is stored with a prefix that means nothing to a landlord.
+// A bank payment's reference is stored with a prefix that means nothing to a landlord.
 function ldpReceiptReference(number) {
-  return String(number || '').replace(/^EQ-\d+-/, '');
+  return String(number || '').replace(/^(?:EQ|KCB)-\d+-/, '');
 }
 
 function ldpRenderPaybillReview() {

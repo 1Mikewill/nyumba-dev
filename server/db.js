@@ -1238,20 +1238,40 @@ export async function initExtendedDB() {
     t.index(['processing_state', 'created_at']);
   });
 
-  // A landlord's Equity (Jenga) notice address. No bank keys: only what Jenga
-  // needs to sign in to OMARI, with the password kept as a digest.
-  if (!await has('landlord_equity_accounts')) await db.schema.createTable('landlord_equity_accounts', t => {
+  // A landlord's bank-notice address (Equity through Jenga, KCB through Buni).
+  // No bank keys: only what the bank needs to reach OMARI. An Equity login is
+  // kept as a digest; KCB signs its notices instead, so has none.
+  if (await has('landlord_equity_accounts') && !await has('landlord_bank_accounts')) {
+    // The same table under its first name, before there was a second bank.
+    await db.schema.renameTable('landlord_equity_accounts', 'landlord_bank_accounts');
+    await db.schema.alterTable('landlord_bank_accounts', t => { t.string('provider').notNullable().defaultTo('equity'); });
+    await db.raw(`
+      DO $$
+      DECLARE c record;
+      BEGIN
+        FOR c IN SELECT conname FROM pg_constraint
+          WHERE conrelid = 'landlord_bank_accounts'::regclass AND contype = 'u'
+            AND array_length(conkey, 1) = 1
+            AND conkey[1] = (SELECT attnum FROM pg_attribute WHERE attrelid = 'landlord_bank_accounts'::regclass AND attname = 'landlord_id')
+        LOOP EXECUTE format('ALTER TABLE landlord_bank_accounts DROP CONSTRAINT %I', c.conname); END LOOP;
+      END $$;`);
+    await db.schema.alterTable('landlord_bank_accounts', t => { t.unique(['landlord_id', 'provider']); });
+    await db.raw('ALTER TABLE landlord_bank_accounts ALTER COLUMN username DROP NOT NULL, ALTER COLUMN password_hash DROP NOT NULL');
+  }
+  if (!await has('landlord_bank_accounts')) await db.schema.createTable('landlord_bank_accounts', t => {
     t.increments('id');
-    t.integer('landlord_id').notNullable().unique().references('id').inTable('users').onDelete('CASCADE');
+    t.integer('landlord_id').notNullable().references('id').inTable('users').onDelete('CASCADE');
+    t.string('provider').notNullable();
     t.string('public_key').notNullable().unique();
-    t.string('username').notNullable();
-    t.string('password_hash').notNullable();
+    t.string('username');
+    t.string('password_hash');
     t.boolean('auto_allocate_enabled').notNullable().defaultTo(false);
     t.string('verification_state').notNullable().defaultTo('unverified');
     t.integer('verification_admin_id').references('id').inTable('users').onDelete('SET NULL');
     t.text('verification_note');
     t.timestamp('last_notice_at');
     t.timestamps(true, true);
+    t.unique(['landlord_id', 'provider']);
   });
 
   if (!await has('landlord_receipt_allocations')) await db.schema.createTable('landlord_receipt_allocations', t => {

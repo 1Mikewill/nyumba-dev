@@ -321,15 +321,7 @@ export function renderLandlordDashboardPage() {
                 </div>
               </div>
             </div>
-            <div class="ldp-card" style="margin-bottom:16px;display:none;" id="ldp-equity-card">
-              <div class="ldp-card-hdr">
-                <div>
-                  <div class="ldp-card-title">Your Equity account</div>
-                  <div class="ldp-card-sub">Rent goes straight to your Equity account. OMARI only records it and never holds your money.</div>
-                </div>
-              </div>
-              <div class="ldp-card-body" id="ldp-equity-body"></div>
-            </div>
+            <div id="ldp-bank-cards"></div>
             <div class="ldp-card" style="margin-bottom:16px;display:none;" id="ldp-paybill-review-card">
               <div class="ldp-card-hdr"><div class="ldp-card-title">Needs attention</div></div>
               <div class="ldp-card-body" id="ldp-paybill-review"></div>

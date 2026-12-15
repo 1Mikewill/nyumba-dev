@@ -8,7 +8,7 @@ import { decryptSecret, encryptSecret, redactForLog } from '../mpesaCredentials.
 import { addRentBalances, normalizeRentReference } from '../rentPayments.js';
 import { findTenantForCode } from '../rentCodes.js';
 import { MPESA_BASE } from '../mpesaAuth.js';
-import { EQUITY_SHORTCODE } from '../jengaNotices.js';
+import { providerForShortcode } from '../bankNotices.js';
 
 const router = Router();
 const PAGE_SIZE = 50;
@@ -186,9 +186,10 @@ async function registerAccount(accountId) {
 async function autoAllocateVerifiedReceipt(trx, receipt, actorId) {
   if (!receipt.landlord_id || receipt.verification_state !== 'verified' || !receipt.bill_ref_normalized) return false;
   // The landlord's own opt-in for the kind of account the money came into.
-  const accounts = receipt.shortcode === EQUITY_SHORTCODE ? 'landlord_equity_accounts' : 'landlord_mpesa_accounts';
-  const account = await trx(accounts)
-    .where({ landlord_id: receipt.landlord_id })
+  const bankProvider = providerForShortcode(receipt.shortcode);
+  const account = await (bankProvider
+    ? trx('landlord_bank_accounts').where({ landlord_id: receipt.landlord_id, provider: bankProvider })
+    : trx('landlord_mpesa_accounts').where({ landlord_id: receipt.landlord_id }))
     .forUpdate()
     .first();
   if (!account || !account.auto_allocate_enabled || account.verification_state !== 'verified') return false;
