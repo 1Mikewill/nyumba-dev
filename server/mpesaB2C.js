@@ -1,29 +1,14 @@
-import crypto from 'crypto';
-import fs from 'fs';
 import axios from 'axios';
 import { getMpesaToken, MPESA_BASE } from './mpesaAuth.js';
+import { buildSecurityCredential } from './mpesaSecurityCredential.js';
 
 const INITIATOR_NAME     = process.env.MPESA_INITIATOR_NAME;
-const INITIATOR_PASSWORD = process.env.MPESA_INITIATOR_PASSWORD;
-const CERT_PATH          = process.env.MPESA_B2C_CERT_PATH;
 const B2C_SHORTCODE      = process.env.MPESA_B2C_SHORTCODE;
 const RESULT_URL         = process.env.MPESA_B2C_RESULT_URL;
 const TIMEOUT_URL        = process.env.MPESA_B2C_TIMEOUT_URL;
 
-// B2C authenticates the initiator with a SecurityCredential -- NOT the
-// buildPassword() base64(shortcode+passkey+timestamp) scheme STK collection
-// uses. It's the initiator's own password, RSA-encrypted with Safaricom's
-// public certificate (downloaded once per environment from the Daraja
-// portal, path configured via MPESA_B2C_CERT_PATH). Read fresh each call
-// rather than cached, since it's cheap and this only ever runs for an actual
-// payout, never on a hot path.
-function buildSecurityCredential() {
-  const cert = fs.readFileSync(CERT_PATH, 'utf8');
-  return crypto.publicEncrypt(
-    { key: cert, padding: crypto.constants.RSA_PKCS1_PADDING },
-    Buffer.from(INITIATOR_PASSWORD)
-  ).toString('base64');
-}
+// The SecurityCredential builder moved to server/mpesaSecurityCredential.js,
+// shared with the B2B sender (server/mpesaB2B.js).
 
 // Fires a real B2C payment request against Safaricom. Callers are
 // responsible for having already reserved the funds in the ledger before

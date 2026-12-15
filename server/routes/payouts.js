@@ -1,10 +1,17 @@
 import { Router } from 'express';
+import bcrypt from 'bcryptjs';
 import { db } from '../db.js';
 import { requireAuth } from '../middleware/auth.js';
 import { postLedgerTransaction, reverseLedgerTransaction, getOrCreateAccount } from '../ledger.js';
 import { initiateB2C } from '../mpesaB2C.js';
 import { normalizeKenyanPhone } from '../phone.js';
 import { reportError } from '../errors.js';
+import { notifyUser } from '../notify.js';
+import { sendMail } from '../mailer.js';
+import {
+  parsePayoutMethod, getPayoutMethod, destinationFor, sameDestination, describeDestination,
+  inPayoutDetailsHold, b2bPayoutsEnabled, sendPayout, PAYOUT_DETAILS_HOLD_HOURS,
+} from '../payoutMethods.js';
 
 const router = Router();
 
@@ -46,22 +53,112 @@ router.get('/balance', requireAuth, async (req, res) => {
   } catch (err) { reportError(err, { route: 'GET /api/payouts/balance', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
+// GET /api/payouts/method — where the caller's withdrawals go: their saved
+// payout details, or (with none saved) the phone on their account. Always
+// readable, like the balance. hold_until is when withdrawals stop waiting for
+// an admin after a change.
+router.get('/method', requireAuth, async (req, res) => {
+  try {
+    const user = await db('users').where({ id: req.user.id }).first('id', 'phone', 'provider');
+    const method = await getPayoutMethod(db, req.user.id);
+    const destination = destinationFor(user, method);
+    const held = inPayoutDetailsHold(method);
+    res.json({
+      saved: !!method,
+      method: method?.method || (destination ? 'mpesa' : null),
+      phone: destination?.phone || null,
+      business_number: destination?.business_number || null,
+      account_number: destination?.account_number || null,
+      account_name: method?.account_name || null,
+      description: describeDestination(destination),
+      hold_until: held ? new Date(new Date(method.changed_at).getTime() + PAYOUT_DETAILS_HOLD_HOURS * 3600 * 1000).toISOString() : null,
+      needs_password: user?.provider !== 'google',
+      b2b_enabled: b2bPayoutsEnabled(),
+    });
+  } catch (err) { reportError(err, { route: 'GET /api/payouts/method', userId: req.user.id }); res.status(500).json({ error: err.message }); }
+});
+
+// PUT /api/payouts/method — save where withdrawals go.
+// { method: 'mpesa'|'paybill'|'till', phone?, business_number?,
+//   account_number?, account_name?, password }. See server/payoutMethods.js
+// for why this needs the password and what a change sets off.
+router.put('/method', requireAuth, async (req, res) => {
+  try {
+    const parsed = parsePayoutMethod(req.body || {});
+    const user = await db('users').where({ id: req.user.id }).first();
+    if (!user) return res.status(404).json({ error: 'Account not found' });
+    if (user.provider !== 'google') {
+      const password = typeof req.body?.password === 'string' ? req.body.password : '';
+      if (!password || !(await bcrypt.compare(password, user.password_hash))) {
+        return res.status(403).json({ error: 'Enter your account password to change where payouts go.' });
+      }
+    }
+
+    const previous = await getPayoutMethod(db, user.id);
+    const before = destinationFor(user, previous);
+    const after = destinationFor(user, parsed);
+    const changed = !sameDestination(before, after);
+    const now = new Date();
+    const row = { ...parsed, updated_at: now };
+    if (changed) row.changed_at = now;
+    await db('payout_methods')
+      .insert({ user_id: user.id, ...row, changed_at: changed ? now : (previous?.changed_at || null) })
+      .onConflict('user_id').merge(row);
+
+    if (changed) {
+      const text = `Your payout details changed to ${describeDestination(after)}. For the next ${PAYOUT_DETAILS_HOLD_HOURS} hours, withdrawals wait for OMARI to check them. If you didn't make this change, contact OMARI now.`;
+      await notifyUser(db, { userId: user.id, type: 'payout_details_changed', link: 'my-dashboard', text });
+      // Never allowed to fail the save: the change is already stored.
+      sendMail({
+        to: user.email,
+        subject: 'Your OMARI payout details changed',
+        text: `Hi ${user.name || ''},\n\n${text}\n\nOMARI`,
+      }).catch(err => reportError(err, { route: 'PUT /api/payouts/method email', userId: user.id }));
+    }
+
+    const saved = await getPayoutMethod(db, user.id);
+    res.json({
+      saved: true, changed, method: saved.method,
+      description: describeDestination(after),
+      hold_until: inPayoutDetailsHold(saved)
+        ? new Date(new Date(saved.changed_at).getTime() + PAYOUT_DETAILS_HOLD_HOURS * 3600 * 1000).toISOString()
+        : null,
+    });
+  } catch (err) {
+    if (err.status === 400) return res.status(400).json({ error: err.message });
+    reportError(err, { route: 'PUT /api/payouts/method', userId: req.user.id });
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // POST /api/payouts — request a withdrawal of the caller's own available
 // balance. Debit-first design: funds are reserved (row-locked, atomically)
 // before Safaricom is ever called, closing the double-spend window a
-// "call Safaricom first" design would leave open. destination_phone is
-// always the caller's own verified phone on file -- never accepted from the
-// request body, so a compromised session can't redirect a payout elsewhere.
+// "call Safaricom first" design would leave open. The destination is never
+// accepted from the request body, so a compromised session can't redirect a
+// payout elsewhere: it is the caller's saved payout details (changing those
+// needs their password and holds withdrawals for an admin, see
+// server/payoutMethods.js), or with none saved, the verified phone on file.
 router.post('/', requireAuth, async (req, res) => {
   try {
     if (!PAYOUTS_ENABLED) return res.status(503).json({ error: 'Payouts are not yet enabled' });
     const amount = Number(req.body.amount);
     if (!Number.isFinite(amount) || amount <= 0) return res.status(400).json({ error: 'amount must be a positive number' });
+    // M-Pesa only moves whole shillings, and the senders round up: a
+    // fractional request would send more than was reserved.
+    if (!Number.isInteger(amount)) return res.status(400).json({ error: 'Withdraw a whole number of shillings' });
 
     const user = await db('users').where({ id: req.user.id }).first();
-    if (!user?.phone) return res.status(400).json({ error: 'No verified phone on file' });
-    const destinationPhone = normalizeKenyanPhone(user.phone);
-    const requiresApproval = amount >= APPROVAL_THRESHOLD;
+    const method = await getPayoutMethod(db, req.user.id);
+    const destination = destinationFor(user, method);
+    if (!destination) return res.status(400).json({ error: 'No verified phone on file' });
+    if (destination.type !== 'mpesa' && !b2bPayoutsEnabled()) {
+      return res.status(503).json({ error: 'Payouts to a Paybill or Till are not switched on yet. Choose an M-Pesa number in your payout details, or try again later.' });
+    }
+    const destinationPhone = destination.phone;
+    const held = inPayoutDetailsHold(method);
+    const requiresApproval = amount >= APPROVAL_THRESHOLD || held;
+    const holdReason = held ? 'new_payout_details' : (amount >= APPROVAL_THRESHOLD ? 'amount' : null);
 
     let payoutId, transactionId;
     await db.transaction(async trx => {
@@ -74,8 +171,12 @@ router.post('/', requireAuth, async (req, res) => {
 
       const [{ id }] = await trx('payout_requests').insert({
         reference: reference('PO'), account_id: account.id, requested_by: req.user.id, amount,
-        destination_phone: destinationPhone, status: requiresApproval ? 'pending_approval' : 'processing',
-        requires_approval: requiresApproval,
+        destination_phone: destinationPhone,
+        destination_type: destination.type,
+        destination_business_number: destination.business_number,
+        destination_account_number: destination.account_number,
+        status: requiresApproval ? 'pending_approval' : 'processing',
+        requires_approval: requiresApproval, hold_reason: holdReason,
       }).returning('id');
       payoutId = id;
 
@@ -92,7 +193,8 @@ router.post('/', requireAuth, async (req, res) => {
 
     if (!requiresApproval) {
       try {
-        const result = await initiateB2C({ amount, phone: destinationPhone, remarks: 'OMARI payout', occasionRef: `PAYOUT-${payoutId}` });
+        const payout = await db('payout_requests').where({ id: payoutId }).first();
+        const result = await sendPayout(payout, { remarks: 'OMARI payout', occasionRef: `PAYOUT-${payoutId}` });
         await db('payout_requests').where({ id: payoutId }).update({
           mpesa_conversation_id: result.ConversationID, mpesa_originator_conversation_id: result.OriginatorConversationID,
         });
@@ -103,7 +205,10 @@ router.post('/', requireAuth, async (req, res) => {
       }
     }
 
-    res.status(201).json({ id: payoutId, status: requiresApproval ? 'pending_approval' : 'processing' });
+    res.status(201).json({
+      id: payoutId, status: requiresApproval ? 'pending_approval' : 'processing',
+      hold_reason: holdReason, destination: describeDestination(destination),
+    });
   } catch (err) { reportError(err, { route: 'POST /api/payouts', userId: req.user.id }); res.status(err.status || 500).json({ error: err.message }); }
 });
 
@@ -296,8 +401,10 @@ router.post('/b2c/result', async (req, res) => {
     if (result.ResultCode === 0) {
       const params = result.ResultParameters?.ResultParameter || [];
       const get = name => params.find(p => p.Key === name)?.Value;
+      // B2C names the receipt TransactionReceipt; a B2B (Paybill or Till)
+      // result carries it as the Result's own TransactionID.
       await db('payout_requests').where({ id: payout.id }).update({
-        status: 'completed', mpesa_transaction_id: get('TransactionReceipt') || null,
+        status: 'completed', mpesa_transaction_id: get('TransactionReceipt') || result.TransactionID || null,
         raw_result_callback: JSON.stringify(result), completed_at: new Date(),
       });
     } else {
