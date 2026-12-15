@@ -133,12 +133,12 @@ import {
   showLoadError, balanceLoadFailed,
 } from './ui-primitives.js';
 import { escapeHtml } from './rendering.js';
-import { listingInterestText } from './listing-interest.js';
 import { viewingListingLabel, viewingListingOptions } from './listing-pickers.js';
 import { ldpTenantInitials } from './landlord.js';
 import { downloadCsv } from './download.js';
 import { leadSourceBadgeHtml, leadOriginHtml, loadLeadSources } from './lead-sources-ui.js';
 import { fetchPlan, planCardHtml, planStripHtml, startPlanPayment } from './plan-billing.js';
+import { listingInterestText } from './listing-interest.js';
 
 // ══════════════════════════════════════════════════════════════
 // AGENT CRM — Lead Pipeline, Viewings, Commissions, EARB, Performance
