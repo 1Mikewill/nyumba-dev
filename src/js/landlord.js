@@ -147,6 +147,7 @@
 // Phone numbers go through landlord-portal.js's tenantPhoneDigits(), which
 // wraps ui-primitives.js's normalizeKenyanPhone().
 
+import { ldpLoadEquity } from './landlord-equity.js';
 import { avatarHtml } from './rendering.js';
 import {
   T, navigate, crmAuthHeaders, getPropertyCache,
@@ -290,6 +291,7 @@ async function ldpLoadAll(force) {
 export async function openLandlordPortal(force) {
   await ldpLoadAll(force);
   await ldpLoadPaybill();
+  ldpLoadEquity();
   ldpRenderOccChart();
   ldpRenderTenants();
   ldpRenderRentFull();
@@ -394,8 +396,13 @@ export function ldpRenderPaybillReceipts() {
       +'<td data-label="Status"><span class="ldp-pill '+status.tone+'">'+escapeHtml(status.label)+'</span></td>'
       +'<td data-label="Code typed">'+escapeHtml(row.bill_ref_raw||'—')+'</td>'
       +'<td data-label="Paid from">'+escapeHtml(row.phone_masked||'—')+'</td>'
-      +'<td data-label="M-Pesa code">'+escapeHtml(row.receipt_number)+'</td></tr>';
+      +'<td data-label="Payment reference">'+escapeHtml(ldpReceiptReference(row.receipt_number))+'</td></tr>';
   }).join('');
+}
+
+// An Equity reference is stored with a prefix that means nothing to a landlord.
+function ldpReceiptReference(number) {
+  return String(number || '').replace(/^EQ-\d+-/, '');
 }
 
 function ldpRenderPaybillReview() {
@@ -412,7 +419,7 @@ function ldpRenderPaybillReview() {
         +'</select><input class="fi" style="width:130px;" id="ldp-paybill-amount-'+receipt.id+'" type="number" min="0.01" max="'+Number(receipt.unallocated_amount)+'" step="0.01" value="'+Number(receipt.unallocated_amount)+'" aria-label="Amount">'
         +'<button class="ldp-btn-outline" onclick="ldpPaybillAllocate('+receipt.id+')">Match to rent</button></div>';
     return '<div style="padding:12px 0;border-bottom:1px solid var(--bdr);">'
-      +'<strong>KES '+Number(receipt.amount).toLocaleString()+'</strong> · '+escapeHtml(receipt.receipt_number)
+      +'<strong>KES '+Number(receipt.amount).toLocaleString()+'</strong> · '+escapeHtml(ldpReceiptReference(receipt.receipt_number))
       +(receipt.bill_ref_raw ? ' · code typed: '+escapeHtml(receipt.bill_ref_raw) : ' · no code typed')
       +'<div style="font-size:12px;color:var(--stone);margin-top:4px;">'+escapeHtml(paymentReason(receipt))+'</div>'
       +controls+'</div>';

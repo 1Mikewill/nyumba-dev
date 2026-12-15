@@ -76,7 +76,7 @@ export const DASHBOARD_HELP = {
           ['Your M-Pesa Paybill', 'Connect your Paybill once. Rent goes straight to it; OMARI only records payments and never holds your money.'],
           ['Match payments automatically', 'Matches each payment to rent using the tenant’s payment code, oldest unpaid month first.'],
           ['Needs attention', 'Payments OMARI couldn’t match on its own. Pick which tenant and month each one belongs to.'],
-          ['Payments received', 'Every payment that came in. OMARI checks each one against your M-Pesa statement before it counts.'],
+          ['Payments received', 'Every payment that came in. OMARI checks each one against your statement before it counts.'],
           ['Balance Overview', 'Money OMARI holds for you, if any, and what you can withdraw. Rent paid to your own Paybill goes straight to you, so it doesn’t show here.'],
           ['Your OMARI Plan', 'Your subscription, and paying for it.'],
           ['Remind unpaid', 'Sends a reminder to every tenant who hasn’t paid this month. You can also turn on automatic reminders.'],
@@ -93,7 +93,7 @@ export const DASHBOARD_HELP = {
       },
       payments: {
         title: 'Payments received',
-        intro: 'Every payment that came into your Paybill. OMARI checks each one against your M-Pesa statement before it counts.',
+        intro: 'Every payment that came into your Paybill. OMARI checks each one against your statement before it counts.',
         items: [
           ['Matched to rent', 'Payments already counted against a tenant’s rent.'],
           ['Needs attention', 'Payments OMARI couldn’t match on its own, for example a code typed wrongly. Choose the tenant and month for each.'],

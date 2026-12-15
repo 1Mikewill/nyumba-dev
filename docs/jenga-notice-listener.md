@@ -49,8 +49,33 @@ Phone numbers are masked and names removed before storing. At most 200 rows are
 kept. When testing is over, remove the two settings and restart: the address
 disappears.
 
-## Not built yet
+## Step 2: rent for landlords (built, switched off)
 
-Matching notices to rent, a landlord screen, one address per landlord, and
-checking a notice with Jenga before trusting it. Those depend on what the test
-shows.
+Set `JENGA_LANDLORD_ENABLED=true` only after step 1 has shown that the way your
+tenants will pay really sends a notice.
+
+1. The landlord opens **Rent Collection** and clicks **Set up Equity notices**.
+   OMARI shows a callback address, username and password (the password once).
+2. The landlord enters them in their own Jenga account under IPN.
+3. An admin checks the account against a statement: **Admin, Landlord Paybill,
+   Equity accounts, Verify**.
+4. A notice becomes a payment in the landlord's lists. As with Paybill, an admin
+   verifies each one against the statement before it counts. With automatic
+   matching on, it then pays the tenant's oldest unpaid rent by their code;
+   otherwise the landlord matches it by hand.
+
+Rules built in: a repeat counts once; a repeat with a different amount, or money
+not in shillings, waits for a person; a landlord with a checked Equity account is
+no longer charged by OMARI's own M-Pesa prompt for rent, so nobody pays twice.
+
+## Not confirmed with Equity
+
+- Which ways of paying send a notice, and whether the tenant's code survives.
+- The notice format. `server/jengaNotices.js` reads the shape third parties
+  describe; a notice it cannot read is kept (masked) and creates no payment.
+- How Jenga signs in (assumed Basic authentication).
+- Whether Jenga offers a way to check a notice back with them. There is none
+  here, which is why the admin statement check stays.
+
+Tenant payment instructions are not changed: what a tenant should type depends
+on the answers above.

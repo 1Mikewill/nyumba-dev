@@ -36,6 +36,7 @@ import geocodeRoutes    from './routes/geocode.js';
 import mpesaRoutes       from './routes/mpesa.js';
 import paybillRoutes, { processQueuedPaybillReceipts } from './routes/mpesa-c2b.js';
 import jengaIpnRoutes from './routes/jenga-ipn.js';
+import landlordEquityRoutes from './routes/landlord-equity.js';
 import payoutsRoutes     from './routes/payouts.js';
 import landlordRoutes    from './routes/landlord.js';
 import landlordMpesaRoutes from './routes/landlord-mpesa.js';
@@ -206,6 +207,7 @@ app.use('/api/jenga/', rateLimit({ windowMs: 60 * 1000, max: Number(process.env.
 app.use('/api/jenga',       jengaIpnRoutes);
 app.use('/api/payouts',     payoutsRoutes);
 app.use('/api/landlord/mpesa', landlordMpesaRoutes);
+app.use('/api/landlord/equity', landlordEquityRoutes);
 app.use('/api/landlord/tenant-messages', tenantMessagesRoutes);
 app.use('/api/tenant-invites', tenantInvitesRoutes);
 app.use('/api/my-tenancy', myTenancyRoutes);

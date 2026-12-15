@@ -1238,6 +1238,22 @@ export async function initExtendedDB() {
     t.index(['processing_state', 'created_at']);
   });
 
+  // A landlord's Equity (Jenga) notice address. No bank keys: only what Jenga
+  // needs to sign in to OMARI, with the password kept as a digest.
+  if (!await has('landlord_equity_accounts')) await db.schema.createTable('landlord_equity_accounts', t => {
+    t.increments('id');
+    t.integer('landlord_id').notNullable().unique().references('id').inTable('users').onDelete('CASCADE');
+    t.string('public_key').notNullable().unique();
+    t.string('username').notNullable();
+    t.string('password_hash').notNullable();
+    t.boolean('auto_allocate_enabled').notNullable().defaultTo(false);
+    t.string('verification_state').notNullable().defaultTo('unverified');
+    t.integer('verification_admin_id').references('id').inTable('users').onDelete('SET NULL');
+    t.text('verification_note');
+    t.timestamp('last_notice_at');
+    t.timestamps(true, true);
+  });
+
   if (!await has('landlord_receipt_allocations')) await db.schema.createTable('landlord_receipt_allocations', t => {
     t.increments('id');
     t.integer('receipt_id').notNullable().references('id').inTable('landlord_mpesa_receipts').onDelete('RESTRICT');

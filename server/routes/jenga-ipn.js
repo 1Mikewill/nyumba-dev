@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import crypto from 'node:crypto';
 import { db } from '../db.js';
+import { equityRentEnabled, parseEquityNotice, passwordDigest, recordEquityReceipt } from '../jengaNotices.js';
 
 // Step 1 of Equity (Jenga) rent notices: a LISTEN-ONLY address. It records what
 // Jenga sends so we can see which kinds of payment into an Equity account
@@ -28,14 +29,15 @@ function same(a, b) {
   return crypto.timingSafeEqual(digest(a), digest(b));
 }
 
-function authorised(req, creds) {
+// `digest` turns the password given into the form the expected one is kept in.
+function authorised(req, creds, digest = value => value) {
   const [scheme, encoded] = String(req.headers.authorization || '').split(' ');
   if (!/^basic$/i.test(scheme) || !encoded) return false;
   const decoded = Buffer.from(encoded, 'base64').toString('utf8');
   const split = decoded.indexOf(':');
   if (split < 0) return false;
   const userOk = same(decoded.slice(0, split), creds.username);
-  const passOk = same(decoded.slice(split + 1), creds.password);
+  const passOk = same(digest(decoded.slice(split + 1)), creds.password);
   return userOk && passOk;
 }
 
@@ -75,6 +77,31 @@ router.post('/ipn', async (req, res) => {
     res.status(200).json({ status: 'received' });
   } catch (err) {
     console.error('Jenga notice could not be recorded:', err.message);
+    res.status(500).json({ error: 'Could not record the notice' });
+  }
+});
+
+// One landlord's own address: the notice becomes a receipt in their queue.
+// Separate from the test address above, and absent until switched on.
+router.post('/ipn/:publicKey', async (req, res) => {
+  if (!equityRentEnabled()) return res.status(404).json({ error: 'Not found' });
+  try {
+    const account = await db('landlord_equity_accounts').where({ public_key: String(req.params.publicKey) }).first();
+    // An unknown address and a wrong password answer alike.
+    if (!account) return res.status(401).json({ error: 'Not authorised' });
+    if (!authorised(req, { username: account.username, password: account.password_hash }, passwordDigest)) {
+      await record(req, { accepted: false, body: null });
+      return res.status(401).json({ error: 'Not authorised' });
+    }
+    const raw = Buffer.isBuffer(req.body) ? req.body.toString('utf8') : '';
+    await record(req, { accepted: true, body: maskNotice(raw) });
+    const payment = parseEquityNotice(raw);
+    if (payment) await recordEquityReceipt(account, payment);
+    await db('landlord_equity_accounts').where({ id: account.id }).update({ last_notice_at: new Date() });
+    res.status(200).json({ status: 'received' });
+  } catch (err) {
+    // A 500 lets Jenga try again; nothing is half-applied.
+    console.error('Equity notice could not be processed:', err.message);
     res.status(500).json({ error: 'Could not record the notice' });
   }
 });
