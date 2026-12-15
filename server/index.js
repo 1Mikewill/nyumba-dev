@@ -35,6 +35,7 @@ import staysRoutes      from './routes/stays_ext.js';
 import geocodeRoutes    from './routes/geocode.js';
 import mpesaRoutes       from './routes/mpesa.js';
 import paybillRoutes, { processQueuedPaybillReceipts } from './routes/mpesa-c2b.js';
+import jengaIpnRoutes from './routes/jenga-ipn.js';
 import payoutsRoutes     from './routes/payouts.js';
 import landlordRoutes    from './routes/landlord.js';
 import landlordMpesaRoutes from './routes/landlord-mpesa.js';
@@ -147,6 +148,9 @@ app.use(cors({ origin: PROD ? process.env.ALLOWED_ORIGIN : '*' }));
 // bytes Meta sent, so this one route keeps its raw body; express.json below
 // skips a body that's already been read.
 app.use('/api/meta/webhook', express.raw({ type: '*/*', limit: '2mb' }));
+// Equity (Jenga) notices are recorded exactly as sent, whatever their format,
+// while we learn what that format is.
+app.use('/api/jenga/ipn', express.raw({ type: '*/*', limit: '32kb' }));
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
@@ -198,6 +202,8 @@ app.use('/api/messages',    messagesRoutes);
 app.use('/api/maintenance', maintenanceRoutes);
 app.use('/api/mpesa',       mpesaRoutes);
 app.use('/api/paybill',     paybillRoutes);
+app.use('/api/jenga/', rateLimit({ windowMs: 60 * 1000, max: Number(process.env.JENGA_RATE_LIMIT_MAX) || 60 }));
+app.use('/api/jenga',       jengaIpnRoutes);
 app.use('/api/payouts',     payoutsRoutes);
 app.use('/api/landlord/mpesa', landlordMpesaRoutes);
 app.use('/api/landlord/tenant-messages', tenantMessagesRoutes);
