@@ -54,61 +54,27 @@ export async function isPasswordBreached(password) {
   }
 }
 
-// Catches "johndoe123" when the account's own email is johndoe@gmail.com --
-// a password that sails through the character-class and breach checks above
-// (it's not on any common-password list) but is still trivially guessable by
-// anyone who already knows the account holder's name, email, or phone,
-// which an attacker targeting one specific person usually does. Checked
-// against each real word of the name (skipping short filler words/initials),
-// the email's local part (before the @), and the last 7 digits of the phone
-// number (long enough to be meaningful regardless of a 0 vs 254 prefix).
-function containsOwnIdentity(password, userInfo) {
-  if (!userInfo) return false;
-  const pw = (password || '').toLowerCase();
-
-  const pieces = [];
-  if (userInfo.name) {
-    String(userInfo.name).split(/\s+/).forEach(word => {
-      if (word.length >= 3) pieces.push(word.toLowerCase());
-    });
-  }
-  if (userInfo.email) {
-    const local = String(userInfo.email).split('@')[0];
-    if (local.length >= 3) pieces.push(local.toLowerCase());
-  }
-  if (pieces.some(p => pw.includes(p))) return true;
-
-  if (userInfo.phone) {
-    const meaningful = String(userInfo.phone).replace(/\D/g, '').slice(-7);
-    if (meaningful.length === 7 && pw.replace(/\D/g, '').includes(meaningful)) return true;
-  }
-  return false;
-}
-
-// Requires the minimum length AND at least 3 of the 4 common character
-// classes -- a deliberate middle ground: not "must include every class",
-// which mostly just teaches people a predictable substitution pattern like
-// "Password1!"; not "just length", which "aaaaaaaa" would still pass.
-// Async now that a real breach check is layered in alongside the instant,
-// local checks -- both callers in server/routes/auth.js already await it.
-// userInfo ({name, email, phone}, all optional) is only available once the
-// account it belongs to is known -- registration has it immediately from the
-// request body; reset-password only after resolving the reset token to a
-// real user, so that lookup now happens before this call, not after.
-export async function checkPasswordStrength(password, userInfo = null) {
+// Requires the minimum length and a mix of letters and numbers. Simplified
+// by the owner on 2026-12-16, after a sign-up campaign brought 400+ visitors
+// and no sign-ups: the old rule (3 of lowercase, uppercase, numbers,
+// symbols, and no part of the person's name, email or phone) turned people
+// away. The common-password list and the breach check still apply, since
+// they reject only passwords attackers already try first.
+// Async because of the breach check. userInfo is still accepted from both
+// callers in server/routes/auth.js but no longer used, since the
+// name/email/phone check was dropped with the simplification above.
+export async function checkPasswordStrength(password, userInfo = null) { // eslint-disable-line no-unused-vars
   const pw = password || '';
   const issues = [];
   const lengthOk = pw.length >= MIN_PASSWORD_LENGTH;
   if (!lengthOk) issues.push(`be at least ${MIN_PASSWORD_LENGTH} characters`);
-  const classes = [/[a-z]/, /[A-Z]/, /[0-9]/, /[^A-Za-z0-9]/].filter(re => re.test(pw)).length;
-  const classesOk = classes >= 3;
-  if (!classesOk) issues.push('include at least 3 of: lowercase letters, uppercase letters, numbers, symbols');
+  const classesOk = /[A-Za-z]/.test(pw) && /[0-9]/.test(pw);
+  if (!classesOk) issues.push('include both letters and numbers');
   // Only worth asking HIBP once the password would otherwise be valid --
   // one that already fails on length or character classes is rejected
   // regardless, so there's no reason to spend a network round trip on it.
   const commonlyUsed = COMMON_WEAK_PASSWORDS.has(pw.toLowerCase()) || (lengthOk && classesOk && await isPasswordBreached(pw));
   if (commonlyUsed) issues.push('not be a commonly used or previously breached password');
-  if (containsOwnIdentity(pw, userInfo)) issues.push('not contain your name, email, or phone number');
   return { valid: issues.length === 0, issues };
 }
 
