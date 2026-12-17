@@ -43,6 +43,28 @@ export const DEFAULT_STAY_COMMISSION_RATE = 0.04;
 // facilities). Kept by OMARI in full; never part of the host's earnings.
 export const STAY_GUEST_SERVICE_FEE_RATE = 0.04;
 
+// The commission a host pays on a stay booked on `today` (YYYY-MM-DD, Nairobi
+// time). Hosts pay none while OMARI's launch free period runs: the same
+// platform_settings.free_until date that makes agent and landlord plans free,
+// so one admin setting moves all three. The owner paused stay commission this
+// way on 2026-12-15 so hosts pay nothing during the launch period. After it, a
+// listing's own rate applies, or the standard one when the listing has none.
+//
+// The rate is frozen onto each booking when it is made (POST /api/bookings),
+// so a booking made inside the free period stays commission-free even if the
+// guest pays the balance after the period ends.
+export function stayCommissionRateOn(today, freeUntil, listingRate = null) {
+  if (isYmdString(today) && isYmdString(freeUntil) && today <= freeUntil) return 0;
+  const rate = Number(listingRate);
+  return listingRate !== null && listingRate !== undefined && listingRate !== '' && Number.isFinite(rate)
+    ? rate
+    : DEFAULT_STAY_COMMISSION_RATE;
+}
+
+function isYmdString(value) {
+  return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value);
+}
+
 // Airbnb's own combined host+guest take, used only as a comparison figure.
 // Not a rate OMARI charges.
 export const AIRBNB_BENCHMARK_RATE = 0.18;

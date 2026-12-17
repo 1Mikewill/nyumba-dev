@@ -29,6 +29,22 @@ export async function requireAuth(req, res, next) {
   }
 }
 
+// The signed-in user's id on a public route, or null. Only verifies the
+// token's signature, with no database check, so a revoked token still
+// decodes: use it only where being wrong costs nothing (POST
+// /api/listings/:id/view uses it to skip an owner's views of their own
+// listing), never to authorise anything.
+export function optionalUserId(req) {
+  const header = req.headers.authorization;
+  if (!header || !header.startsWith('Bearer ')) return null;
+  try {
+    const payload = jwt.verify(header.slice(7), process.env.JWT_SECRET, { algorithms: ['HS256'] });
+    return Number.isInteger(payload?.id) ? payload.id : null;
+  } catch {
+    return null;
+  }
+}
+
 export function requireRole(...roles) {
   return (req, res, next) => {
     if (!req.user || !roles.includes(req.user.role)) {

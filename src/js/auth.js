@@ -442,8 +442,7 @@ var COMMON_WEAK_PASSWORDS = new Set(['password','password1','password123','12345
 function checkPasswordStrengthClient(pw){
   pw = pw || '';
   var lengthOk = pw.length >= 8;
-  var classes = [/[a-z]/,/[A-Z]/,/[0-9]/,/[^A-Za-z0-9]/].filter(function(re){ return re.test(pw); }).length;
-  var classesOk = classes >= 3;
+  var classesOk = /[A-Za-z]/.test(pw) && /[0-9]/.test(pw);
   var commonOk = !COMMON_WEAK_PASSWORDS.has(pw.toLowerCase());
   var score = (lengthOk?1:0) + (classesOk?1:0) + (commonOk?1:0);
   return { lengthOk:lengthOk, classesOk:classesOk, commonOk:commonOk, score:score, valid: lengthOk && classesOk && commonOk };
@@ -467,7 +466,7 @@ export function updatePasswordStrengthHint(inputId, hintId){
   var pct = (s.score / 3 * 100).toFixed(0);
   var missing = [];
   if(!s.lengthOk) missing.push('at least 8 characters');
-  if(!s.classesOk) missing.push('a mix of upper/lowercase, numbers, and symbols');
+  if(!s.classesOk) missing.push('both letters and numbers');
   if(!s.commonOk) missing.push('not a commonly used password');
   hint.innerHTML =
     '<div style="height:4px;background:var(--sur2);border-radius:3px;overflow:hidden;margin-top:6px;">'
@@ -613,7 +612,7 @@ export async function handleSignUp(){
   var name=document.getElementById('su-name')?.value.trim();
   var email=document.getElementById('su-email')?.value.trim();
   var phone=document.getElementById('su-phone')?.value.trim();
-  var role=document.getElementById('su-role')?.value || 'buyer';
+  var role=document.getElementById('su-role')?.value || '';
   var license=document.getElementById('su-license')?.value.trim();
   var agency=document.getElementById('su-agency')?.value.trim();
   var skills=readSignupSkills();
@@ -627,6 +626,9 @@ export async function handleSignUp(){
   if(google){
     if(!name){ T('Please enter your name'); return; }
   } else if(!name||!email||!password){ T('Name, email and password are required'); return; }
+  // Everyone picks their own role (owner request 2026-12-16): the list has
+  // no default, so nobody becomes a "User" by not noticing it.
+  if(!role){ T('Choose what you are joining as: User, Agent, Landlord, Service Provider or Host'); document.getElementById('su-role')?.focus(); return; }
   if(!termsAccepted){ T('Please accept the Terms of Service and Privacy Policy'); return; }
   if(role==='provider' && !skills.length){ T('Pick at least one service you offer'); return; }
   try {

@@ -330,7 +330,10 @@ describe('landlords whose plan is due', () => {
 });
 
 describe('stays during the launch free period', () => {
-  it('still pay the standard 4% commission and 4% guest fee: the free period is for plans only', async () => {
+  // Until 2026-12-15 the free period covered plans only and stays paid 4%
+  // commission throughout. The owner then paused host commission for the
+  // same period (stay-commission-free-period.test.js has the full cases).
+  it('pay no host commission, but the guest still pays the 4% service fee', async () => {
     await setFreeUntil(addDays(today(), 30));
     const host = await makeAuthedUser({ role: 'host' });
     const guest = await makeAuthedUser({ role: 'buyer' });
@@ -342,9 +345,10 @@ describe('stays during the launch free period', () => {
       .send({ listing_id: listingId, type: 'stay', check_in: addDays(today(), 10), check_out: addDays(today(), 13), guests: 2 });
     expect(res.status).toBe(201);
     const booking = await db('bookings').where({ id: res.body.id }).first();
-    expect([Number(booking.total_amount), Number(booking.service_fee_amount), Number(booking.commission_amount)]).toEqual([16640, 640, 640]);
+    expect([Number(booking.total_amount), Number(booking.service_fee_amount), Number(booking.commission_amount)]).toEqual([16640, 640, 0]);
     const terms = await request(app).get(`/api/stays/ext/booking-terms/${listingId}`);
     expect(terms.body.service_fee_rate).toBe(0.04);
+    expect(terms.body.commission_rate).toBe(0);
   });
 });
 

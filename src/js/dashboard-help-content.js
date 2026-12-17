@@ -16,6 +16,7 @@ import { DEFAULT_STAY_COMMISSION_RATE, STAY_GUEST_SERVICE_FEE_RATE } from '../..
 
 // OMARI's fees as a share of what the guest pays, always paid when booking.
 const BOOKING_FEE_SHARE = Math.ceil(((DEFAULT_STAY_COMMISSION_RATE + STAY_GUEST_SERVICE_FEE_RATE) / (1 + STAY_GUEST_SERVICE_FEE_RATE)) * 100);
+const GUEST_FEE_ONLY_SHARE = Math.ceil((STAY_GUEST_SERVICE_FEE_RATE / (1 + STAY_GUEST_SERVICE_FEE_RATE)) * 100);
 
 export const DASHBOARD_HELP = {
   landlord: {
@@ -76,7 +77,7 @@ export const DASHBOARD_HELP = {
           ['Your M-Pesa Paybill', 'Connect your Paybill once. Rent goes straight to it; OMARI only records payments and never holds your money.'],
           ['Match payments automatically', 'Matches each payment to rent using the tenant’s payment code, oldest unpaid month first.'],
           ['Needs attention', 'Payments OMARI couldn’t match on its own. Pick which tenant and month each one belongs to.'],
-          ['Payments received', 'Every payment that came in. OMARI checks each one against your M-Pesa statement before it counts.'],
+          ['Payments received', 'Every payment that came in. OMARI checks each one against your statement before it counts.'],
           ['Balance Overview', 'Money OMARI holds for you, if any, and what you can withdraw. Rent paid to your own Paybill goes straight to you, so it doesn’t show here.'],
           ['Your OMARI Plan', 'Your subscription, and paying for it.'],
           ['Remind unpaid', 'Sends a reminder to every tenant who hasn’t paid this month. You can also turn on automatic reminders.'],
@@ -93,7 +94,7 @@ export const DASHBOARD_HELP = {
       },
       payments: {
         title: 'Payments received',
-        intro: 'Every payment that came into your Paybill. OMARI checks each one against your M-Pesa statement before it counts.',
+        intro: 'Every payment that came into your Paybill. OMARI checks each one against your statement before it counts.',
         items: [
           ['Matched to rent', 'Payments already counted against a tenant’s rent.'],
           ['Needs attention', 'Payments OMARI couldn’t match on its own, for example a code typed wrongly. Choose the tenant and month for each.'],
@@ -244,7 +245,7 @@ export const DASHBOARD_HELP = {
         items: [
           ['Full payment', 'Guests pay everything when they book.'],
           ['50%, 30%, 20% or your own', 'Guests pay that share now and the rest by check-in. Type any whole number from 0 to 100 in the box to choose your own.'],
-          ['0%', `Guests pay only OMARI’s booking fee (about ${BOOKING_FEE_SHARE}% of the total) to book, and everything you earn is due at check-in. If a guest doesn’t turn up, you’re paid nothing.`],
+          ['0%', `Guests pay only OMARI’s booking fee (about ${BOOKING_FEE_SHARE}% of the total, or about ${GUEST_FEE_ONLY_SHARE}% while OMARI’s launch free period pauses your commission) to book, and everything you earn is due at check-in. If a guest doesn’t turn up, you’re paid nothing.`],
           ['Every booking', 'Your choice applies to every booking, however soon the stay starts. Changes apply to new bookings only.'],
         ],
       },

@@ -478,7 +478,10 @@ describe('host booking settings', () => {
     const ctx = await bookStay({ depositPercent: 50 });
     const res = await request(app).get(`/api/stays/ext/booking-terms/${ctx.listingId}`);
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ deposit_percent: 50, service_fee_rate: 0.04, deals: [] });
+    // commission_rate: the rate this booking would freeze today, so the
+    // preview's smallest deposit matches (0 during the launch free period,
+    // see stay-commission-free-period.test.js).
+    expect(res.body).toEqual({ deposit_percent: 50, service_fee_rate: 0.04, commission_rate: 0.04, deals: [] });
     expect((await request(app).get('/api/stays/ext/booking-terms/999999')).status).toBe(404);
   });
 });

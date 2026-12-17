@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { db } from '../../db.js';
 import { reverseLedgerTransaction } from '../../ledger.js';
 import { notifyUser } from '../../notify.js';
-import { initiateB2C } from '../../mpesaB2C.js';
+import { sendPayout } from '../../payoutMethods.js';
 import { computeListSummary, logAdminAction } from './helpers.js';
 import { reportError } from '../../errors.js';
 import { emitAdminDecision } from './realtime.js';
@@ -33,7 +33,8 @@ router.get('/payouts', async (req, res) => {
   } catch (err) { reportError(err, { route: 'GET /api/admin/payouts', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
-// PATCH /api/admin/payouts/:id/approve — fires the real B2C request. The
+// PATCH /api/admin/payouts/:id/approve — fires the real B2C (or, for a
+// Paybill or Till destination, B2B) request. The
 // ledger debit already happened at request time (see POST /api/payouts), so
 // this only ever moves money that's already reserved -- approval can never
 // itself create a double-spend.
@@ -51,8 +52,9 @@ router.patch('/payouts/:id/approve', async (req, res) => {
 
     await db('payout_requests').where({ id: payout.id }).update({ status: 'processing', approved_by: req.user.id, approved_at: new Date() });
     try {
-      const result = await initiateB2C({
-        amount: payout.amount, phone: payout.destination_phone,
+      // An M-Pesa number goes over B2C as before; a Paybill or Till over B2B
+      // (server/payoutMethods.js). A refund is always the guest's phone.
+      const result = await sendPayout(payout, {
         remarks: isRefund ? 'OMARI refund' : 'OMARI payout',
         occasionRef: `${isRefund ? 'REFUND' : 'PAYOUT'}-${payout.id}`,
       });

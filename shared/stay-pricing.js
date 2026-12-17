@@ -23,9 +23,15 @@ export const MIN_STAY_DEPOSIT_PERCENT = 0;
 // paid when booking, whatever the deposit: about this share of what the guest
 // pays, rounded up. A deposit below it (0% included) means the guest pays just
 // those fees to book, and everything that goes to the host is due at check-in.
-export const STAY_BOOKING_FEE_SHARE_PERCENT = Math.ceil(
-  ((DEFAULT_STAY_COMMISSION_RATE + STAY_GUEST_SERVICE_FEE_RATE) / (1 + STAY_GUEST_SERVICE_FEE_RATE)) * 100,
-);
+// While OMARI's launch free period pauses the host's commission, OMARI's
+// fees are the guest's service fee alone, so the share is smaller.
+export function bookingFeeSharePercent(
+  commissionRate = DEFAULT_STAY_COMMISSION_RATE, serviceFeeRate = STAY_GUEST_SERVICE_FEE_RATE,
+) {
+  const c = Number(commissionRate), f = Number(serviceFeeRate);
+  return Math.ceil(((c + f) / (1 + f)) * 100);
+}
+export const STAY_BOOKING_FEE_SHARE_PERCENT = bookingFeeSharePercent();
 
 // The host's deposit applies to every booking, however soon the stay starts
 // (there used to be a rule forcing full payment within 7 days of check-in;

@@ -18,6 +18,7 @@
 // this page reuses those exact ids rather than duplicating that fetch.
 
 import { escapeHtml, avatarHtml } from '../rendering.js';
+import { listingInterestText } from '../listing-interest.js';
 import { portalInboxViewHtml, openPortalInbox } from '../portal-inbox.js';
 import { VIDEO_CONSENT_TEXT, videoStatusText } from '../video-trust.js';
 import { canShareFiles, preparePhotoFiles, sharePhotoSources, sharePhotosNative } from '../share-photos.js';
@@ -30,12 +31,53 @@ import {
 import { hostStayPaymentSummary, kes } from '../stay-payment-state.js';
 import { dealDates, dealOffer, videoPlatformLabel } from '../stay-deals.js';
 import { nairobiDateString } from '../../../shared/stay-pricing.js';
+import { formatYmd } from '../plan-state.js';
 import { kraYearRange } from './stays.js';
 import { INSPECTION_STATUS_LABEL } from '../../../shared/inspection-requests.js';
 import { facilityThumbHtml, facilityPhotoUrls } from '../facility-photos.js';
 
-const COMMISSION_PCT = formatRatePct(DEFAULT_STAY_COMMISSION_RATE);
 const GUEST_FEE_PCT = formatRatePct(STAY_GUEST_SERVICE_FEE_RATE);
+
+// What the host pays OMARI on a booking made today. Starts at the standard
+// rate and is replaced from GET /api/stays/ext/host-dashboard/booking-settings
+// (loadAndRenderHostPayments, which runs when the dashboard opens): during
+// OMARI's launch free period commission is 0 until freeUntil.
+let HD_COMMISSION = {
+  rate: DEFAULT_STAY_COMMISSION_RATE,
+  standard: DEFAULT_STAY_COMMISSION_RATE,
+  freeUntil: null,
+  feeShare: STAY_BOOKING_FEE_SHARE_PERCENT,
+};
+
+// "4% commission", or "no commission until 28 Feb 2027 (then 4%)".
+export function hostCommissionPhrase(c = HD_COMMISSION) {
+  if (Number(c.rate) === 0 && c.freeUntil) {
+    return `no commission until ${formatYmd(c.freeUntil)} (then ${formatRatePct(c.standard)})`;
+  }
+  return `${formatRatePct(c.rate)} commission`;
+}
+
+// OMARI's fees, as the deposit advice words them.
+export function hostFeesPhrase(c = HD_COMMISSION) {
+  if (Number(c.rate) === 0) return `the guest's ${GUEST_FEE_PCT} service fee, about ${c.feeShare}% of the total, while you pay no commission`;
+  return `your ${formatRatePct(c.rate)} commission and the guest's ${GUEST_FEE_PCT} service fee, about ${c.feeShare}% of the total`;
+}
+
+function hdApplyCommissionTerms(data) {
+  if (!data || data.commission_rate === undefined || data.commission_rate === null) return;
+  HD_COMMISSION = {
+    rate: Number(data.commission_rate),
+    standard: data.standard_commission_rate != null ? Number(data.standard_commission_rate) : DEFAULT_STAY_COMMISSION_RATE,
+    freeUntil: data.commission_free_until || null,
+    feeShare: Number.isFinite(Number(data.booking_fee_share_percent)) ? Number(data.booking_fee_share_percent) : STAY_BOOKING_FEE_SHARE_PERCENT,
+  };
+  const link = document.getElementById('hd-link-commission');
+  if (link) link.textContent = hostCommissionPhrase();
+  const fees = document.getElementById('hd-advice-fees');
+  if (fees) fees.textContent = hostFeesPhrase();
+  const share = document.getElementById('hd-advice-share');
+  if (share) share.textContent = String(HD_COMMISSION.feeShare);
+}
 const KRA_YEAR_OPTIONS = kraYearRange().map(y => `<option value="${y}">${y}</option>`).join('');
 
 // Sidebar-portal shell, same shape as Provider/Landlord/Agent/Admin
@@ -213,7 +255,7 @@ export function renderHostDashboardPage() {
               </div>
               <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:20px;">
                 <div style="font-weight:700;font-size:14px;margin-bottom:4px;">🔗 Your Direct Booking Link</div>
-                <div style="font-size:12.5px;color:var(--stone);margin-bottom:12px;">Share on WhatsApp, Instagram, with repeat guests — you pay <strong>${COMMISSION_PCT} commission</strong> on every booking.</div>
+                <div style="font-size:12.5px;color:var(--stone);margin-bottom:12px;">Share on WhatsApp, Instagram, with repeat guests — you pay <strong id="hd-link-commission">${hostCommissionPhrase()}</strong> on every booking.</div>
                 <div style="background:var(--sur2);border-radius:8px;padding:10px 14px;font-size:12px;font-family:monospace;color:var(--dark);margin-bottom:10px;word-break:break-all;" id="direct-link-display">Select a listing above</div>
                 <div style="display:flex;gap:7px;">
                   <button class="btn bg" style="flex:1;justify-content:center;font-size:11.5px;" onclick="copyDirectLink()">📋 Copy Link</button>
@@ -310,15 +352,47 @@ export function renderHostDashboardPage() {
                   <p>Keep <strong>full payment</strong> if most of your stays are one or two nights. A guest who doesn't turn up has already paid for the whole stay.</p>
                   <p>If guests usually stay a week or longer, <strong>30%</strong> works well. A smaller amount up front makes a long stay easier to book, and the balance is collected before or at check-in. If a guest doesn't turn up, the deposit is all you'll have been paid.</p>
                   <p><strong>0%</strong> makes booking easiest, but nothing reaches you until check-in: if a guest doesn't turn up, you're paid nothing for those nights.</p>
-                  <p class="hd-advice-foot">Your choice applies to every booking, however soon the stay starts. OMARI's fees (your ${COMMISSION_PCT} commission and the guest's ${GUEST_FEE_PCT} service fee, about ${STAY_BOOKING_FEE_SHARE_PERCENT}% of the total) are always paid when booking. So at 0%, or anything below about ${STAY_BOOKING_FEE_SHARE_PERCENT}%, guests pay just those fees to book. Changes apply to new bookings only.</p>
+                  <p class="hd-advice-foot">Your choice applies to every booking, however soon the stay starts. OMARI's fees (<span id="hd-advice-fees">${hostFeesPhrase()}</span>) are always paid when booking. So at 0%, or anything below about <span id="hd-advice-share">${HD_COMMISSION.feeShare}</span>%, guests pay just those fees to book. Changes apply to new bookings only.</p>
                 </div>
               </div>
               <div class="hd-card">
                 <div class="hd-card-title" data-help="balance">💰 Your balance</div>
                 <div class="hd-bal-row"><span>Available to withdraw</span><strong id="hd-bal-available">—</strong></div>
                 <div class="hd-bal-row"><span>Held until check-in</span><strong id="hd-bal-pending">—</strong></div>
-                <button class="btn bp" style="width:100%;justify-content:center;margin-top:12px;font-size:13px;" onclick="hdWithdraw()">↗ Withdraw to M-Pesa</button>
-                <div class="hd-card-sub" style="margin-top:12px;margin-bottom:0;">Your share of what guests pay in the app is held until their check-in date, then becomes available to withdraw to the M-Pesa number on your account. Balances guests pay you in person never pass through OMARI; mark them received on the booking.</div>
+                <button class="btn bp" style="width:100%;justify-content:center;margin-top:12px;font-size:13px;" onclick="hdWithdraw()">↗ Withdraw</button>
+                <div class="hd-card-sub" style="margin-top:8px;margin-bottom:0;">Sends to: <strong id="hd-payout-current">your account's M-Pesa number</strong></div>
+                <div class="hd-card-sub" style="margin-top:12px;margin-bottom:0;">Your share of what guests pay in the app is held until their check-in date, then becomes available to withdraw to your payout details. Balances guests pay you in person never pass through OMARI; mark them received on the booking.</div>
+              </div>
+              <div class="hd-card">
+                <div class="hd-card-title">🏦 Payout details</div>
+                <div class="hd-card-sub">Where OMARI sends your withdrawals: an M-Pesa number, your business Paybill, or a Till.</div>
+                <label class="fl" for="hd-po-method">Send my payouts to</label>
+                <select class="fi" id="hd-po-method" onchange="hdPayoutMethodChanged()" style="width:100%;margin-bottom:10px;">
+                  <option value="mpesa">M-Pesa number</option>
+                  <option value="paybill">Paybill</option>
+                  <option value="till">Till (Buy Goods)</option>
+                </select>
+                <div id="hd-po-mpesa">
+                  <label class="fl" for="hd-po-phone">M-Pesa number</label>
+                  <input class="fi" id="hd-po-phone" type="tel" inputmode="tel" placeholder="0712 345 678" style="width:100%;margin-bottom:10px;">
+                </div>
+                <div id="hd-po-business" style="display:none;">
+                  <label class="fl" for="hd-po-business-number" id="hd-po-business-label">Paybill number</label>
+                  <input class="fi" id="hd-po-business-number" inputmode="numeric" placeholder="e.g. 247247" style="width:100%;margin-bottom:10px;">
+                </div>
+                <div id="hd-po-account" style="display:none;">
+                  <label class="fl" for="hd-po-account-number">Account number at the Paybill</label>
+                  <input class="fi" id="hd-po-account-number" maxlength="13" placeholder="Up to 13 letters or digits" style="width:100%;margin-bottom:10px;">
+                </div>
+                <label class="fl" for="hd-po-name">Name on the account (optional)</label>
+                <input class="fi" id="hd-po-name" maxlength="60" placeholder="e.g. Teirah Stays Ltd" style="width:100%;margin-bottom:10px;">
+                <div id="hd-po-password-wrap">
+                  <label class="fl" for="hd-po-password">Your OMARI password</label>
+                  <input class="fi" id="hd-po-password" type="password" autocomplete="current-password" style="width:100%;margin-bottom:10px;">
+                </div>
+                <button type="button" class="btn bp" style="width:100%;justify-content:center;font-size:13px;" onclick="hdSavePayoutMethod()">Save payout details</button>
+                <div class="hd-dep-msg" id="hd-po-msg" aria-live="polite"></div>
+                <div class="hd-card-sub" style="margin-top:10px;margin-bottom:0;">For your safety, withdrawals in the first 48 hours after you change these details wait for OMARI to check them, and we email you about every change.</div>
               </div>
             </div>
           </div>
@@ -531,6 +605,7 @@ export async function loadAndRenderHostProperties() {
           return '<tr><td>🏠 ' + escapeHtml(l.title) + '</td>'
             + '<td>KES ' + Number(l.price).toLocaleString() + '/night</td>'
             + '<td><span class="ldp-pill ' + (l.status === 'live' ? 'high' : 'mid') + '"><span class="ldp-dot2"></span>' + lStatus + '</span>' + escapeHtml(verificationStatus) + '</td>'
+            + '<td style="font-size:12px;color:var(--stone);white-space:nowrap;">' + escapeHtml(listingInterestText(l)) + '</td>'
             + '</tr>';
           }).join('') + '</tbody></table>'
       + '</div>'
@@ -549,6 +624,7 @@ export async function loadAndRenderHostProperties() {
         return '<tr><td style="padding-left:24px;">' + escapeHtml(u.unit_type || u.title) + '</td>'
           + '<td>KES ' + Number(u.price).toLocaleString() + '/night</td>'
           + '<td><span class="ldp-pill ' + (u.status === 'live' ? 'high' : 'mid') + '"><span class="ldp-dot2"></span>' + uStatus + '</span>' + escapeHtml(verificationStatus) + '</td>'
+          + '<td style="font-size:12px;color:var(--stone);white-space:nowrap;">' + escapeHtml(listingInterestText(u)) + '</td>'
         + '</tr>';
       }).join('');
       return '<div style="background:var(--sur);border:1px solid var(--bdr);border-radius:var(--rl);margin-bottom:16px;overflow:hidden;">'
@@ -637,11 +713,11 @@ function hdAuthHeaders() {
 }
 
 // What a guest pays to book at this deposit, in words.
-export function depositChoiceText(pct) {
+export function depositChoiceText(pct, feeShare = HD_COMMISSION.feeShare) {
   const n = Number(pct);
   if (n >= 100) return 'Guests pay the full amount when they book.';
-  if (n < STAY_BOOKING_FEE_SHARE_PERCENT) {
-    return `Guests pay only OMARI's booking fee (about ${STAY_BOOKING_FEE_SHARE_PERCENT}% of the total) when they book. Everything you earn is due at check-in.`;
+  if (n < feeShare) {
+    return `Guests pay only OMARI's booking fee (about ${feeShare}% of the total) when they book. Everything you earn is due at check-in.`;
   }
   return `Guests pay ${n}% when they book and the rest by check-in.`;
 }
@@ -677,11 +753,16 @@ window.hdSaveCustomDeposit = hdSaveCustomDeposit;
 export async function loadAndRenderHostPayments() {
   hdRenderDepositChoice(DEFAULT_STAY_DEPOSIT_PERCENT);
   try {
-    const [settingsRes, balanceRes] = await Promise.all([
+    const [settingsRes, balanceRes, methodRes] = await Promise.all([
       fetch('/api/stays/ext/host-dashboard/booking-settings', { headers: hdAuthHeaders() }),
       fetch('/api/payouts/balance', { headers: hdAuthHeaders() }),
+      fetch('/api/payouts/method', { headers: hdAuthHeaders() }),
     ]);
-    if (settingsRes.ok) hdRenderDepositChoice((await settingsRes.json()).deposit_percent);
+    if (settingsRes.ok) {
+      const settings = await settingsRes.json();
+      hdApplyCommissionTerms(settings);
+      hdRenderDepositChoice(settings.deposit_percent);
+    }
     // The default shown above would otherwise look like the host's saved choice.
     else hdDepositLoadFailed();
     if (balanceRes.ok) {
@@ -692,6 +773,9 @@ export async function loadAndRenderHostPayments() {
     } else {
       balanceLoadFailed(['hd-bal-available', 'hd-bal-pending']);
     }
+    // Where withdrawals go (GET /api/payouts/method).
+    if (methodRes.ok) hdRenderPayoutMethod(await methodRes.json());
+    else hdPayoutMessage('We couldn\u2019t load your payout details. Refresh to try again before changing them.');
   } catch (err) {
     console.error('Failed to load host payments:', err);
     hdDepositLoadFailed();
@@ -712,10 +796,11 @@ export async function hdSetDepositPercent(pct) {
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) { T(data.error || 'Unable to save your deposit setting'); return; }
+    hdApplyCommissionTerms(data);
     hdRenderDepositChoice(data.deposit_percent);
     const saved = Number(data.deposit_percent);
     T(saved >= 100 ? 'Guests now pay in full when they book'
-      : saved < STAY_BOOKING_FEE_SHARE_PERCENT ? 'Guests now pay only OMARI\u2019s booking fee to book'
+      : saved < HD_COMMISSION.feeShare ? 'Guests now pay only OMARI\u2019s booking fee to book'
       : `Guests now pay a ${saved}% deposit to book`);
   } catch (err) {
     console.error('Failed to save deposit setting:', err);
@@ -723,6 +808,78 @@ export async function hdSetDepositPercent(pct) {
   }
 }
 window.hdSetDepositPercent = hdSetDepositPercent;
+
+// ── Payout details (GET/PUT /api/payouts/method) ─────────────────────────
+function hdPayoutMessage(text) {
+  const msg = document.getElementById('hd-po-msg');
+  if (msg) msg.textContent = text;
+}
+
+export function hdPayoutMethodChanged() {
+  const method = document.getElementById('hd-po-method')?.value || 'mpesa';
+  const show = (id, on) => { const el = document.getElementById(id); if (el) el.style.display = on ? '' : 'none'; };
+  show('hd-po-mpesa', method === 'mpesa');
+  show('hd-po-business', method !== 'mpesa');
+  show('hd-po-account', method === 'paybill');
+  const label = document.getElementById('hd-po-business-label');
+  if (label) label.textContent = method === 'till' ? 'Till number' : 'Paybill number';
+}
+window.hdPayoutMethodChanged = hdPayoutMethodChanged;
+
+export function payoutHoldText(holdUntil) {
+  if (!holdUntil) return '';
+  const when = new Date(holdUntil);
+  if (Number.isNaN(when.getTime())) return '';
+  return 'Your payout details changed recently, so withdrawals wait for OMARI to check them until '
+    + when.toLocaleString('en-KE', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Nairobi' }) + '.';
+}
+
+function hdRenderPayoutMethod(data) {
+  const set = (id, v) => { const el = document.getElementById(id); if (el) el.value = v || ''; };
+  const method = data.method || 'mpesa';
+  const select = document.getElementById('hd-po-method');
+  if (select) select.value = method;
+  set('hd-po-phone', data.phone ? '0' + String(data.phone).replace(/^254/, '') : '');
+  set('hd-po-business-number', data.business_number);
+  set('hd-po-account-number', data.account_number);
+  set('hd-po-name', data.account_name);
+  set('hd-po-password', '');
+  const pw = document.getElementById('hd-po-password-wrap');
+  if (pw) pw.style.display = data.needs_password === false ? 'none' : '';
+  const cur = document.getElementById('hd-payout-current');
+  if (cur) cur.textContent = data.description || 'no payout details yet';
+  hdPayoutMethodChanged();
+  const notes = [];
+  if (!data.saved && data.description) notes.push('Using the M-Pesa number on your account until you save other details.');
+  if (method !== 'mpesa' && data.b2b_enabled === false) notes.push('Payouts to a Paybill or Till aren\u2019t switched on yet. Withdrawals will work once they are, or switch back to an M-Pesa number.');
+  const hold = payoutHoldText(data.hold_until);
+  if (hold) notes.push(hold);
+  hdPayoutMessage(notes.join(' '));
+}
+
+export async function hdSavePayoutMethod() {
+  const val = id => (document.getElementById(id)?.value || '').trim();
+  const body = {
+    method: val('hd-po-method') || 'mpesa',
+    phone: val('hd-po-phone'),
+    business_number: val('hd-po-business-number'),
+    account_number: val('hd-po-account-number'),
+    account_name: val('hd-po-name'),
+    password: document.getElementById('hd-po-password')?.value || '',
+  };
+  try {
+    const res = await fetch('/api/payouts/method', { method: 'PUT', headers: hdAuthHeaders(), body: JSON.stringify(body) });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) { hdPayoutMessage(data.error || 'Unable to save your payout details'); T(data.error || 'Unable to save your payout details'); return; }
+    T(data.changed ? 'Payout details saved. We\u2019ve emailed you about the change.' : 'Payout details saved');
+    const fresh = await fetch('/api/payouts/method', { headers: hdAuthHeaders() });
+    if (fresh.ok) hdRenderPayoutMethod(await fresh.json());
+  } catch (err) {
+    console.error('Failed to save payout details:', err);
+    T('Unable to reach the server — check your connection');
+  }
+}
+window.hdSavePayoutMethod = hdSavePayoutMethod;
 
 export async function hdWithdraw() {
   const available = document.getElementById('hd-bal-available')?.textContent || '';
@@ -737,7 +894,11 @@ export async function hdWithdraw() {
       T(res.status === 503 ? 'Withdrawals are not switched on yet. Your balance is safe and will be ready when they are.' : (data.error || 'Unable to withdraw'));
       return;
     }
-    T(data.status === 'pending_approval' ? 'Withdrawal submitted — awaiting admin approval.' : 'Withdrawal on its way to your M-Pesa.');
+    T(data.status === 'pending_approval'
+      ? (data.hold_reason === 'new_payout_details'
+        ? 'Withdrawal submitted. Your payout details changed recently, so OMARI will check it first.'
+        : 'Withdrawal submitted — awaiting admin approval.')
+      : 'Withdrawal on its way to ' + (data.destination || 'your M-Pesa') + '.');
     loadAndRenderHostPayments();
   } catch (err) {
     console.error('Withdrawal failed:', err);
@@ -1275,7 +1436,7 @@ export function copyDirectLink() {
   if (!listing || !listing.direct_booking_link) { T('Configure this listing for stays first to get its link'); return; }
   const link = listing.direct_booking_link;
   navigator.clipboard?.writeText(link).then(function() {
-    T('Direct booking link copied! Bookings through this link pay only ' + COMMISSION_PCT + ' commission ✓');
+    T('Direct booking link copied! Bookings through this link pay ' + hostCommissionPhrase() + ' ✓');
   });
 }
 window.copyDirectLink = copyDirectLink;

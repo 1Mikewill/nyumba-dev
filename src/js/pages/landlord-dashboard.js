@@ -321,20 +321,21 @@ export function renderLandlordDashboardPage() {
                 </div>
               </div>
             </div>
+            <div id="ldp-bank-cards"></div>
             <div class="ldp-card" style="margin-bottom:16px;display:none;" id="ldp-paybill-review-card">
               <div class="ldp-card-hdr"><div class="ldp-card-title">Needs attention</div></div>
               <div class="ldp-card-body" id="ldp-paybill-review"></div>
             </div>
             <div class="ldp-card" style="margin-bottom:16px;display:none;" id="ldp-paybill-payments-card">
               <div class="ldp-card-hdr">
-                <div><div class="ldp-card-title" data-help="payments">Payments received</div><div class="ldp-card-sub">OMARI checks each payment against your M-Pesa statement before it counts.</div></div>
+                <div><div class="ldp-card-title" data-help="payments">Payments received</div><div class="ldp-card-sub">OMARI checks each payment against your statement before it counts.</div></div>
                 <select id="ldp-paybill-filter" onchange="ldpRenderPaybillReceipts()" aria-label="Show payments" style="margin-left:auto;">
                   <option value="all">All payments</option><option value="review">Needs attention</option><option value="allocated">Matched to rent</option><option value="unallocated">Not fully matched</option>
                 </select>
               </div>
               <div style="overflow-x:auto;">
                 <table class="ldp-table ldp-pay-table">
-                  <thead><tr><th>Date</th><th>Amount</th><th>Status</th><th>Code typed</th><th>Paid from</th><th>M-Pesa code</th></tr></thead>
+                  <thead><tr><th>Date</th><th>Amount</th><th>Status</th><th>Code typed</th><th>Paid from</th><th>Payment reference</th></tr></thead>
                   <tbody id="ldp-paybill-receipts"></tbody>
                 </table>
               </div>

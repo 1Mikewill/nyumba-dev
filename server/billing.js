@@ -1,10 +1,12 @@
 // Agent and landlord plans (shared/plans.js) and the launch free period, on
 // the server: where an account stands today, what it owes, and the gates that
-// apply once the free period and its trial are over. The free period covers
-// these subscriptions only; stays are charged their normal fees throughout. Every function takes a
+// apply once the free period and its trial are over. Since 2026-12-15 the
+// free period also pauses the host's stay commission (stayCommissionRate
+// below); the guest's service fee is still charged. Every function takes a
 // knex instance or an open transaction, so callers can use them inside the
 // money path.
 import { nairobiDateString } from '../shared/stay-pricing.js';
+import { stayCommissionRateOn } from '../shared/commission-rates.js';
 import {
   planStatus, landlordMonthlyPrice, agentProPrice, isYmd, addDays, addMonths,
   AGENT_PRO_YEARLY_KES, FREE_AGENT_REQUEST_REPLIES_PER_MONTH,
@@ -26,6 +28,25 @@ export function ymdOf(value) {
 export async function getFreeUntil(conn) {
   const row = await conn('platform_settings').where({ key: 'free_until' }).first('value');
   return row && isYmd(row.value) ? row.value : null;
+}
+
+// The commission rate a stay booked today pays: 0 during the free period,
+// otherwise the listing's own rate (stays_listings.direct_booking_rate) or
+// the standard one. listingRate may be null.
+export async function stayCommissionRate(conn, listingRate = null, today = nairobiDateString()) {
+  return stayCommissionRateOn(today, await getFreeUntil(conn), listingRate);
+}
+
+// What the host dashboard and booking terms say about commission today.
+export async function stayCommissionTerms(conn, listingRate = null, today = nairobiDateString()) {
+  const freeUntil = await getFreeUntil(conn);
+  const rate = stayCommissionRateOn(today, freeUntil, listingRate);
+  const standard = stayCommissionRateOn(null, null, listingRate);
+  return {
+    commission_rate: rate,
+    standard_commission_rate: standard,
+    commission_free_until: rate === 0 && standard > 0 ? freeUntil : null,
+  };
 }
 
 export async function setFreeUntil(conn, ymd, adminId = null) {

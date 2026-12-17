@@ -129,7 +129,7 @@ import {
 import { escapeHtml, safeAssetUrl } from './rendering.js';
 import { SITE_HOST, SITE_URL } from '../../shared/site.js';
 import { PRIVACY_POLICY_TEXT, TERMS_TEXT, legalContentToHtml } from '../../shared/legal-content.js';
-import { listingShareUrl } from '../../shared/share-photos.js';
+import { listingShareUrl, listingCheckLine, isVerifiedListing } from '../../shared/share-photos.js';
 import { canShareFiles, downloadSharePhotos, preparePhotoFiles, sharePhotoSources, sharePhotosNative } from './share-photos.js';
 
 // ═══ CURRENCY SWITCHER (top-right nav dropdown, Diaspora) ═══
@@ -215,18 +215,18 @@ var REAL_AD_COPY={
   short:function(row){
     var priceLabel='KES '+Number(row.price).toLocaleString()+(row.type==='rent'?'/mo':row.type==='stay'?'/night':'');
     var specs=(row.bedrooms?'🛏 '+row.bedrooms+' Beds   ':'')+(row.bathrooms?'🚿 '+row.bathrooms+' Baths   ':'')+(row.size?'📐 '+row.size:'');
-    return '🏠 *'+row.title+'*\n📍 '+(row.town||row.area||'')+', '+row.county+'\n💰 '+priceLabel+'\n'+specs+'\n\n👤 '+(row.agent_name||'OMARI Agent')+' · '+(row.agent_phone||'')+'\n🔗 '+listingShareUrl(row.id)+'\n\n_OMARI — Kenya\'s Trusted Real Estate Platform_';
+    return '🏠 *'+row.title+'*\n📍 '+(row.town||row.area||'')+', '+row.county+'\n💰 '+priceLabel+'\n'+specs+'\n\n👤 '+(row.agent_name||'OMARI Agent')+' · '+(row.agent_phone||'')+'\n🔗 '+listingShareUrl(row.id)+'\n🔎 '+listingCheckLine(row)+'\n\n_OMARI — Kenya\'s Trusted Real Estate Platform_';
   },
   full:function(row){
     var priceLabel='KES '+Number(row.price).toLocaleString()+(row.type==='rent'?'/mo':row.type==='stay'?'/night':'');
     var typeLabel=row.type==='rent'?'RENT':row.type==='stay'?'BNB & STAY':'SALE';
     var feats=Array.isArray(row.features)?row.features:[];
     var body=feats.length ? feats.slice(0,6).map(function(f){return '✓ '+f;}).join('\n') : (row.description||'');
-    return '🏠 *PROPERTY FOR '+typeLabel+' — '+((row.town||row.area||'')+', '+row.county).toUpperCase()+'*\n\n*'+row.title+'*\n📍 '+(row.town||row.area||'')+', '+row.county+'\n💰 *'+priceLabel+'*\n\n'+(row.bedrooms?'🛏 '+row.bedrooms+' Bedrooms\n':'')+(row.bathrooms?'🚿 '+row.bathrooms+' Bathrooms\n':'')+(row.size?'📐 Size: '+row.size+'\n':'')+'\n✨ *Details:*\n'+body+'\n\n'+(row.verification_tier==='verified'?'✅ Verified Listing\n\n':'')+'👤 *Agent:* '+(row.agent_name||'OMARI Agent')+'\n📞 '+(row.agent_phone||'')+'\n\n🔗 '+listingShareUrl(row.id)+'\n\n_OMARI · '+SITE_HOST+' · M-Pesa Accepted_';
+    return '🏠 *PROPERTY FOR '+typeLabel+' — '+((row.town||row.area||'')+', '+row.county).toUpperCase()+'*\n\n*'+row.title+'*\n📍 '+(row.town||row.area||'')+', '+row.county+'\n💰 *'+priceLabel+'*\n\n'+(row.bedrooms?'🛏 '+row.bedrooms+' Bedrooms\n':'')+(row.bathrooms?'🚿 '+row.bathrooms+' Bathrooms\n':'')+(row.size?'📐 Size: '+row.size+'\n':'')+'\n✨ *Details:*\n'+body+'\n\n'+(isVerifiedListing(row)?'✅ Verified Listing\n\n':'')+'👤 *Agent:* '+(row.agent_name||'OMARI Agent')+'\n📞 '+(row.agent_phone||'')+'\n\n🔗 '+listingShareUrl(row.id)+'\n🔎 '+listingCheckLine(row)+'\n\n_OMARI · '+SITE_HOST+' · M-Pesa Accepted_';
   },
   diaspora:function(row){
     var priceLabel='KES '+Number(row.price).toLocaleString()+(row.type==='rent'?'/mo':row.type==='stay'?'/night':'');
-    return '🇰🇪 *Investing in Kenya from Abroad?*\n\n*'+row.title+'*\n📍 '+(row.town||row.area||'')+', '+row.county+'\n💰 '+priceLabel+'\n\n🏠 '+(row.bedrooms?row.bedrooms+' Bed · ':'')+(row.bathrooms?row.bathrooms+' Bath · ':'')+(row.size||'')+'\n\n'+(row.verification_tier==='verified'?'✅ Verified listing · Ownership document confirmed\n':'')+'📹 Ask the agent for a video walkthrough\n✈️ OMARI diaspora tools (USD/GBP payments, live video viewings): coming soon\n\n👤 *Agent:* '+(row.agent_name||'OMARI Agent')+'\n📞 '+(row.agent_phone||'')+'\n\n🔗 '+listingShareUrl(row.id)+'\n\n_OMARI · '+SITE_HOST+'_';
+    return '🇰🇪 *Investing in Kenya from Abroad?*\n\n*'+row.title+'*\n📍 '+(row.town||row.area||'')+', '+row.county+'\n💰 '+priceLabel+'\n\n🏠 '+(row.bedrooms?row.bedrooms+' Bed · ':'')+(row.bathrooms?row.bathrooms+' Bath · ':'')+(row.size||'')+'\n\n'+(isVerifiedListing(row)?'✅ Verified listing · Ownership document confirmed\n':'')+'📹 Ask the agent for a video walkthrough\n✈️ OMARI diaspora tools (USD/GBP payments, live video viewings): coming soon\n\n👤 *Agent:* '+(row.agent_name||'OMARI Agent')+'\n📞 '+(row.agent_phone||'')+'\n\n🔗 '+listingShareUrl(row.id)+'\n🔎 '+listingCheckLine(row)+'\n\n_OMARI · '+SITE_HOST+'_';
   }
 };
 
@@ -423,7 +423,7 @@ export function shareToSMS(){
   var sms;
   if(_shareIsReal){
     var real=getPropertyCache()[_sharePropId];if(!real)return;
-    sms=real.title+' - '+(real.town||real.area||'')+', '+real.county+' - KES '+Number(real.price).toLocaleString()+(real.type==='rent'?'/mo':real.type==='stay'?'/night':'')+'. Contact '+(real.agent_name||'OMARI')+': '+(real.agent_phone||'')+'. Photos & details: '+listingShareUrl(_sharePropId);
+    sms=real.title+' - '+(real.town||real.area||'')+', '+real.county+' - KES '+Number(real.price).toLocaleString()+(real.type==='rent'?'/mo':real.type==='stay'?'/night':'')+'. Contact '+(real.agent_name||'OMARI')+': '+(real.agent_phone||'')+'. Photos & details: '+listingShareUrl(_sharePropId)+'. '+listingCheckLine(real);
     window.location.href='sms:?body='+encodeURIComponent(sms);
     T('Opening SMS…');
     return;

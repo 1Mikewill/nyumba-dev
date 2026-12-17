@@ -480,6 +480,14 @@ export async function initDB() {
     });
   }
 
+  // Notices a bank sends about money arriving in a landlord's own account.
+  // Recorded only, for now (routes/jenga-ipn.js).
+  if (!await has('bank_notices')) await db.schema.createTable('bank_notices', t => {
+    t.increments('id'); t.string('source').notNullable();
+    t.boolean('accepted').notNullable(); t.string('auth_scheme'); t.string('content_type');
+    t.text('body'); t.timestamps(true, true);
+  });
+
   // NOTE: the service_providers location-tracking columns used to be added
   // here. They now live in initExtendedDB(), immediately after the table is
   // created -- see the comment there (H3).
@@ -1321,6 +1329,42 @@ export async function initExtendedDB() {
     t.index(['processing_state', 'created_at']);
   });
 
+  // A landlord's bank-notice address (Equity through Jenga, KCB through Buni).
+  // No bank keys: only what the bank needs to reach OMARI. An Equity login is
+  // kept as a digest; KCB signs its notices instead, so has none.
+  if (await has('landlord_equity_accounts') && !await has('landlord_bank_accounts')) {
+    // The same table under its first name, before there was a second bank.
+    await db.schema.renameTable('landlord_equity_accounts', 'landlord_bank_accounts');
+    await db.schema.alterTable('landlord_bank_accounts', t => { t.string('provider').notNullable().defaultTo('equity'); });
+    await db.raw(`
+      DO $$
+      DECLARE c record;
+      BEGIN
+        FOR c IN SELECT conname FROM pg_constraint
+          WHERE conrelid = 'landlord_bank_accounts'::regclass AND contype = 'u'
+            AND array_length(conkey, 1) = 1
+            AND conkey[1] = (SELECT attnum FROM pg_attribute WHERE attrelid = 'landlord_bank_accounts'::regclass AND attname = 'landlord_id')
+        LOOP EXECUTE format('ALTER TABLE landlord_bank_accounts DROP CONSTRAINT %I', c.conname); END LOOP;
+      END $$;`);
+    await db.schema.alterTable('landlord_bank_accounts', t => { t.unique(['landlord_id', 'provider']); });
+    await db.raw('ALTER TABLE landlord_bank_accounts ALTER COLUMN username DROP NOT NULL, ALTER COLUMN password_hash DROP NOT NULL');
+  }
+  if (!await has('landlord_bank_accounts')) await db.schema.createTable('landlord_bank_accounts', t => {
+    t.increments('id');
+    t.integer('landlord_id').notNullable().references('id').inTable('users').onDelete('CASCADE');
+    t.string('provider').notNullable();
+    t.string('public_key').notNullable().unique();
+    t.string('username');
+    t.string('password_hash');
+    t.boolean('auto_allocate_enabled').notNullable().defaultTo(false);
+    t.string('verification_state').notNullable().defaultTo('unverified');
+    t.integer('verification_admin_id').references('id').inTable('users').onDelete('SET NULL');
+    t.text('verification_note');
+    t.timestamp('last_notice_at');
+    t.timestamps(true, true);
+    t.unique(['landlord_id', 'provider']);
+  });
+
   if (!await has('landlord_receipt_allocations')) await db.schema.createTable('landlord_receipt_allocations', t => {
     t.increments('id');
     t.integer('receipt_id').notNullable().references('id').inTable('landlord_mpesa_receipts').onDelete('RESTRICT');
@@ -1586,6 +1630,38 @@ export async function initExtendedDB() {
     });
   }
 
+  // Where each user's withdrawals go: an M-Pesa number, a Paybill (with the
+  // account number at it) or a Till (server/payoutMethods.js). One row per
+  // user; no row means their verified account phone, as before. changed_at
+  // is when the destination last actually changed, which starts the hold
+  // during which every withdrawal waits for an admin.
+  if (!await has('payout_methods')) await db.schema.createTable('payout_methods', t => {
+    t.increments('id');
+    t.integer('user_id').notNullable().unique().references('id').inTable('users').onDelete('CASCADE');
+    t.string('method', 10).notNullable(); // mpesa | paybill | till
+    t.string('phone', 15);
+    t.string('business_number', 10);
+    t.string('account_number', 20);
+    t.string('account_name', 60);
+    t.timestamp('changed_at');
+    t.timestamps(true, true);
+  });
+
+  // A payout request records the destination it was sent to, frozen at
+  // request time like every other money figure. destination_phone becomes
+  // optional because a Paybill or Till payout has none. hold_reason says why
+  // a payout waits for an admin: 'amount' (over the approval threshold) or
+  // 'new_payout_details' (requested soon after the destination changed).
+  if (await has('payout_requests') && !await db.schema.hasColumn('payout_requests', 'destination_type')) {
+    await db.schema.alterTable('payout_requests', t => {
+      t.string('destination_type', 10).notNullable().defaultTo('mpesa'); // mpesa | paybill | till
+      t.string('destination_business_number', 10);
+      t.string('destination_account_number', 20);
+      t.string('hold_reason', 30);
+    });
+    await db.raw('ALTER TABLE payout_requests ALTER COLUMN destination_phone DROP NOT NULL');
+  }
+
   // Landlords pay OMARI a recurring monthly premium for the rent-collection
   // feature rather than a per-payment commission -- rent itself is never cut.
   if (!await has('landlord_subscriptions')) await db.schema.createTable('landlord_subscriptions', t => {
@@ -1619,8 +1695,9 @@ export async function initExtendedDB() {
   // ── Subscriptions: December 2026 pricing (shared/plans.js) ────────────────
   // Platform-wide settings an admin can change without a deploy. The first is
   // free_until: the last day of the launch free period, during which agents
-  // and landlords pay nothing for their plans (server/billing.js). Stay fees
-  // are not part of it.
+  // and landlords pay nothing for their plans and hosts pay no commission on
+  // stays booked in that time (server/billing.js). The guest service fee is
+  // still charged.
   if (!await has('platform_settings')) await db.schema.createTable('platform_settings', t => {
     t.string('key').primary();
     t.text('value');

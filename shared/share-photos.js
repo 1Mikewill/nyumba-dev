@@ -61,3 +61,28 @@ export function listingIdFromPath(pathname) {
   const m = String(pathname || '').match(LISTING_PATH_RE);
   return m ? Number(m[1]) : null;
 }
+
+// Copied listings are a common Kenyan rental scam: someone reposts OMARI's
+// photos with their own number. So every share (2026-12-17) names the OMARI
+// listing number, says "Verified on OMARI" only when ownership really was
+// verified, and tells people where to check it and to pay only through OMARI.
+export function isVerifiedListing(row) {
+  return !!row && (row.verified === true || row.verification_tier === 'verified');
+}
+
+export function listingCheckLine(row) {
+  if (!row || row.id == null) return 'Pay only through OMARI.';
+  return `OMARI listing #${row.id}${isVerifiedListing(row) ? ' · Verified on OMARI' : ''}. `
+    + `Check it at ${listingShareUrl(row.id)} and pay only through OMARI.`;
+}
+
+// A Cloudinary text stamp for the preview image WhatsApp and Facebook show
+// ("OMARI #123 · Verified"), bottom left, so a screenshot or a re-shared
+// preview still carries the listing number. '' when there is no id.
+export function previewStampTransform(row) {
+  if (!row || !Number.isInteger(Number(row.id)) || Number(row.id) <= 0) return '';
+  const text = `OMARI #${Number(row.id)}${isVerifiedListing(row) ? ' · Verified' : ''}`;
+  // Cloudinary reads l_text text URL-encoded, with commas and slashes
+  // encoded twice; this text has neither, and # and · are encoded once.
+  return `l_text:Arial_38_bold:${encodeURIComponent(text)},co_rgb:FFFFFF,b_rgb:0D0D0D,g_south_west,x_28,y_28`;
+}
