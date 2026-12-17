@@ -258,7 +258,7 @@ export function renderHomePage() {
           <h3>Investing from the diaspora?</h3>
           <p>Buying from abroad is built in: virtual viewings, USD/GBP pricing, SWIFT payments, and digital title deed verification - all in one place.</p>
         </div>
-        <div style="flex-shrink:0;"><button class="btn bgo" onclick="openBlogArticle('b6')">Learn More →</button></div>
+        <div style="flex-shrink:0;"><button class="btn bgo txt-min" onclick="openBlogArticle('b6')">Learn More →</button></div>
       </div>
     </div>
 
