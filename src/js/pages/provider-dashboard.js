@@ -1,5 +1,6 @@
 import { navigate, unlockBodyScroll, closePortalSidebar, setAvatarVerifiedRing, CM, showLoadError, balanceLoadFailed } from '../ui-primitives.js';
 import { avatarHtml, safeAssetUrl, cloudinarySized } from '../rendering.js';
+import { VIDEO_CONSENT_TEXT, videoStatusText } from '../video-trust.js';
 import { escapeHtml } from '../rendering.js';
 import { SKILL_OPTIONS as PROVIDER_SKILL_OPTIONS, skillsByCategory } from '../service-skills.js';
 import { downloadCsv } from '../download.js';
@@ -565,7 +566,7 @@ function pdRenderPortfolio(data) {
       }).join('')
     : '<div class="pd-pf-empty">No photos yet.</div>';
   videosEl.innerHTML = videos.length
-    ? videos.map(v => `<div class="pd-pf-video"><span class="pd-pf-platform">${escapeHtml(PF_PLATFORM_LABELS[v.platform] || 'Video')}</span><a href="${escapeHtml(v.url)}" target="_blank" rel="noopener noreferrer nofollow">${escapeHtml(v.caption || v.url)}</a><button type="button" class="pd-pf-remove-link" onclick="pdRemovePortfolioItem(${Number(v.id)})">Remove</button></div>`).join('')
+    ? videos.map(v => `<div class="pd-pf-video"><span class="pd-pf-platform">${escapeHtml(PF_PLATFORM_LABELS[v.platform] || 'Video')}</span><a href="${escapeHtml(v.url)}" target="_blank" rel="noopener noreferrer nofollow ugc">${escapeHtml(v.caption || v.url)}</a>${videoStatusText(v.status) ? `<span style="font-size:11px;color:#C8A84B;font-weight:600;">${escapeHtml(videoStatusText(v.status))}</span>` : ''}${v.status === 'reported' || v.status === 'removed' ? '' : `<button type="button" class="pd-pf-remove-link" onclick="pdRemovePortfolioItem(${Number(v.id)})">Remove</button>`}</div>`).join('')
     : '<div class="pd-pf-empty">No videos yet.</div>';
   const photoAdd = document.getElementById('pd-pf-photo-add');
   if (photoAdd) photoAdd.classList.toggle('pd-pf-full', photos.length >= data.max_photos);
@@ -608,17 +609,20 @@ async function pdAddPortfolioVideo() {
   const captionEl = document.getElementById('pd-pf-video-caption');
   const url = (urlEl?.value || '').trim();
   if (!url) { window.T('Paste a link to your video first'); return; }
+  const consentEl = document.getElementById('pd-pf-video-consent');
+  if (!consentEl?.checked) { window.T('Tick the box to confirm this is your own video and everyone in it agreed to be shown'); return; }
   const btn = document.getElementById('pd-pf-video-add');
   if (btn) btn.disabled = true;
   try {
     const res = await fetch(`/api/services/market/providers/${_pdPortfolio.provider_id}/portfolio/videos`, {
-      method: 'POST', headers: pdAuthHeaders(), body: JSON.stringify({ url, caption: (captionEl?.value || '').trim() }),
+      method: 'POST', headers: pdAuthHeaders(), body: JSON.stringify({ url, caption: (captionEl?.value || '').trim(), consent: true }),
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) { window.T(data.error || 'Could not add the link'); return; }
     pdRenderPortfolio({ ..._pdPortfolio, photos: data.photos, videos: data.videos });
     if (urlEl) urlEl.value = '';
     if (captionEl) captionEl.value = '';
+    if (consentEl) consentEl.checked = false;
     window.T('Video link added ✓');
   } catch (err) {
     window.T('Could not add the link — check your connection');
@@ -1010,8 +1014,10 @@ export function renderProviderDashboardPage() {
               <div class="pd-pf-form">
                 <input class="fi" id="pd-pf-video-url" type="url" placeholder="https://www.tiktok.com/@you/video/…">
                 <input class="fi" id="pd-pf-video-caption" type="text" maxlength="140" placeholder="What's in the video? (optional)">
+                <label style="display:flex;gap:8px;align-items:flex-start;font-size:12.5px;"><input type="checkbox" id="pd-pf-video-consent" style="margin-top:2px;"> <span>${VIDEO_CONSENT_TEXT}</span></label>
                 <button class="btn bp" id="pd-pf-video-add" onclick="pdAddPortfolioVideo()">Add link</button>
               </div>
+              <div class="pd-pf-sub" style="margin-top:8px;">Customers can report a video, which hides it until OMARI checks it.</div>
             </div>
           </div>
 

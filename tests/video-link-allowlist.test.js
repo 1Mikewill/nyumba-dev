@@ -58,7 +58,7 @@ describe('links saved before the stricter rules', () => {
     const host = await makeAuthedUser({ role: 'host' });
     const [{ id }] = await db('listings').insert({
       slug: `old-links-${Date.now()}`, title: 'Old links', type: 'stay', county: 'Nairobi', town: 'Kilimani',
-      price: 5000, nightly_rate: 5000, agent_id: host.user.id, status: 'live',
+      price: 5000, nightly_rate: 5000, agent_id: host.user.id, status: 'live', verified: true,
     }).returning('id');
     await db('listing_videos').insert([
       { listing_id: id, url: 'https://www.facebook.com/l.php?u=https%3A%2F%2Fevil.example', platform: 'facebook' },

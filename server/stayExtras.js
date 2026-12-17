@@ -90,7 +90,9 @@ export async function attachStayExtras(conn, rows) {
       })
       .where('ends_on', '>=', today)
       .where('starts_on', '<=', until),
-    conn('listing_videos').whereIn('listing_id', ids).orderBy('created_at', 'asc'),
+    // Only live videos (not hidden by a report or a failed check), and only
+    // on ownership-verified listings (server/videoTrust.js).
+    conn('listing_videos').whereIn('listing_id', ids).where('status', 'live').orderBy('created_at', 'asc'),
     conn('listing_facilities')
       .where({ status: 'live' })
       .where(function () {
@@ -104,7 +106,8 @@ export async function attachStayExtras(conn, rows) {
     row.deal = advertisedDeal(own, baseRateOf(row), today);
     // Re-checked on the way out, so a link saved before the stricter
     // per-platform rules (server/videoLinks.js, 2026-12-17) stops showing.
-    row.videos = videos.filter(v => v.listing_id === row.id)
+    // Shown only on ownership-verified listings (server/videoTrust.js).
+    row.videos = videos.filter(v => v.listing_id === row.id && row.verified === true)
       .map(v => ({ v, link: parseVideoLinkFor(STAY_VIDEO_HOSTS, v.url) }))
       .filter(({ link }) => link)
       .map(({ v, link }) => ({ id: v.id, url: link.url, platform: link.platform, caption: v.caption || '' }));

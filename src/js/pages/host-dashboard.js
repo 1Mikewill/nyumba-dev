@@ -18,6 +18,7 @@
 // this page reuses those exact ids rather than duplicating that fetch.
 
 import { escapeHtml, avatarHtml } from '../rendering.js';
+import { VIDEO_CONSENT_TEXT, videoStatusText } from '../video-trust.js';
 import { canShareFiles, preparePhotoFiles, sharePhotoSources, sharePhotosNative } from '../share-photos.js';
 import { pricingListingOptions } from '../listing-pickers.js';
 import { T, navigate, unlockBodyScroll, closePortalSidebar, loadNotifications, renderNotifList, showLoadError, balanceLoadFailed } from '../ui-primitives.js';
@@ -271,7 +272,9 @@ export function renderHostDashboardPage() {
                   <input class="fi" id="hd-video-url" placeholder="https://www.youtube.com/watch?v=…">
                   <label class="fl" for="hd-video-caption">Caption (optional)</label>
                   <input class="fi" id="hd-video-caption" maxlength="120" placeholder="e.g. Sunset from the balcony">
+                  <label style="display:flex;gap:8px;align-items:flex-start;font-size:12.5px;margin:4px 0 10px;"><input type="checkbox" id="hd-video-consent" style="margin-top:2px;"> <span>${VIDEO_CONSENT_TEXT}</span></label>
                   <button class="btn bp" style="width:100%;justify-content:center;" id="hd-video-add" onclick="hdAddVideo()">Add video</button>
+                  <div class="hd-card-sub" style="margin:8px 0 0;">Videos show on a stay once its ownership is verified. Guests can report a video, which hides it until OMARI checks it.</div>
                 </div>
                 <div id="hd-videos-list" class="hd-promo-list"></div>
               </div>
@@ -799,8 +802,9 @@ function hdRenderVideos(videos) {
     + '<div style="flex:1;min-width:0;">'
       + '<div class="hd-promo-title">▶ ' + escapeHtml(videoPlatformLabel(v.platform)) + (v.caption ? ' · ' + escapeHtml(v.caption) : '') + '</div>'
       + '<div class="hd-promo-sub">' + escapeHtml(v.listing_title) + '</div>'
+      + (videoStatusText(v.status, { verified: v.listing_verified === true }) ? '<div class="hd-promo-sub" style="color:#C8A84B;font-weight:600;">' + escapeHtml(videoStatusText(v.status, { verified: v.listing_verified === true })) + '</div>' : '')
     + '</div>'
-    + '<button type="button" class="ldp-card-act" onclick="hdDeleteVideo(' + Number(v.id) + ')">Remove</button>'
+    + (v.status === 'reported' || v.status === 'removed' ? '' : '<button type="button" class="ldp-card-act" onclick="hdDeleteVideo(' + Number(v.id) + ')">Remove</button>')
   + '</div>').join('');
 }
 
@@ -880,13 +884,16 @@ export async function hdAddVideo() {
     listing_id: document.getElementById('hd-video-listing')?.value || null,
     url: document.getElementById('hd-video-url')?.value || '',
     caption: document.getElementById('hd-video-caption')?.value || '',
+    consent: document.getElementById('hd-video-consent')?.checked === true,
   };
+  if (!body.consent) { T('Tick the box to confirm this is your own video and everyone in it agreed to be shown'); return; }
   try {
     const res = await fetch('/api/stays/ext/host-dashboard/videos', { method: 'POST', headers: hdAuthHeaders(), body: JSON.stringify(body) });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) { T(data.error || 'Unable to add the video'); return; }
     T('Video added to your listing');
     ['hd-video-url', 'hd-video-caption'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
+    const consent = document.getElementById('hd-video-consent'); if (consent) consent.checked = false;
     loadAndRenderHostPromote();
   } catch (err) {
     console.error('Failed to add video:', err);

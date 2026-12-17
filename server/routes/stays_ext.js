@@ -13,6 +13,7 @@ import { hostDepositPercent, setHostDepositPercent } from '../stayPayments.js';
 import { notifyUser } from '../notify.js';
 import { attachStayExtras, dealsForListing, validateDeal, MAX_LISTING_VIDEOS } from '../stayExtras.js';
 import { parseVideoLinkFor, STAY_VIDEO_HOSTS } from '../videoLinks.js';
+import { consentGiven, VIDEO_CONSENT_TEXT } from '../videoTrust.js';
 import { addDays } from '../../shared/plans.js';
 import { ymdOf } from '../billing.js';
 import { reportError } from '../errors.js';
@@ -627,7 +628,7 @@ router.get('/host-dashboard/videos', requireAuth, async (req, res) => {
       .join('listings as l', 'v.listing_id', 'l.id')
       .where('l.agent_id', req.user.id)
       .orderBy('v.created_at', 'asc')
-      .select('v.id', 'v.listing_id', 'v.url', 'v.platform', 'v.caption', 'l.title as listing_title');
+      .select('v.id', 'v.listing_id', 'v.url', 'v.platform', 'v.caption', 'v.status', 'l.title as listing_title', 'l.verified as listing_verified');
     res.json(rows);
   } catch (err) { reportError(err, { route: 'GET /api/stays/ext/host-dashboard/videos', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
@@ -638,6 +639,7 @@ router.post('/host-dashboard/videos', requireAuth, async (req, res) => {
     if (!listing) return res.status(404).json({ error: 'Stay listing not found' });
     const link = parseVideoLinkFor(STAY_VIDEO_HOSTS, req.body?.url);
     if (!link) return res.status(400).json({ error: 'Paste a link to one of your videos on YouTube, TikTok, Instagram or Facebook.' });
+    if (!consentGiven(req.body)) return res.status(400).json({ error: `Confirm: ${VIDEO_CONSENT_TEXT}` });
     const caption = typeof req.body?.caption === 'string' ? req.body.caption.trim().slice(0, 120) : '';
     const [{ count }] = await db('listing_videos').where({ listing_id: listing.id }).count('* as count');
     if (Number(count) >= MAX_LISTING_VIDEOS) {
@@ -657,8 +659,13 @@ router.delete('/host-dashboard/videos/:id', requireAuth, async (req, res) => {
     const video = await db('listing_videos as v')
       .join('listings as l', 'v.listing_id', 'l.id')
       .where({ 'v.id': Number(req.params.id) || 0, 'l.agent_id': req.user.id })
-      .first('v.id');
+      .first('v.id', 'v.status');
     if (!video) return res.status(404).json({ error: 'Video not found' });
+    // A reported or removed video stays, so deleting and re-adding the same
+    // link can't put it back up before an admin has looked.
+    if (video.status === 'reported' || video.status === 'removed') {
+      return res.status(409).json({ error: video.status === 'reported' ? 'OMARI is checking this video after a report. You can remove it once that\u2019s done.' : 'OMARI removed this video after a report, so it stays off your listing.' });
+    }
     await db('listing_videos').where({ id: video.id }).delete();
     res.json({ message: 'Video removed' });
   } catch (err) { reportError(err, { route: 'DELETE /api/stays/ext/host-dashboard/videos/:id', userId: req.user.id }); res.status(500).json({ error: err.message }); }

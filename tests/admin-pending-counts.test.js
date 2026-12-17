@@ -23,7 +23,7 @@ describe('GET /api/admin/pending-counts', () => {
     expect(res.status).toBe(200);
     expect(res.body).toEqual({
       listings: 0, properties: 0, avatar_reports: 0, licences: 0, listing_verifications: 0,
-      provider_verifications: 0, service_disputes: 0, inspection_requests: 0, commissions: 0, payouts: 0, paybill_payments: 0,
+      provider_verifications: 0, service_disputes: 0, inspection_requests: 0, commissions: 0, video_reports: 0, payouts: 0, paybill_payments: 0,
     });
   });
 

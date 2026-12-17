@@ -16,6 +16,7 @@
 
 import { navigate, unlockBodyScroll, closePortalSidebar } from '../ui-primitives.js';
 import { loadAdminAvatarReports } from '../admin-avatars.js';
+import { loadAdminVideoReports } from '../admin-video-reports.js';
 import { startAdminCounts } from '../admin-counts.js';
 import { avatarHtml } from '../rendering.js';
 import { statCard, fmtKES, renderTrendChart, renderListingsByCountyChart, adminChartTooltipShow, adminChartTooltipTouch, adminChartTooltipHide, adminTrendCrosshair, adAuthHeaders } from '../admin-ui.js';
@@ -129,6 +130,7 @@ function adminSetSection(section, el) {
     licences: ['Agent Licences', 'Verify EARB credentials before an agent earns a Verified badge.'],
     inspections: ['Inspection Requests', 'Hosts asking OMARI to inspect one of their stays.'],
     avatars: ['Profile Photos', 'Photos reported by users. Remove a photo that breaks the rules, or dismiss unfounded reports.'],
+    videos: ['Videos', 'Linked videos hidden by a report or by the weekly check. Restore a video that\u2019s fine, or remove it for good.'],
     verifications: ['Listing Verifications', 'Review ownership documents and fraud/plausibility signals.'],
     providers: ['Service Providers', 'Verify service providers before they appear in the public marketplace.'],
     bookings: ['Bookings', 'Every property and stay booking made on the platform.'],
@@ -150,6 +152,7 @@ function adminSetSection(section, el) {
   var ca = document.getElementById('ad-content-area');
   if (ca) ca.scrollTop = 0;
   if (section === 'avatars') loadAdminAvatarReports();
+  if (section === 'videos') loadAdminVideoReports();
 
   const providersEl = document.getElementById('ad-section-providers');
   const bookingsEl = document.getElementById('ad-section-bookings');
@@ -293,6 +296,10 @@ export function renderAdminDashboardPage() {
                 <span class="ldp-nav-icon">📷</span> Profile Photos
                 <span class="ldp-badge" id="ad-avatar-report-count" style="display:none;">0</span>
               </div>
+              <div class="ldp-nav-item" onclick="adminSetSection('videos', this)">
+                <span class="ldp-nav-icon">▶️</span> Videos
+                <span class="ldp-badge" id="ad-video-report-count" style="display:none;">0</span>
+              </div>
               <div class="ldp-nav-item" onclick="adminSetSection('licences', this)">
                 <span class="ldp-nav-icon">🎖</span> Agent Licences
                 <span class="ldp-badge" id="ad-licence-pending-count" style="display:none;">0</span>
@@ -435,6 +442,7 @@ export function renderAdminDashboardPage() {
       </div>
 
       <div id="ad-section-avatars" class="ldp-view"><div id="ad-avatars"></div></div>
+      <div id="ad-section-videos" class="ldp-view"><div id="ad-videos"></div></div>
       <div id="ad-section-licences" class="ldp-view">
         <div style="margin-bottom:24px;">
           <div class="st" style="margin-bottom:4px;">EARB Licence <span>Verification</span></div>
