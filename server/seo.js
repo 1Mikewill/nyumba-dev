@@ -10,7 +10,7 @@
 // never disagree about a given URL's title. If those change, update here too.
 
 import { KENYA_COUNTIES } from './data/counties.js';
-import { sharePhotoUrls, sizedPhotoUrl } from '../shared/share-photos.js';
+import { sharePhotoUrls, sizedPhotoUrl, listingCheckLine, previewStampTransform, isVerifiedListing } from '../shared/share-photos.js';
 
 export function slugifyCounty(name) {
   return name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
@@ -72,14 +72,21 @@ export function listingMeta(row, pathname) {
     row.size || '',
   ].filter(Boolean).join(' · ');
   const summary = String(row.description || '').replace(/\s+/g, ' ').trim();
-  const desc = [`${kind} in ${place || 'Kenya'} · ${kes(row.price)}${unit}`, specs, summary]
-    .filter(Boolean).join('. ').slice(0, 280);
+  // The listing number and where to check it always fit: the summary is cut
+  // to leave room for them (shared/share-photos.js listingCheckLine).
+  const check = row.id != null ? listingCheckLine(row) : '';
+  const head = [`${kind} in ${place || 'Kenya'} · ${kes(row.price)}${unit}`, specs, summary].filter(Boolean).join('. ');
+  const room = 280 - (check ? check.length + 2 : 0);
+  const desc = check ? `${head.slice(0, Math.max(0, room)).replace(/[.\s]+$/, '')}. ${check}` : head.slice(0, 280);
+  const stamp = previewStampTransform(row);
   return {
-    title: `${row.title} - OMARI`,
+    title: row.id != null
+      ? `${row.title} - OMARI #${row.id}${isVerifiedListing(row) ? ' · Verified' : ''}`
+      : `${row.title} - OMARI`,
     desc,
     url: pathname,
     type: 'listing',
-    images: sharePhotoUrls(row, 2).map(u => sizedPhotoUrl(u, 'c_fill,w_1200,h_630,q_auto,f_jpg')),
+    images: sharePhotoUrls(row, 2).map(u => sizedPhotoUrl(u, 'c_fill,w_1200,h_630,q_auto,f_jpg' + (stamp ? '/' + stamp : ''))),
   };
 }
 
