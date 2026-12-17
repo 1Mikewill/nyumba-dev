@@ -467,6 +467,7 @@ router.put('/providers/:id/items/:itemId', requireAuth, async (req, res) => {
     } else if (Object.keys(update).length && item.status !== 'pending') {
       // An owner's change to what customers see goes back for review.
       update.status = 'pending';
+      update.review_note = null;
     }
     if (!Object.keys(update).length) return res.json({ message: 'Item updated' });
     await db('provider_services').where({ id: item.id }).update(update);

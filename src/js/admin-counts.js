@@ -20,6 +20,7 @@ const BADGES = {
   'ad-inspection-pending-count': ['inspection_requests'],
   'ad-agent-id-pending-count': ['agent_ids'],
   'ad-provider-verification-pending-count': ['provider_verifications', 'service_disputes'],
+  'ad-service-item-pending-count': ['service_items'],
   'ad-commission-pending-count': ['commissions'],
   'ad-payout-pending-count': ['payouts'],
   'ad-paybill-pending-count': ['paybill_payments'],
@@ -29,7 +30,7 @@ const BADGES = {
 const GROUP_TOTALS = {
   'ad-moderation-total': ['ad-listing-pending-count', 'ad-property-pending-count', 'ad-avatar-report-count',
     'ad-licence-pending-count', 'ad-agent-id-pending-count', 'ad-inspection-pending-count', 'ad-verification-pending-count',
-    'ad-provider-verification-pending-count'],
+    'ad-provider-verification-pending-count', 'ad-video-report-count', 'ad-service-item-pending-count'],
   'ad-finance-total': ['ad-commission-pending-count', 'ad-payout-pending-count', 'ad-paybill-pending-count'],
 };
 // The number on a queue's own "Pending" tab, shown even when it is 0.

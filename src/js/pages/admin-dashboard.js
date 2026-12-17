@@ -17,6 +17,7 @@
 import { navigate, unlockBodyScroll, closePortalSidebar } from '../ui-primitives.js';
 import { loadAdminAvatarReports } from '../admin-avatars.js';
 import { loadAdminVideoReports } from '../admin-video-reports.js';
+import { loadAdminServiceItems, adminSetServiceItemStatus, adminRejectServiceItem } from '../admin-service-items.js';
 import { startAdminCounts } from '../admin-counts.js';
 import { avatarHtml } from '../rendering.js';
 import { portalBellHtml } from '../portal-inbox.js';
@@ -137,6 +138,7 @@ function adminSetSection(section, el) {
     videos: ['Videos', 'Linked videos hidden by a report or by the weekly check. Restore a video that\u2019s fine, or remove it for good.'],
     verifications: ['Listing Verifications', 'Review ownership documents and fraud/plausibility signals.'],
     providers: ['Service Providers', 'Verify service providers before they appear in the public marketplace.'],
+    'service-items': ['Service Listings', 'Fixed-price services providers add from their dashboard. Approve one to make it bookable, or reject it with a reason.'],
     bookings: ['Bookings', 'Every property and stay booking made on the platform.'],
     mpesa: ['Payments', 'Every M-Pesa STK transaction, read-only by design.'],
     paybill: ['Landlord Paybill', 'Verify landlord-owned rent accounts and reconcile direct Paybill receipts.'],
@@ -157,6 +159,7 @@ function adminSetSection(section, el) {
   if (ca) ca.scrollTop = 0;
   if (section === 'avatars') loadAdminAvatarReports();
   if (section === 'videos') loadAdminVideoReports();
+  if (section === 'service-items') loadAdminServiceItems();
 
   const providersEl = document.getElementById('ad-section-providers');
   const bookingsEl = document.getElementById('ad-section-bookings');
@@ -189,6 +192,9 @@ window.adminChartTooltipTouch = adminChartTooltipTouch;
 window.adminChartTooltipHide = adminChartTooltipHide;
 window.adminTrendCrosshair = adminTrendCrosshair;
 window.adminSetTab = adminSetTab;
+window.loadAdminServiceItems = loadAdminServiceItems;
+window.adminSetServiceItemStatus = adminSetServiceItemStatus;
+window.adminRejectServiceItem = adminRejectServiceItem;
 window.adminSaveFreeUntil = adminSaveFreeUntil;
 window.adminListingsPage = adminListingsPage;
 window.adminPropertiesPage = adminPropertiesPage;
@@ -334,6 +340,10 @@ export function renderAdminDashboardPage() {
                 <span class="ldp-nav-icon">🔧</span> Service Providers
                 <span class="ldp-badge" id="ad-provider-verification-pending-count" style="display:none;">0</span>
               </div>
+              <div class="ldp-nav-item" onclick="adminSetSection('service-items', this)">
+                <span class="ldp-nav-icon">🧰</span> Service Listings
+                <span class="ldp-badge" id="ad-service-item-pending-count" style="display:none;">0</span>
+              </div>
             </div>
           </div>
 
@@ -462,6 +472,7 @@ export function renderAdminDashboardPage() {
 
       <div id="ad-section-avatars" class="ldp-view"><div id="ad-avatars"></div></div>
       <div id="ad-section-videos" class="ldp-view"><div id="ad-videos"></div></div>
+      <div id="ad-section-service-items" class="ldp-view"><div id="ad-service-items"></div></div>
       <div id="ad-section-licences" class="ldp-view">
         <div style="margin-bottom:24px;">
           <div class="st" style="margin-bottom:4px;">EARB Licence <span>Verification</span></div>

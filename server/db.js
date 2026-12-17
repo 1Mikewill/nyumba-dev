@@ -1107,6 +1107,11 @@ export async function initExtendedDB() {
     });
   }
 
+  // Why OMARI rejected a provider's service, shown to the provider.
+  if (await has('provider_services') && !await db.schema.hasColumn('provider_services', 'review_note')) {
+    await db.schema.alterTable('provider_services', t => { t.text('review_note'); });
+  }
+
   if (!await has('host_booking_settings')) {
     await db.schema.createTable('host_booking_settings', t => {
       t.increments('id');
