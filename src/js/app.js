@@ -257,6 +257,7 @@ import {
   resetAgentCrmCaches, getAgentAIContext,
   refreshAgentListings, refreshAgentLicenceStatus, refreshAgentFinance,
 } from './agent-crm.js';
+import { agentIdReadyToList, openAgentIdStep, loadAgentIdCard } from './agent-id-ui.js';
 
 // Same reasoning as the blocks above: these are referenced from inline
 // onclick=""/oninput=""/onchange="" markup (index.html and
@@ -3142,10 +3143,18 @@ var AB_SAVE_LANDLORD_PROPERTY = false;
 var AB_SUBMIT_PROPERTY_FOR_REVIEW = false;
 var AB_SAVE_PRIVATE_UNITS = false;
 
+var AB_AGENT_ID_CHECKED = false;
 function openAddBuildingModal(){
   if(!window.currentUser){ T('Please sign in to add a building'); window.SP('signin'); return; }
   var role = window.currentUser.role;
   if(role!=='landlord' && role!=='agent' && role!=='host' && role!=='admin'){ T('Only landlord, agent, or host accounts can add a building'); return; }
+  // Agents upload an ID before they can list (server/agentIdentity.js): ask
+  // for it first, then come back to this form once it's uploaded.
+  if(role==='agent' && !AB_AGENT_ID_CHECKED){
+    agentIdReadyToList(function(){ AB_AGENT_ID_CHECKED = true; openAddBuildingModal(); AB_AGENT_ID_CHECKED = false; })
+      .then(function(ok){ if(ok){ AB_AGENT_ID_CHECKED = true; openAddBuildingModal(); AB_AGENT_ID_CHECKED = false; } });
+    return;
+  }
   AB_UNIT_TYPES = []; AB_NEXT_ID = 1;
   AB_TARGET_PROPERTY_ID = null; AB_TARGET_COUNTY = null; AB_TARGET_TOWN = null;
   AB_SAVE_LANDLORD_PROPERTY = false; AB_SUBMIT_PROPERTY_FOR_REVIEW = false;
@@ -3650,7 +3659,10 @@ async function submitBuilding(){
         body: JSON.stringify(unitListingBody(unit, null)),
       });
       var listingData = await listingRes.json();
-      if(!listingRes.ok){ T(listingData.error || 'Failed to submit listing'); return; }
+      if(!listingRes.ok){
+        if(listingData.code === 'agent_id_required'){ CM('m-add-building'); openAgentIdStep(null); }
+        T(listingData.error || 'Failed to submit listing'); return;
+      }
       var singlePhotoError = unit.photos && unit.photos.length ? await abUploadListingPhotos(listingData.id, unit.photos) : null;
       CM('m-add-building');
       var submittedWhat = type==='stay' ? 'Stay' : type==='land' ? 'Land listing' : 'Listing';
@@ -3668,7 +3680,10 @@ async function submitBuilding(){
           body: JSON.stringify({ title:title, county:county, town:town, description:description }),
         });
         var data = await res.json();
-        if(!res.ok){ T(data.error || 'Failed to submit building'); return; }
+        if(!res.ok){
+          if(data.code === 'agent_id_required'){ CM('m-add-building'); openAgentIdStep(null); }
+          T(data.error || 'Failed to submit building'); return;
+        }
         propertyId = data.id;
       }
 

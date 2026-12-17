@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import { test, expect } from '@playwright/test';
 import knex from 'knex';
+import { giveAgentId } from './helpers/agent-id.js';
 
 // The Find Agents page's filter pills (Nairobi/Mombasa/Kisumu/Nakuru/Top
 // Rated/Luxury) used to be entirely decorative -- setF() only ever wired
@@ -15,9 +16,12 @@ test.describe('Find Agents — quick bar actually filters', () => {
     const nairobiAgent = await request.post('/api/auth/register', {
       data: { name: `${marker} Nairobi Agent`, email: `agent_nrb_${Date.now()}@example.com`, password: 'Omari9!Falcon2', phone: '0700888111', role: 'agent', terms_accepted: true },
     }).then(r => r.json());
+
+    await giveAgentId(nairobiAgent.user.id);
     const mombasaAgent = await request.post('/api/auth/register', {
       data: { name: `${marker} Mombasa Agent`, email: `agent_msa_${Date.now()}@example.com`, password: 'Omari9!Falcon2', phone: '0700888222', role: 'agent', terms_accepted: true },
     }).then(r => r.json());
+    await giveAgentId(mombasaAgent.user.id);
     await db('agents').whereIn('user_id', [nairobiAgent.user.id, mombasaAgent.user.id]).update({ verified: true });
 
     const nairobiListing = await request.post('/api/listings', {
@@ -55,9 +59,12 @@ test.describe('Find Agents — quick bar actually filters', () => {
     const luxuryAgent = await request.post('/api/auth/register', {
       data: { name: `${marker} Luxury Agent`, email: `agent_lux_${Date.now()}@example.com`, password: 'Omari9!Falcon2', phone: '0700888333', role: 'agent', terms_accepted: true },
     }).then(r => r.json());
+
+    await giveAgentId(luxuryAgent.user.id);
     const budgetAgent = await request.post('/api/auth/register', {
       data: { name: `${marker} Budget Agent`, email: `agent_bud_${Date.now()}@example.com`, password: 'Omari9!Falcon2', phone: '0700888444', role: 'agent', terms_accepted: true },
     }).then(r => r.json());
+    await giveAgentId(budgetAgent.user.id);
     await db('agents').whereIn('user_id', [luxuryAgent.user.id, budgetAgent.user.id]).update({ verified: true });
 
     const luxuryListing = await request.post('/api/listings', {

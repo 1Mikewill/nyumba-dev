@@ -376,6 +376,7 @@ export function renderAgentDashboardPage() {
           <div id="crm-panel-earb" style="display:none;">
             <div style="display:grid;grid-template-columns:1.2fr 1fr;gap:20px;">
               <div>
+                <div id="agent-id-card" style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:24px;margin-bottom:16px;"></div>
                 <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:24px;margin-bottom:16px;">
                   <div style="font-size:14px;font-weight:700;margin-bottom:8px;">🏅 EARB Licence Verification</div>
                   <div style="font-size:13px;color:var(--stone);line-height:1.7;margin-bottom:18px;">
