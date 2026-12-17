@@ -841,7 +841,7 @@ function renderAgentCard(agent, compact){
   // tel:/wa.me links behind Contact Agent, which need a deliberate tap. The
   // number itself is never readable or copyable without going through them.
   const photoReport = agent.avatar_url && agent.user_id
-    ? `<div style="margin-top:4px;"><span role="button" style="font-size:11px;color:var(--stone);text-decoration:underline;cursor:pointer;" onclick="event.stopPropagation();reportProfilePhoto(${Number(agent.user_id)})">Report photo</span></div>`
+    ? `<div style="margin-top:4px;"><span class="txt-min" role="button" style="font-size:11px;color:var(--stone);text-decoration:underline;cursor:pointer;" onclick="event.stopPropagation();reportProfilePhoto(${Number(agent.user_id)})">Report photo</span></div>`
     : '';
   // Card layout follows the agents design: a tall photo tile (the agent's own
   // profile photo, or their initials until they add one), name and agency

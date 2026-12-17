@@ -2792,3 +2792,24 @@ footer{--stone:#ABA290;--gm:#C8A84B;}
 footer a[href^="mailto:"]{color:var(--sl);}
 .blog-title-btn{all:unset;cursor:pointer;}
 .blog-title-btn:focus-visible{outline:2px solid var(--gm);outline-offset:3px;border-radius:3px;}
+
+/* ── Readable text on phones ─────────────────────────────────────────────
+   Labels on listing cards, the homepage and the footer were 8 to 11.5px,
+   which most people cannot read on a phone without zooming. Nothing below is
+   under 12px there; wider screens are unchanged. !important because several
+   of these sizes are set inline or by later, more specific rules. */
+@media (max-width:640px) {
+  /* listing cards, wherever they appear */
+  .pc .plbl, .pc .pbdg, .pc .pdeal, .pc .listing-src, .pc .plc, .pc .psp,
+  .pc .agn, .pc .pcta, .pc .wa-btn, .pc .pdeal-note, .pc .pfac,
+  .pro-card .pro-cta, .agent-featured-badge,
+  /* header and homepage */
+  #nav-account-btn, .htag, .hbtns .btn, .hcounty-label, .hcounty-chip, .hsl,
+  .ssub, .shdr .btn, .cc-photo-body .cn, .cc-photo-body .cct, .cc-photo-body .cct span,
+  .blog-cat, .blog-meta, .diaspora-body p, .diaspora-body .btn,
+  .pcb li, .pcard .btn,
+  /* footer */
+  .fds, .fct, .fln, .fcpy, .fbdg,
+  /* one-off labels styled inline */
+  .txt-min { font-size:12px !important; }
+}
