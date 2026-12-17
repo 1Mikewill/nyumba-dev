@@ -19,7 +19,7 @@ async function stayWithExtras() {
   const host = await makeAuthedUser({ role: 'host' });
   const guest = await makeAuthedUser({ role: 'buyer' });
   const [{ id: propertyId }] = await db('properties').insert({ title: 'Havana', county: 'Kilifi', town: 'Watamu', agent_id: host.user.id, status: 'live' }).returning('id');
-  const [{ id: stayId }] = await db('listings').insert({ title: 'Havana Beach Front', type: 'stay', county: 'Kilifi', town: 'Watamu', price: 4500, nightly_rate: 4500, property_id: propertyId, agent_id: host.user.id, status: 'live' }).returning('id');
+  const [{ id: stayId }] = await db('listings').insert({ title: 'Havana Beach Front', type: 'stay', county: 'Kilifi', town: 'Watamu', price: 4500, nightly_rate: 4500, property_id: propertyId, agent_id: host.user.id, status: 'live', verified: true }).returning('id');
   await db('listing_facilities').insert({ property_id: propertyId, name: 'Boat Ride', price: 2000, rate_unit: 'per_session', status: 'live' });
   await db('listing_videos').insert({ listing_id: stayId, url: 'https://www.youtube.com/watch?v=abc123', platform: 'youtube' });
   const today = nairobiDateString();

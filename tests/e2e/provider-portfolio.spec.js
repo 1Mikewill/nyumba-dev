@@ -46,12 +46,14 @@ test.describe('provider work portfolio', () => {
     await expect(page.locator('#pd-pf-photo-count')).toHaveText('1 of 12', { timeout: 10000 });
     await page.locator('#pd-pf-video-url').fill('https://www.tiktok.com/@portfoliopro/video/7300000000000000001');
     await page.locator('#pd-pf-video-caption').fill('Bathroom retiling, start to finish');
+    await page.locator('#pd-pf-video-consent').check();
     await page.locator('#pd-pf-video-add').click();
     await expect(page.locator('#pd-pf-videos .pd-pf-video')).toHaveCount(1);
     await expect(page.locator('#pd-pf-video-count')).toHaveText('1 of 6');
 
     // A link to anywhere else is refused.
     await page.locator('#pd-pf-video-url').fill('https://example.com/my-video');
+    await page.locator('#pd-pf-video-consent').check();
     await page.locator('#pd-pf-video-add').click();
     await expect(page.locator('#toast')).toContainText('TikTok, YouTube or Instagram');
     await expect(page.locator('#pd-pf-videos .pd-pf-video')).toHaveCount(1);

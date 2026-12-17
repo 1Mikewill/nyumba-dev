@@ -1,10 +1,12 @@
 import { Router } from 'express';
+import { featuringStatusForUser } from '../featuring.js';
 import { db } from '../db.js';
 import { requireAgentPro } from '../billing.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { reportError } from '../errors.js';
 import { csvRow, sendCsv } from '../csv.js';
 import { queueLeadStageEvent } from '../capi.js';
+import { isCompanyAgent } from '../companyAgents.js';
 
 const router = Router();
 
@@ -213,6 +215,7 @@ router.get('/commissions', requireAuth, requireRole('agent', 'admin'), async (re
       pending_total: 0,
       pipeline_value: 0,
       paid_ytd: 0,
+      tracked_total: 0,
     };
     const now = new Date();
     rows.forEach(r => {
@@ -226,10 +229,15 @@ router.get('/commissions', requireAuth, requireRole('agent', 'admin'), async (re
           stats.earned_this_month += Number(r.commission_amount);
         }
       }
+      // A company agent's 'pending' deals are their expected income from
+      // OMARI; an independent agent's 'tracked' ones are what their own
+      // clients owe them (server/companyAgents.js).
       if (r.status === 'pending') stats.pending_total += Number(r.commission_amount);
+      if (r.status === 'tracked') stats.tracked_total += Number(r.commission_amount);
     });
 
-    res.json({ commissions: rows, stats });
+    const user = await db('users').where({ id: req.user.id }).first('id', 'role', 'email');
+    res.json({ commissions: rows, stats, company_agent: isCompanyAgent(user) });
   } catch (err) { reportError(err, { route: 'GET /api/crm/commissions', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
@@ -273,12 +281,21 @@ router.post('/commissions', requireAuth, requireRole('agent', 'admin'), async (r
       return res.status(400).json({ error: 'commission_rate must be a positive fraction between 0 and 1 (e.g. 0.03 for 3%)' });
     }
     const commission_amount = property_price * commission_rate;
+    // Only an Agora Prasis Group agent's deal is commission OMARI pays, so
+    // only theirs waits for an admin as expected income. Anyone else's is a
+    // record for their own tracking (server/companyAgents.js).
+    const user = await db('users').where({ id: req.user.id }).first('id', 'role', 'email');
+    const company = isCompanyAgent(user);
+    const status = company ? 'pending' : 'tracked';
     const [{ id }] = await db('commissions').insert({
       agent_id: req.user.id, listing_id, lead_id, deal_type,
       property_price, commission_rate, commission_amount,
-      expected_date, notes, status: 'pending',
+      expected_date, notes, status,
     }).returning('id');
-    res.status(201).json({ id, commission_amount, message: 'Commission recorded' });
+    res.status(201).json({
+      id, commission_amount, status, company_agent: company,
+      message: company ? 'Commission recorded. OMARI will check it before it can be withdrawn.' : 'Deal recorded',
+    });
   } catch (err) { reportError(err, { route: 'POST /api/crm/commissions', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
@@ -290,7 +307,11 @@ router.get('/licence', requireAuth, requireRole('agent', 'admin'), async (req, r
     const agent = await db('agents').where({ user_id: req.user.id }).first();
     if (!agent) return res.status(404).json({ error: 'Agent profile not found' });
     const licence = await db('agent_licences').where({ agent_id: agent.id }).first();
-    res.json(licence || { status: 'not_registered' });
+    // Whether the agent is a featured agent (shared/featuring.js), so the
+    // EARB tab can tell them plainly.
+    const f = await featuringStatusForUser(db, req.user.id);
+    const featuring = { featured_agent: f.earbVerified || f.agentOverride, approved_by_admin: f.agentOverride, earb_verified: f.earbVerified };
+    res.json({ ...(licence || { status: 'not_registered' }), featuring });
   } catch (err) { reportError(err, { route: 'GET /api/crm/licence', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 

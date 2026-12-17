@@ -180,9 +180,18 @@ export const DASHBOARD_HELP = {
     ],
     pages: {
       'hd-dashboard': 'overview', 'hd-sharing': 'sharing', 'hd-bookings': 'bookings', 'hd-facilities': 'facilities',
-      'hd-promote': 'promote', 'hd-payments': 'payments', 'hd-pricing': 'pricing',
+      'hd-promote': 'promote', 'hd-payments': 'payments', 'hd-pricing': 'pricing', 'hd-messages': 'messages',
     },
     topics: {
+      messages: {
+        title: 'Messages',
+        intro: 'Your OMARI conversations with guests about your stays, in one inbox.',
+        items: [
+          ['Conversations', 'Each one shows who it’s with and what it’s about. A number means unread messages.'],
+          ['Reply', 'Open a conversation, type below it and tap Send.'],
+          ['Messages count', 'The number on Messages in the side menu is how many messages are waiting to be read.'],
+        ],
+      },
       overview: {
         title: 'Host Dashboard',
         intro: 'This month at a glance, and your properties.',
@@ -280,8 +289,17 @@ export const DASHBOARD_HELP = {
       { title: 'Get paid', body: 'Your balance shows what you’ve earned. Withdraw sends it to your M-Pesa.' },
       { title: 'Help is on every page', body: 'Tap About this page at the top, or the ⓘ next to a section, to see what each button does. You can open this guide again from How it works.' },
     ],
-    pages: { 'pd-dashboard': 'overview', 'pd-availability': 'availability', 'pd-portfolio': 'portfolio' },
+    pages: { 'pd-dashboard': 'overview', 'pd-availability': 'availability', 'pd-portfolio': 'portfolio', 'pd-messages': 'messages' },
     topics: {
+      messages: {
+        title: 'Messages',
+        intro: 'Your OMARI conversations with customers about your services, in one inbox.',
+        items: [
+          ['Conversations', 'Each one shows who it’s with and what it’s about. A number means unread messages.'],
+          ['Reply', 'Open a conversation, type below it and tap Send.'],
+          ['Messages count', 'The number on Messages in the side menu is how many messages are waiting to be read.'],
+        ],
+      },
       overview: {
         title: 'Provider Dashboard',
         intro: 'Your jobs, earnings and services in one place.',
@@ -329,7 +347,7 @@ export const DASHBOARD_HELP = {
         intro: 'Whether you’re taking new jobs, and what you do.',
         items: [
           ['Availability', 'Turn it off when you can’t take new jobs; customers can’t book you until you turn it back on.'],
-          ['Verification', 'Upload your ID. Once OMARI checks it, customers see you’re verified.'],
+          ['Verification', 'Upload your national ID or passport, and a trade permit or a certificate from an accredited institution for your trade. Once OMARI verifies both, customers see you’re verified and your services can go live.'],
           ['Top Skills', 'The skills customers find you by.'],
         ],
       },
@@ -351,7 +369,7 @@ export const DASHBOARD_HELP = {
       { title: 'Welcome to your Agent CRM', body: 'This is where you run your agency work on OMARI: your leads, the viewings you book, the deals you close and your licence.' },
       { title: 'Track every lead', body: 'Add a lead with + Add Lead. Pipeline shows each one by stage; tap Next on a card to move it along, from first enquiry to closed.' },
       { title: 'Win buyers and renters', body: 'Property Requests are people describing what they want. Claim one to contact them. Free agents get 3 a month; Agent Pro is unlimited.' },
-      { title: 'Viewings and commission', body: 'Book viewings with your leads under Viewings. Record deals and withdraw your commission to M-Pesa under Commission.' },
+      { title: 'Viewings and commission', body: 'Book viewings with your leads under Viewings. Record deals under Commission. Agora Prasis Group agents withdraw commission there once OMARI approves it.' },
       { title: 'Get verified', body: 'Submit your EARB licence under EARB Licence. Once it’s checked, a Verified Agent badge shows on your profile and listings.' },
       { title: 'Help is on every page', body: 'Tap About this page at the top, or the ⓘ next to a section, to see what each button does. You can open this guide again from How it works.' },
     ],
@@ -359,9 +377,18 @@ export const DASHBOARD_HELP = {
       'crm-panel-pipeline': 'pipeline', 'crm-panel-leads': 'leads', 'crm-panel-viewings': 'viewings',
       'crm-panel-requests': 'requests', 'crm-panel-listings': 'listings', 'crm-panel-commission': 'commission',
       'crm-panel-earb': 'earb', 'crm-panel-performance': 'performance', 'crm-panel-market': 'market',
-      'crm-panel-plan': 'plan', 'crm-panel-sources': 'sources',
+      'crm-panel-plan': 'plan', 'crm-panel-sources': 'sources', 'crm-panel-messages': 'messages',
     },
     topics: {
+      messages: {
+        title: 'Messages',
+        intro: 'Your OMARI conversations with buyers and renters about your listings and property requests, in one inbox.',
+        items: [
+          ['Conversations', 'Each one shows who it’s with and what it’s about. A number means unread messages.'],
+          ['Reply', 'Open a conversation, type below it and tap Send.'],
+          ['Messages count', 'The number on Messages in the side menu is how many messages are waiting to be read.'],
+        ],
+      },
       pipeline: {
         title: 'Pipeline',
         intro: 'Every lead, in columns by stage: New Inquiry, Qualified, Viewing Booked, Viewed, Offer Made, then Closed or Lost.',
@@ -412,6 +439,8 @@ export const DASHBOARD_HELP = {
         intro: 'Properties you’ve listed on OMARI.',
         items: [
           ['+ New Listing', 'Lists a new property for sale or rent.'],
+          ['Unlist', 'Takes a listing off OMARI without deleting it. Its photos, enquiries and bookings stay.'],
+          ['Relist', 'Puts an unlisted listing back: live again if it was live, or back to review if it was waiting.'],
         ],
       },
       commission: {
@@ -419,17 +448,18 @@ export const DASHBOARD_HELP = {
         intro: 'What you’ve earned and what’s on the way.',
         items: [
           ['Available Balance', 'What you can withdraw now. Pending (held) is money not cleared yet.'],
-          ['Withdraw', 'Sends your available balance to your M-Pesa.'],
+          ['Withdraw', 'Agora Prasis Group agents: sends your available balance to your M-Pesa. Other agents collect commission from their clients directly.'],
           ['Export CSV', 'Downloads your commission records as a spreadsheet file.'],
-          ['+ Record a Deal', 'Records a sale, rental or stay you closed, with the price and your rate, to track the commission due.'],
+          ['+ Record a Deal', 'Records a sale, rental or stay you closed, with the price and your rate. For Agora Prasis Group agents it shows as expected income until OMARI approves it; for other agents it is your own record.'],
         ],
       },
       earb: {
         title: 'EARB Licence',
-        intro: 'Practising as an estate agent in Kenya needs an EARB licence. Verifying it here earns you the Verified Agent badge.',
+        intro: 'Practising as an estate agent in Kenya needs an EARB licence. Verifying it here earns you the Verified Agent badge and makes you a featured agent on OMARI, unless OMARI admin has already approved featuring for you.',
         items: [
+          ['Your ID document', 'Upload your national ID or passport before you list. You can list while OMARI reviews it; a rejected ID needs a new upload. Only you and OMARI’s reviewers can see it.'],
           ['Submit for Verification', 'Sends your licence number and dates for OMARI to check.'],
-          ['Licence Status', 'Whether your licence is waiting, verified or needs attention.'],
+          ['Licence Status', 'Whether your licence is waiting, verified or needs attention, and whether you’re a featured agent.'],
           ['Renewal Reminders', 'Once your expiry date is in, you’re reminded before it runs out.'],
         ],
       },

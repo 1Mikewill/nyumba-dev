@@ -221,6 +221,7 @@ import {
   setSvcTab, getPendingEmergencyBooking, setPendingEmergencyBooking,
   opsPageActive, renderOps,
 } from './ui-primitives.js';
+import { videoTrustNote, reportVideoButton } from './video-trust.js';
 import { escapeHtml } from './rendering.js';
 import { closeLandlordPortal, ldpNav } from './landlord.js';
 import { startStkPayment } from './booking-payment.js';
@@ -420,10 +421,12 @@ function renderPortfolioGallery(modal, data) {
     ${videos.length ? `
       <div class="pf-videos-title">Videos</div>
       <div class="pf-videos">${videos.map(v => `
-        <a class="pf-video" href="${escapeHtml(v.url)}" target="_blank" rel="noopener noreferrer nofollow">
+        <div data-video-row>
+        <a class="pf-video" href="${escapeHtml(v.url)}" target="_blank" rel="noopener noreferrer nofollow ugc">
           <span class="pf-video-play">▶</span>
           <span class="pf-video-text"><strong>Watch on ${escapeHtml(PORTFOLIO_PLATFORMS[v.platform] || 'the web')}</strong>${v.caption ? `<span>${escapeHtml(v.caption)}</span>` : ''}</span>
-        </a>`).join('')}</div>` : ''}`;
+        </a>${reportVideoButton('portfolio', v.id)}</div>`).join('')}</div>
+      <div style="font-size:11px;color:var(--stone);margin-top:6px;">${escapeHtml(videoTrustNote('provider'))}</div>` : ''}`;
 
   const main = body.querySelector('.pf-main');
   const caption = body.querySelector('.pf-caption');

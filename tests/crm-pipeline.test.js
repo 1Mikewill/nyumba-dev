@@ -210,9 +210,10 @@ describe('CRM commissions', () => {
 
     const row = await db('commissions').where({ agent_id: agent.id }).first();
     expect(Number(row.commission_amount)).toBe(250000);
-    // Always starts pending: an agent records a deal, an admin verifies it
-    // before any real ledger credit is posted (see admin/commissions.js).
-    expect(row.status).toBe('pending');
+    // An independent agent's deal is their own record ('tracked'): OMARI pays
+    // commission only to Agora Prasis Group agents, whose deals start
+    // 'pending' for an admin to verify (company-agent-commissions.test.js).
+    expect(row.status).toBe('tracked');
   });
 
   it('requires both price and rate', async () => {

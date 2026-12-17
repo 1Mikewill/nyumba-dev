@@ -15,6 +15,15 @@ async function makePendingCommission(agentId, overrides = {}) {
   return id;
 }
 
+// OMARI pays commission only to Agora Prasis Group agents (company email,
+// server/companyAgents.js), so the agents verified here are company agents.
+// tests/company-agent-commissions.test.js covers independent agents.
+let companySeq = 0;
+function makeCompanyAgent(overrides = {}) {
+  companySeq += 1;
+  return makeAuthedUser({ role: 'agent', email: `agent_${Date.now()}_${companySeq}@agoraprasisgroup.com`, ...overrides });
+}
+
 async function balances(ownerType, ownerId = null) {
   const row = await db('ledger_accounts').where({ owner_type: ownerType, owner_id: ownerId }).first();
   return row ? { available: Number(row.available_balance), pending: Number(row.pending_balance) } : { available: 0, pending: 0 };
@@ -22,7 +31,7 @@ async function balances(ownerType, ownerId = null) {
 
 describe('admin commission verification -- transactional consistency', () => {
   it('verifying a commission flips its status AND posts an immediate ledger credit to the agent, debiting the platform', async () => {
-    const { user: agent } = await makeAuthedUser({ role: 'agent' });
+    const { user: agent } = await makeCompanyAgent();
     const commissionId = await makePendingCommission(agent.id);
     const { token } = await makeAuthedUser({ role: 'admin' });
 
@@ -44,7 +53,7 @@ describe('admin commission verification -- transactional consistency', () => {
   });
 
   it('rejecting a commission records the reason and never touches the ledger', async () => {
-    const { user: agent } = await makeAuthedUser({ role: 'agent' });
+    const { user: agent } = await makeCompanyAgent();
     const commissionId = await makePendingCommission(agent.id);
     const { token } = await makeAuthedUser({ role: 'admin' });
 
@@ -60,7 +69,7 @@ describe('admin commission verification -- transactional consistency', () => {
   });
 
   it('a rejected commission can be reopened to pending without ever having touched the ledger', async () => {
-    const { user: agent } = await makeAuthedUser({ role: 'agent' });
+    const { user: agent } = await makeCompanyAgent();
     const commissionId = await makePendingCommission(agent.id, { status: 'rejected', rejection_reason: 'typo in price' });
     const { token } = await makeAuthedUser({ role: 'admin' });
 
@@ -73,7 +82,7 @@ describe('admin commission verification -- transactional consistency', () => {
   });
 
   it('refuses to change a commission that is already verified -- no un-verify via this route', async () => {
-    const { user: agent } = await makeAuthedUser({ role: 'agent' });
+    const { user: agent } = await makeCompanyAgent();
     const commissionId = await makePendingCommission(agent.id);
     const { token } = await makeAuthedUser({ role: 'admin' });
     await request(app).patch(`/api/admin/commissions/${commissionId}/status`).set('Authorization', `Bearer ${token}`).send({ status: 'verified' });
@@ -85,7 +94,7 @@ describe('admin commission verification -- transactional consistency', () => {
   });
 
   it('does not double-credit if verify is somehow requested twice concurrently', async () => {
-    const { user: agent } = await makeAuthedUser({ role: 'agent' });
+    const { user: agent } = await makeCompanyAgent();
     const commissionId = await makePendingCommission(agent.id);
     const { token } = await makeAuthedUser({ role: 'admin' });
 
@@ -99,7 +108,7 @@ describe('admin commission verification -- transactional consistency', () => {
   });
 
   it('rejects an invalid status value without changing anything', async () => {
-    const { user: agent } = await makeAuthedUser({ role: 'agent' });
+    const { user: agent } = await makeCompanyAgent();
     const commissionId = await makePendingCommission(agent.id);
     const { token } = await makeAuthedUser({ role: 'admin' });
 
@@ -118,7 +127,7 @@ describe('admin commission verification -- transactional consistency', () => {
   });
 
   it('GET /api/admin/commissions?status=pending lists only pending submissions with the agent joined in', async () => {
-    const { user: agent } = await makeAuthedUser({ role: 'agent', name: 'Test Agent Joe' });
+    const { user: agent } = await makeCompanyAgent({ name: 'Test Agent Joe' });
     await makePendingCommission(agent.id);
     await makePendingCommission(agent.id, { status: 'verified' });
     const { token } = await makeAuthedUser({ role: 'admin' });

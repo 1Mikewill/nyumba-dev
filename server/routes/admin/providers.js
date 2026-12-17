@@ -7,6 +7,9 @@ import { notifyUser } from '../../notify.js';
 import { computeListSummary, logAdminAction } from './helpers.js';
 import { reportError } from '../../errors.js';
 import { emitAdminDecision } from './realtime.js';
+import { sendIdentityFile, publicFileList } from '../../identityDocs.js';
+import { providerVerificationFiles } from '../services_market.js';
+import { providerDocSlot, providerDocsComplete, PROVIDER_DOC_TYPES } from '../../../shared/provider-documents.js';
 
 const router = Router();
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -86,7 +89,23 @@ router.get('/provider-verifications', async (req, res) => {
     const summary = await computeListSummary(db('provider_verifications'), {
       breakdowns: [{ column: 'status', label: 'status' }], dateColumn: 'created_at',
     });
-    res.json({ total: Number(total.count), data: rows, summary });
+    const providerIds = [...new Set(rows.map(r => r.provider_id))];
+    const all = providerIds.length ? await db('provider_verifications').whereIn('provider_id', providerIds) : [];
+    res.json({
+      total: Number(total.count),
+      data: rows.map(r => {
+        const { file_path, files, ...rest } = r;
+        const own = all.filter(o => o.provider_id === r.provider_id);
+        const other = own.find(o => o.id !== r.id && (o.slot || providerDocSlot(o.document_type)) !== (r.slot || providerDocSlot(r.document_type)));
+        return {
+          ...rest, slot: r.slot || providerDocSlot(r.document_type),
+          document_label: PROVIDER_DOC_TYPES[r.document_type]?.label || r.document_type,
+          files: publicFileList(providerVerificationFiles(r)),
+          other_document: other ? { slot: other.slot || providerDocSlot(other.document_type), status: other.status } : null,
+        };
+      }),
+      summary,
+    });
   } catch (err) { reportError(err, { route: 'GET /api/admin/provider-verifications', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
@@ -110,6 +129,7 @@ router.patch('/provider-verifications/:id/status', async (req, res) => {
     // whole API under concurrent approvals.
     let sendPush;
     let providerUserId;
+    let providerNowVerified = false;
     await db.transaction(async trx => {
       await trx('provider_verifications').where({ id: req.params.id }).update({
         status,
@@ -118,15 +138,20 @@ router.patch('/provider-verifications/:id/status', async (req, res) => {
         reviewed_at: new Date(),
         updated_at: new Date(),
       });
-      await trx('service_providers').where({ id: verification.provider_id }).update({
-        verified: status === 'verified',
-      });
+      // Verified only while both documents are: an ID, and a trade permit
+      // or accredited certificate (shared/provider-documents.js).
+      const docs = await trx('provider_verifications').where({ provider_id: verification.provider_id });
+      providerNowVerified = providerDocsComplete(docs);
+      await trx('service_providers').where({ id: verification.provider_id }).update({ verified: providerNowVerified });
       await logAdminAction(trx, req.user.id, 'provider_verification.status', 'provider_verification', verification.id, { from: verification.status, to: status, rejection_reason: rejection_reason || null });
       const provider = await trx('service_providers').where({ id: verification.provider_id }).first();
       providerUserId = provider?.user_id;
       sendPush = await notifyUser(trx, {
         userId: providerUserId, type: 'provider_verification_status', link: 'provider-dashboard',
-        text: `Your provider verification document was marked ${status}${status === 'rejected' ? ' — check it for details' : ''}.`,
+        text: status === 'rejected'
+          ? `Your ${verification.slot === 'trade' ? 'trade permit or certificate' : 'ID'} wasn't accepted${rejection_reason ? `: ${rejection_reason}` : ''}. Upload a new one from your dashboard.`
+          : providerNowVerified ? 'Your documents are verified. Customers can now find and book you.'
+          : `Your ${verification.slot === 'trade' ? 'trade permit or certificate' : 'ID'} was marked ${status}.`,
       });
     });
     await sendPush?.();
@@ -147,10 +172,17 @@ router.get('/provider-verifications/:id/file', async (req, res) => {
   try {
     const doc = await db('provider_verifications').where({ id: req.params.id }).first();
     if (!doc) return res.status(404).json({ error: 'Document not found' });
-    const absPath = path.join(ROOT, doc.file_path);
-    if (!fs.existsSync(absPath)) return res.status(404).json({ error: 'File missing on server' });
-    res.download(absPath, doc.filename);
+    return sendIdentityFile(res, providerVerificationFiles(doc)[0]);
   } catch (err) { reportError(err, { route: 'GET /api/admin/provider-verifications/:id/file', userId: req.user.id }); res.status(500).json({ error: err.message }); }
+});
+
+// GET /api/admin/provider-verifications/:id/files/:index — one of up to 3 files.
+router.get('/provider-verifications/:id/files/:index', async (req, res) => {
+  try {
+    const doc = await db('provider_verifications').where({ id: req.params.id }).first();
+    if (!doc) return res.status(404).json({ error: 'Document not found' });
+    return sendIdentityFile(res, providerVerificationFiles(doc)[Number(req.params.index)]);
+  } catch (err) { reportError(err, { route: 'GET /api/admin/provider-verifications/:id/files/:index', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 export default router;

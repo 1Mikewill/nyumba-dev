@@ -109,6 +109,10 @@ export function renderAgentDashboardPage() {
               <div class="ldp-nav-item" id="agp-nav-sources" onclick="setCRMTab('sources',this)">
                 <span class="ldp-nav-icon">🔗</span> Lead Sources
               </div>
+              <div class="ldp-nav-item" id="agp-nav-messages" onclick="setCRMTab('messages',this)">
+                <span class="ldp-nav-icon">💬</span> Messages
+                <span class="ldp-badge" id="agp-badge-msgs" style="display:none;"></span>
+              </div>
             </div>
           </div>
 
@@ -223,6 +227,11 @@ export function renderAgentDashboardPage() {
             <div id="lead-sources-body"></div>
           </div>
 
+          <div id="crm-panel-messages" style="display:none;">
+            <div style="font-size:12px;color:var(--stone);margin-bottom:16px;">Conversations with buyers and renters about your listings and property requests.</div>
+            <div id="agp-msg-mount"></div>
+          </div>
+
           <div id="crm-panel-leads" style="display:none;">
             <div style="display:flex;gap:10px;margin-bottom:18px;flex-wrap:wrap;">
               <input class="fi" id="lead-search" placeholder="Search by name or phone…" style="flex:1;font-size:13px;" oninput="filterLeads(this.value)">
@@ -305,13 +314,16 @@ export function renderAgentDashboardPage() {
           </div>
 
           <div id="crm-panel-commission" style="display:none;">
+            <!-- Filled by renderCommissions(): Agora Prasis Group agents are paid
+                 commission through OMARI; everyone else tracks their own. -->
+            <div id="comm-mode-note" style="background:var(--sur2);border:1px solid var(--bdr);border-radius:12px;padding:12px 16px;margin-bottom:16px;font-size:12.5px;color:var(--stone);display:none;"></div>
             <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:18px;margin-bottom:16px;display:flex;align-items:center;gap:28px;flex-wrap:wrap;">
               <div><div style="font-size:11px;color:var(--stone);text-transform:uppercase;letter-spacing:.06em;">Available Balance</div><div style="font-size:22px;font-weight:700;color:#2A9D8F;" id="comm-balance-available">—</div></div>
               <div><div style="font-size:11px;color:var(--stone);text-transform:uppercase;letter-spacing:.06em;">Pending (held)</div><div style="font-size:22px;font-weight:700;color:var(--dark);" id="comm-balance-pending">—</div></div>
               <div><div style="font-size:11px;color:var(--stone);text-transform:uppercase;letter-spacing:.06em;">Outstanding</div><div style="font-size:22px;font-weight:700;color:#C8963C;" id="comm-balance-outstanding">—</div></div>
               <div><div style="font-size:11px;color:var(--stone);text-transform:uppercase;letter-spacing:.06em;">Monthly Revenue</div><div style="font-size:22px;font-weight:700;color:var(--dark);" id="comm-balance-monthly">—</div></div>
               <button class="btn bg" style="margin-left:auto;font-size:12.5px;" onclick="commExportCsv()">⬇ Export CSV</button>
-              <button class="btn bp" style="font-size:12.5px;" onclick="commWithdraw()">↗ Withdraw</button>
+              <button class="btn bp" style="font-size:12.5px;" id="comm-withdraw-btn" onclick="commWithdraw()">↗ Withdraw</button>
             </div>
             <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:24px;">
               <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:12px;padding:16px;text-align:center;">
@@ -319,7 +331,7 @@ export function renderAgentDashboardPage() {
                 <div style="font-size:22px;font-weight:700;font-family:'Playfair Display',serif;color:#2A9D8F;" id="comm-month">KES 0</div>
               </div>
               <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:12px;padding:16px;text-align:center;">
-                <div style="font-size:11px;color:var(--stone);text-transform:uppercase;letter-spacing:.05em;margin-bottom:6px;">Pending</div>
+                <div style="font-size:11px;color:var(--stone);text-transform:uppercase;letter-spacing:.05em;margin-bottom:6px;" id="comm-pending-label">Pending</div>
                 <div style="font-size:22px;font-weight:700;font-family:'Playfair Display',serif;color:#C8A84B;" id="comm-pending">KES 0</div>
               </div>
               <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:12px;padding:16px;text-align:center;">
@@ -376,10 +388,11 @@ export function renderAgentDashboardPage() {
           <div id="crm-panel-earb" style="display:none;">
             <div style="display:grid;grid-template-columns:1.2fr 1fr;gap:20px;">
               <div>
+                <div id="agent-id-card" style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:24px;margin-bottom:16px;"></div>
                 <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:24px;margin-bottom:16px;">
                   <div style="font-size:14px;font-weight:700;margin-bottom:8px;">🏅 EARB Licence Verification</div>
                   <div style="font-size:13px;color:var(--stone);line-height:1.7;margin-bottom:18px;">
-                    The Estate Agents Registration Board (EARB) licence is mandatory for practising agents in Kenya. Before granting the <strong>Verified Agent</strong> badge on your profile and listings, OMARI cross-checks your registration against EARB's own public directory - not just the number you submit.
+                    The Estate Agents Registration Board (EARB) licence is mandatory for practising agents in Kenya. Before granting the <strong>Verified Agent</strong> badge on your profile and listings, OMARI cross-checks your registration against EARB's own public directory - not just the number you submit. A verified EARB licence also makes you a <strong>featured agent</strong>, with your card shown in OMARI’s featured agents, unless OMARI admin approves featuring for you first.
                   </div>
                   <div style="display:flex;flex-direction:column;gap:10px;">
                     <div class="fg"><label class="fl">EARB Licence Number</label>

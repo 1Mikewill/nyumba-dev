@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import { test, expect } from '@playwright/test';
 import knex from 'knex';
+import { giveAgentId } from './helpers/agent-id.js';
 
 // The Land & Plots page's filter pills used to be entirely cosmetic ("Ready
 // Title", "Nairobi Area", "Coast" -- none of them real Land Use/Zoning values,
@@ -17,6 +18,7 @@ test.describe('Land & Plots — zoning filter actually filters', () => {
     const agentReg = await request.post('/api/auth/register', {
       data: { name: `${marker} Agent`, email: agentEmail, password: 'Omari9!Falcon2', phone: '0700777333', role: 'agent', terms_accepted: true },
     }).then(r => r.json());
+    await giveAgentId(agentReg.user.id);
 
     const residential = await request.post('/api/listings', {
       headers: { Authorization: `Bearer ${agentReg.token}` },
@@ -32,16 +34,20 @@ test.describe('Land & Plots — zoning filter actually filters', () => {
 
     try {
       await page.goto('/land');
-      await expect(page.getByText(`${marker} Residential Plot`)).toBeVisible();
-      await expect(page.getByText(`${marker} Agricultural Land`)).toBeVisible();
+      // The home page's featured strip can show the same land listings (it
+      // falls back to the newest listings of any type), so look only at the
+      // Land & Plots grid.
+      const land = page.locator('#g-land');
+      await expect(land.getByText(`${marker} Residential Plot`)).toBeVisible();
+      await expect(land.getByText(`${marker} Agricultural Land`)).toBeVisible();
 
       await page.locator('#land-filters .fc', { hasText: 'Residential' }).click();
-      await expect(page.getByText(`${marker} Residential Plot`)).toBeVisible();
-      await expect(page.getByText(`${marker} Agricultural Land`)).not.toBeVisible();
+      await expect(land.getByText(`${marker} Residential Plot`)).toBeVisible();
+      await expect(land.getByText(`${marker} Agricultural Land`)).not.toBeVisible();
 
       await page.locator('#land-filters .fc', { hasText: 'All' }).click();
-      await expect(page.getByText(`${marker} Residential Plot`)).toBeVisible();
-      await expect(page.getByText(`${marker} Agricultural Land`)).toBeVisible();
+      await expect(land.getByText(`${marker} Residential Plot`)).toBeVisible();
+      await expect(land.getByText(`${marker} Agricultural Land`)).toBeVisible();
     } finally {
       await db.destroy();
     }

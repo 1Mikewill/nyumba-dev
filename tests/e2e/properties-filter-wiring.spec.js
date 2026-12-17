@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import { test, expect } from '@playwright/test';
 import knex from 'knex';
+import { giveAgentId } from './helpers/agent-id.js';
 
 // The Properties page's quick filter bar used to only really filter by
 // county -- Apartment/Villa/Townhouse/Verified pills existed, matched real
@@ -18,6 +19,7 @@ test.describe('Properties — quick bar and advanced filters actually filter', (
     const agentReg = await request.post('/api/auth/register', {
       data: { name: `${marker} Agent`, email: agentEmail, password: 'Omari9!Falcon2', phone: '0700777444', role: 'agent', terms_accepted: true },
     }).then(r => r.json());
+    await giveAgentId(agentReg.user.id);
 
     const apartment = await request.post('/api/listings', {
       headers: { Authorization: `Bearer ${agentReg.token}` },
@@ -63,6 +65,7 @@ test.describe('Properties — quick bar and advanced filters actually filter', (
     const agentReg = await request.post('/api/auth/register', {
       data: { name: `${marker} Agent`, email: agentEmail, password: 'Omari9!Falcon2', phone: '0700777555', role: 'agent', terms_accepted: true },
     }).then(r => r.json());
+    await giveAgentId(agentReg.user.id);
 
     const offPlanVilla = await request.post('/api/listings', {
       headers: { Authorization: `Bearer ${agentReg.token}` },

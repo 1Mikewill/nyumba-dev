@@ -195,7 +195,10 @@ describe('video links on stays', () => {
 
   it('a host adds and removes videos on their own stays, up to six, and they show on the listing', async () => {
     const { host, listingId } = await hostWithStay();
-    const add = (token, url, extra = {}) => request(app).post('/api/stays/ext/host-dashboard/videos').set('Authorization', `Bearer ${token}`).send({ listing_id: listingId, url, ...extra });
+    // consent: the owner confirms it's their video and everyone in it agreed
+    // (2026-12-17); videos show publicly only on a verified listing.
+    const add = (token, url, extra = {}) => request(app).post('/api/stays/ext/host-dashboard/videos').set('Authorization', `Bearer ${token}`).send({ listing_id: listingId, url, consent: true, ...extra });
+    await db('listings').where({ id: listingId }).update({ verified: true });
     const first = await add(host.token, 'https://www.youtube.com/watch?v=abc', { caption: 'Sunset from the deck' });
     expect(first.status).toBe(201);
     expect((await add(host.token, 'https://www.youtube.com/watch?v=abc')).status).toBe(409);

@@ -16,7 +16,15 @@ async function makeServiceItem(overrides = {}) {
   const [{ id }] = await db('provider_services').insert({
     provider_id: providerId, name: 'Admin Test Boardroom', price: 2000, status: 'pending', ...overrides,
   }).returning('id');
-  return { id, owner };
+  return { id, owner, providerId };
+}
+
+// A provider's services only go live once both documents are verified.
+async function giveVerifiedDocs(providerId, userId) {
+  await db('provider_verifications').insert([
+    { provider_id: providerId, submitted_by: userId, document_type: 'id_document', slot: 'identity', filename: 'id.pdf', file_path: 'data/uploads/identity/providers/x/id.pdf', status: 'verified' },
+    { provider_id: providerId, submitted_by: userId, document_type: 'business_permit', slot: 'trade', filename: 'permit.pdf', file_path: 'data/uploads/identity/providers/x/permit.pdf', status: 'verified' },
+  ]);
 }
 
 describe('GET /api/admin/service-items', () => {
@@ -72,7 +80,8 @@ describe('PATCH /api/admin/service-items/:id/status', () => {
 
   it('approves a pending item to live', async () => {
     const admin = await makeAuthedUser({ role: 'admin' });
-    const { id } = await makeServiceItem({ status: 'pending' });
+    const { id, owner, providerId } = await makeServiceItem({ status: 'pending' });
+    await giveVerifiedDocs(providerId, owner.user.id);
 
     const res = await request(app).patch(`/api/admin/service-items/${id}/status`)
       .set('Authorization', `Bearer ${admin.token}`).send({ status: 'live' });
@@ -81,6 +90,18 @@ describe('PATCH /api/admin/service-items/:id/status', () => {
 
     const row = await db('provider_services').where({ id }).first();
     expect(row.status).toBe('live');
+  });
+
+  it('keeps an item off live while its provider lacks a verified ID and trade document', async () => {
+    const admin = await makeAuthedUser({ role: 'admin' });
+    const { id, owner, providerId } = await makeServiceItem({ status: 'pending' });
+    await db('provider_verifications').insert({ provider_id: providerId, submitted_by: owner.user.id, document_type: 'id_document', slot: 'identity', filename: 'id.pdf', file_path: 'data/uploads/identity/providers/x/id.pdf', status: 'verified' });
+
+    const res = await request(app).patch(`/api/admin/service-items/${id}/status`)
+      .set('Authorization', `Bearer ${admin.token}`).send({ status: 'live' });
+    expect(res.status).toBe(409);
+    expect(res.body.error).toMatch(/trade permit or accredited certificate/);
+    expect((await db('provider_services').where({ id }).first()).status).toBe('pending');
   });
 
   it('rejects an invalid status value', async () => {

@@ -247,6 +247,12 @@ export async function initDB() {
   // Browse Stays' mood pills (Beachfront/Safari/Mountain/City/Lakeside) used
   // to be purely decorative -- no column backed them. Derived automatically
   // from county at creation time (server/stayVibe.js), never host-picked.
+  // When an agent or host takes a listing off the public site, remember what
+  // it was (live or pending review) so relisting puts it back where it was
+  // rather than through review again (server/routes/listings.js).
+  if (await has('listings') && !await db.schema.hasColumn('listings', 'unlisted_from')) {
+    await db.schema.alterTable('listings', t => { t.string('unlisted_from'); });
+  }
   if (await has('listings') && !await db.schema.hasColumn('listings', 'stay_vibe')) {
     await db.schema.alterTable('listings', t => { t.string('stay_vibe'); });
   }
@@ -666,6 +672,22 @@ export async function initExtendedDB() {
     t.text('rejection_reason');
     t.timestamps(true, true);
   });
+  // An agent's identity document (national ID or passport), required before
+  // they can list (server/agentIdentity.js). One submission per agent; a new
+  // upload replaces the files and goes back to waiting for review. files is a
+  // JSON list of { filename, file_path, file_size, mime } stored privately
+  // under data/uploads/identity (server/identityDocs.js), never served publicly.
+  if (!await has('agent_id_documents')) await db.schema.createTable('agent_id_documents', t => {
+    t.increments('id');
+    t.integer('user_id').notNullable().unique().references('id').inTable('users').onDelete('CASCADE');
+    t.string('document_type').notNullable(); // national_id, passport
+    t.text('files').notNullable();
+    t.string('status').notNullable().defaultTo('pending'); // pending, verified, rejected
+    t.text('rejection_reason');
+    t.integer('reviewed_by');
+    t.timestamp('reviewed_at');
+    t.timestamps(true, true);
+  });
   // Existing databases predate the rejection_reason column -- add it if missing.
   if (await has('agent_licences') && !await db.schema.hasColumn('agent_licences', 'rejection_reason')) {
     await db.schema.alterTable('agent_licences', t => { t.text('rejection_reason'); });
@@ -679,6 +701,16 @@ export async function initExtendedDB() {
   if (await has('agent_licences') && !await db.schema.hasColumn('agent_licences', 'earb_checked_at')) {
     await db.schema.alterTable('agent_licences', t => { t.timestamp('earb_checked_at'); });
   }
+
+  // Featured agents (shared/featuring.js): an agent's card is featured only
+  // with a verified EARB licence, unless an admin approves it. One row here
+  // per agent an admin has approved; withdrawing deletes it.
+  if (!await has('featuring_overrides')) await db.schema.createTable('featuring_overrides', t => {
+    t.increments('id');
+    t.integer('user_id').notNullable().unique().references('id').inTable('users').onDelete('CASCADE');
+    t.integer('granted_by');
+    t.timestamps(true, true);
+  });
 
   // Listing ownership verification (title deed / lease agreement review) --
   // mirrors agent_licences's shape/vocabulary. One active submission per
@@ -782,6 +814,31 @@ export async function initExtendedDB() {
     t.timestamp('reviewed_at');
     t.timestamps(true, true);
   });
+
+  // A provider now keeps two documents, one per "slot" (shared/provider-
+  // documents.js): an ID, and a trade permit or accredited certificate. The
+  // old one-per-provider unique key gives way to one per provider per slot,
+  // existing rows are given the slot their document_type implies, and new
+  // uploads store up to 3 files (both sides of an ID) in `files`, privately
+  // (server/identityDocs.js). issuer names the institution on a certificate.
+  if (await has('provider_verifications') && !await db.schema.hasColumn('provider_verifications', 'slot')) {
+    await db.schema.alterTable('provider_verifications', t => {
+      t.string('slot');
+      t.string('issuer');
+      t.text('files');
+    });
+    await db('provider_verifications').whereNull('slot').update({
+      slot: db.raw("CASE WHEN document_type IN ('business_permit', 'certification') THEN 'trade' ELSE 'identity' END"),
+    });
+    const { rows: uniques } = await db.raw(`
+      SELECT conname FROM pg_constraint
+      WHERE conrelid = 'provider_verifications'::regclass AND contype = 'u'
+        AND conname = 'provider_verifications_provider_id_unique'`);
+    if (uniques.length) {
+      await db.schema.alterTable('provider_verifications', t => { t.dropUnique(['provider_id']); });
+    }
+    await db.schema.alterTable('provider_verifications', t => { t.unique(['provider_id', 'slot']); });
+  }
 
   // A provider's bookable catalog items -- mirrors listings.property_id's
   // relationship to properties exactly (see that ALTER's comment above): a
@@ -983,6 +1040,40 @@ export async function initExtendedDB() {
     t.string('caption', 120);
     t.timestamps(true, true);
     t.unique(['listing_id', 'url']);
+  });
+
+  // Keeping linked videos honest (owner request 2026-12-17; see
+  // server/videoTrust.js). Both kinds of video link get:
+  //   status       live | reported (a report hides it until an admin looks)
+  //                | removed (an admin upheld a report) | dead (the platform
+  //                says the video is gone)
+  //   author_name  the account the platform says posted it, from the first
+  //                successful weekly check; a later change flags the link
+  //   checked_at / check_failures  for the weekly re-check
+  for (const table of ['listing_videos', 'provider_portfolio']) {
+    if (await has(table) && !await db.schema.hasColumn(table, 'status')) {
+      await db.schema.alterTable(table, t => {
+        t.string('status', 12).notNullable().defaultTo('live');
+        t.string('author_name', 150);
+        t.timestamp('checked_at');
+        t.integer('check_failures').notNullable().defaultTo(0);
+      });
+    }
+  }
+  // A report on a linked video. kind 'listing' points at listing_videos,
+  // 'portfolio' at provider_portfolio. reporter_id is null when the weekly
+  // check raised it (the account behind the link changed).
+  if (!await has('video_reports')) await db.schema.createTable('video_reports', t => {
+    t.increments('id');
+    t.string('kind', 10).notNullable();
+    t.integer('video_id').notNullable();
+    t.integer('reporter_id').references('id').inTable('users').onDelete('SET NULL');
+    t.string('reason', 300);
+    t.string('status', 12).notNullable().defaultTo('open'); // open | upheld | dismissed
+    t.timestamp('resolved_at');
+    t.integer('resolved_by');
+    t.timestamps(true, true);
+    t.index(['kind', 'video_id']);
   });
 
   // How much a host's guests pay to book (shared/stay-pricing.js). One row per

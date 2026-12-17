@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { db } from '../../db.js';
 import { computeListSummary, logAdminAction } from './helpers.js';
 import { reportError } from '../../errors.js';
+import { providerDocsComplete } from '../../../shared/provider-documents.js';
 import { emitAdminDecision } from './realtime.js';
 
 const router = Router();
@@ -46,6 +47,14 @@ router.patch('/service-items/:id/status', async (req, res) => {
     const item = await db('provider_services').where({ id: req.params.id }).first();
     if (!item) return res.status(404).json({ error: 'Service item not found' });
     const provider = await db('service_providers').where({ id: item.provider_id }).first();
+    // A service only goes live once its provider has a verified ID and a
+    // verified trade permit or accredited certificate.
+    if (status === 'live') {
+      const docs = await db('provider_verifications').where({ provider_id: item.provider_id });
+      if (!providerDocsComplete(docs)) {
+        return res.status(409).json({ error: 'This provider needs a verified ID and a verified trade permit or accredited certificate before their services can go live. Review their documents under Service Providers first.' });
+      }
+    }
     await db('provider_services').where({ id: req.params.id }).update({ status, updated_at: new Date() });
     await logAdminAction(db, req.user.id, 'service_item.status', 'service_item', item.id, { from: item.status, to: status });
     if (item.status !== status) emitAdminDecision(provider?.user_id, 'service_item', item.id, status);

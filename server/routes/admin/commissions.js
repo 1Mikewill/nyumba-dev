@@ -5,6 +5,7 @@ import { notifyUser } from '../../notify.js';
 import { computeListSummary, logAdminAction } from './helpers.js';
 import { reportError } from '../../errors.js';
 import { emitAdminDecision } from './realtime.js';
+import { isCompanyAgent } from '../../companyAgents.js';
 
 const router = Router();
 
@@ -14,16 +15,22 @@ const router = Router();
 // self-service PATCH /api/crm/commissions/:id/paid, which required nothing
 // to actually be checked before an agent marked their own deal paid.
 const COMMISSION_STATUSES = ['pending', 'verified', 'rejected'];
+// 'tracked' is an independent agent's own record (server/companyAgents.js):
+// listable here for oversight, but never verifiable, because OMARI doesn't
+// pay that commission.
+const LISTABLE_STATUSES = [...COMMISSION_STATUSES, 'tracked'];
 
 router.get('/commissions', async (req, res) => {
   try {
-    const status = COMMISSION_STATUSES.includes(req.query.status) ? req.query.status : 'pending';
+    const status = LISTABLE_STATUSES.includes(req.query.status) ? req.query.status : 'pending';
     const { limit = 50, offset = 0 } = req.query;
     let query = db('commissions as c').join('users as u', 'c.agent_id', 'u.id').where('c.status', status);
     const total = await query.clone().count('c.id as count').first();
     const rows = await query.clone()
       .orderBy('c.created_at', 'asc').limit(Math.min(Number(limit) || 50, 100)).offset(Number(offset) || 0)
-      .select('c.*', 'u.name as agent_name', 'u.email as agent_email', 'u.phone as agent_phone');
+      .select('c.*', 'u.name as agent_name', 'u.email as agent_email', 'u.phone as agent_phone', 'u.role as agent_role');
+    // Whether this is an Agora Prasis Group agent OMARI pays commission to.
+    for (const r of rows) r.company_agent = isCompanyAgent({ role: r.agent_role, email: r.agent_email });
     const summary = await computeListSummary(db('commissions'), {
       breakdowns: [{ column: 'status', label: 'status' }],
       revenue: { column: 'commission_amount', apply: q => q.where('status', 'verified') },
@@ -51,8 +58,18 @@ router.patch('/commissions/:id/status', async (req, res) => {
     if (commission.status === 'verified') {
       return res.status(409).json({ error: 'A verified commission cannot be changed here' });
     }
+    if (commission.status === 'tracked') {
+      return res.status(409).json({ error: "This is an independent agent's own record. OMARI doesn't pay that commission." });
+    }
 
     if (status === 'verified') {
+      // Only Agora Prasis Group agents are paid commission through OMARI.
+      // Checked against the account as it is now, so an agent whose email
+      // moved off the company domain since recording the deal isn't paid.
+      const agent = await db('users').where({ id: commission.agent_id }).first('id', 'role', 'email');
+      if (!isCompanyAgent(agent)) {
+        return res.status(409).json({ error: 'Only Agora Prasis Group agents are paid commission through OMARI. Reject this one so the agent knows to collect it from their client.' });
+      }
       // sendPush is deferred out of the transaction on purpose -- see the block
       // comment in server/notify.js. Sending it inline asked the pool for a
       // second connection while this one was still held, which deadlocked the

@@ -64,7 +64,7 @@ describe('image files accepted as private documents or evidence', () => {
     const res = await request(app).post(`/api/services/market/providers/${providerId}/verification`)
       .set(auth(token))
       .field('document_type', 'id_document')
-      .attach('document', JPEG, { filename: 'provider-id.jpg', contentType: 'image/jpeg' });
+      .attach('files', JPEG, { filename: 'provider-id.jpg', contentType: 'image/jpeg' });
 
     expect(res.status).toBe(201);
     const row = await db('provider_verifications').where({ provider_id: providerId }).first();

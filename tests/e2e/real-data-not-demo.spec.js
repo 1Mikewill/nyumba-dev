@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import { test, expect } from '@playwright/test';
 import knex from 'knex';
+import { giveAgentId } from './helpers/agent-id.js';
 
 // Three real, live bugs found while investigating why the hero search's
 // live-typing dropdown was still fake (raised directly by the user): the
@@ -25,6 +26,7 @@ test.describe('Real data instead of the legacy PROPS demo list', () => {
     const agentReg = await request.post('/api/auth/register', {
       data: { name: 'Compare Agent', email: agentEmail, password: 'Omari9!Falcon2', terms_accepted: true, phone: '0700999555', role: 'agent' },
     }).then(r => r.json());
+    await giveAgentId(agentReg.user.id);
     const listingA = await request.post('/api/listings', {
       headers: { Authorization: `Bearer ${agentReg.token}` },
       data: { title: `${marker} Villa A`, type: 'buy', county: 'Nairobi', town: 'Karen', price: 30000000, bedrooms: 4, bathrooms: 3 },
@@ -90,6 +92,7 @@ test.describe('Real data instead of the legacy PROPS demo list', () => {
     const agentReg = await request.post('/api/auth/register', {
       data: { name: 'Overlay Agent', email: agentEmail, password: 'Omari9!Falcon2', terms_accepted: true, phone: '0700999777', role: 'agent' },
     }).then(r => r.json());
+    await giveAgentId(agentReg.user.id);
     const listing = await request.post('/api/listings', {
       headers: { Authorization: `Bearer ${agentReg.token}` },
       data: { title: `${marker} Garden Flat`, type: 'rent', county: 'Nairobi', town: 'Lavington', price: 95000 },
@@ -130,6 +133,7 @@ test.describe('Real data instead of the legacy PROPS demo list', () => {
     const agentReg = await request.post('/api/auth/register', {
       data: { name: 'RV Agent', email: agentEmail, password: 'Omari9!Falcon2', terms_accepted: true, phone: '0700999222', role: 'agent' },
     }).then(r => r.json());
+    await giveAgentId(agentReg.user.id);
     const listing = await request.post('/api/listings', {
       headers: { Authorization: `Bearer ${agentReg.token}` },
       data: { title: `${marker} Riverside House`, type: 'buy', county: 'Nairobi', town: 'Riverside', price: 55000000 },

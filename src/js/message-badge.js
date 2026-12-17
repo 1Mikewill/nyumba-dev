@@ -30,6 +30,14 @@ function render(count) {
   setBadge(document.getElementById('nav-messages-badge-mobile'), count);
   const dot = document.getElementById('nav-menu-msg-dot');
   if (dot) dot.hidden = !(count > 0);
+  // The Messages item in the host, agent and provider dashboards' side menus
+  // (.ldp-badge sets its own display, so hide it with style, not hidden).
+  ['hd-badge-msgs', 'agp-badge-msgs', 'pd-badge-msgs'].forEach(id => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.textContent = count > 99 ? '99+' : String(count);
+    el.style.display = count > 0 ? '' : 'none';
+  });
   const label = count > 0 ? `Messages, ${count} unread` : 'Messages';
   ['nav-messages-btn', 'nav-messages-btn-mobile'].forEach(id => {
     const btn = document.getElementById(id);
