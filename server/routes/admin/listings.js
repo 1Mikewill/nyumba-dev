@@ -8,6 +8,7 @@ import { createLeadForAgent } from '../../leads.js';
 import { computeListSummary, logAdminAction } from './helpers.js';
 import { reportError } from '../../errors.js';
 import { emitAdminDecision } from './realtime.js';
+import { STAY_VIBES, STAY_VIBE_LABEL } from '../../stayVibe.js';
 
 const router = Router();
 
@@ -228,6 +229,33 @@ router.patch('/listings/:id/status', async (req, res) => {
     }
     res.json({ message: `Listing marked ${status}` });
   } catch (err) { reportError(err, { route: 'PATCH /api/admin/listings/:id/status', userId: req.user.id }); res.status(500).json({ error: err.message }); }
+});
+
+// PATCH /api/admin/listings/:id/stay-category — move a stay to another
+// Stays category (Browse Stays pills), e.g. a town BnB that its county put
+// under Lakeside into BnBs. Body: { stay_vibe } (one of STAY_VIBES, or null
+// for no category). Stays only; recorded in the audit log, and the owner is
+// told. This is the one way to fix a live listing's category without a
+// data migration.
+router.patch('/listings/:id/stay-category', async (req, res) => {
+  try {
+    const next = req.body.stay_vibe === null || req.body.stay_vibe === '' ? null : req.body.stay_vibe;
+    if (next !== null && !STAY_VIBES.includes(next)) {
+      return res.status(400).json({ error: `stay_vibe must be one of: ${STAY_VIBES.join(', ')}, or empty for no category` });
+    }
+    const listing = await db('listings').where({ id: req.params.id }).first();
+    if (!listing) return res.status(404).json({ error: 'Listing not found' });
+    if (listing.type !== 'stay') return res.status(409).json({ error: 'Only BnB & Stay listings have a Stays category' });
+    if ((listing.stay_vibe || null) === next) return res.json({ message: 'That is already its category' });
+    await db('listings').where({ id: listing.id }).update({ stay_vibe: next, updated_at: new Date() });
+    await logAdminAction(db, req.user.id, 'listing.stay_category', 'listing', listing.id, { from: listing.stay_vibe || null, to: next });
+    const where = next ? `under ${STAY_VIBE_LABEL[next]}` : 'under All Stays only';
+    await notifyUser(db, {
+      userId: listing.agent_id, type: 'listing_status', link: 'my-dashboard',
+      text: `OMARI moved your stay "${listing.title}" on the Stays page: it now shows ${where}.`,
+    });
+    res.json({ message: `Moved to ${next ? STAY_VIBE_LABEL[next] : 'no category'}`, stay_vibe: next });
+  } catch (err) { reportError(err, { route: 'PATCH /api/admin/listings/:id/stay-category', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 // PATCH /api/admin/listings/:id/featured — toggle homepage/search "Featured"
