@@ -20,6 +20,8 @@ import avatarRoutes from './avatars.js';
 import serviceDisputesRoutes from './service-disputes.js';
 import billingRoutes from './billing.js';
 import inspectionsRoutes from './inspections.js';
+import agentIdsRoutes from './agent-ids.js';
+import videoReportsRoutes from './video-reports.js';
 import { setAdminDecisionSocketIO } from './realtime.js';
 
 // The entire admin surface used to live in one 930-line server/routes/admin.js
@@ -45,6 +47,7 @@ router.use(propertiesRoutes);
 router.use(commissionsRoutes);
 router.use(licencesRoutes);
 router.use(inspectionsRoutes);
+router.use(agentIdsRoutes);
 router.use(verificationsRoutes);
 router.use(bookingsRoutes);
 router.use(mpesaRoutes);
@@ -57,5 +60,6 @@ router.use(usersRoutes);
 router.use(avatarRoutes);
 router.use(serviceDisputesRoutes);
 router.use(billingRoutes);
+router.use(videoReportsRoutes);
 
 export default router;

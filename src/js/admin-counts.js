@@ -14,9 +14,11 @@ const BADGES = {
   'ad-listing-pending-count': ['listings'],
   'ad-property-pending-count': ['properties'],
   'ad-avatar-report-count': ['avatar_reports'],
+  'ad-video-report-count': ['video_reports'],
   'ad-licence-pending-count': ['licences'],
   'ad-verification-pending-count': ['listing_verifications'],
   'ad-inspection-pending-count': ['inspection_requests'],
+  'ad-agent-id-pending-count': ['agent_ids'],
   'ad-provider-verification-pending-count': ['provider_verifications', 'service_disputes'],
   'ad-commission-pending-count': ['commissions'],
   'ad-payout-pending-count': ['payouts'],
@@ -26,7 +28,7 @@ const BADGES = {
 // (main.css shows it only while the group is closed).
 const GROUP_TOTALS = {
   'ad-moderation-total': ['ad-listing-pending-count', 'ad-property-pending-count', 'ad-avatar-report-count',
-    'ad-licence-pending-count', 'ad-inspection-pending-count', 'ad-verification-pending-count',
+    'ad-licence-pending-count', 'ad-agent-id-pending-count', 'ad-inspection-pending-count', 'ad-verification-pending-count',
     'ad-provider-verification-pending-count'],
   'ad-finance-total': ['ad-commission-pending-count', 'ad-payout-pending-count', 'ad-paybill-pending-count'],
 };

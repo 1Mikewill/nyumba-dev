@@ -601,6 +601,70 @@ export function openCancelModal(id, label){
   OM2('m-cancel');
 }
 
+// The kind of booking each card is, so one list can hold them all.
+var BOOKING_KIND_LABEL = {stay:'BnB / Stay', rent:'Rental', buy:'Property Viewing', service:'Service'};
+var BOOKING_KIND_FILTERS = [['all','All'],['stay','BnBs & Stays'],['property','Properties'],['service','Services']];
+var _bookingKindFilter = 'all';
+
+export function bookingKindOf(row){
+  if(row.kind==='service') return 'service';
+  return row.type==='stay' ? 'stay' : 'property';
+}
+
+// Every booking the signed-in user has made, newest first: stays and BnBs,
+// rentals and property viewings (GET /api/bookings) and service bookings
+// (GET /api/services/market/bookings). Both routes return only the caller's
+// own bookings. Exported for tests.
+export function mergeUserBookings(propertyRows, serviceRows){
+  var all = (propertyRows||[]).map(function(r){ return Object.assign({}, r, {kind:'property'}); })
+    .concat((serviceRows||[]).map(function(r){ return Object.assign({}, r, {kind:'service'}); }));
+  return all.sort(function(a, b){ return new Date(b.created_at||0) - new Date(a.created_at||0); });
+}
+
+function propertyBookingCardHtml(row){
+  var pill=BOOKING_STATUS_PILL[row.status]||'spp';
+  var label=BOOKING_STATUS_LABEL[row.status]||row.status;
+  var fields=bookingFields(row);
+  return '<div class="bkc" data-booking-kind="'+bookingKindOf(row)+'">'
+    +'<div class="bkt"><div><div class="bk-kind">'+BOOKING_KIND_LABEL[row.type]+'</div><div class="bkid">'+escapeHtml(row.reference||'')+'</div></div><div class="sp '+pill+'">'+escapeHtml(label||'')+'</div></div>'
+    +'<div class="bkg">'+fields.map(function(f){return '<div><div class="bkl">'+escapeHtml(f[0])+'</div><div class="bkv">'+escapeHtml(f[1])+'</div></div>';}).join('')+'</div>'
+    +'<div class="bka">'+bookingActions(row)+'</div>'
+  +'</div>';
+}
+
+function serviceCardHtml(row){
+  var card = typeof window!=='undefined' && typeof window.serviceBookingCardHtml==='function' ? window.serviceBookingCardHtml(row) : '';
+  return '<div data-booking-kind="service"><div class="bk-kind">'+BOOKING_KIND_LABEL.service+'</div>'+card+'</div>';
+}
+
+var _lastBookings = null;
+var _serviceBookingsFailed = false;
+
+export function setBookingKindFilter(kind){
+  _bookingKindFilter = kind;
+  paintBookings();
+}
+
+function paintBookings(){
+  var list=document.getElementById('bk-list'), emp=document.getElementById('bk-emp');
+  if(!list || !_lastBookings) return;
+  var rows=_lastBookings.filter(function(r){ return _bookingKindFilter==='all' || bookingKindOf(r)===_bookingKindFilter; });
+  var chips='<div class="fb bk-filters" role="group" aria-label="Show bookings">'+BOOKING_KIND_FILTERS.map(function(f){
+    var n=f[0]==='all' ? _lastBookings.length : _lastBookings.filter(function(r){ return bookingKindOf(r)===f[0]; }).length;
+    return '<button type="button" class="fc'+(_bookingKindFilter===f[0]?' on':'')+'" aria-pressed="'+(_bookingKindFilter===f[0])+'" onclick="setBookingKindFilter(\''+f[0]+'\')">'+f[1]+' ('+n+')</button>';
+  }).join('')+'</div>';
+  var warn=_serviceBookingsFailed ? '<div class="form-error" role="alert" style="margin-bottom:14px;">Your service bookings couldn\u2019t be loaded just now. Refresh to try again.</div>' : '';
+  if(_lastBookings.length===0 && !_serviceBookingsFailed){
+    list.innerHTML='';
+    if(emp) emp.style.display='block';
+    return;
+  }
+  if(emp) emp.style.display='none';
+  list.innerHTML=chips+warn+(rows.length
+    ? rows.map(function(r){ return r.kind==='service' ? serviceCardHtml(r) : propertyBookingCardHtml(r); }).join('')
+    : '<div style="text-align:center;padding:32px;color:var(--stone);">No bookings of this kind yet.</div>');
+}
+
 export async function renderBookings(){
   var list=document.getElementById('bk-list'), emp=document.getElementById('bk-emp');
   if(!list) return;
@@ -610,33 +674,20 @@ export async function renderBookings(){
     if(emp){ emp.style.display='block'; emp.querySelector('div:nth-child(2)').textContent='Sign in to view your bookings'; }
     return;
   }
-  var rows=null;
-  try{
-    var res=await fetch('/api/bookings',{headers:{Authorization:'Bearer '+token}});
-    if(res.ok) rows=await res.json();
-  } catch(err){ console.error('Failed to load bookings:',err); }
+  var headers={Authorization:'Bearer '+token};
+  var getJson=function(url){ return fetch(url,{headers:headers}).then(function(r){ return r.ok ? r.json() : null; }).catch(function(err){ console.error('Failed to load '+url+':',err); return null; }); };
+  var results=await Promise.all([getJson('/api/bookings'), getJson('/api/services/market/bookings')]);
+  var propertyRows=results[0], serviceRows=results[1];
   // Not "no bookings yet": they couldn't be fetched.
-  if(!rows){
+  if(!propertyRows){
     if(emp) emp.style.display='none';
+    _lastBookings=null;
     showLoadError(list, 'your bookings', renderBookings);
     return;
   }
-  if(rows.length===0){
-    list.innerHTML='';
-    if(emp) emp.style.display='block';
-    return;
-  }
-  if(emp) emp.style.display='none';
-  list.innerHTML=rows.map(function(row){
-    var pill=BOOKING_STATUS_PILL[row.status]||'spp';
-    var label=BOOKING_STATUS_LABEL[row.status]||row.status;
-    var fields=bookingFields(row);
-    return '<div class="bkc">'
-      +'<div class="bkt"><div class="bkid">'+row.reference+'</div><div class="sp '+pill+'">'+label+'</div></div>'
-      +'<div class="bkg">'+fields.map(function(f){return '<div><div class="bkl">'+f[0]+'</div><div class="bkv">'+f[1]+'</div></div>';}).join('')+'</div>'
-      +'<div class="bka">'+bookingActions(row)+'</div>'
-    +'</div>';
-  }).join('');
+  _serviceBookingsFailed=!serviceRows;
+  _lastBookings=mergeUserBookings(propertyRows, serviceRows||[]);
+  paintBookings();
 }
 
 export async function confirmCancelBooking(){

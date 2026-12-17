@@ -55,7 +55,7 @@ function addPhotos(token, providerId, count = 1, buffer = JPEG) {
 }
 
 function addVideo(token, providerId, url, caption) {
-  return request(app).post(`/api/services/market/providers/${providerId}/portfolio/videos`).set('Authorization', `Bearer ${token}`).send({ url, caption });
+  return request(app).post(`/api/services/market/providers/${providerId}/portfolio/videos`).set('Authorization', `Bearer ${token}`).send({ url, caption, consent: true });
 }
 
 describe('parseVideoLink', () => {
@@ -84,7 +84,8 @@ describe('managing a portfolio', () => {
     const { providerId, owner } = await makeProvider();
     const res = await addVideo(owner.token, providerId, 'https://www.tiktok.com/@wekesa/video/7301234567890', 'Rewiring a kitchen in Kilimani');
     expect(res.status).toBe(201);
-    expect(res.body.videos).toEqual([{ id: expect.any(Number), url: 'https://www.tiktok.com/@wekesa/video/7301234567890', platform: 'tiktok', caption: 'Rewiring a kitchen in Kilimani' }]);
+    // The provider's own view carries each video's status (server/videoTrust.js).
+    expect(res.body.videos).toEqual([{ id: expect.any(Number), url: 'https://www.tiktok.com/@wekesa/video/7301234567890', platform: 'tiktok', caption: 'Rewiring a kitchen in Kilimani', status: 'live' }]);
   });
 
   it('refuses links that are not TikTok, YouTube or Instagram, duplicates, and more than the limit', async () => {

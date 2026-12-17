@@ -108,6 +108,7 @@ export function renderStaysPage() {
       <div class="fc" onclick="filterStays(this,'mountain')">⛰ Mountain</div>
       <div class="fc" onclick="filterStays(this,'city')">🏙 City</div>
       <div class="fc" onclick="filterStays(this,'lake')">🌊 Lakeside</div>
+      <div class="fc" onclick="filterStays(this,'bnb')">🛏 BnBs</div>
       <div class="fc" onclick="filterStays(this,'budget')">💚 Under 10K/night</div>
     </div>
     <div class="pg" id="g-stays"></div>

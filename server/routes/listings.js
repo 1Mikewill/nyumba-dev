@@ -8,6 +8,7 @@ import { db } from '../db.js';
 import { attachStayExtras } from '../stayExtras.js';
 import { findPublicListing } from '../publicListing.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
+import { agentListingBlock, AGENT_ID_REQUIRED_CODE } from '../agentIdentity.js';
 import { reportError } from '../errors.js';
 import { geocodePlace } from './geocode.js';
 import { deriveStayVibe, STAY_VIBES } from '../stayVibe.js';
@@ -162,6 +163,8 @@ router.post('/', requireAuth, requireRole('agent','landlord','host','admin'), as
     if (!title || !type || !county || !town || !price) {
       return res.status(400).json({ error: 'title, type, county, town, price required' });
     }
+    const idBlock = await agentListingBlock(db, req.user);
+    if (idBlock) return res.status(403).json({ error: idBlock, code: AGENT_ID_REQUIRED_CODE });
     // Stay search details from the Add a Stay form. Each is checked against
     // the exact codes the Stays page filters on, so a listing can never be
     // stored under a category, guest type or duration no filter will ever
@@ -255,6 +258,52 @@ router.post('/:id/submit', requireAuth, requireRole('landlord'), async (req, res
   } catch (err) {
     reportError(err, { route: 'POST /api/listings/:id/submit', userId: req.user.id });
     res.status(500).json({ error: 'Could not submit unit type for review' });
+  }
+});
+
+// Agents and hosts take a listing off the public site, and put it back.
+// Unlisting hides it everywhere the public looks (every public query filters
+// on status 'live') without deleting it, its photos, enquiries or bookings.
+// Relisting returns it to what it was: a listing that was live goes straight
+// back live (an owner can already edit a live listing without re-review), and
+// one still waiting for review goes back to waiting. Landlords keep their own
+// unit-type flow below, so their requests skip this route.
+const OWNER_LISTING_ACTIONS = {
+  unlist: { from: ['live', 'pending'], message: 'Listing unlisted. It no longer shows on OMARI; relist it any time.' },
+  relist: { from: ['unlisted'], message: null },
+};
+router.post('/:id/:action(unlist|relist)', requireAuth, (req, res, next) => (
+  req.user.role === 'landlord' ? next('route') : next()
+), async (req, res) => {
+  try {
+    const action = req.params.action;
+    const result = await db.transaction(async trx => {
+      const listing = await trx('listings').where({ id: req.params.id }).forUpdate().first();
+      if (!listing) return { status: 404, error: 'Listing not found' };
+      if (listing.agent_id !== req.user.id) return { status: 403, error: 'Not your listing' };
+      if (!OWNER_LISTING_ACTIONS[action].from.includes(listing.status)) {
+        return { status: 409, error: action === 'unlist'
+          ? 'Only a live listing, or one waiting for review, can be unlisted'
+          : 'Only an unlisted listing can be relisted' };
+      }
+      if (listing.property_id) {
+        const property = await trx('properties').where({ id: listing.property_id }).first();
+        if (property && property.status === 'archived') return { status: 409, error: 'This property is archived' };
+      }
+      const update = action === 'unlist'
+        ? { status: 'unlisted', unlisted_from: listing.status }
+        : { status: listing.unlisted_from === 'live' ? 'live' : 'pending', unlisted_from: null };
+      await trx('listings').where({ id: listing.id }).update({ ...update, updated_at: new Date() });
+      return { status: 200, to: update.status };
+    });
+    if (result.error) return res.status(result.status).json({ error: result.error });
+    const message = action === 'unlist' ? OWNER_LISTING_ACTIONS.unlist.message
+      : result.to === 'live' ? 'Listing relisted. It is live on OMARI again.'
+      : 'Listing relisted. It is back in the review queue.';
+    res.json({ message, status: result.to });
+  } catch (err) {
+    reportError(err, { route: 'POST /api/listings/:id/' + req.params.action, userId: req.user.id });
+    res.status(500).json({ error: 'Could not change this listing. Please try again.' });
   }
 });
 

@@ -642,7 +642,7 @@
 <!-- BOOKINGS -->
 <div id="bookings" class="page"><div class="sec">
   <div class="st" style="margin-bottom:4px;">My <span>Bookings</span></div>
-  <div class="ssub" style="margin-bottom:32px;">Manage all your reservations and enquiries</div>
+  <div class="ssub" style="margin-bottom:24px;">Your BnB and stay bookings, rentals, property viewings and service jobs, all in one place</div>
   <div id="bk-list"></div>
   <div class="wle" id="bk-emp" style="display:none;"><div class="icon">📋</div><div style="font-family:'Playfair Display',serif;font-size:21px;font-weight:600;margin-bottom:7px;">No bookings yet</div><div style="font-size:13.5px;color:var(--stone);margin-bottom:22px;">Browse Stays, Buy, or Rent listings to get started</div><button class="btn bp" onclick="SP('properties');setTgl('buy')">Browse Properties</button></div>
 </div></div>
@@ -1304,6 +1304,11 @@
      building (POST /api/properties), then one or more unit-type sub-forms,
      each its own POST /api/listings with property_id set. Opened from the
      Landlord Portal's My Properties view (openAddBuildingModal() in app.js). ═══ -->
+<!-- Agents upload an ID before their first listing (src/js/agent-id-ui.js). -->
+<div class="mo" id="m-agent-id"><div class="md" style="max-width:520px;">
+  <div class="mh"><div class="mt">Verify your identity</div><button class="mx" onclick="CM('m-agent-id')" aria-label="Close">✕</button></div>
+  <div class="mb" id="agent-id-step-body"></div>
+</div></div>
 <div class="mo" id="m-add-building"><div class="md" style="max-width:640px;">
   <div class="mh"><div class="mt" id="ab-modal-title">Add a Property</div><button class="mx" onclick="CM('m-add-building')">✕</button></div>
   <div class="mb">
@@ -1339,7 +1344,7 @@
       <div class="ab-eyebrow">Stay Search Details</div>
       <div class="ab-card">
         <div class="fr">
-          <div class="fg"><label class="fl">Stay Category</label><select class="fs" id="ab-stay-vibe" onchange="abStayVibePicked()"><option value="">No category</option><option value="beachfront">🏖 Beachfront</option><option value="safari">🦁 Safari</option><option value="mountain">⛰ Mountain</option><option value="city">🏙 City</option><option value="lake">🌊 Lakeside</option></select></div>
+          <div class="fg"><label class="fl">Stay Category</label><select class="fs" id="ab-stay-vibe" onchange="abStayVibePicked()"><option value="">No category</option><option value="beachfront">🏖 Beachfront</option><option value="safari">🦁 Safari</option><option value="mountain">⛰ Mountain</option><option value="city">🏙 City</option><option value="lake">🌊 Lakeside</option><option value="bnb">🛏 BnBs</option></select></div>
           <div class="fg"><label class="fl">Booking Duration</label><select class="fs" id="ab-stay-duration" onchange="abStayDurationChanged()"><option value="short">Short stay (1–6 nights)</option><option value="monthly">Monthly (7–30 nights)</option><option value="extended">Extended (31–90 nights)</option></select></div>
         </div>
         <div class="fg" style="margin-bottom:10px;"><label class="fl">Best Suited For</label><select class="fs" id="ab-stay-guest" onchange="abStayDetailsChanged()"><option value="">Any guest</option><option value="digital_nomad">💻 Digital Nomad</option><option value="corporate">💼 Corporate</option><option value="diaspora">✈️ Diaspora</option><option value="ngo_embassy">🌍 NGO / Embassy</option></select></div>

@@ -26,6 +26,7 @@ import { requireAuth } from '../middleware/auth.js';
 import { reportError } from '../errors.js';
 import { sniffImageType } from './avatars.js';
 import { parseVideoLinkFor, PORTFOLIO_VIDEO_HOSTS } from '../videoLinks.js';
+import { consentGiven, VIDEO_CONSENT_TEXT } from '../videoTrust.js';
 
 const router = Router();
 
@@ -48,10 +49,21 @@ export function parseVideoLink(raw) {
   return parseVideoLinkFor(PORTFOLIO_VIDEO_HOSTS, raw);
 }
 
-function shape(rows) {
+// publicView leaves out videos hidden by a report or the weekly check
+// (server/videoTrust.js); the provider's own view keeps them with their
+// status, so they can see why one isn't showing.
+function shape(rows, { publicView = false } = {}) {
   return {
     photos: rows.filter(r => r.kind === 'photo').map(r => ({ id: r.id, url: r.url, caption: r.caption || '' })),
-    videos: rows.filter(r => r.kind === 'video_link').map(r => ({ id: r.id, url: r.url, platform: r.platform, caption: r.caption || '' })),
+    // Re-checked on the way out, so a link saved before the stricter
+    // per-platform rules (server/videoLinks.js, 2026-12-17) stops showing.
+    videos: rows.filter(r => r.kind === 'video_link' && (!publicView || (r.status || 'live') === 'live'))
+      .map(r => ({ r, link: parseVideoLink(r.url) }))
+      .filter(({ link }) => link)
+      .map(({ r, link }) => ({
+        id: r.id, url: link.url, platform: link.platform, caption: r.caption || '',
+        ...(publicView ? {} : { status: r.status || 'live' }),
+      })),
   };
 }
 
@@ -105,7 +117,7 @@ router.get('/providers/:id/portfolio', async (req, res) => {
     if (!id) return res.status(404).json({ error: 'Provider not found' });
     const provider = await db('service_providers').where({ id, verified: true }).first();
     if (!provider) return res.status(404).json({ error: 'Provider not found' });
-    res.json({ provider_id: provider.id, name: provider.name, ...shape(await portfolioRows(provider.id)) });
+    res.json({ provider_id: provider.id, name: provider.name, ...shape(await portfolioRows(provider.id), { publicView: true }) });
   } catch (err) { reportError(err, { route: 'GET /api/services/market/providers/:id/portfolio' }); res.status(500).json({ error: 'Could not load this portfolio.' }); }
 });
 
@@ -160,6 +172,7 @@ router.post('/providers/:id/portfolio/videos', requireAuth, async (req, res) => 
     if (owned.error) return res.status(owned.status).json({ error: owned.error });
     const link = parseVideoLink(req.body?.url);
     if (!link) return res.status(400).json({ error: 'Paste a link to one of your videos on TikTok, YouTube or Instagram.' });
+    if (!consentGiven(req.body)) return res.status(400).json({ error: `Confirm: ${VIDEO_CONSENT_TEXT}` });
 
     const [{ count }] = await db('provider_portfolio').where({ provider_id: id, kind: 'video_link' }).count('* as count');
     if (Number(count) >= PORTFOLIO_MAX_VIDEOS) return res.status(400).json({ error: `You already have ${PORTFOLIO_MAX_VIDEOS} video links. Remove one to add another.` });
@@ -182,6 +195,11 @@ router.delete('/providers/:id/portfolio/:itemId', requireAuth, async (req, res) 
     if (owned.error) return res.status(owned.status).json({ error: owned.error });
     const item = await db('provider_portfolio').where({ id: itemId, provider_id: id }).first();
     if (!item) return res.status(404).json({ error: 'Not found' });
+    // A reported or removed video stays, so deleting and re-adding the same
+    // link can't put it back up before an admin has looked. Admins can.
+    if (item.kind === 'video_link' && (item.status === 'reported' || item.status === 'removed') && req.user.role !== 'admin') {
+      return res.status(409).json({ error: item.status === 'reported' ? 'OMARI is checking this video after a report. You can remove it once that\u2019s done.' : 'OMARI removed this video after a report, so it stays off your portfolio.' });
+    }
     await db('provider_portfolio').where({ id: item.id }).del();
     if (item.kind === 'photo') await destroyPhoto(item.public_id);
     res.json(shape(await portfolioRows(id)));

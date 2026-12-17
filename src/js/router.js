@@ -54,6 +54,14 @@ import { setCRMTab } from './agent-crm.js';
 import { handleMetaReturn } from './lead-sources-ui.js';
 import { ensureGoogleMapsLoaded } from './maps-loader.js';
 import { renderPropertyEnquiriesPage } from './pages/property-enquiries.js';
+import { refreshMessageBadge } from './message-badge.js';
+
+// A dashboard's bell and its Messages item show counts as soon as it opens,
+// not only after the next background refresh.
+function refreshDashboardCounts(){
+  if(typeof window.loadNotifications==='function') window.loadNotifications();
+  refreshMessageBadge();
+}
 
 // Called from booking-payment.js and every other leaf module via
 // window.SP(...)/navigate(...), not an ES import -- see ui-primitives.js's
@@ -140,7 +148,7 @@ function SP(id,btn){
   if(id==='agent-dashboard') {
     if(typeof window.watchOwnerDecisionUpdates==='function') window.watchOwnerDecisionUpdates();
     if(typeof renderAgentDashboardPage==='function') renderAgentDashboardPage();
-    if(typeof window.loadNotifications==='function') window.loadNotifications();
+    refreshDashboardCounts();
     // #agent-portal is a fixed full-screen overlay (see main.css) hidden
     // unless .open is present -- the .page/.act toggle alone doesn't show it.
     var agentPortal = document.getElementById('agent-portal');
@@ -193,6 +201,7 @@ function SP(id,btn){
   if(id==='host-dashboard') {
     if(typeof window.watchOwnerDecisionUpdates==='function') window.watchOwnerDecisionUpdates();
     if(typeof renderHostDashboardPage==='function') renderHostDashboardPage();
+    refreshDashboardCounts();
     if(typeof window.loadHostDashboard==='function') window.loadHostDashboard();
     if(typeof loadAndRenderHostProperties==='function') loadAndRenderHostProperties();
     if(typeof loadAndRenderHostFacilities==='function') loadAndRenderHostFacilities();
@@ -213,6 +222,7 @@ function SP(id,btn){
     // unless .open is present -- the .page/.act toggle alone doesn't show it.
     var adminPortal = document.getElementById('admin-portal');
     if (adminPortal) adminPortal.classList.add('open');
+    refreshDashboardCounts();
     document.body.classList.add('admin-mode');
     window.lockBodyScroll();
     startAdminLiveCounts();
@@ -246,6 +256,7 @@ function SP(id,btn){
     // unless .open is present -- the .page/.act toggle alone doesn't show it.
     var providerPortal = document.getElementById('provider-portal');
     if (providerPortal) providerPortal.classList.add('open');
+    refreshDashboardCounts();
     showDashboardHelp('provider');
     document.body.classList.add('provider-mode');
     window.lockBodyScroll();

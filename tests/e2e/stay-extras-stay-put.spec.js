@@ -17,7 +17,7 @@ test('a stay keeps its facilities, videos and deal after going home and back', a
   const [{ id: propertyId }] = await db('properties').insert({ title: `Havana ${stamp}`, county: 'Kilifi', town: 'Watamu', agent_id: host.user.id, status: 'live' }).returning('id');
   const [{ id: stayId }] = await db('listings').insert({
     slug: `havana-${stamp}`, title: `Havana Beach Front ${stamp}`, type: 'stay', county: 'Kilifi', town: 'Watamu',
-    price: 4500, nightly_rate: 4500, cleaning_fee: 0, property_id: propertyId, agent_id: host.user.id, status: 'live',
+    price: 4500, nightly_rate: 4500, cleaning_fee: 0, property_id: propertyId, agent_id: host.user.id, status: 'live', verified: true,
   }).returning('id');
   await db('listing_facilities').insert({ property_id: propertyId, name: 'Boat Ride', price: 2000, rate_unit: 'per_session', status: 'live' });
   await db('listing_videos').insert({ listing_id: stayId, url: 'https://www.youtube.com/watch?v=abc123', platform: 'youtube' });

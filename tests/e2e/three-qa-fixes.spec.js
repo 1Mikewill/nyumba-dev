@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import { test, expect } from '@playwright/test';
 import knex from 'knex';
+import { giveAgentId } from './helpers/agent-id.js';
 
 // Two previously-open QA findings, each fixed and verified here against the
 // real running app: a role-gate race on a hard refresh of List a Property,
@@ -15,6 +16,7 @@ test('an agent hard-navigating directly to List a Property sees the real form, n
   const reg = await request.post('/api/auth/register', {
     data: { name: 'QA Fix Agent', email, password: 'Omari9!Falcon2', terms_accepted: true, phone: '0700333222', role: 'agent' },
   }).then(r => r.json());
+  await giveAgentId(reg.user.id);
 
   await page.goto('/');
   await page.evaluate(token => localStorage.setItem('omari_token', token), reg.token);

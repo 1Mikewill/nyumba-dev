@@ -4,6 +4,7 @@ import { db } from '../db.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { reportError } from '../errors.js';
 import { nairobiDateString } from '../../shared/stay-pricing.js';
+import { whereAgentFeatured, selectAgentFeatured } from '../featuring.js';
 
 const router = Router();
 
@@ -15,7 +16,7 @@ const LUXURY_PRICE_THRESHOLD = 20000000; // KES
 // GET /api/agents
 router.get('/', async (req, res) => {
   try {
-    const { location, tier, q, limit = 20 } = req.query;
+    const { location, tier, q, featured, limit = 20 } = req.query;
     // Pro placement (shared/plans.js): agents paying for Agent Pro are
     // listed first and carry is_pro for a badge. Only real payments count --
     // during the launch free period and trials everyone has Pro features,
@@ -73,6 +74,12 @@ router.get('/', async (req, res) => {
       });
     }
     if (q) query = query.whereLike('users.name', `%${q}%`);
+    // Featured agents (shared/featuring.js): a verified, unexpired EARB
+    // licence, or an admin's approval. Every agent row says whether it is
+    // one, and ?featured=true returns only those (the home page's Featured
+    // Agents).
+    query = selectAgentFeatured(query, db);
+    if (featured === 'true') query = whereAgentFeatured(query, db);
     res.json(await query);
   } catch (err) { reportError(err, { route: 'GET /api/agents', userId: req.user?.id }); res.status(500).json({ error: err.message }); }
 });

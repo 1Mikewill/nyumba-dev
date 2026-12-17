@@ -14,6 +14,7 @@ export const STAY_CATEGORIES = [
   { value: 'mountain', label: '⛰ Mountain' },
   { value: 'city', label: '🏙 City' },
   { value: 'lake', label: '🌊 Lakeside' },
+  { value: 'bnb', label: '🛏 BnBs' },
 ];
 export const STAY_DURATIONS = [
   { value: 'short', label: 'Short stay (1–6 nights)' },

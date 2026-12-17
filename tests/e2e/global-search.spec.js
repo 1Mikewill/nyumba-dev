@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import { test, expect } from '@playwright/test';
 import knex from 'knex';
+import { giveAgentId } from './helpers/agent-id.js';
 
 // The hero search bar's Search button used to be entirely fake: doSearch()
 // routed to a page based on the Buy/Rent/Stays/Land tab and showed a toast
@@ -21,6 +22,7 @@ test.describe('Global search — real results across all four categories', () =>
     const agentReg = await request.post('/api/auth/register', {
       data: { name: `${marker} Realty Agent`, email: agentEmail, password: 'Omari9!Falcon2', terms_accepted: true, phone: '0700777111', role: 'agent' },
     }).then(r => r.json());
+    await giveAgentId(agentReg.user.id);
     // GET /api/agents, GET /api/listings and GET /api/services/market/providers
     // all gate on a real moderation column (verified / status='live' /
     // verified+available) -- a fresh registration or listing starts
@@ -74,6 +76,7 @@ test.describe('Global search — real results across all four categories', () =>
     const agentReg = await request.post('/api/auth/register', {
       data: { name: 'Price Filter Agent', email: agentEmail, password: 'Omari9!Falcon2', terms_accepted: true, phone: '0700777333', role: 'agent' },
     }).then(r => r.json());
+    await giveAgentId(agentReg.user.id);
 
     const cheap = await request.post('/api/listings', {
       headers: { Authorization: `Bearer ${agentReg.token}` },

@@ -221,6 +221,7 @@ import {
   setSvcTab, getPendingEmergencyBooking, setPendingEmergencyBooking,
   opsPageActive, renderOps,
 } from './ui-primitives.js';
+import { videoTrustNote, reportVideoButton } from './video-trust.js';
 import { escapeHtml } from './rendering.js';
 import { closeLandlordPortal, ldpNav } from './landlord.js';
 import { startStkPayment } from './booking-payment.js';
@@ -420,10 +421,12 @@ function renderPortfolioGallery(modal, data) {
     ${videos.length ? `
       <div class="pf-videos-title">Videos</div>
       <div class="pf-videos">${videos.map(v => `
-        <a class="pf-video" href="${escapeHtml(v.url)}" target="_blank" rel="noopener noreferrer nofollow">
+        <div data-video-row>
+        <a class="pf-video" href="${escapeHtml(v.url)}" target="_blank" rel="noopener noreferrer nofollow ugc">
           <span class="pf-video-play">▶</span>
           <span class="pf-video-text"><strong>Watch on ${escapeHtml(PORTFOLIO_PLATFORMS[v.platform] || 'the web')}</strong>${v.caption ? `<span>${escapeHtml(v.caption)}</span>` : ''}</span>
-        </a>`).join('')}</div>` : ''}`;
+        </a>${reportVideoButton('portfolio', v.id)}</div>`).join('')}</div>
+      <div style="font-size:11px;color:var(--stone);margin-top:6px;">${escapeHtml(videoTrustNote('provider'))}</div>` : ''}`;
 
   const main = body.querySelector('.pf-main');
   const caption = body.querySelector('.pf-caption');
@@ -831,7 +834,7 @@ export function payForServiceRequest() {
     sourceTable: 'service_bookings', sourceId: _rqBookingId, phone, amount: _rqQuotedAmount,
     description: (_rqProvider && _rqProvider.name) ? 'Service — ' + _rqProvider.name : 'Service payment',
     successMessage: 'Payment confirmed! Your service booking is paid.',
-    onSuccess: function() { if (typeof loadMyServiceBookings === 'function') loadMyServiceBookings(); },
+    onSuccess: function() { refreshMyServiceBookings(); },
   });
 }
 
@@ -1037,7 +1040,13 @@ export function renderMyServiceBookings(rows) {
       + '</div>';
     return;
   }
-  el.innerHTML = rows.map(function(b) {
+  el.innerHTML = rows.map(serviceBookingCardHtml).join('');
+}
+
+// One service booking as a card, with the actions the customer can take on it.
+// Used by the Services page's own My Bookings tab and by the main My Bookings
+// page (src/js/booking-payment.js), which lists every kind of booking.
+export function serviceBookingCardHtml(b) {
     var dt = b.scheduled_at ? new Date(b.scheduled_at) : null;
     var when = dt ? dt.toLocaleDateString('en-KE', { weekday: 'short', month: 'short', day: 'numeric' }) + ' ' + dt.toLocaleTimeString('en-KE', { hour: '2-digit', minute: '2-digit' }) : 'Unscheduled';
     var isOpen = !b.service_item_id;
@@ -1074,7 +1083,13 @@ export function renderMyServiceBookings(rows) {
         + (canReview ? '<button class="btn bg" style="font-size:11.5px;" onclick="reviewSvcBooking(' + b.id + ')">Leave a Review</button>' : '')
       + '</div>' : '')
     + '</div>';
-  }).join('');
+}
+
+// After an action on a service booking, refresh whichever My Bookings list
+// the customer is looking at: the Services tab, the main page, or both.
+export function refreshMyServiceBookings() {
+  loadMyServiceBookings();
+  if (typeof window !== 'undefined' && typeof window.renderBookings === 'function' && document.getElementById('bk-list')) window.renderBookings();
 }
 
 export function paySvcBooking(id, quotedAmount, category) {
@@ -1083,7 +1098,7 @@ export function paySvcBooking(id, quotedAmount, category) {
   startStkPayment({
     sourceTable: 'service_bookings', sourceId: id, phone: phone.trim(), amount: quotedAmount,
     description: 'Service — ' + category, successMessage: 'Payment confirmed! Your service booking is paid.',
-    onSuccess: loadMyServiceBookings,
+    onSuccess: refreshMyServiceBookings,
   });
 }
 
@@ -1098,7 +1113,7 @@ export function paySvcDeposit(id, depositAmount, category) {
   startStkPayment({
     sourceTable: 'service_bookings', sourceId: id, phone: phone.trim(), amount: depositAmount,
     description: 'Deposit — ' + category, successMessage: 'Deposit paid! The provider can now see the job and send a quote.',
-    onSuccess: loadMyServiceBookings,
+    onSuccess: refreshMyServiceBookings,
   });
 }
 
@@ -1112,7 +1127,7 @@ export async function approveSvcQuote(id, remaining, deposit) {
     var data = await res.json();
     if (!res.ok) { T(data.error || 'Unable to approve quote'); return; }
     T('Quote approved');
-    loadMyServiceBookings();
+    refreshMyServiceBookings();
   } catch (err) { console.error(err); T('Unable to reach the server — check your connection'); }
 }
 
@@ -1125,7 +1140,7 @@ export async function markSvcDone(id) {
     var data = await res.json();
     if (!res.ok) { T(data.error || 'Unable to confirm'); return; }
     T(data.completed ? 'Job completed!' : "Marked done — waiting on the provider's confirmation");
-    loadMyServiceBookings();
+    refreshMyServiceBookings();
   } catch (err) { console.error(err); T('Unable to reach the server — check your connection'); }
 }
 
@@ -1150,7 +1165,7 @@ async function submitSvcRefundRequest(id, reason, files) {
     var data = await res.json();
     if (!res.ok) { T(data.error || 'Unable to submit refund request'); return; }
     T('Refund request submitted for admin review');
-    loadMyServiceBookings();
+    refreshMyServiceBookings();
   } catch (err) { console.error(err); T('Unable to reach the server — check your connection'); }
 }
 
@@ -1164,7 +1179,7 @@ export async function cancelSvcBooking(id) {
     var data = await res.json();
     if (!res.ok) { T(data.error || 'Unable to cancel'); return; }
     T('Booking cancelled');
-    loadMyServiceBookings();
+    refreshMyServiceBookings();
   } catch (err) { console.error(err); T('Unable to reach the server — check your connection'); }
 }
 
@@ -1180,7 +1195,7 @@ export async function reviewSvcBooking(id) {
     var data = await res.json();
     if (!res.ok) { T(data.error || 'Unable to submit review'); return; }
     T('Review submitted! Thank you ⭐');
-    loadMyServiceBookings();
+    refreshMyServiceBookings();
   } catch (err) { console.error(err); T('Unable to reach the server — check your connection'); }
 }
 

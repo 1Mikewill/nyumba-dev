@@ -18,6 +18,8 @@
 // this page reuses those exact ids rather than duplicating that fetch.
 
 import { escapeHtml, avatarHtml } from '../rendering.js';
+import { portalInboxViewHtml, openPortalInbox } from '../portal-inbox.js';
+import { VIDEO_CONSENT_TEXT, videoStatusText } from '../video-trust.js';
 import { canShareFiles, preparePhotoFiles, sharePhotoSources, sharePhotosNative } from '../share-photos.js';
 import { pricingListingOptions } from '../listing-pickers.js';
 import { T, navigate, unlockBodyScroll, closePortalSidebar, loadNotifications, renderNotifList, showLoadError, balanceLoadFailed } from '../ui-primitives.js';
@@ -72,6 +74,11 @@ export function renderHostDashboardPage() {
             <div class="ldp-nav-group-items">
               <div class="ldp-nav-item ldp-active" onclick="hdNav(this,'hd-dashboard')">
                 <span class="ldp-nav-icon">⊞</span> Dashboard
+              </div>
+              <!-- In the group that's always open, so the unread count shows. -->
+              <div class="ldp-nav-item" id="hd-nav-messages" onclick="hdNav(this,'hd-messages')">
+                <span class="ldp-nav-icon">💬</span> Messages
+                <span class="ldp-badge" id="hd-badge-msgs" style="display:none;"></span>
               </div>
             </div>
           </div>
@@ -229,6 +236,8 @@ export function renderHostDashboardPage() {
           </div>
 
           <!-- ── VIEW: FACILITIES ── -->
+          ${portalInboxViewHtml('hd-messages', 'hd-msg-mount', 'Conversations with guests about your stays.')}
+
           <div class="ldp-view" id="hd-facilities">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;flex-wrap:wrap;gap:10px;">
               <div style="font-family:'Playfair Display',serif;font-size:19px;font-weight:700;color:var(--dark);">Facilities</div>
@@ -271,7 +280,9 @@ export function renderHostDashboardPage() {
                   <input class="fi" id="hd-video-url" placeholder="https://www.youtube.com/watch?v=…">
                   <label class="fl" for="hd-video-caption">Caption (optional)</label>
                   <input class="fi" id="hd-video-caption" maxlength="120" placeholder="e.g. Sunset from the balcony">
+                  <label style="display:flex;gap:8px;align-items:flex-start;font-size:12.5px;margin:4px 0 10px;"><input type="checkbox" id="hd-video-consent" style="margin-top:2px;"> <span>${VIDEO_CONSENT_TEXT}</span></label>
                   <button class="btn bp" style="width:100%;justify-content:center;" id="hd-video-add" onclick="hdAddVideo()">Add video</button>
+                  <div class="hd-card-sub" style="margin:8px 0 0;">Videos show on a stay once its ownership is verified. Guests can report a video, which hides it until OMARI checks it.</div>
                 </div>
                 <div id="hd-videos-list" class="hd-promo-list"></div>
               </div>
@@ -426,11 +437,13 @@ function hdNav(navEl, viewId) {
   if (viewId === 'hd-payments') loadAndRenderHostPayments();
   if (viewId === 'hd-pricing') loadAndRenderHostInspections();
   if (viewId === 'hd-promote') loadAndRenderHostPromote();
+  if (viewId === 'hd-messages') openPortalInbox('hd-msg-mount');
 
   const titles = {
     'hd-dashboard': ['Host Dashboard', hdDashboardSubtitle()],
     'hd-sharing': ['Listings & Sharing', 'Activate a room type for stay bookings and share its direct link.'],
     'hd-bookings': ['Bookings', 'Every booking request across your room types, newest first.'],
+    'hd-messages': ['Messages', 'Conversations with guests about your stays.'],
     'hd-facilities': ['Facilities', 'Bookable extras guests can add to their stay.'],
     'hd-payments': ['Payments & Deposits', 'Choose how guests pay to book, and withdraw what you have earned.'],
     'hd-promote': ['Deals & Videos', 'Run seasonal deals and show guests videos of your stays.'],
@@ -799,8 +812,9 @@ function hdRenderVideos(videos) {
     + '<div style="flex:1;min-width:0;">'
       + '<div class="hd-promo-title">▶ ' + escapeHtml(videoPlatformLabel(v.platform)) + (v.caption ? ' · ' + escapeHtml(v.caption) : '') + '</div>'
       + '<div class="hd-promo-sub">' + escapeHtml(v.listing_title) + '</div>'
+      + (videoStatusText(v.status, { verified: v.listing_verified === true }) ? '<div class="hd-promo-sub" style="color:#C8A84B;font-weight:600;">' + escapeHtml(videoStatusText(v.status, { verified: v.listing_verified === true })) + '</div>' : '')
     + '</div>'
-    + '<button type="button" class="ldp-card-act" onclick="hdDeleteVideo(' + Number(v.id) + ')">Remove</button>'
+    + (v.status === 'reported' || v.status === 'removed' ? '' : '<button type="button" class="ldp-card-act" onclick="hdDeleteVideo(' + Number(v.id) + ')">Remove</button>')
   + '</div>').join('');
 }
 
@@ -880,13 +894,16 @@ export async function hdAddVideo() {
     listing_id: document.getElementById('hd-video-listing')?.value || null,
     url: document.getElementById('hd-video-url')?.value || '',
     caption: document.getElementById('hd-video-caption')?.value || '',
+    consent: document.getElementById('hd-video-consent')?.checked === true,
   };
+  if (!body.consent) { T('Tick the box to confirm this is your own video and everyone in it agreed to be shown'); return; }
   try {
     const res = await fetch('/api/stays/ext/host-dashboard/videos', { method: 'POST', headers: hdAuthHeaders(), body: JSON.stringify(body) });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) { T(data.error || 'Unable to add the video'); return; }
     T('Video added to your listing');
     ['hd-video-url', 'hd-video-caption'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
+    const consent = document.getElementById('hd-video-consent'); if (consent) consent.checked = false;
     loadAndRenderHostPromote();
   } catch (err) {
     console.error('Failed to add video:', err);

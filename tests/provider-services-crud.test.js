@@ -123,6 +123,11 @@ describe('PUT /api/services/market/providers/:id/items/:itemId -- ownership', ()
     const admin = await makeAuthedUser({ role: 'admin' });
     const providerId = await makeProvider(owner.user.id);
     const [{ id: itemId }] = await db('provider_services').insert({ provider_id: providerId, name: 'Boardroom', price: 2000 }).returning('id');
+    // Going live needs a verified ID and trade document (shared/provider-documents.js).
+    await db('provider_verifications').insert([
+      { provider_id: providerId, submitted_by: owner.user.id, document_type: 'id_document', slot: 'identity', filename: 'id.pdf', file_path: 'data/uploads/identity/providers/x/id.pdf', status: 'verified' },
+      { provider_id: providerId, submitted_by: owner.user.id, document_type: 'business_permit', slot: 'trade', filename: 'p.pdf', file_path: 'data/uploads/identity/providers/x/p.pdf', status: 'verified' },
+    ]);
 
     const res = await request(app).put(`/api/services/market/providers/${providerId}/items/${itemId}`)
       .set('Authorization', `Bearer ${admin.token}`).send({ status: 'live' });

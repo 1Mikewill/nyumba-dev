@@ -132,7 +132,10 @@ import {
   setAvatarVerifiedRing, loadNotifications, renderNotifList,
   showLoadError, balanceLoadFailed,
 } from './ui-primitives.js';
+import { openPortalInbox } from './portal-inbox.js';
 import { escapeHtml } from './rendering.js';
+import { agentFeaturingLine } from '../../shared/featuring.js';
+import { commissionStatusLabel, commissionModeNote } from './commission-wording.js';
 import { viewingListingLabel, viewingListingOptions } from './listing-pickers.js';
 import { ldpTenantInitials } from './landlord.js';
 import { downloadCsv } from './download.js';
@@ -174,6 +177,10 @@ let CRM_LOADED = false;
 // WI-47: the server's own stats object, not a client-computed estimate --
 // same reasoning as the ledger balance tiles elsewhere in this app.
 let CRM_COMMISSION_STATS = { earned_this_month: 0, pending_total: 0 };
+// Agora Prasis Group agents are paid commission through OMARI: their deals
+// wait as expected income until an admin verifies them, then they withdraw.
+// Everyone else's deals are their own records (server/companyAgents.js).
+let CRM_COMPANY_AGENT = false;
 
 async function loadCRMData(force) {
   if (CRM_LOADED && !force) return;
@@ -189,6 +196,7 @@ async function loadCRMData(force) {
     const commData = commRes.ok ? await commRes.json() : { commissions: [] };
     CRM_COMMISSIONS = commData.commissions || [];
     CRM_COMMISSION_STATS = commData.stats || CRM_COMMISSION_STATS;
+    CRM_COMPANY_AGENT = commData.company_agent === true;
     CRM_LISTINGS = listingsRes.ok ? await listingsRes.json() : [];
     // Feeds openShareModal()/shareTo*() -- they all read a real listing from
     // REAL_PROPERTIES_CACHE by id. Without this, sharing one of the agent's
@@ -212,10 +220,12 @@ export async function setCRMTab(tab, navEl) {
     navEl.classList.add('ldp-active');
     const grp = navEl.closest('.ldp-nav-group'); if (grp) grp.classList.remove('collapsed');
   }
-  ['pipeline','leads','viewings','requests','sources','commission','earb','performance','market','listings','plan'].forEach(p => {
+  ['pipeline','leads','viewings','requests','sources','messages','commission','earb','performance','market','listings','plan'].forEach(p => {
     const el = document.getElementById('crm-panel-' + p);
     if (el) el.style.display = p === tab ? '' : 'none';
   });
+  // Messages doesn't need the CRM's data, so it opens straight away.
+  if (tab === 'messages') openPortalInbox('agp-msg-mount');
   // force:true -- every real tab switch should reflect current data (a newly
   // recorded commission, a lead added from another device), not whatever was
   // cached the first time this session's dashboard loaded (same fix as the
@@ -230,7 +240,7 @@ export async function setCRMTab(tab, navEl) {
   if (tab === 'sources')     loadLeadSources();
   if (tab === 'commission')  { renderCommissions(); commLoadBalance(); }
   if (tab === 'performance') renderPerformance();
-  if (tab === 'earb')        loadEARBStatus();
+  if (tab === 'earb')        { loadEARBStatus(); if (typeof window.loadAgentIdCard === 'function') window.loadAgentIdCard(); }
   if (tab === 'listings')    renderMyListings();
   loadAgentPlan();
 }
@@ -260,7 +270,34 @@ var LISTING_STATUS_STYLE = {
   pending:  { bg: '#FFF3CD', color: '#7A5B00', label: 'Pending Review' },
   live:     { bg: '#E3F5EE', color: '#1D7A5F', label: 'Live' },
   rejected: { bg: '#FBE3E3', color: '#A32020', label: 'Rejected' },
+  unlisted: { bg: 'var(--sur2)', color: 'var(--stone)', label: 'Unlisted' },
 };
+
+// Unlist hides a listing from the public site without deleting it; Relist
+// puts it back (live again if it was live, else back to review).
+function listingVisibilityButton(row) {
+  if (row.status === 'live' || row.status === 'pending') {
+    return '<button class="btn bg" type="button" style="font-size:11px;padding:6px 10px;flex-shrink:0;" onclick="agpChangeListingVisibility(' + row.id + ',\'unlist\')">Unlist</button>';
+  }
+  if (row.status === 'unlisted') {
+    return '<button class="btn bp" type="button" style="font-size:11px;padding:6px 10px;flex-shrink:0;" onclick="agpChangeListingVisibility(' + row.id + ',\'relist\')">Relist</button>';
+  }
+  return '';
+}
+
+export async function agpChangeListingVisibility(id, action) {
+  if (action === 'unlist' && !confirm('Unlist this listing? It will stop showing on OMARI straight away. Its photos, enquiries and bookings stay, and you can relist it any time.')) return;
+  try {
+    const res = await fetch('/api/listings/' + id + '/' + action, { method: 'POST', headers: crmAuthHeaders() });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) { T(data.error || 'Could not change this listing. Please try again.'); return; }
+    T(data.message);
+    refreshAgentListings();
+  } catch (err) {
+    T('Could not reach OMARI. Check your connection and try again.');
+  }
+}
+window.agpChangeListingVisibility = agpChangeListingVisibility;
 
 function renderMyListings() {
   var list = document.getElementById('agp-listings-list');
@@ -276,14 +313,15 @@ function renderMyListings() {
       ? ' · Ownership verified'
       : row.verification_tier === 'rejected' ? ' · Ownership verification rejected' : '';
     var cover = row.cover_photo ? '<img src="' + row.cover_photo + '" style="width:64px;height:52px;object-fit:cover;border-radius:8px;flex-shrink:0;">' : '<div style="width:64px;height:52px;border-radius:8px;background:var(--sur2);display:flex;align-items:center;justify-content:center;font-size:20px;flex-shrink:0;">🏠</div>';
-    return '<div style="display:flex;align-items:center;gap:14px;background:var(--sur);border:1px solid var(--bdr);border-radius:12px;padding:12px 14px;margin-bottom:10px;">'
+    return '<div style="display:flex;flex-wrap:wrap;align-items:center;gap:14px;background:var(--sur);border:1px solid var(--bdr);border-radius:12px;padding:12px 14px;margin-bottom:10px;">'
       + cover
       + '<div style="flex:1;min-width:0;">'
         + '<div style="font-size:13.5px;font-weight:700;color:var(--dark);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + escapeHtml(row.title) + '</div>'
         + '<div style="font-size:12px;color:var(--stone);margin-top:2px;">' + escapeHtml(row.town || row.area || '') + (row.county ? ', ' + escapeHtml(row.county) : '') + ' · ' + priceLabel + escapeHtml(verificationLabel) + '</div>'
       + '</div>'
       + '<div style="font-size:11px;font-weight:700;padding:4px 10px;border-radius:20px;background:' + st.bg + ';color:' + st.color + ';white-space:nowrap;">' + st.label + '</div>'
-      + '<button class="btn bg" style="font-size:11px;padding:6px 10px;flex-shrink:0;" onclick="openShareModal(' + row.id + ')" title="Share this listing">📢 Share</button>'
+      + (row.status === 'unlisted' ? '' : '<button class="btn bg" style="font-size:11px;padding:6px 10px;flex-shrink:0;" onclick="openShareModal(' + row.id + ')" title="Share this listing">📢 Share</button>')
+      + listingVisibilityButton(row)
     + '</div>';
   }).join('');
 }
@@ -765,9 +803,18 @@ export function calcCommissionPreview() {
 }
 
 export function renderCommissions() {
+  const note = document.getElementById('comm-mode-note');
+  if (note) { note.textContent = commissionModeNote(CRM_COMPANY_AGENT); note.style.display = ''; }
+  const wd = document.getElementById('comm-withdraw-btn');
+  if (wd) wd.style.display = CRM_COMPANY_AGENT ? '' : 'none';
+  const pl = document.getElementById('comm-pending-label');
+  if (pl) pl.textContent = CRM_COMPANY_AGENT ? 'Expected income' : 'Tracked deals';
+
   // Stats
   const paid    = CRM_COMMISSIONS.filter(c => c.status === 'verified');
-  const pending = CRM_COMMISSIONS.filter(c => c.status === 'pending');
+  // "Pending" is a company agent's expected income, or an independent
+  // agent's tracked deals (plus any from before tracking existed).
+  const pending = CRM_COMMISSIONS.filter(c => c.status === 'pending' || c.status === 'tracked');
   const now     = new Date();
   const thisMonthPaid = paid.filter(c => {
     const d = new Date(c.paid_date || '');
@@ -790,7 +837,7 @@ export function renderCommissions() {
   const el = document.getElementById('commissions-list');
   if (!el) return;
   el.innerHTML = CRM_COMMISSIONS.map(c => {
-    const statusColor = { verified: '#2A9D8F', pending: '#C8A84B', rejected: '#E63946' };
+    const statusColor = { verified: '#2A9D8F', pending: '#C8A84B', tracked: 'var(--stone)', rejected: '#E63946' };
     return `
     <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:12px;padding:14px;margin-bottom:10px;">
       <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:8px;">
@@ -801,7 +848,7 @@ export function renderCommissions() {
         </div>
         <div style="text-align:right;">
           <div style="font-size:15px;font-weight:700;font-family:'Playfair Display',serif;color:var(--dark);">KES ${Number(c.commission_amount).toLocaleString()}</div>
-          <span style="font-size:11px;color:${statusColor[c.status]};font-weight:600;text-transform:uppercase;">${c.status === 'pending' ? 'Awaiting admin verification' : c.status}</span>
+          <span style="font-size:11px;color:${statusColor[c.status]};font-weight:600;text-transform:uppercase;">${escapeHtml(commissionStatusLabel(c.status, CRM_COMPANY_AGENT))}</span>
         </div>
       </div>
     </div>`;
@@ -821,9 +868,9 @@ export async function recordCommission() {
     });
     const data = await res.json();
     if (!res.ok) { T(data.error || 'Failed to record commission'); return; }
-    CRM_COMMISSIONS.unshift({ id: data.id, deal_type: type, property_price: price, commission_rate: rate, commission_amount: data.commission_amount, status: 'pending', expected_date });
+    CRM_COMMISSIONS.unshift({ id: data.id, deal_type: type, property_price: price, commission_rate: rate, commission_amount: data.commission_amount, status: data.status || 'pending', expected_date });
     renderCommissions();
-    T('Commission deal recorded ✓');
+    T(data.message ? data.message + ' ✓' : 'Commission deal recorded ✓');
   } catch (err) { console.error(err); T('Unable to record commission — check your connection'); }
 }
 
@@ -887,7 +934,7 @@ export function renderPerformance() {
   // WI-47: Balance Overview card's Outstanding/Monthly Revenue -- the
   // server's own stats.pending_total/earned_this_month (crm.js), already
   // computed, just never painted anywhere before this.
-  set('comm-balance-outstanding', 'KES ' + Number(CRM_COMMISSION_STATS.pending_total || 0).toLocaleString());
+  set('comm-balance-outstanding', 'KES ' + (Number(CRM_COMMISSION_STATS.pending_total || 0) + Number(CRM_COMMISSION_STATS.tracked_total || 0)).toLocaleString());
   set('comm-balance-monthly', 'KES ' + Number(CRM_COMMISSION_STATS.earned_this_month || 0).toLocaleString());
 
   // Lead sources bar chart
@@ -980,6 +1027,12 @@ function renderEARBStatus(licence) {
       <div style="font-size:24px;">${s.icon}</div>
       <div><div style="font-size:13px;font-weight:600;color:${s.color};">${s.label}</div>
       <div style="font-size:12px;color:var(--stone);">${s.sub(licence)}</div></div></div>`;
+    // A verified EARB licence makes the agent a featured agent, unless
+    // OMARI admin approves it (shared/featuring.js): say which applies.
+    if (licence.featuring) {
+      const ok = licence.featuring.featured_agent;
+      el.innerHTML += `<div id="earb-featuring-line" style="margin-top:8px;font-size:12px;color:${ok ? '#1E6B3E' : 'var(--stone)'};">${escapeHtml(agentFeaturingLine({ earbVerified: licence.featuring.earb_verified, agentOverride: licence.featuring.approved_by_admin }))}</div>`;
+    }
   }
   const numEl = document.getElementById('earb-number');
   const issueEl = document.getElementById('earb-issue');

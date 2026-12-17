@@ -26,7 +26,12 @@ export const COUNTY_VIBE = {
 // Every code the Browse Stays filter bar has a pill for -- the only values a
 // host may pick on the Add a Stay form (POST /api/listings validates against
 // this list).
-export const STAY_VIBES = ['beachfront', 'safari', 'mountain', 'city', 'lake'];
+// 'bnb' is for town BnBs and guesthouses: a host or an admin picks it; no
+// county derives it.
+export const STAY_VIBES = ['beachfront', 'safari', 'mountain', 'city', 'lake', 'bnb'];
+export const STAY_VIBE_LABEL = {
+  beachfront: 'Beachfront', safari: 'Safari', mountain: 'Mountain', city: 'City', lake: 'Lakeside', bnb: 'BnBs',
+};
 
 // No fallback to 'city' for an unmatched county -- a stay in, say, Garissa or
 // Kitui just has no vibe tag (still shows under "All Stays"), rather than

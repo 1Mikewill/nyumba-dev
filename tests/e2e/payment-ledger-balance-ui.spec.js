@@ -15,10 +15,16 @@ test.describe('real ledger balance blocks render on every dashboard that earns m
   test('Agent CRM Commission tab shows a real balance and a working Withdraw round-trip', async ({ page, request }) => {
     test.setTimeout(60000);
     const db = knex({ client: 'pg', connection: process.env.DATABASE_URL });
-    const email = `ledger_ui_agent_${Date.now()}@example.com`;
+    // Withdraw is only offered to Agora Prasis Group agents, whom OMARI pays
+    // (server/companyAgents.js); other agents collect from their clients.
+    // Signing up checks the email domain's mail servers live, so the agent
+    // signs up with the usual test address and is moved onto the company
+    // domain directly.
+    const stamp = Date.now();
     const reg = await request.post('/api/auth/register', {
-      data: { name: 'Ledger UI Agent', email, password: 'Omari9!Falcon2', terms_accepted: true, phone: '0700111222', role: 'agent' },
+      data: { name: 'Ledger UI Agent', email: `ledger_ui_agent_${stamp}@example.com`, password: 'Omari9!Falcon2', terms_accepted: true, phone: '0700111222', role: 'agent' },
     }).then(r => r.json());
+    await db('users').where({ id: reg.user.id }).update({ email: `ledger_ui_agent_${stamp}@agoraprasisgroup.com` });
 
     await page.goto('/');
     await page.evaluate(token => localStorage.setItem('omari_token', token), reg.token);
@@ -38,7 +44,18 @@ test.describe('real ledger balance blocks render on every dashboard that earns m
     await page.waitForTimeout(500);
     await expect(page.locator('#comm-balance-available')).toBeVisible();
 
-    await db('users').where({ id: reg.user.id }).delete();
+    // An ordinary agent sees no Withdraw button.
+    const other = await request.post('/api/auth/register', {
+      data: { name: 'Ledger UI Outside Agent', email: `ledger_ui_outside_${Date.now()}@example.com`, password: 'Omari9!Falcon2', terms_accepted: true, phone: '0700111223', role: 'agent' },
+    }).then(r => r.json());
+    await page.evaluate(token => localStorage.setItem('omari_token', token), other.token);
+    await page.goto('/agent-dashboard');
+    await page.waitForTimeout(800);
+    await page.evaluate(() => window.setCRMTab('commission'));
+    await expect(page.locator('#comm-balance-available')).toHaveText('KES 0');
+    await expect(page.locator('button[onclick="commWithdraw()"]')).toBeHidden();
+
+    await db('users').whereIn('id', [reg.user.id, other.user.id]).delete();
     await db.destroy();
   });
 

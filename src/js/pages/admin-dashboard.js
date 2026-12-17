@@ -16,19 +16,23 @@
 
 import { navigate, unlockBodyScroll, closePortalSidebar } from '../ui-primitives.js';
 import { loadAdminAvatarReports } from '../admin-avatars.js';
+import { loadAdminVideoReports } from '../admin-video-reports.js';
 import { startAdminCounts } from '../admin-counts.js';
 import { avatarHtml } from '../rendering.js';
+import { portalBellHtml } from '../portal-inbox.js';
 import { statCard, fmtKES, renderTrendChart, renderListingsByCountyChart, adminChartTooltipShow, adminChartTooltipTouch, adminChartTooltipHide, adminTrendCrosshair, adAuthHeaders } from '../admin-ui.js';
 
-import { loadAdminListings, adminListingsPage, adminSetListingFeatured, adminSetListingStatus, adminSetTab } from '../admin-listings.js';
+import { loadAdminListings, adminListingsPage, adminSetListingFeatured, adminSetListingStatus, adminSetTab, adminSetStayCategory } from '../admin-listings.js';
 import { loadAdminProperties, adminPropertiesPage, adminSetPropertyStatus, adminSetPropertyTab } from '../admin-properties.js';
+import { adminSetFeaturingApproval } from '../admin-listings.js';
 import { loadAdminLicences, adminLicencesPage, adminSetLicenceStatus, adminRejectLicence, adminSetLicenceTab, adminMarkEarbChecked } from '../admin-licences.js';
 import { loadAdminInspections, adminInspectionsPage, adminSetInspectionStatus, adminBookInspection, adminDeclineInspection, adminSetInspectionTab } from '../admin-inspections.js';
+import { loadAdminAgentIds, adminAgentIdsPage, adminSetAgentIdStatus, adminRejectAgentId, adminViewAgentIdFile, adminSetAgentIdTab } from '../admin-agent-ids.js';
 import { loadAdminVerifications, adminVerificationsPage, adminSetVerificationStatus, adminRejectVerification, adminSetVerificationTab, adminDownloadVerificationFile } from '../admin-verifications.js';
 import { loadAdminCommissions, adminCommissionsPage, adminSetCommissionStatus, adminRejectCommission, adminSetCommissionTab } from '../admin-commissions.js';
 import { loadAdminPayouts, adminPayoutsPage, adminApprovePayout, adminRejectPayout, adminSetPayoutTab } from '../admin-payouts.js';
 import { loadAdminLedgerAccounts, adminRunLedgerReconcile } from '../admin-ledger.js';
-import { loadAdminProviders, adminProvidersSearch, adminProvidersFilterVerified, adminProvidersPage, adminToggleProviderVerified, loadAdminProviderVerifications, adminProviderVerificationsPage, adminSetProviderVerificationStatus, adminRejectProviderVerification, adminSetProviderVerificationTab, adminDownloadProviderVerificationFile } from '../admin-providers.js';
+import { loadAdminProviders, adminProvidersSearch, adminProvidersFilterVerified, adminProvidersPage, adminToggleProviderVerified, loadAdminProviderVerifications, adminProviderVerificationsPage, adminSetProviderVerificationStatus, adminRejectProviderVerification, adminSetProviderVerificationTab, adminDownloadProviderVerificationFile, adminOpenProviderVerificationFile } from '../admin-providers.js';
 import { loadAdminServiceDisputes, adminServiceDisputesPage, adminSetServiceDisputeStatus, adminRejectServiceDispute, adminSetServiceDisputeTab, adminDownloadServiceDisputeEvidence } from '../admin-service-disputes.js';
 import { loadAdminBookings, adminBookingsSearch, adminBookingsFilterStatus, adminBookingsFilterPayment, adminBookingsPage } from '../admin-bookings.js';
 import { loadAdminMpesa, adminMpesaSearch, adminMpesaFilterStatus, adminMpesaPage } from '../admin-mpesa.js';
@@ -128,7 +132,9 @@ function adminSetSection(section, el) {
     properties: ['Buildings', 'Review building details separately from their individual unit listings.'],
     licences: ['Agent Licences', 'Verify EARB credentials before an agent earns a Verified badge.'],
     inspections: ['Inspection Requests', 'Hosts asking OMARI to inspect one of their stays.'],
+    'agent-ids': ['Agent IDs', 'Agents’ ID documents, checked before their listings are trusted.'],
     avatars: ['Profile Photos', 'Photos reported by users. Remove a photo that breaks the rules, or dismiss unfounded reports.'],
+    videos: ['Videos', 'Linked videos hidden by a report or by the weekly check. Restore a video that\u2019s fine, or remove it for good.'],
     verifications: ['Listing Verifications', 'Review ownership documents and fraud/plausibility signals.'],
     providers: ['Service Providers', 'Verify service providers before they appear in the public marketplace.'],
     bookings: ['Bookings', 'Every property and stay booking made on the platform.'],
@@ -150,6 +156,7 @@ function adminSetSection(section, el) {
   var ca = document.getElementById('ad-content-area');
   if (ca) ca.scrollTop = 0;
   if (section === 'avatars') loadAdminAvatarReports();
+  if (section === 'videos') loadAdminVideoReports();
 
   const providersEl = document.getElementById('ad-section-providers');
   const bookingsEl = document.getElementById('ad-section-bookings');
@@ -172,6 +179,7 @@ function adminSetSection(section, el) {
   if (section === 'paybill') loadAdminPaybill();
   if (section === 'billing') loadAdminBilling();
   if (section === 'inspections') loadAdminInspections(); // keeps its waiting-count badge current
+  if (section === 'agent-ids') loadAdminAgentIds(); // same
 }
 
 // Referenced from onclick="" attributes in the template below, which run in
@@ -186,8 +194,10 @@ window.adminListingsPage = adminListingsPage;
 window.adminPropertiesPage = adminPropertiesPage;
 window.adminSetPropertyStatus = adminSetPropertyStatus;
 window.adminSetPropertyTab = adminSetPropertyTab;
+window.adminSetFeaturingApproval = adminSetFeaturingApproval;
 window.adminSetListingStatus = adminSetListingStatus;
 window.adminSetListingFeatured = adminSetListingFeatured;
+window.adminSetStayCategory = adminSetStayCategory;
 window.adminSetLicenceTab = adminSetLicenceTab;
 window.adminLicencesPage = adminLicencesPage;
 window.adminInspectionsPage = adminInspectionsPage;
@@ -195,6 +205,11 @@ window.adminSetInspectionStatus = adminSetInspectionStatus;
 window.adminBookInspection = adminBookInspection;
 window.adminDeclineInspection = adminDeclineInspection;
 window.adminSetInspectionTab = adminSetInspectionTab;
+window.adminAgentIdsPage = adminAgentIdsPage;
+window.adminSetAgentIdStatus = adminSetAgentIdStatus;
+window.adminRejectAgentId = adminRejectAgentId;
+window.adminViewAgentIdFile = adminViewAgentIdFile;
+window.adminSetAgentIdTab = adminSetAgentIdTab;
 window.adminSetLicenceStatus = adminSetLicenceStatus;
 window.adminRejectLicence = adminRejectLicence;
 window.adminMarkEarbChecked = adminMarkEarbChecked;
@@ -222,6 +237,7 @@ window.adminProviderVerificationsPage = adminProviderVerificationsPage;
 window.adminSetProviderVerificationStatus = adminSetProviderVerificationStatus;
 window.adminRejectProviderVerification = adminRejectProviderVerification;
 window.adminDownloadProviderVerificationFile = adminDownloadProviderVerificationFile;
+window.adminOpenProviderVerificationFile = adminOpenProviderVerificationFile;
 window.adminServiceDisputesPage = adminServiceDisputesPage;
 window.adminSetServiceDisputeStatus = adminSetServiceDisputeStatus;
 window.adminRejectServiceDispute = adminRejectServiceDispute;
@@ -293,9 +309,17 @@ export function renderAdminDashboardPage() {
                 <span class="ldp-nav-icon">📷</span> Profile Photos
                 <span class="ldp-badge" id="ad-avatar-report-count" style="display:none;">0</span>
               </div>
+              <div class="ldp-nav-item" onclick="adminSetSection('videos', this)">
+                <span class="ldp-nav-icon">▶️</span> Videos
+                <span class="ldp-badge" id="ad-video-report-count" style="display:none;">0</span>
+              </div>
               <div class="ldp-nav-item" onclick="adminSetSection('licences', this)">
                 <span class="ldp-nav-icon">🎖</span> Agent Licences
                 <span class="ldp-badge" id="ad-licence-pending-count" style="display:none;">0</span>
+              </div>
+              <div class="ldp-nav-item" onclick="adminSetSection('agent-ids', this)">
+                <span class="ldp-nav-icon">🪪</span> Agent IDs
+                <span class="ldp-badge" id="ad-agent-id-pending-count" style="display:none;">0</span>
               </div>
               <div class="ldp-nav-item" onclick="adminSetSection('inspections', this)">
                 <span class="ldp-nav-icon">🔍</span> Inspection Requests
@@ -381,6 +405,7 @@ export function renderAdminDashboardPage() {
           </div>
           <div class="ldp-topbar-right">
             <div class="ldp-icon-btn" onclick="toggleTheme()" title="Toggle dark mode"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg></div>
+            ${portalBellHtml('ad')}
             <button class="ldp-btn-outline" onclick="closeAdminPortal()">← Exit Portal</button>
           </div>
         </div>
@@ -435,6 +460,7 @@ export function renderAdminDashboardPage() {
       </div>
 
       <div id="ad-section-avatars" class="ldp-view"><div id="ad-avatars"></div></div>
+      <div id="ad-section-videos" class="ldp-view"><div id="ad-videos"></div></div>
       <div id="ad-section-licences" class="ldp-view">
         <div style="margin-bottom:24px;">
           <div class="st" style="margin-bottom:4px;">EARB Licence <span>Verification</span></div>
@@ -450,6 +476,24 @@ export function renderAdminDashboardPage() {
           <button class="btn bg" id="ad-licences-prev" style="font-size:12px;" onclick="adminLicencesPage(-1)">← Prev</button>
           <span id="ad-licences-page-info" style="font-size:12px;color:var(--stone);">0–0 of 0</span>
           <button class="btn bg" id="ad-licences-next" style="font-size:12px;" onclick="adminLicencesPage(1)">Next →</button>
+        </div>
+      </div>
+
+      <div id="ad-section-agent-ids" class="ldp-view">
+        <div style="margin-bottom:24px;">
+          <div class="st" style="margin-bottom:4px;">Agent <span>IDs</span></div>
+          <div class="ssub">Agents upload a national ID or passport before they can list. Open the files, check the name matches the account, then verify it or reject it with a reason the agent sees. The files are private: only admins and the agent can open them.</div>
+        </div>
+        <div style="display:flex;gap:8px;margin-bottom:20px;flex-wrap:wrap;">
+          <div class="ad-agent-id-tab" style="cursor:pointer;padding:8px 16px;border-radius:8px;background:var(--sur2);font-size:13px;font-weight:600;" onclick="adminSetAgentIdTab('pending', this)">Waiting</div>
+          <div class="ad-agent-id-tab" style="cursor:pointer;padding:8px 16px;border-radius:8px;font-size:13px;font-weight:600;color:var(--stone);" onclick="adminSetAgentIdTab('verified', this)">Verified</div>
+          <div class="ad-agent-id-tab" style="cursor:pointer;padding:8px 16px;border-radius:8px;font-size:13px;font-weight:600;color:var(--stone);" onclick="adminSetAgentIdTab('rejected', this)">Rejected</div>
+        </div>
+        <div id="ad-agent-ids"></div>
+        <div style="display:flex;justify-content:center;align-items:center;gap:16px;margin-top:16px;">
+          <button class="btn bg" id="ad-agent-ids-prev" style="font-size:12px;" onclick="adminAgentIdsPage(-1)">← Prev</button>
+          <span id="ad-agent-ids-page-info" style="font-size:12px;color:var(--stone);">0–0 of 0</span>
+          <button class="btn bg" id="ad-agent-ids-next" style="font-size:12px;" onclick="adminAgentIdsPage(1)">Next →</button>
         </div>
       </div>
 

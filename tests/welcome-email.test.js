@@ -57,7 +57,7 @@ describe('welcome email after signing up with a password', () => {
 
   it('gives agents, providers, landlords and hosts the next steps for their own role', async () => {
     const cases = [
-      { role: 'agent', path: '/agent-dashboard', mentions: 'Top Agents' },
+      { role: 'agent', path: '/agent-dashboard', mentions: 'become a featured agent' },
       { role: 'provider', path: '/provider-dashboard', mentions: 'verification documents', extra: { skills: ['plumbing'], hourly_rate: 1500, location: 'Nairobi' } },
       { role: 'landlord', path: '/landlord-dashboard', mentions: 'tenants, rent and maintenance' },
       { role: 'host', path: '/host-dashboard', mentions: 'bookings, your calendar and guest messages' },
