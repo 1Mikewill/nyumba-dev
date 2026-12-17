@@ -141,6 +141,7 @@ import { ldpTenantInitials } from './landlord.js';
 import { downloadCsv } from './download.js';
 import { leadSourceBadgeHtml, leadOriginHtml, loadLeadSources } from './lead-sources-ui.js';
 import { fetchPlan, planCardHtml, planStripHtml, startPlanPayment } from './plan-billing.js';
+import { listingInterestText } from './listing-interest.js';
 
 // ══════════════════════════════════════════════════════════════
 // AGENT CRM — Lead Pipeline, Viewings, Commissions, EARB, Performance
@@ -318,6 +319,7 @@ function renderMyListings() {
       + '<div style="flex:1;min-width:0;">'
         + '<div style="font-size:13.5px;font-weight:700;color:var(--dark);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + escapeHtml(row.title) + '</div>'
         + '<div style="font-size:12px;color:var(--stone);margin-top:2px;">' + escapeHtml(row.town || row.area || '') + (row.county ? ', ' + escapeHtml(row.county) : '') + ' · ' + priceLabel + escapeHtml(verificationLabel) + '</div>'
+        + '<div style="font-size:12px;color:var(--dark);margin-top:4px;" title="Views count each visitor once per visit; likes are people who saved this listing">' + escapeHtml(listingInterestText(row)) + '</div>'
       + '</div>'
       + '<div style="font-size:11px;font-weight:700;padding:4px 10px;border-radius:20px;background:' + st.bg + ';color:' + st.color + ';white-space:nowrap;">' + st.label + '</div>'
       + (row.status === 'unlisted' ? '' : '<button class="btn bg" style="font-size:11px;padding:6px 10px;flex-shrink:0;" onclick="openShareModal(' + row.id + ')" title="Share this listing">📢 Share</button>')

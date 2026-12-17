@@ -18,6 +18,7 @@
 // this page reuses those exact ids rather than duplicating that fetch.
 
 import { escapeHtml, avatarHtml } from '../rendering.js';
+import { listingInterestText } from '../listing-interest.js';
 import { portalInboxViewHtml, openPortalInbox } from '../portal-inbox.js';
 import { VIDEO_CONSENT_TEXT, videoStatusText } from '../video-trust.js';
 import { canShareFiles, preparePhotoFiles, sharePhotoSources, sharePhotosNative } from '../share-photos.js';
@@ -604,6 +605,7 @@ export async function loadAndRenderHostProperties() {
           return '<tr><td>🏠 ' + escapeHtml(l.title) + '</td>'
             + '<td>KES ' + Number(l.price).toLocaleString() + '/night</td>'
             + '<td><span class="ldp-pill ' + (l.status === 'live' ? 'high' : 'mid') + '"><span class="ldp-dot2"></span>' + lStatus + '</span>' + escapeHtml(verificationStatus) + '</td>'
+            + '<td style="font-size:12px;color:var(--stone);white-space:nowrap;">' + escapeHtml(listingInterestText(l)) + '</td>'
             + '</tr>';
           }).join('') + '</tbody></table>'
       + '</div>'
@@ -622,6 +624,7 @@ export async function loadAndRenderHostProperties() {
         return '<tr><td style="padding-left:24px;">' + escapeHtml(u.unit_type || u.title) + '</td>'
           + '<td>KES ' + Number(u.price).toLocaleString() + '/night</td>'
           + '<td><span class="ldp-pill ' + (u.status === 'live' ? 'high' : 'mid') + '"><span class="ldp-dot2"></span>' + uStatus + '</span>' + escapeHtml(verificationStatus) + '</td>'
+          + '<td style="font-size:12px;color:var(--stone);white-space:nowrap;">' + escapeHtml(listingInterestText(u)) + '</td>'
         + '</tr>';
       }).join('');
       return '<div style="background:var(--sur);border:1px solid var(--bdr);border-radius:var(--rl);margin-bottom:16px;overflow:hidden;">'

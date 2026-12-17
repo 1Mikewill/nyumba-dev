@@ -212,12 +212,39 @@ function cacheRows(rows){
 
 function trackRealListingView(id){
   var token = localStorage.getItem('omari_token');
+  countListingView(id, token);
   if(!token) return;
   fetch('/api/recently-viewed', {
     method:'POST',
     headers:{'Content-Type':'application/json', Authorization:'Bearer '+token},
     body: JSON.stringify({listing_id:id}),
   }).catch(function(err){ console.error('Failed to track view:', err); });
+}
+
+// One view per listing per browser session for the listing owner's view
+// count (POST /api/listings/:id/view), so reopening the same listing doesn't
+// inflate it. The token, when there is one, lets the server skip the
+// owner's own views. sessionStorage can throw (private modes, blocked
+// storage); the view is then just counted without the de-duplication.
+export function shouldCountListingView(id, store){
+  var key = 'omari_viewed_listings';
+  try{
+    var seen = JSON.parse(store.getItem(key) || '[]');
+    if(!Array.isArray(seen)) seen = [];
+    if(seen.indexOf(String(id)) !== -1) return false;
+    seen.push(String(id));
+    store.setItem(key, JSON.stringify(seen.slice(-200)));
+  }catch(err){ /* count it anyway */ }
+  return true;
+}
+
+function countListingView(id, token){
+  var store = null;
+  try{ store = window.sessionStorage; }catch(err){ store = null; }
+  if(store && !shouldCountListingView(id, store)) return;
+  var headers = token ? { Authorization:'Bearer '+token } : {};
+  fetch('/api/listings/'+encodeURIComponent(id)+'/view', { method:'POST', headers:headers })
+    .catch(function(err){ console.error('Failed to count listing view:', err); });
 }
 
 // ── Real property photo gallery ("Tour") — the listing's actual uploaded

@@ -7,7 +7,7 @@ import { v2 as cloudinary } from 'cloudinary';
 import { db } from '../db.js';
 import { attachStayExtras } from '../stayExtras.js';
 import { findPublicListing } from '../publicListing.js';
-import { requireAuth, requireRole } from '../middleware/auth.js';
+import { requireAuth, requireRole, optionalUserId } from '../middleware/auth.js';
 import { agentListingBlock, AGENT_ID_REQUIRED_CODE } from '../agentIdentity.js';
 import { reportError } from '../errors.js';
 import { geocodePlace } from './geocode.js';
@@ -124,11 +124,14 @@ router.get('/', async (req, res) => {
 // optional-metadata idiom as the public GET /'s properties join above.
 router.get('/mine', requireAuth, async (req, res) => {
   try {
+    // saves_count: how many people have liked (saved) each listing, so its
+    // owner sees the interest alongside views (owner request 2026-12-15).
     const rows = await db('listings as l')
       .leftJoin('stays_listings as sl', 'l.id', 'sl.listing_id')
       .where('l.agent_id', req.user.id)
       .orderBy('l.created_at', 'desc')
-      .select('l.*', 'sl.direct_booking_link');
+      .select('l.*', 'sl.direct_booking_link',
+        db.raw('(select count(*)::int from saved_properties sp where sp.listing_id = l.id) as saves_count'));
     res.json(rows);
   } catch (err) { reportError(err, { route: 'GET /api/listings/mine', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
@@ -146,10 +149,31 @@ router.get('/:id', async (req, res) => {
     // the listing on its own.
     const row = await findPublicListing(db, req.params.id);
     if (!row) return res.status(404).json({ error: 'Not found' });
-    await db('listings').where({ id: row.id }).increment('views', 1);
+    // Views are counted by POST /:id/view below, which the listing's quick
+    // view calls however it was opened. Counting here too would count a
+    // shared-link visit twice (this fetch, then the quick view).
     await attachStayExtras(db, [row]);
     res.json(row);
   } catch (err) { reportError(err, { route: 'GET /api/listings/:id', userId: req.user?.id }); res.status(500).json({ error: err.message }); }
+});
+
+// POST /api/listings/:id/view — public. Counts one view of a live listing,
+// for its owner's dashboard. The quick view calls it once per listing per
+// browser session (src/js/listings.js), whether the listing was opened from
+// search or a shared link; before this, only a shared link opened with
+// nothing cached was ever counted. The owner's own views don't count.
+router.post('/:id/view', async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) return res.status(404).json({ error: 'Not found' });
+    const listing = await db('listings').where({ id, status: 'live' }).first('id', 'agent_id');
+    if (!listing) return res.status(404).json({ error: 'Not found' });
+    const viewerId = optionalUserId(req);
+    if (viewerId === null || viewerId !== listing.agent_id) {
+      await db('listings').where({ id }).increment('views', 1);
+    }
+    res.status(204).end();
+  } catch (err) { reportError(err, { route: 'POST /api/listings/:id/view' }); res.status(500).json({ error: err.message }); }
 });
 
 // POST /api/listings — agent, landlord, or host (a host's room types are
