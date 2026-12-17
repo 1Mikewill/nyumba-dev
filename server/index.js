@@ -13,6 +13,7 @@ import { findPublicListing } from './publicListing.js';
 import { reportError } from './errors.js';
 import { listingIdFromPath } from '../shared/share-photos.js';
 import { releaseMaturedHolds } from './ledger.js';
+import { checkVideoLinks } from './videoTrust.js';
 import { chargeLandlordSubscriptions } from './routes/mpesa.js';
 import { sendAutomaticRentReminders } from './tenantMessaging.js';
 import { initSockets } from './sockets/index.js';
@@ -23,6 +24,7 @@ import listingsRoutes    from './routes/listings.js';
 import propertiesRoutes  from './routes/properties.js';
 import agentsRoutes      from './routes/agents.js';
 import avatarRoutes      from './routes/avatars.js';
+import videoReportRoutes from './routes/video-reports.js';
 import bookingsRoutes    from './routes/bookings.js';
 import enquiriesRoutes   from './routes/enquiries.js';
 import messagesRoutes, { setMessagesSocketIO } from './routes/messages.js';
@@ -193,6 +195,7 @@ app.use('/api/properties',  propertiesRoutes);
 app.use('/api/facilities',  facilitiesRoutes);
 app.use('/api/agents',      agentsRoutes);
 app.use('/api/avatars',     avatarRoutes);
+app.use('/api/video-reports', videoReportRoutes);
 app.use('/api/bookings',    bookingsRoutes);
 app.use('/api/enquiries',   enquiriesRoutes);
 app.use('/api/messages',    messagesRoutes);
@@ -326,6 +329,9 @@ async function start() {
     // Only for landlords who turned automatic rent reminders on; quiet
     // outside 08:00-20:00 Nairobi time (see server/tenantMessaging.js).
     sendAutomaticRentReminders().catch(err => console.error('sendAutomaticRentReminders sweep failed:', err.message));
+    // A small batch of linked videos each hour, so each is re-checked about
+    // weekly (server/videoTrust.js).
+    checkVideoLinks(db).catch(err => console.error('checkVideoLinks sweep failed:', err.message));
   }, 60 * 60 * 1000);
   setInterval(() => {
     processQueuedPaybillReceipts().catch(err => console.error('processQueuedPaybillReceipts sweep failed:', err.message));

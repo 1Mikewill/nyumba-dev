@@ -89,6 +89,7 @@ import { escapeHtml, safeAssetUrl, safeInteger, avatarHtml } from './rendering.j
 import { listingWhatsAppText } from '../../shared/lead-sources.js';
 import { OS_stay, ORent, OBuy } from './booking-payment.js';
 import { dealDisplay, videoPlatformLabel } from './stay-deals.js';
+import { videoTrustNote, reportVideoButton } from './video-trust.js';
 import { facilityListHtml } from './facility-photos.js';
 
 // ── Quick-view modal for a single real listing ───────────────────────────
@@ -141,10 +142,10 @@ export function showRealListingQuickView(id){
     var links = videos.map(function(v){
       var href = safeAssetUrl(v.url);
       if(!href || !/^https:\/\//i.test(href)) return '';
-      return '<a class="rv-video" href="'+escapeHtml(href)+'" target="_blank" rel="noopener noreferrer">▶ Watch on '+escapeHtml(videoPlatformLabel(v.platform))+(v.caption ? ' · '+escapeHtml(v.caption) : '')+'</a>';
+      return '<div data-video-row style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;"><a class="rv-video" href="'+escapeHtml(href)+'" target="_blank" rel="noopener noreferrer nofollow ugc">▶ Watch on '+escapeHtml(videoPlatformLabel(v.platform))+(v.caption ? ' · '+escapeHtml(v.caption) : '')+'</a>'+reportVideoButton('listing', v.id)+'</div>';
     }).filter(Boolean);
     videosEl.style.display = links.length ? '' : 'none';
-    videosEl.innerHTML = links.join('');
+    videosEl.innerHTML = links.join('') + (links.length ? '<div style="font-size:11px;color:var(--stone);margin-top:4px;">'+escapeHtml(videoTrustNote('host'))+'</div>' : '');
   }
   // The host's facilities (Spa, Pool, Go-Karting...), each with its price,
   // so a guest knows what they can add before starting a booking.

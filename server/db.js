@@ -1042,6 +1042,40 @@ export async function initExtendedDB() {
     t.unique(['listing_id', 'url']);
   });
 
+  // Keeping linked videos honest (owner request 2026-12-17; see
+  // server/videoTrust.js). Both kinds of video link get:
+  //   status       live | reported (a report hides it until an admin looks)
+  //                | removed (an admin upheld a report) | dead (the platform
+  //                says the video is gone)
+  //   author_name  the account the platform says posted it, from the first
+  //                successful weekly check; a later change flags the link
+  //   checked_at / check_failures  for the weekly re-check
+  for (const table of ['listing_videos', 'provider_portfolio']) {
+    if (await has(table) && !await db.schema.hasColumn(table, 'status')) {
+      await db.schema.alterTable(table, t => {
+        t.string('status', 12).notNullable().defaultTo('live');
+        t.string('author_name', 150);
+        t.timestamp('checked_at');
+        t.integer('check_failures').notNullable().defaultTo(0);
+      });
+    }
+  }
+  // A report on a linked video. kind 'listing' points at listing_videos,
+  // 'portfolio' at provider_portfolio. reporter_id is null when the weekly
+  // check raised it (the account behind the link changed).
+  if (!await has('video_reports')) await db.schema.createTable('video_reports', t => {
+    t.increments('id');
+    t.string('kind', 10).notNullable();
+    t.integer('video_id').notNullable();
+    t.integer('reporter_id').references('id').inTable('users').onDelete('SET NULL');
+    t.string('reason', 300);
+    t.string('status', 12).notNullable().defaultTo('open'); // open | upheld | dismissed
+    t.timestamp('resolved_at');
+    t.integer('resolved_by');
+    t.timestamps(true, true);
+    t.index(['kind', 'video_id']);
+  });
+
   // How much a host's guests pay to book (shared/stay-pricing.js). One row per
   // host, read when a stay booking is created and frozen onto that booking,
   // so changing it never touches bookings already made. No row means the

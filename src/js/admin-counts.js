@@ -14,6 +14,7 @@ const BADGES = {
   'ad-listing-pending-count': ['listings'],
   'ad-property-pending-count': ['properties'],
   'ad-avatar-report-count': ['avatar_reports'],
+  'ad-video-report-count': ['video_reports'],
   'ad-licence-pending-count': ['licences'],
   'ad-verification-pending-count': ['listing_verifications'],
   'ad-inspection-pending-count': ['inspection_requests'],

@@ -16,6 +16,35 @@ export const STAY_VIDEO_HOSTS = {
   'facebook.com': 'facebook', 'web.facebook.com': 'facebook', 'fb.watch': 'facebook',
 };
 
+// The address shapes each platform actually uses for a single video or post.
+// Anything else on an allowed site is refused (2026-12-17): before this, any
+// path but the home page passed, which let through the platforms' own
+// redirect pages (facebook.com/l.php?u=..., youtube.com/redirect?q=...) that
+// forward visitors to any site, so a "Watch on Facebook" button could have
+// led to a fake M-Pesa or login page.
+const SEG = '[A-Za-z0-9_.-]+';
+const VIDEO_PATHS = {
+  'youtube.com': [/^\/watch\/?$/, new RegExp(`^/(shorts|live)/${SEG}/?$`)],
+  'youtu.be': [new RegExp(`^/${SEG}/?$`)],
+  'tiktok.com': [new RegExp(`^/@${SEG}/(video|photo)/\\d+/?$`), new RegExp(`^/t/${SEG}/?$`)],
+  'vm.tiktok.com': [new RegExp(`^/${SEG}/?$`)],
+  'vt.tiktok.com': [new RegExp(`^/${SEG}/?$`)],
+  'instagram.com': [new RegExp(`^/(${SEG}/)?(reel|reels|p|tv)/${SEG}/?$`)],
+  'facebook.com': [
+    /^\/watch\/?$/,
+    new RegExp(`^/reel/\\d+/?$`),
+    new RegExp(`^/(${SEG}/)?videos/(${SEG}/)?\\d+/?$`),
+    new RegExp(`^/share/(v|r)/${SEG}/?$`),
+  ],
+  'web.facebook.com': null, // same shapes as facebook.com
+  'fb.watch': [new RegExp(`^/${SEG}/?$`)],
+};
+
+// Query parameters a video link needs: the video id on a /watch page, and
+// a start time. Every other parameter (tracking, and the redirect targets
+// above) is dropped from the stored link.
+const KEEP_PARAMS = { 'youtube.com': ['v', 't'], 'youtu.be': ['t'], 'facebook.com': ['v'], 'web.facebook.com': ['v'] };
+
 export function parseVideoLinkFor(hosts, raw) {
   if (typeof raw !== 'string') return null;
   const text = raw.trim();
@@ -28,7 +57,12 @@ export function parseVideoLinkFor(hosts, raw) {
   const platform = hosts[host];
   if (!platform) return null;
   if (url.pathname === '/' || url.pathname === '') return null; // a link to the site itself shows nothing of theirs
-  if (platform === 'youtube' && host === 'youtube.com' && url.pathname === '/watch' && !url.searchParams.get('v')) return null;
+  const patterns = VIDEO_PATHS[host] === null ? VIDEO_PATHS['facebook.com'] : VIDEO_PATHS[host];
+  if (!patterns || !patterns.some(re => re.test(url.pathname))) return null;
+  const keep = KEEP_PARAMS[host] || [];
+  for (const key of [...url.searchParams.keys()]) if (!keep.includes(key)) url.searchParams.delete(key);
+  // A /watch page shows nothing without its video id.
+  if (/^\/watch\/?$/.test(url.pathname) && !/^[A-Za-z0-9_-]+$/.test(url.searchParams.get('v') || '')) return null;
   url.protocol = 'https:';
   url.hash = '';
   return { url: url.toString(), platform };

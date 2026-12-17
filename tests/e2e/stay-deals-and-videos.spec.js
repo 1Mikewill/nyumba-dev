@@ -23,6 +23,8 @@ test('a host runs a deal and adds a video, and guests see both', async ({ page, 
   const [{ id: listingId }] = await db('listings').insert({
     slug: `deal-villa-${stamp}`, title, type: 'stay', county: 'Kwale', town: 'Diani',
     price: 8000, nightly_rate: 8000, cleaning_fee: 0, agent_id: host.user.id, status: 'live',
+    // Guests only see videos on an ownership-verified listing.
+    verified: true,
   }).returning('id');
 
   try {
@@ -59,6 +61,7 @@ test('a host runs a deal and adds a video, and guests see both', async ({ page, 
     await page.locator('#hd-video-listing').selectOption(String(listingId));
     await page.locator('#hd-video-url').fill('https://www.youtube.com/watch?v=omari123');
     await page.locator('#hd-video-caption').fill('Pool at sunset');
+    await page.locator('#hd-video-consent').check();
     await page.locator('#hd-video-add').click();
     await expect(page.locator('#hd-videos-list')).toContainText('YouTube · Pool at sunset', { timeout: 10000 });
 
