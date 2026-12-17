@@ -51,7 +51,12 @@ export function parseVideoLink(raw) {
 function shape(rows) {
   return {
     photos: rows.filter(r => r.kind === 'photo').map(r => ({ id: r.id, url: r.url, caption: r.caption || '' })),
-    videos: rows.filter(r => r.kind === 'video_link').map(r => ({ id: r.id, url: r.url, platform: r.platform, caption: r.caption || '' })),
+    // Re-checked on the way out, so a link saved before the stricter
+    // per-platform rules (server/videoLinks.js, 2026-12-17) stops showing.
+    videos: rows.filter(r => r.kind === 'video_link')
+      .map(r => ({ r, link: parseVideoLink(r.url) }))
+      .filter(({ link }) => link)
+      .map(({ r, link }) => ({ id: r.id, url: link.url, platform: link.platform, caption: r.caption || '' })),
   };
 }
 

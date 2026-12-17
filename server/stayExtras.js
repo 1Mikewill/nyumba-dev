@@ -5,6 +5,7 @@ import {
 } from '../shared/stay-pricing.js';
 import { isYmd, addDays } from '../shared/plans.js';
 import { ymdOf } from './billing.js';
+import { parseVideoLinkFor, STAY_VIDEO_HOSTS } from './videoLinks.js';
 
 // A public listing shows a deal that is running today or starts within
 // this many days, so a holiday deal can be advertised before the holiday.
@@ -101,8 +102,12 @@ export async function attachStayExtras(conn, rows) {
   for (const row of stays) {
     const own = deals.filter(d => d.listing_id === row.id || (d.listing_id == null && d.host_id === row.agent_id)).map(dealRow);
     row.deal = advertisedDeal(own, baseRateOf(row), today);
+    // Re-checked on the way out, so a link saved before the stricter
+    // per-platform rules (server/videoLinks.js, 2026-12-17) stops showing.
     row.videos = videos.filter(v => v.listing_id === row.id)
-      .map(v => ({ id: v.id, url: v.url, platform: v.platform, caption: v.caption || '' }));
+      .map(v => ({ v, link: parseVideoLinkFor(STAY_VIDEO_HOSTS, v.url) }))
+      .filter(({ link }) => link)
+      .map(({ v, link }) => ({ id: v.id, url: link.url, platform: link.platform, caption: v.caption || '' }));
     row.facilities = facilities
       .filter(f => (row.property_id ? f.property_id === row.property_id : f.listing_id === row.id))
       .map(publicFacility);

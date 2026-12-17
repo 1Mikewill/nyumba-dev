@@ -141,7 +141,7 @@ export function showRealListingQuickView(id){
     var links = videos.map(function(v){
       var href = safeAssetUrl(v.url);
       if(!href || !/^https:\/\//i.test(href)) return '';
-      return '<a class="rv-video" href="'+escapeHtml(href)+'" target="_blank" rel="noopener noreferrer">▶ Watch on '+escapeHtml(videoPlatformLabel(v.platform))+(v.caption ? ' · '+escapeHtml(v.caption) : '')+'</a>';
+      return '<a class="rv-video" href="'+escapeHtml(href)+'" target="_blank" rel="noopener noreferrer nofollow ugc">▶ Watch on '+escapeHtml(videoPlatformLabel(v.platform))+(v.caption ? ' · '+escapeHtml(v.caption) : '')+'</a>';
     }).filter(Boolean);
     videosEl.style.display = links.length ? '' : 'none';
     videosEl.innerHTML = links.join('');
