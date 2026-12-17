@@ -559,6 +559,14 @@ router.post('/stk', requireAuth, async (req, res) => {
         .whereIn('registration_status', ['registered', 'registering'])
         .first();
       if (paybill) return res.status(409).json({ error: 'This landlord collects rent through their Paybill; use the invoice payment reference.' });
+      // Likewise for rent paid into their own bank account, once checked.
+      const bankAccount = await db('landlord_bank_accounts')
+        .where({ landlord_id: row.landlord_id, verification_state: 'verified' })
+        .first('provider');
+      if (bankAccount) {
+        const label = bankAccount.provider === 'kcb' ? 'KCB' : 'Equity';
+        return res.status(409).json({ error: `This landlord collects rent into their ${label} account; pay them there.` });
+      }
     }
 
     // A cancelled booking can't be paid: applyPaymentSuccess would otherwise

@@ -37,7 +37,7 @@ function renderReceipts(receipts) {
   return receipts.map(receipt => `
     <article class="ldp-card" style="padding:14px;margin-bottom:10px;">
       <div><strong>${escapeHtml(receipt.receipt_number)}</strong> · KES ${Number(receipt.amount).toLocaleString()}</div>
-      <div>${escapeHtml(receipt.landlord_name || 'Unknown landlord')} · Paybill ${escapeHtml(receipt.shortcode)}</div>
+      <div>${escapeHtml(receipt.landlord_name || 'Unknown landlord')} · ${({ EQUITY: 'Equity account', KCB: 'KCB account' })[receipt.shortcode] || ('Paybill ' + escapeHtml(receipt.shortcode))}</div>
       <div>Reference: ${escapeHtml(receipt.bill_ref_raw || 'None')} · Sender: ${escapeHtml(receipt.phone_masked || 'Unavailable')}</div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;">
         <button class="btn bg" onclick="adminVerifyPaybillReceipt(${Number(receipt.id)})">Verify against landlord statement</button>
@@ -66,6 +66,27 @@ function renderQuarantine(receipts, accounts) {
   }).join('');
 }
 
+// Landlords' bank accounts (Equity, KCB), checked the same way as their Paybills.
+function renderBankAccounts(accounts) {
+  if (!accounts.length) return '<div style="padding:12px;color:var(--stone);">No landlord bank accounts are set up.</div>';
+  return accounts.map(account => `
+    <article class="ldp-card" style="padding:14px;margin-bottom:10px;">
+      <div><strong>${escapeHtml(account.landlord_name)}</strong> · ${escapeHtml(account.landlord_email)} · ${escapeHtml(account.bank_label)}</div>
+      <div>Last notice: ${account.last_notice_at ? escapeHtml(new Date(account.last_notice_at).toLocaleString('en-KE')) : 'none yet'}</div>
+      <div>Verification: ${escapeHtml(account.verification_state)}</div>
+      ${account.verification_state !== 'verified'
+        ? `<button class="btn bg" onclick="adminVerifyBankAccount(${Number(account.landlord_id)}, '${escapeHtml(account.provider)}')">Verify account against statement</button>`
+        : '<span>Verified</span>'}
+    </article>`).join('');
+}
+
+export function adminVerifyBankAccount(landlordId, provider) {
+  return submitEvidence(
+    `/api/landlord/bank/admin/accounts/${Number(landlordId)}/${encodeURIComponent(provider)}/verify`,
+    'Verify this landlord bank account against a statement?'
+  );
+}
+
 export async function loadAdminPaybill() {
   const accountsEl = document.getElementById('ad-paybill-accounts');
   const receiptsEl = document.getElementById('ad-paybill-receipts');
@@ -79,6 +100,8 @@ export async function loadAdminPaybill() {
       adminPaybillRequest('/api/landlord/mpesa/admin/quarantine'),
     ]);
     accountsEl.innerHTML = renderAccounts(accountData.accounts || []);
+    const bankEl = document.getElementById('ad-bank-accounts');
+    if (bankEl) bankEl.innerHTML = renderBankAccounts((await adminPaybillRequest('/api/landlord/bank/admin/accounts')).accounts || []);
     receiptsEl.innerHTML = renderReceipts(receiptData.receipts || []);
     quarantineEl.innerHTML = renderQuarantine(quarantineData.receipts || [], accountData.accounts || []);
     refreshAdminCounts();
