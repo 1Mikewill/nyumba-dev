@@ -1586,6 +1586,38 @@ export async function initExtendedDB() {
     });
   }
 
+  // Where each user's withdrawals go: an M-Pesa number, a Paybill (with the
+  // account number at it) or a Till (server/payoutMethods.js). One row per
+  // user; no row means their verified account phone, as before. changed_at
+  // is when the destination last actually changed, which starts the hold
+  // during which every withdrawal waits for an admin.
+  if (!await has('payout_methods')) await db.schema.createTable('payout_methods', t => {
+    t.increments('id');
+    t.integer('user_id').notNullable().unique().references('id').inTable('users').onDelete('CASCADE');
+    t.string('method', 10).notNullable(); // mpesa | paybill | till
+    t.string('phone', 15);
+    t.string('business_number', 10);
+    t.string('account_number', 20);
+    t.string('account_name', 60);
+    t.timestamp('changed_at');
+    t.timestamps(true, true);
+  });
+
+  // A payout request records the destination it was sent to, frozen at
+  // request time like every other money figure. destination_phone becomes
+  // optional because a Paybill or Till payout has none. hold_reason says why
+  // a payout waits for an admin: 'amount' (over the approval threshold) or
+  // 'new_payout_details' (requested soon after the destination changed).
+  if (await has('payout_requests') && !await db.schema.hasColumn('payout_requests', 'destination_type')) {
+    await db.schema.alterTable('payout_requests', t => {
+      t.string('destination_type', 10).notNullable().defaultTo('mpesa'); // mpesa | paybill | till
+      t.string('destination_business_number', 10);
+      t.string('destination_account_number', 20);
+      t.string('hold_reason', 30);
+    });
+    await db.raw('ALTER TABLE payout_requests ALTER COLUMN destination_phone DROP NOT NULL');
+  }
+
   // Landlords pay OMARI a recurring monthly premium for the rent-collection
   // feature rather than a per-payment commission -- rent itself is never cut.
   if (!await has('landlord_subscriptions')) await db.schema.createTable('landlord_subscriptions', t => {

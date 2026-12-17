@@ -358,8 +358,40 @@ export function renderHostDashboardPage() {
                 <div class="hd-card-title" data-help="balance">💰 Your balance</div>
                 <div class="hd-bal-row"><span>Available to withdraw</span><strong id="hd-bal-available">—</strong></div>
                 <div class="hd-bal-row"><span>Held until check-in</span><strong id="hd-bal-pending">—</strong></div>
-                <button class="btn bp" style="width:100%;justify-content:center;margin-top:12px;font-size:13px;" onclick="hdWithdraw()">↗ Withdraw to M-Pesa</button>
-                <div class="hd-card-sub" style="margin-top:12px;margin-bottom:0;">Your share of what guests pay in the app is held until their check-in date, then becomes available to withdraw to the M-Pesa number on your account. Balances guests pay you in person never pass through OMARI; mark them received on the booking.</div>
+                <button class="btn bp" style="width:100%;justify-content:center;margin-top:12px;font-size:13px;" onclick="hdWithdraw()">↗ Withdraw</button>
+                <div class="hd-card-sub" style="margin-top:8px;margin-bottom:0;">Sends to: <strong id="hd-payout-current">your account's M-Pesa number</strong></div>
+                <div class="hd-card-sub" style="margin-top:12px;margin-bottom:0;">Your share of what guests pay in the app is held until their check-in date, then becomes available to withdraw to your payout details. Balances guests pay you in person never pass through OMARI; mark them received on the booking.</div>
+              </div>
+              <div class="hd-card">
+                <div class="hd-card-title">🏦 Payout details</div>
+                <div class="hd-card-sub">Where OMARI sends your withdrawals: an M-Pesa number, your business Paybill, or a Till.</div>
+                <label class="fl" for="hd-po-method">Send my payouts to</label>
+                <select class="fi" id="hd-po-method" onchange="hdPayoutMethodChanged()" style="width:100%;margin-bottom:10px;">
+                  <option value="mpesa">M-Pesa number</option>
+                  <option value="paybill">Paybill</option>
+                  <option value="till">Till (Buy Goods)</option>
+                </select>
+                <div id="hd-po-mpesa">
+                  <label class="fl" for="hd-po-phone">M-Pesa number</label>
+                  <input class="fi" id="hd-po-phone" type="tel" inputmode="tel" placeholder="0712 345 678" style="width:100%;margin-bottom:10px;">
+                </div>
+                <div id="hd-po-business" style="display:none;">
+                  <label class="fl" for="hd-po-business-number" id="hd-po-business-label">Paybill number</label>
+                  <input class="fi" id="hd-po-business-number" inputmode="numeric" placeholder="e.g. 247247" style="width:100%;margin-bottom:10px;">
+                </div>
+                <div id="hd-po-account" style="display:none;">
+                  <label class="fl" for="hd-po-account-number">Account number at the Paybill</label>
+                  <input class="fi" id="hd-po-account-number" maxlength="13" placeholder="Up to 13 letters or digits" style="width:100%;margin-bottom:10px;">
+                </div>
+                <label class="fl" for="hd-po-name">Name on the account (optional)</label>
+                <input class="fi" id="hd-po-name" maxlength="60" placeholder="e.g. Teirah Stays Ltd" style="width:100%;margin-bottom:10px;">
+                <div id="hd-po-password-wrap">
+                  <label class="fl" for="hd-po-password">Your OMARI password</label>
+                  <input class="fi" id="hd-po-password" type="password" autocomplete="current-password" style="width:100%;margin-bottom:10px;">
+                </div>
+                <button type="button" class="btn bp" style="width:100%;justify-content:center;font-size:13px;" onclick="hdSavePayoutMethod()">Save payout details</button>
+                <div class="hd-dep-msg" id="hd-po-msg" aria-live="polite"></div>
+                <div class="hd-card-sub" style="margin-top:10px;margin-bottom:0;">For your safety, withdrawals in the first 48 hours after you change these details wait for OMARI to check them, and we email you about every change.</div>
               </div>
             </div>
           </div>
@@ -718,9 +750,10 @@ window.hdSaveCustomDeposit = hdSaveCustomDeposit;
 export async function loadAndRenderHostPayments() {
   hdRenderDepositChoice(DEFAULT_STAY_DEPOSIT_PERCENT);
   try {
-    const [settingsRes, balanceRes] = await Promise.all([
+    const [settingsRes, balanceRes, methodRes] = await Promise.all([
       fetch('/api/stays/ext/host-dashboard/booking-settings', { headers: hdAuthHeaders() }),
       fetch('/api/payouts/balance', { headers: hdAuthHeaders() }),
+      fetch('/api/payouts/method', { headers: hdAuthHeaders() }),
     ]);
     if (settingsRes.ok) {
       const settings = await settingsRes.json();
@@ -737,6 +770,9 @@ export async function loadAndRenderHostPayments() {
     } else {
       balanceLoadFailed(['hd-bal-available', 'hd-bal-pending']);
     }
+    // Where withdrawals go (GET /api/payouts/method).
+    if (methodRes.ok) hdRenderPayoutMethod(await methodRes.json());
+    else hdPayoutMessage('We couldn\u2019t load your payout details. Refresh to try again before changing them.');
   } catch (err) {
     console.error('Failed to load host payments:', err);
     hdDepositLoadFailed();
@@ -770,6 +806,78 @@ export async function hdSetDepositPercent(pct) {
 }
 window.hdSetDepositPercent = hdSetDepositPercent;
 
+// ── Payout details (GET/PUT /api/payouts/method) ─────────────────────────
+function hdPayoutMessage(text) {
+  const msg = document.getElementById('hd-po-msg');
+  if (msg) msg.textContent = text;
+}
+
+export function hdPayoutMethodChanged() {
+  const method = document.getElementById('hd-po-method')?.value || 'mpesa';
+  const show = (id, on) => { const el = document.getElementById(id); if (el) el.style.display = on ? '' : 'none'; };
+  show('hd-po-mpesa', method === 'mpesa');
+  show('hd-po-business', method !== 'mpesa');
+  show('hd-po-account', method === 'paybill');
+  const label = document.getElementById('hd-po-business-label');
+  if (label) label.textContent = method === 'till' ? 'Till number' : 'Paybill number';
+}
+window.hdPayoutMethodChanged = hdPayoutMethodChanged;
+
+export function payoutHoldText(holdUntil) {
+  if (!holdUntil) return '';
+  const when = new Date(holdUntil);
+  if (Number.isNaN(when.getTime())) return '';
+  return 'Your payout details changed recently, so withdrawals wait for OMARI to check them until '
+    + when.toLocaleString('en-KE', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Nairobi' }) + '.';
+}
+
+function hdRenderPayoutMethod(data) {
+  const set = (id, v) => { const el = document.getElementById(id); if (el) el.value = v || ''; };
+  const method = data.method || 'mpesa';
+  const select = document.getElementById('hd-po-method');
+  if (select) select.value = method;
+  set('hd-po-phone', data.phone ? '0' + String(data.phone).replace(/^254/, '') : '');
+  set('hd-po-business-number', data.business_number);
+  set('hd-po-account-number', data.account_number);
+  set('hd-po-name', data.account_name);
+  set('hd-po-password', '');
+  const pw = document.getElementById('hd-po-password-wrap');
+  if (pw) pw.style.display = data.needs_password === false ? 'none' : '';
+  const cur = document.getElementById('hd-payout-current');
+  if (cur) cur.textContent = data.description || 'no payout details yet';
+  hdPayoutMethodChanged();
+  const notes = [];
+  if (!data.saved && data.description) notes.push('Using the M-Pesa number on your account until you save other details.');
+  if (method !== 'mpesa' && data.b2b_enabled === false) notes.push('Payouts to a Paybill or Till aren\u2019t switched on yet. Withdrawals will work once they are, or switch back to an M-Pesa number.');
+  const hold = payoutHoldText(data.hold_until);
+  if (hold) notes.push(hold);
+  hdPayoutMessage(notes.join(' '));
+}
+
+export async function hdSavePayoutMethod() {
+  const val = id => (document.getElementById(id)?.value || '').trim();
+  const body = {
+    method: val('hd-po-method') || 'mpesa',
+    phone: val('hd-po-phone'),
+    business_number: val('hd-po-business-number'),
+    account_number: val('hd-po-account-number'),
+    account_name: val('hd-po-name'),
+    password: document.getElementById('hd-po-password')?.value || '',
+  };
+  try {
+    const res = await fetch('/api/payouts/method', { method: 'PUT', headers: hdAuthHeaders(), body: JSON.stringify(body) });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) { hdPayoutMessage(data.error || 'Unable to save your payout details'); T(data.error || 'Unable to save your payout details'); return; }
+    T(data.changed ? 'Payout details saved. We\u2019ve emailed you about the change.' : 'Payout details saved');
+    const fresh = await fetch('/api/payouts/method', { headers: hdAuthHeaders() });
+    if (fresh.ok) hdRenderPayoutMethod(await fresh.json());
+  } catch (err) {
+    console.error('Failed to save payout details:', err);
+    T('Unable to reach the server — check your connection');
+  }
+}
+window.hdSavePayoutMethod = hdSavePayoutMethod;
+
 export async function hdWithdraw() {
   const available = document.getElementById('hd-bal-available')?.textContent || '';
   const amountStr = prompt('Withdraw how much? (KES)' + (available ? '\nAvailable: ' + available : ''));
@@ -783,7 +891,11 @@ export async function hdWithdraw() {
       T(res.status === 503 ? 'Withdrawals are not switched on yet. Your balance is safe and will be ready when they are.' : (data.error || 'Unable to withdraw'));
       return;
     }
-    T(data.status === 'pending_approval' ? 'Withdrawal submitted — awaiting admin approval.' : 'Withdrawal on its way to your M-Pesa.');
+    T(data.status === 'pending_approval'
+      ? (data.hold_reason === 'new_payout_details'
+        ? 'Withdrawal submitted. Your payout details changed recently, so OMARI will check it first.'
+        : 'Withdrawal submitted — awaiting admin approval.')
+      : 'Withdrawal on its way to ' + (data.destination || 'your M-Pesa') + '.');
     loadAndRenderHostPayments();
   } catch (err) {
     console.error('Withdrawal failed:', err);

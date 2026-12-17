@@ -38,6 +38,15 @@ export async function loadAdminPayouts(status) {
 }
 export function adminPayoutsPage(direction) { ADMIN_PAYOUTS_OFFSET = Math.max(0, ADMIN_PAYOUTS_OFFSET + direction * ADMIN_PAYOUTS_LIMIT); loadAdminPayouts(); }
 
+// Where the money goes: an M-Pesa number, or a Paybill/Till for withdrawals
+// to a business account (server/payoutMethods.js). Rows from before payout
+// details existed have only destination_phone.
+export function payoutDestinationText(p) {
+  if (p.destination_type === 'paybill') return `Paybill ${p.destination_business_number} · Acc ${p.destination_account_number}`;
+  if (p.destination_type === 'till') return `Till ${p.destination_business_number}`;
+  return p.destination_phone || '';
+}
+
 export function renderAdminPayouts() {
   const el = document.getElementById('ad-payouts');
   const pageInfo = document.getElementById('ad-payouts-page-info');
@@ -75,7 +84,7 @@ export function renderAdminPayouts() {
       p.kind === 'refund'
         ? `<span style="font-weight:600;color:#C8A84B;">Refund</span>${p.booking_id ? `<div style="font-size:11px;color:var(--stone);">Booking #${escapeHtml(String(p.booking_id))}</div>` : ''}`
         : '<span style="color:var(--stone);">Withdrawal</span>',
-      `${escapeHtml(p.destination_phone)}<div style="font-size:11px;color:var(--stone);">Ref ${escapeHtml(p.reference)}</div>`,
+      `${escapeHtml(payoutDestinationText(p))}<div style="font-size:11px;color:var(--stone);">Ref ${escapeHtml(p.reference)}</div>${p.hold_reason === 'new_payout_details' ? '<div style="font-size:11px;color:#C8A84B;font-weight:600;">Payout details changed in the last 48 hours: confirm with the requester first</div>' : ''}`,
       `<strong>${fmtKES(p.amount)}</strong>`,
       `<span style="font-weight:600;color:${statusColor[p.status] || 'var(--stone)'};text-transform:capitalize;">${escapeHtml(p.status.replace(/_/g, ' '))}</span>${p.failure_reason ? `<div style="font-size:11px;color:#E63946;">${escapeHtml(p.failure_reason)}</div>` : ''}`,
       new Date(p.created_at).toLocaleDateString('en-KE', { year: 'numeric', month: 'short', day: 'numeric' }),
