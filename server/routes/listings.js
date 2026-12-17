@@ -14,6 +14,7 @@ import { geocodePlace } from './geocode.js';
 import { deriveStayVibe, STAY_VIBES } from '../stayVibe.js';
 import { findDestination, whereInDestination } from '../stayDestinations.js';
 import { TARGET_GUESTS, BOOKING_DURATIONS, upsertStayListingMeta } from '../stayListingMeta.js';
+import { stayTierOrderSql } from '../../shared/stay-tiers.js';
 
 const router = Router();
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -101,14 +102,18 @@ router.get('/', async (req, res) => {
       const dest = findDestination(String(destination));
       query = dest ? whereInDestination(query, dest, 'l') : query.whereRaw('false');
     }
-    if (featured)     query = query.where('l.featured', true);
+    // An OMARI Select stay is featured automatically (shared/stay-tiers.js).
+    if (featured)     query = query.where(b => b.where('l.featured', true).orWhere(s => s.where('l.type', 'stay').where('l.stay_tier', 'select')));
     if (building_id)  query = query.where('l.property_id', building_id);
     if (q) {
       const s = `%${q}%`;
       query = query.where(b => b.whereLike('l.title', s).orWhereLike('l.area', s).orWhereLike('l.town', s));
     }
     const total = await query.clone().count('l.id as count').first();
+    // Stays: OMARI Select first, then Verified, then the rest by date. A
+    // non-stay row is always 'listed', so other searches keep date order.
     const rows  = await query.clone()
+      .orderByRaw(stayTierOrderSql('l'))
       .orderBy('l.created_at', 'desc').limit(Number(limit)).offset(Number(offset))
       .select('l.*', 'u.name as agent_name', 'u.phone as agent_phone', 'u.role as agent_role', 'u.avatar_url as agent_avatar_url',
         'pr.title as building_title', 'pr.cover_photo as building_cover_photo');
