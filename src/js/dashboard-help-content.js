@@ -369,7 +369,7 @@ export const DASHBOARD_HELP = {
       { title: 'Welcome to your Agent CRM', body: 'This is where you run your agency work on OMARI: your leads, the viewings you book, the deals you close and your licence.' },
       { title: 'Track every lead', body: 'Add a lead with + Add Lead. Pipeline shows each one by stage; tap Next on a card to move it along, from first enquiry to closed.' },
       { title: 'Win buyers and renters', body: 'Property Requests are people describing what they want. Claim one to contact them. Free agents get 3 a month; Agent Pro is unlimited.' },
-      { title: 'Viewings and commission', body: 'Book viewings with your leads under Viewings. Record deals and withdraw your commission to M-Pesa under Commission.' },
+      { title: 'Viewings and commission', body: 'Book viewings with your leads under Viewings. Record deals under Commission. Agora Prasis Group agents withdraw commission there once OMARI approves it.' },
       { title: 'Get verified', body: 'Submit your EARB licence under EARB Licence. Once it’s checked, a Verified Agent badge shows on your profile and listings.' },
       { title: 'Help is on every page', body: 'Tap About this page at the top, or the ⓘ next to a section, to see what each button does. You can open this guide again from How it works.' },
     ],
@@ -448,9 +448,9 @@ export const DASHBOARD_HELP = {
         intro: 'What you’ve earned and what’s on the way.',
         items: [
           ['Available Balance', 'What you can withdraw now. Pending (held) is money not cleared yet.'],
-          ['Withdraw', 'Sends your available balance to your M-Pesa.'],
+          ['Withdraw', 'Agora Prasis Group agents: sends your available balance to your M-Pesa. Other agents collect commission from their clients directly.'],
           ['Export CSV', 'Downloads your commission records as a spreadsheet file.'],
-          ['+ Record a Deal', 'Records a sale, rental or stay you closed, with the price and your rate, to track the commission due.'],
+          ['+ Record a Deal', 'Records a sale, rental or stay you closed, with the price and your rate. For Agora Prasis Group agents it shows as expected income until OMARI approves it; for other agents it is your own record.'],
         ],
       },
       earb: {
