@@ -138,8 +138,39 @@ function renderActiveThread(thread, userInitiated = true) {
   body.scrollTop = body.scrollHeight;
 }
 
+// The inbox (#msg-body) lives on the public Messages page, and dashboards
+// that have their own Messages section borrow that same element by moving it
+// into their view (mountInbox below) instead of copying the markup, so there
+// is only ever one inbox in the page. It counts as open whenever it's
+// actually on screen, wherever it's mounted: a hidden inbox must never mark a
+// conversation read.
+let inboxHome = null;
+
+function inboxVisible() {
+  const el = document.getElementById('msg-body');
+  return !!el && el.getClientRects().length > 0;
+}
+
 function activeMessagesPage() {
-  return document.getElementById('messages')?.classList.contains('act');
+  return inboxVisible();
+}
+
+// Moves the one inbox into a dashboard's Messages view and loads it. The
+// view must already be showing.
+export async function mountInbox(containerId) {
+  const container = document.getElementById(containerId);
+  const inbox = document.getElementById('msg-body');
+  if (!container || !inbox) return;
+  if (!inboxHome) inboxHome = { parent: inbox.parentElement, next: inbox.nextSibling };
+  if (inbox.parentElement !== container) container.appendChild(inbox);
+  await renderMsgThreads();
+}
+
+// Puts the inbox back on the public Messages page.
+function restoreInboxHome() {
+  const inbox = document.getElementById('msg-body');
+  if (!inbox || !inboxHome || inbox.parentElement === inboxHome.parent) return;
+  inboxHome.parent.insertBefore(inbox, inboxHome.next);
 }
 
 async function loadMessages() {
@@ -173,7 +204,7 @@ async function loadMessages() {
   } catch (error) {
     console.error('Failed to load OMARI messages:', error);
     if (list && activeMessagesPage()) {
-      list.innerHTML = '<div style="padding:24px;text-align:center;color:var(--stone);">Unable to load messages. Please try again.</div>';
+      list.innerHTML = '<div role="alert" style="padding:24px;text-align:center;color:var(--stone);">Couldn\u2019t load your messages. <button type="button" class="btn bg" style="font-size:12px;padding:5px 10px;margin-top:8px;" onclick="renderMsgThreads()">Try again</button></div>';
     }
   }
 }
@@ -206,6 +237,7 @@ export async function renderMsgThreads() {
     window.SP('signin');
     return;
   }
+  if (document.getElementById('messages')?.classList.contains('act')) restoreInboxHome();
   listenForMessages();
   const list = document.getElementById('msg-threads');
   if (list) list.innerHTML = '<div style="padding:24px;text-align:center;color:var(--stone);">Loading messages…</div>';

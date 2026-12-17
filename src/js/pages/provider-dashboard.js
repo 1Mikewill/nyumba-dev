@@ -3,6 +3,7 @@ import { avatarHtml, safeAssetUrl, cloudinarySized } from '../rendering.js';
 import { escapeHtml } from '../rendering.js';
 import { SKILL_OPTIONS as PROVIDER_SKILL_OPTIONS, skillsByCategory } from '../service-skills.js';
 import { downloadCsv } from '../download.js';
+import { portalBellHtml, portalInboxViewHtml, openPortalInbox } from '../portal-inbox.js';
 
 function pdAuthHeaders() {
   const token = localStorage.getItem('omari_token');
@@ -968,6 +969,10 @@ export function renderProviderDashboardPage() {
           <div class="ldp-nav-item" onclick="pdNav(this,'pd-portfolio')">
             <span class="ldp-nav-icon">📷</span> Portfolio
           </div>
+          <div class="ldp-nav-item" id="pd-nav-messages" onclick="pdNav(this,'pd-messages')">
+            <span class="ldp-nav-icon">💬</span> Messages
+            <span class="ldp-badge" id="pd-badge-msgs" style="display:none;"></span>
+          </div>
 
           <div class="ldp-nav-label">Account</div>
           <div class="ldp-nav-item" onclick="openProviderProfileModal()">
@@ -993,6 +998,7 @@ export function renderProviderDashboardPage() {
           </div>
           <div class="ldp-topbar-right">
             <div class="ldp-icon-btn" onclick="toggleTheme()" title="Toggle dark mode"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg></div>
+            ${portalBellHtml('pd')}
             <button class="ldp-btn-outline" onclick="closeProviderPortal()">← Exit Portal</button>
           </div>
         </div>
@@ -1064,6 +1070,8 @@ export function renderProviderDashboardPage() {
           <!-- Work portfolio: photos of past jobs and links to videos of the
                provider's work (routes/provider-portfolio.js). Customers open
                it from the provider's public card. -->
+          ${portalInboxViewHtml('pd-messages', 'pd-msg-mount', 'Conversations with customers about your services.')}
+
           <div class="ldp-view" id="pd-portfolio">
             <div class="pd-pf-card">
               <div class="pd-pf-head"><div class="pd-pf-title">Work photos</div><div class="pd-pf-count" id="pd-pf-photo-count"></div></div>
@@ -1115,6 +1123,7 @@ function pdNav(navEl, viewId) {
     'pd-dashboard': ['Provider Dashboard', pdDashboardSubtitle()],
     'pd-availability': ['Availability & Skills', 'Control when you show up in the marketplace, and what for.'],
     'pd-portfolio': ['Portfolio', 'Show customers your past work: photos and video links.'],
+    'pd-messages': ['Messages', 'Conversations with customers about your services.'],
   };
   var info = document.getElementById('pd-topbar-info');
   if (info && titles[viewId]) {
@@ -1123,6 +1132,7 @@ function pdNav(navEl, viewId) {
   }
   var ca = document.getElementById('pd-content-area');
   if (ca) ca.scrollTop = 0;
+  if (viewId === 'pd-messages') openPortalInbox('pd-msg-mount');
 }
 window.pdNav = pdNav;
 

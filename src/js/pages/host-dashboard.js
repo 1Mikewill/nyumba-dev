@@ -18,6 +18,7 @@
 // this page reuses those exact ids rather than duplicating that fetch.
 
 import { escapeHtml, avatarHtml } from '../rendering.js';
+import { portalInboxViewHtml, openPortalInbox } from '../portal-inbox.js';
 import { canShareFiles, preparePhotoFiles, sharePhotoSources, sharePhotosNative } from '../share-photos.js';
 import { pricingListingOptions } from '../listing-pickers.js';
 import { T, navigate, unlockBodyScroll, closePortalSidebar, loadNotifications, renderNotifList, showLoadError, balanceLoadFailed } from '../ui-primitives.js';
@@ -72,6 +73,11 @@ export function renderHostDashboardPage() {
             <div class="ldp-nav-group-items">
               <div class="ldp-nav-item ldp-active" onclick="hdNav(this,'hd-dashboard')">
                 <span class="ldp-nav-icon">⊞</span> Dashboard
+              </div>
+              <!-- In the group that's always open, so the unread count shows. -->
+              <div class="ldp-nav-item" id="hd-nav-messages" onclick="hdNav(this,'hd-messages')">
+                <span class="ldp-nav-icon">💬</span> Messages
+                <span class="ldp-badge" id="hd-badge-msgs" style="display:none;"></span>
               </div>
             </div>
           </div>
@@ -229,6 +235,8 @@ export function renderHostDashboardPage() {
           </div>
 
           <!-- ── VIEW: FACILITIES ── -->
+          ${portalInboxViewHtml('hd-messages', 'hd-msg-mount', 'Conversations with guests about your stays.')}
+
           <div class="ldp-view" id="hd-facilities">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;flex-wrap:wrap;gap:10px;">
               <div style="font-family:'Playfair Display',serif;font-size:19px;font-weight:700;color:var(--dark);">Facilities</div>
@@ -426,11 +434,13 @@ function hdNav(navEl, viewId) {
   if (viewId === 'hd-payments') loadAndRenderHostPayments();
   if (viewId === 'hd-pricing') loadAndRenderHostInspections();
   if (viewId === 'hd-promote') loadAndRenderHostPromote();
+  if (viewId === 'hd-messages') openPortalInbox('hd-msg-mount');
 
   const titles = {
     'hd-dashboard': ['Host Dashboard', hdDashboardSubtitle()],
     'hd-sharing': ['Listings & Sharing', 'Activate a room type for stay bookings and share its direct link.'],
     'hd-bookings': ['Bookings', 'Every booking request across your room types, newest first.'],
+    'hd-messages': ['Messages', 'Conversations with guests about your stays.'],
     'hd-facilities': ['Facilities', 'Bookable extras guests can add to their stay.'],
     'hd-payments': ['Payments & Deposits', 'Choose how guests pay to book, and withdraw what you have earned.'],
     'hd-promote': ['Deals & Videos', 'Run seasonal deals and show guests videos of your stays.'],

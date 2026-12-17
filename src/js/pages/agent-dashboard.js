@@ -109,6 +109,10 @@ export function renderAgentDashboardPage() {
               <div class="ldp-nav-item" id="agp-nav-sources" onclick="setCRMTab('sources',this)">
                 <span class="ldp-nav-icon">🔗</span> Lead Sources
               </div>
+              <div class="ldp-nav-item" id="agp-nav-messages" onclick="setCRMTab('messages',this)">
+                <span class="ldp-nav-icon">💬</span> Messages
+                <span class="ldp-badge" id="agp-badge-msgs" style="display:none;"></span>
+              </div>
             </div>
           </div>
 
@@ -221,6 +225,11 @@ export function renderAgentDashboardPage() {
           <div id="crm-panel-sources" style="display:none;">
             <div style="font-size:12px;color:var(--stone);margin-bottom:16px;">Connect the accounts your ads run from, and new contacts arrive in your pipeline on their own.</div>
             <div id="lead-sources-body"></div>
+          </div>
+
+          <div id="crm-panel-messages" style="display:none;">
+            <div style="font-size:12px;color:var(--stone);margin-bottom:16px;">Conversations with buyers and renters about your listings and property requests.</div>
+            <div id="agp-msg-mount"></div>
           </div>
 
           <div id="crm-panel-leads" style="display:none;">

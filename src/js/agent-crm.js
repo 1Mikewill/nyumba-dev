@@ -132,6 +132,7 @@ import {
   setAvatarVerifiedRing, loadNotifications, renderNotifList,
   showLoadError, balanceLoadFailed,
 } from './ui-primitives.js';
+import { openPortalInbox } from './portal-inbox.js';
 import { escapeHtml } from './rendering.js';
 import { agentFeaturingLine } from '../../shared/featuring.js';
 import { viewingListingLabel, viewingListingOptions } from './listing-pickers.js';
@@ -213,10 +214,12 @@ export async function setCRMTab(tab, navEl) {
     navEl.classList.add('ldp-active');
     const grp = navEl.closest('.ldp-nav-group'); if (grp) grp.classList.remove('collapsed');
   }
-  ['pipeline','leads','viewings','requests','sources','commission','earb','performance','market','listings','plan'].forEach(p => {
+  ['pipeline','leads','viewings','requests','sources','messages','commission','earb','performance','market','listings','plan'].forEach(p => {
     const el = document.getElementById('crm-panel-' + p);
     if (el) el.style.display = p === tab ? '' : 'none';
   });
+  // Messages doesn't need the CRM's data, so it opens straight away.
+  if (tab === 'messages') openPortalInbox('agp-msg-mount');
   // force:true -- every real tab switch should reflect current data (a newly
   // recorded commission, a lead added from another device), not whatever was
   // cached the first time this session's dashboard loaded (same fix as the

@@ -331,6 +331,7 @@ import {
   startRequestConversation, startAgentConversation, resetMessagesSession,
 } from './messages.js';
 import { watchMessageBadge } from './message-badge.js';
+import { closePortalNotifications } from './portal-inbox.js';
 import { dealDisplay } from './stay-deals.js';
 
 // UI utility modals and widgets (WI-26 extraction out of this file -- see
@@ -2846,6 +2847,9 @@ function showDiag(lines) {
 // items to every signed-in user regardless of role or actual activity).
 // ══════════════════════════════════════════════════════════════
 var NOTIFS = [];
+// True when the last load failed, so the bells say so instead of showing an
+// empty "No notifications yet."
+var NOTIFS_LOAD_FAILED = false;
 
 var NOTIF_ICONS = {
   alert_match:                 {ic:'ni-alert', icon:'🔔'},
@@ -2879,8 +2883,10 @@ async function loadNotifications(){
   if(!token){ NOTIFS=[]; updateNotifBadge(); return; }
   try {
     var res=await fetch('/api/notifications',{headers:notifAuthHeaders()});
-    NOTIFS = res.ok ? await res.json() : [];
-  } catch(err){ console.error('Failed to load notifications:', err); NOTIFS=[]; }
+    if(!res.ok) throw new Error('Notifications request failed ('+res.status+')');
+    NOTIFS = await res.json();
+    NOTIFS_LOAD_FAILED = false;
+  } catch(err){ console.error('Failed to load notifications:', err); NOTIFS=[]; NOTIFS_LOAD_FAILED = true; }
   updateNotifBadge();
 }
 window.loadNotifications = loadNotifications;
@@ -2888,25 +2894,31 @@ window.loadNotifications = loadNotifications;
 // Every surface that shows the same real notification list -- the main site
 // topbar and each role portal bell reuse this data/render layer. Listed so a
 // single renderNotifList()/updateNotifBadge() call repaints mounted panels.
-var NOTIF_LIST_TARGETS = ['notif-list', 'ldp-notif-list', 'hd-notif-list', 'agp-notif-list'];
+var NOTIF_LIST_TARGETS = ['notif-list', 'ldp-notif-list', 'hd-notif-list', 'agp-notif-list', 'pd-notif-list', 'ad-notif-list'];
 // Additional (dot, count) badge pairs beyond the main site topbar's own
 // notif-badge/notif-count.
 var NOTIF_EXTRA_BADGE_TARGETS = [
   { dot: 'ldp-notif-dot', count: 'ldp-notif-count' },
   { dot: 'hd-notif-dot', count: 'hd-notif-count' },
   { dot: 'agp-notif-dot', count: 'agp-notif-count' },
+  { dot: 'pd-notif-dot', count: 'pd-notif-count' },
+  { dot: 'ad-notif-dot', count: 'ad-notif-count' },
 ];
 
 function renderNotifList(){
   NOTIF_LIST_TARGETS.forEach(function(targetId){
     var el=document.getElementById(targetId);if(!el)return;
+    if(NOTIFS_LOAD_FAILED){
+      el.innerHTML='<div role="alert" style="text-align:center;padding:24px 16px;color:var(--stone);font-size:12.5px;">Couldn\u2019t load your notifications.<br><button type="button" class="btn bg" style="font-size:12px;padding:5px 10px;margin-top:8px;" onclick="event.stopPropagation();loadNotifications().then(renderNotifList)">Try again</button></div>';
+      return;
+    }
     if(!NOTIFS.length){
       el.innerHTML='<div style="text-align:center;padding:30px 16px;color:var(--stone);font-size:12.5px;">No notifications yet.</div>';
       return;
     }
     el.innerHTML=NOTIFS.map(function(n){
       var meta=NOTIF_ICONS[n.type]||{ic:'ni-alert',icon:'🔔'};
-      return '<div class="notif-item'+(n.read?'':' unread')+'" onclick="handleNotif('+n.id+')">'
+      return '<div class="notif-item'+(n.read?'':' unread')+'" role="button" tabindex="0" onclick="handleNotif('+n.id+')" onkeydown="if(event.key===\'Enter\')handleNotif('+n.id+')">'
         +'<div class="notif-ic '+meta.ic+'">'+meta.icon+'</div>'
         +'<div class="notif-body"><div class="notif-txt">'+escapeHtml(n.text)+'</div><div class="notif-time">'+timeAgo(n.created_at)+'</div></div>'
         +(n.read?'':'<div class="notif-dot"></div>')
@@ -2948,8 +2960,10 @@ function handleNotif(id){
   ldpCloseNotifications();
   hdCloseNotifications();
   agpCloseNotifications();
-  fetch('/api/notifications/'+id+'/read',{method:'PATCH',headers:notifAuthHeaders()}).catch(function(){});
-  navigateNotifLink(n.link);
+  closePortalNotifications();
+  // Navigate once "read" is saved: opening a dashboard reloads the list, and
+  // reloading first would bring the unread dot straight back.
+  markNotifReadOnServer('/api/notifications/'+id+'/read').then(function(){ navigateNotifLink(n.link); });
 }
 
 function openNotifications(){
@@ -2982,7 +2996,19 @@ function clearAllNotifs(){
   NOTIFS.forEach(function(n){n.read=true;});
   updateNotifBadge();
   renderNotifList();
-  fetch('/api/notifications/read-all',{method:'PATCH',headers:notifAuthHeaders()}).catch(function(){});
+  markNotifReadOnServer('/api/notifications/read-all');
+}
+
+// Saving "read" can fail (offline, server error); say so, and reload so the
+// bells show what the server actually holds.
+function markNotifReadOnServer(url){
+  return fetch(url,{method:'PATCH',headers:notifAuthHeaders()}).then(function(res){
+    if(!res.ok) throw new Error('Mark read failed ('+res.status+')');
+  }).catch(function(err){
+    console.error('Failed to mark notification read:', err);
+    T('Couldn\u2019t mark that as read. Please try again.');
+    loadNotifications().then(renderNotifList);
+  });
 }
 
 function updateNotifBadge(){

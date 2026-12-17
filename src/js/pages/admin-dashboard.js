@@ -18,6 +18,7 @@ import { navigate, unlockBodyScroll, closePortalSidebar } from '../ui-primitives
 import { loadAdminAvatarReports } from '../admin-avatars.js';
 import { startAdminCounts } from '../admin-counts.js';
 import { avatarHtml } from '../rendering.js';
+import { portalBellHtml } from '../portal-inbox.js';
 import { statCard, fmtKES, renderTrendChart, renderListingsByCountyChart, adminChartTooltipShow, adminChartTooltipTouch, adminChartTooltipHide, adminTrendCrosshair, adAuthHeaders } from '../admin-ui.js';
 
 import { loadAdminListings, adminListingsPage, adminSetListingFeatured, adminSetListingStatus, adminSetTab, adminSetStayCategory } from '../admin-listings.js';
@@ -397,6 +398,7 @@ export function renderAdminDashboardPage() {
           </div>
           <div class="ldp-topbar-right">
             <div class="ldp-icon-btn" onclick="toggleTheme()" title="Toggle dark mode"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg></div>
+            ${portalBellHtml('ad')}
             <button class="ldp-btn-outline" onclick="closeAdminPortal()">← Exit Portal</button>
           </div>
         </div>

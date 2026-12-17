@@ -180,9 +180,18 @@ export const DASHBOARD_HELP = {
     ],
     pages: {
       'hd-dashboard': 'overview', 'hd-sharing': 'sharing', 'hd-bookings': 'bookings', 'hd-facilities': 'facilities',
-      'hd-promote': 'promote', 'hd-payments': 'payments', 'hd-pricing': 'pricing',
+      'hd-promote': 'promote', 'hd-payments': 'payments', 'hd-pricing': 'pricing', 'hd-messages': 'messages',
     },
     topics: {
+      messages: {
+        title: 'Messages',
+        intro: 'Your OMARI conversations with guests about your stays, in one inbox.',
+        items: [
+          ['Conversations', 'Each one shows who it’s with and what it’s about. A number means unread messages.'],
+          ['Reply', 'Open a conversation, type below it and tap Send.'],
+          ['Messages count', 'The number on Messages in the side menu is how many messages are waiting to be read.'],
+        ],
+      },
       overview: {
         title: 'Host Dashboard',
         intro: 'This month at a glance, and your properties.',
@@ -280,8 +289,17 @@ export const DASHBOARD_HELP = {
       { title: 'Get paid', body: 'Your balance shows what you’ve earned. Withdraw sends it to your M-Pesa.' },
       { title: 'Help is on every page', body: 'Tap About this page at the top, or the ⓘ next to a section, to see what each button does. You can open this guide again from How it works.' },
     ],
-    pages: { 'pd-dashboard': 'overview', 'pd-availability': 'availability', 'pd-portfolio': 'portfolio' },
+    pages: { 'pd-dashboard': 'overview', 'pd-availability': 'availability', 'pd-portfolio': 'portfolio', 'pd-messages': 'messages' },
     topics: {
+      messages: {
+        title: 'Messages',
+        intro: 'Your OMARI conversations with customers about your services, in one inbox.',
+        items: [
+          ['Conversations', 'Each one shows who it’s with and what it’s about. A number means unread messages.'],
+          ['Reply', 'Open a conversation, type below it and tap Send.'],
+          ['Messages count', 'The number on Messages in the side menu is how many messages are waiting to be read.'],
+        ],
+      },
       overview: {
         title: 'Provider Dashboard',
         intro: 'Your jobs, earnings and services in one place.',
@@ -359,9 +377,18 @@ export const DASHBOARD_HELP = {
       'crm-panel-pipeline': 'pipeline', 'crm-panel-leads': 'leads', 'crm-panel-viewings': 'viewings',
       'crm-panel-requests': 'requests', 'crm-panel-listings': 'listings', 'crm-panel-commission': 'commission',
       'crm-panel-earb': 'earb', 'crm-panel-performance': 'performance', 'crm-panel-market': 'market',
-      'crm-panel-plan': 'plan', 'crm-panel-sources': 'sources',
+      'crm-panel-plan': 'plan', 'crm-panel-sources': 'sources', 'crm-panel-messages': 'messages',
     },
     topics: {
+      messages: {
+        title: 'Messages',
+        intro: 'Your OMARI conversations with buyers and renters about your listings and property requests, in one inbox.',
+        items: [
+          ['Conversations', 'Each one shows who it’s with and what it’s about. A number means unread messages.'],
+          ['Reply', 'Open a conversation, type below it and tap Send.'],
+          ['Messages count', 'The number on Messages in the side menu is how many messages are waiting to be read.'],
+        ],
+      },
       pipeline: {
         title: 'Pipeline',
         intro: 'Every lead, in columns by stage: New Inquiry, Qualified, Viewing Booked, Viewed, Offer Made, then Closed or Lost.',
