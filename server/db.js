@@ -805,6 +805,31 @@ export async function initExtendedDB() {
     t.timestamps(true, true);
   });
 
+  // A provider now keeps two documents, one per "slot" (shared/provider-
+  // documents.js): an ID, and a trade permit or accredited certificate. The
+  // old one-per-provider unique key gives way to one per provider per slot,
+  // existing rows are given the slot their document_type implies, and new
+  // uploads store up to 3 files (both sides of an ID) in `files`, privately
+  // (server/identityDocs.js). issuer names the institution on a certificate.
+  if (await has('provider_verifications') && !await db.schema.hasColumn('provider_verifications', 'slot')) {
+    await db.schema.alterTable('provider_verifications', t => {
+      t.string('slot');
+      t.string('issuer');
+      t.text('files');
+    });
+    await db('provider_verifications').whereNull('slot').update({
+      slot: db.raw("CASE WHEN document_type IN ('business_permit', 'certification') THEN 'trade' ELSE 'identity' END"),
+    });
+    const { rows: uniques } = await db.raw(`
+      SELECT conname FROM pg_constraint
+      WHERE conrelid = 'provider_verifications'::regclass AND contype = 'u'
+        AND conname = 'provider_verifications_provider_id_unique'`);
+    if (uniques.length) {
+      await db.schema.alterTable('provider_verifications', t => { t.dropUnique(['provider_id']); });
+    }
+    await db.schema.alterTable('provider_verifications', t => { t.unique(['provider_id', 'slot']); });
+  }
+
   // A provider's bookable catalog items -- mirrors listings.property_id's
   // relationship to properties exactly (see that ALTER's comment above): a
   // provider with no rows here still works exactly as before, priced off

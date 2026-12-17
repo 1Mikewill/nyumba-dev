@@ -29,7 +29,7 @@ import { loadAdminVerifications, adminVerificationsPage, adminSetVerificationSta
 import { loadAdminCommissions, adminCommissionsPage, adminSetCommissionStatus, adminRejectCommission, adminSetCommissionTab } from '../admin-commissions.js';
 import { loadAdminPayouts, adminPayoutsPage, adminApprovePayout, adminRejectPayout, adminSetPayoutTab } from '../admin-payouts.js';
 import { loadAdminLedgerAccounts, adminRunLedgerReconcile } from '../admin-ledger.js';
-import { loadAdminProviders, adminProvidersSearch, adminProvidersFilterVerified, adminProvidersPage, adminToggleProviderVerified, loadAdminProviderVerifications, adminProviderVerificationsPage, adminSetProviderVerificationStatus, adminRejectProviderVerification, adminSetProviderVerificationTab, adminDownloadProviderVerificationFile } from '../admin-providers.js';
+import { loadAdminProviders, adminProvidersSearch, adminProvidersFilterVerified, adminProvidersPage, adminToggleProviderVerified, loadAdminProviderVerifications, adminProviderVerificationsPage, adminSetProviderVerificationStatus, adminRejectProviderVerification, adminSetProviderVerificationTab, adminDownloadProviderVerificationFile, adminOpenProviderVerificationFile } from '../admin-providers.js';
 import { loadAdminServiceDisputes, adminServiceDisputesPage, adminSetServiceDisputeStatus, adminRejectServiceDispute, adminSetServiceDisputeTab, adminDownloadServiceDisputeEvidence } from '../admin-service-disputes.js';
 import { loadAdminBookings, adminBookingsSearch, adminBookingsFilterStatus, adminBookingsFilterPayment, adminBookingsPage } from '../admin-bookings.js';
 import { loadAdminMpesa, adminMpesaSearch, adminMpesaFilterStatus, adminMpesaPage } from '../admin-mpesa.js';
@@ -230,6 +230,7 @@ window.adminProviderVerificationsPage = adminProviderVerificationsPage;
 window.adminSetProviderVerificationStatus = adminSetProviderVerificationStatus;
 window.adminRejectProviderVerification = adminRejectProviderVerification;
 window.adminDownloadProviderVerificationFile = adminDownloadProviderVerificationFile;
+window.adminOpenProviderVerificationFile = adminOpenProviderVerificationFile;
 window.adminServiceDisputesPage = adminServiceDisputesPage;
 window.adminSetServiceDisputeStatus = adminSetServiceDisputeStatus;
 window.adminRejectServiceDispute = adminRejectServiceDispute;

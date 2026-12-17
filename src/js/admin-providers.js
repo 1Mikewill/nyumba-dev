@@ -180,7 +180,7 @@ export function renderAdminProviderVerifications() {
     rows: ADMIN_PROVIDER_VERIFICATIONS.map(v => [
       `<strong>${escapeHtml(v.provider_name)}</strong>${v.location ? '<div style="font-size:11px;color:var(--stone);">' + escapeHtml(v.location) + '</div>' : ''}`,
       `${escapeHtml(v.user_name)}<div style="font-size:11px;color:var(--stone);">${escapeHtml(v.user_email)}${v.provider_phone ? ', ' + escapeHtml(v.provider_phone) : ''}</div>`,
-      `${escapeHtml(String(v.document_type).replace(/_/g, ' '))}<div style="font-size:11px;"><a href="#" onclick="adminDownloadProviderVerificationFile(${v.id});return false;" style="color:var(--gold);">${escapeHtml(v.filename)} ↓</a></div>`,
+      adminProviderDocCell(v),
       v.status === 'rejected' && v.rejection_reason ? `<span style="color:#E63946;">${escapeHtml(v.rejection_reason)}</span>` : '—',
       new Date(v.created_at).toLocaleDateString('en-KE', { year: 'numeric', month: 'short', day: 'numeric' }),
       `<div style="display:flex;gap:6px;flex-wrap:wrap;">
@@ -191,6 +191,23 @@ export function renderAdminProviderVerifications() {
     ]),
   });
   el.innerHTML = summaryHtml + tableHtml;
+}
+
+// A provider needs two verified documents: an ID, and a trade permit or a
+// certificate from an accredited institution. Each row is one of them; the
+// cell says which, who issued a certificate, where the other document
+// stands, and opens each file privately.
+const ADMIN_PROVIDER_DOC_STATUS_WORD = { pending: 'waiting for review', verified: 'verified', rejected: 'not accepted' };
+function adminProviderDocCell(v) {
+  const slotWord = v.slot === 'identity' ? 'ID' : 'Trade permit or certificate';
+  const files = (v.files || []).map(f => `<a href="#" onclick="adminOpenProviderVerificationFile(${Number(v.id)},${Number(f.index)});return false;" style="color:var(--gold);">${escapeHtml(f.filename)}</a>`).join(', ');
+  const otherWord = v.slot === 'identity' ? 'Trade permit or certificate' : 'ID';
+  const other = v.other_document
+    ? `${otherWord}: ${ADMIN_PROVIDER_DOC_STATUS_WORD[v.other_document.status] || escapeHtml(v.other_document.status)}`
+    : `${otherWord}: not uploaded yet`;
+  return `<strong>${slotWord}</strong><div style="font-size:11.5px;">${escapeHtml(v.document_label || String(v.document_type).replace(/_/g, ' '))}${v.issuer ? ' from ' + escapeHtml(v.issuer) : ''}</div>`
+    + `<div style="font-size:11px;">${files || '<span style="color:var(--stone);">No file</span>'}</div>`
+    + `<div style="font-size:11px;color:var(--stone);">${other}</div>`;
 }
 
 export async function adminSetProviderVerificationStatus(id, status, reason) {
@@ -221,6 +238,20 @@ export function adminSetProviderVerificationTab(status, el) {
   });
   if (el) { el.style.background = 'var(--sur2)'; el.style.color = 'var(--dark)'; }
   loadAdminProviderVerifications(status);
+}
+
+// Opens one file of a submission in a new tab (images and PDFs render inline).
+export async function adminOpenProviderVerificationFile(id, index) {
+  try {
+    const res = await fetch(`/api/admin/provider-verifications/${Number(id)}/files/${Number(index)}`, { headers: adAuthHeaders() });
+    if (!res.ok) { if (typeof window.T === 'function') window.T('Unable to open the document'); return; }
+    const url = URL.createObjectURL(await res.blob());
+    window.open(url, '_blank', 'noopener');
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  } catch (err) {
+    console.error(err);
+    if (typeof window.T === 'function') window.T('Unable to open the document. Check your connection and try again.');
+  }
 }
 
 // The file route sits behind requireAuth, so a bare <a href> can't carry the
