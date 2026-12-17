@@ -16,6 +16,7 @@ import { DEFAULT_STAY_COMMISSION_RATE, STAY_GUEST_SERVICE_FEE_RATE } from '../..
 
 // OMARI's fees as a share of what the guest pays, always paid when booking.
 const BOOKING_FEE_SHARE = Math.ceil(((DEFAULT_STAY_COMMISSION_RATE + STAY_GUEST_SERVICE_FEE_RATE) / (1 + STAY_GUEST_SERVICE_FEE_RATE)) * 100);
+const GUEST_FEE_ONLY_SHARE = Math.ceil((STAY_GUEST_SERVICE_FEE_RATE / (1 + STAY_GUEST_SERVICE_FEE_RATE)) * 100);
 
 export const DASHBOARD_HELP = {
   landlord: {
@@ -244,7 +245,7 @@ export const DASHBOARD_HELP = {
         items: [
           ['Full payment', 'Guests pay everything when they book.'],
           ['50%, 30%, 20% or your own', 'Guests pay that share now and the rest by check-in. Type any whole number from 0 to 100 in the box to choose your own.'],
-          ['0%', `Guests pay only OMARI’s booking fee (about ${BOOKING_FEE_SHARE}% of the total) to book, and everything you earn is due at check-in. If a guest doesn’t turn up, you’re paid nothing.`],
+          ['0%', `Guests pay only OMARI’s booking fee (about ${BOOKING_FEE_SHARE}% of the total, or about ${GUEST_FEE_ONLY_SHARE}% while OMARI’s launch free period pauses your commission) to book, and everything you earn is due at check-in. If a guest doesn’t turn up, you’re paid nothing.`],
           ['Every booking', 'Your choice applies to every booking, however soon the stay starts. Changes apply to new bookings only.'],
         ],
       },
