@@ -247,6 +247,12 @@ export async function initDB() {
   // Browse Stays' mood pills (Beachfront/Safari/Mountain/City/Lakeside) used
   // to be purely decorative -- no column backed them. Derived automatically
   // from county at creation time (server/stayVibe.js), never host-picked.
+  // When an agent or host takes a listing off the public site, remember what
+  // it was (live or pending review) so relisting puts it back where it was
+  // rather than through review again (server/routes/listings.js).
+  if (await has('listings') && !await db.schema.hasColumn('listings', 'unlisted_from')) {
+    await db.schema.alterTable('listings', t => { t.string('unlisted_from'); });
+  }
   if (await has('listings') && !await db.schema.hasColumn('listings', 'stay_vibe')) {
     await db.schema.alterTable('listings', t => { t.string('stay_vibe'); });
   }

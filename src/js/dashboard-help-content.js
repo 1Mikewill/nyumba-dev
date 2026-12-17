@@ -412,6 +412,8 @@ export const DASHBOARD_HELP = {
         intro: 'Properties you’ve listed on OMARI.',
         items: [
           ['+ New Listing', 'Lists a new property for sale or rent.'],
+          ['Unlist', 'Takes a listing off OMARI without deleting it. Its photos, enquiries and bookings stay.'],
+          ['Relist', 'Puts an unlisted listing back: live again if it was live, or back to review if it was waiting.'],
         ],
       },
       commission: {
