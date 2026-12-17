@@ -5,15 +5,15 @@
    bare :root below) and get redefined by the dark-mode blocks further down,
    leaving --dark/--cream themselves untouched so those always-dark sections
    never break. */
-:root{--cream:#F5F0E8;--dark:#0F0F0D;--bg:var(--cream);--text:var(--dark);--gold:#C8A84B;--gl:#E8CA78;--gm:#A8882B;--stone:#8A8070;--sl:#C4BAA8;--sur:#fff;--sur2:#F8F4EE;--bdr:rgba(138,128,112,.18);--shd:0 2px 24px rgba(15,15,13,.08);--shm:0 8px 48px rgba(15,15,13,.14);--r:12px;--rl:20px;}
+:root{--cream:#F5F0E8;--dark:#0F0F0D;--bg:var(--cream);--text:var(--dark);--gold:#C8A84B;--gl:#E8CA78;--gm:#806520;--stone:#6E6556;--sl:#C4BAA8;--sur:#fff;--sur2:#F8F4EE;--bdr:rgba(138,128,112,.18);--shd:0 2px 24px rgba(15,15,13,.08);--shm:0 8px 48px rgba(15,15,13,.14);--r:12px;--rl:20px;}
 /* Dark mode: OS preference (only when the viewer hasn't made an explicit
    choice -- an explicit light choice must win over a dark OS setting), then
    the explicit toggle, which always wins either direction. Keep in sync --
    same token set, same values, two different trigger conditions. */
 @media(prefers-color-scheme:dark){
-  :root:not([data-theme="light"]){--bg:#16150F;--text:#F0EAD9;--sur:#201F19;--sur2:#28261E;--bdr:rgba(232,219,190,.14);--stone:#ABA290;--sl:#4A443A;}
+  :root:not([data-theme="light"]){--bg:#16150F;--text:#F0EAD9;--sur:#201F19;--sur2:#28261E;--bdr:rgba(232,219,190,.14);--stone:#ABA290;--sl:#4A443A;--gm:#A8882B;}
 }
-:root[data-theme="dark"]{--bg:#16150F;--text:#F0EAD9;--sur:#201F19;--sur2:#28261E;--bdr:rgba(232,219,190,.14);--stone:#ABA290;--sl:#4A443A;}
+:root[data-theme="dark"]{--bg:#16150F;--text:#F0EAD9;--sur:#201F19;--sur2:#28261E;--bdr:rgba(232,219,190,.14);--stone:#ABA290;--sl:#4A443A;--gm:#A8882B;}
 /* nav/.mmn's own semi-transparent, blurred chrome isn't --sur (which is
    opaque, for cards) -- it's its own token so the blur-glass effect survives
    the theme switch instead of staying the light rgba literal it was
@@ -178,7 +178,7 @@ nav{position:fixed;top:0;left:0;right:0;z-index:300;background:var(--nav-bg);bac
 .plbl{position:absolute;bottom:10px;left:10px;background:rgba(15,15,13,.65);color:#fff;font-size:10px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;padding:4px 9px;border-radius:6px;backdrop-filter:blur(8px);}
 .pbdg{position:absolute;top:10px;right:10px;padding:4px 11px;border-radius:20px;font-size:10px;font-weight:700;text-transform:uppercase;}
 .bbs{background:var(--gold);color:var(--text);}
-.bbr{background:#2A9D8F;color:#fff;}
+.bbr{background:#1F7A6F;color:#fff;}
 .bbl{background:#7B5030;color:#fff;}
 .bby{background:#5A3888;color:#fff;}
 .bbx{background:#E63946;color:#fff;}
@@ -194,7 +194,7 @@ nav{position:fixed;top:0;left:0;right:0;z-index:300;background:var(--nav-bg);bac
 .pp span{font-size:12px;font-weight:400;color:var(--stone);}
 /* Seasonal deals and host videos on stay cards (stay-deals.js). */
 .pp-was{font-size:13px;font-weight:500;color:var(--stone);margin-right:4px;}
-.pdeal{position:absolute;top:10px;left:48px;max-width:calc(100% - 150px);background:#E76F51;color:#fff;font-size:10px;font-weight:700;padding:5px 10px;border-radius:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:0 2px 6px rgba(0,0,0,.15);}
+.pdeal{position:absolute;top:10px;left:48px;max-width:calc(100% - 150px);background:#B8462B;color:#fff;font-size:10px;font-weight:700;padding:5px 10px;border-radius:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:0 2px 6px rgba(0,0,0,.15);}
 .pvid{position:absolute;bottom:40px;left:10px;background:rgba(15,15,13,.72);color:#fff;font-size:10.5px;font-weight:700;padding:4px 9px;border-radius:6px;cursor:pointer;backdrop-filter:blur(8px);}
 .pdeal-note{font-size:11.5px;color:#B5462B;font-weight:600;margin:-6px 0 9px;line-height:1.4;}
 .rv-deal{margin-top:8px;font-size:12.5px;color:#B5462B;font-weight:600;}
@@ -611,7 +611,7 @@ footer{background:var(--dark);color:var(--cream);padding:48px 36px 26px;margin-t
 .trend-type{font-size:11px;color:var(--stone);margin-top:2px;}
 .diaspora-banner{background:var(--dark);border-radius:var(--rl);padding:24px 26px;margin-bottom:28px;display:flex;gap:22px;align-items:flex-start;}
 .diaspora-flags{font-size:26px;flex-shrink:0;margin-top:2px;}
-.diaspora-body h3{font-family:'Playfair Display',serif;font-size:19px;font-weight:700;color:var(--cream);margin-bottom:5px;}
+.diaspora-body h2{font-family:'Playfair Display',serif;font-size:19px;font-weight:700;color:var(--cream);margin-bottom:5px;}
 .diaspora-body p{font-size:13px;color:var(--sl);line-height:1.6;margin-bottom:12px;}
 .diaspora-feats{display:flex;gap:7px;flex-wrap:wrap;}
 .diaspora-feat{background:rgba(255,255,255,.1);color:var(--cream);font-size:11px;padding:4px 11px;border-radius:20px;border:1px solid rgba(255,255,255,.15);}
@@ -655,7 +655,7 @@ footer{background:var(--dark);color:var(--cream);padding:48px 36px 26px;margin-t
 .blog-article a{color:var(--gm);text-decoration:underline;text-underline-offset:2px;word-break:break-word;}
 .blog-article strong{font-weight:700;}
 .ba-actions{border-top:1px solid var(--bdr);padding-top:16px;margin-top:10px;display:flex;gap:9px;flex-wrap:wrap;}
-.wa-btn{display:inline-flex;align-items:center;gap:5px;background:#25D366;color:#fff;font-size:11px;font-weight:600;padding:5px 11px;border-radius:7px;border:none;cursor:pointer;font-family:'DM Sans',sans-serif;transition:all .2s;white-space:nowrap;}
+.wa-btn{display:inline-flex;align-items:center;gap:5px;background:#25D366;color:#06361A;font-size:11px;font-weight:600;padding:5px 11px;border-radius:7px;border:none;cursor:pointer;font-family:'DM Sans',sans-serif;transition:all .2s;white-space:nowrap;}
 .wa-btn:hover{background:#1ebe5a;}
 .listing-src{display:inline-flex;align-items:center;gap:4px;font-size:10px;font-weight:600;padding:2px 8px;border-radius:20px;margin-bottom:6px;}
 .src-owner{background:#EAF3FD;color:#0C447C;}
@@ -2098,7 +2098,7 @@ button.ldp-card-act { background: none; border: none; padding: 0; font: inherit;
   .trend-type { font-size:10px; }
   .diaspora-banner { padding:20px 16px; gap:16px; }
   .diaspora-flags { font-size:22px; }
-  .diaspora-body h3 { font-size:17px; margin-bottom:4px; }
+  .diaspora-body h2 { font-size:17px; margin-bottom:4px; }
   .diaspora-body p { font-size:12px; margin-bottom:10px; }
   .diaspora-feat { font-size:10px; padding:3px 9px; }
   .adv-panel { padding:14px 16px; margin-bottom:18px; }
@@ -2283,7 +2283,7 @@ button.ldp-card-act { background: none; border: none; padding: 0; font: inherit;
   .trend-type { font-size:9px; margin-top:1px; }
   .diaspora-banner { padding:16px 12px; gap:12px; border-radius:var(--rl); flex-direction:column; }
   .diaspora-flags { font-size:20px; margin-top:0px; }
-  .diaspora-body h3 { font-size:15px; margin-bottom:3px; }
+  .diaspora-body h2 { font-size:15px; margin-bottom:3px; }
   .diaspora-body p { font-size:11px; line-height:1.5; margin-bottom:8px; }
   .diaspora-feats { gap:5px; }
   .diaspora-feat { font-size:9px; padding:2px 8px; border-radius:18px; }
@@ -2785,3 +2785,10 @@ button.ldp-card-act { background: none; border: none; padding: 0; font: inherit;
 .bk-kind{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--stone);margin-bottom:2px}
 .bk-filters{margin-bottom:18px;display:flex;gap:8px;flex-wrap:wrap}
 .bk-filters .fc{font:inherit;font-size:12.5px;cursor:pointer}
+
+/* ── Contrast and keyboard access ── */
+/* The footer is dark in both themes, so it keeps the lighter grey and gold. */
+footer{--stone:#ABA290;--gm:#C8A84B;}
+footer a[href^="mailto:"]{color:var(--sl);}
+.blog-title-btn{all:unset;cursor:pointer;}
+.blog-title-btn:focus-visible{outline:2px solid var(--gm);outline-offset:3px;border-radius:3px;}
