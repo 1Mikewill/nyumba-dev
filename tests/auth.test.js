@@ -130,7 +130,7 @@ describe('POST /api/auth/register -- password length', () => {
     const res = await request(app).post('/api/auth/register')
       .send({ name: 'Test User', email: 'onelclass@example.com', password: 'aaaaaaaaaaaa' });
     expect(res.status).toBe(400);
-    expect(res.body.error).toMatch(/3 of/);
+    expect(res.body.error).toMatch(/letters and numbers/);
     const row = await db('users').where({ email: 'onelclass@example.com' }).first();
     expect(row).toBeUndefined();
   });

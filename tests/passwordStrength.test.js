@@ -23,10 +23,18 @@ describe('checkPasswordStrength', () => {
     expect(result.issues).toContain('be at least 8 characters');
   });
 
-  it('rejects a long password with only one character class', async () => {
-    const result = await checkPasswordStrength('aaaaaaaaaaaa');
-    expect(result.valid).toBe(false);
-    expect(result.issues.some(i => i.includes('3 of'))).toBe(true);
+  // 2026-12-16: the rule is now just "letters and numbers" (owner request).
+  it('rejects a long password of only letters, or only numbers', async () => {
+    for (const pw of ['aaaaaaaaaaaa', 'VqmztHorizon', '48151623429']) {
+      const result = await checkPasswordStrength(pw);
+      expect(result.valid).toBe(false);
+      expect(result.issues).toContain('include both letters and numbers');
+    }
+  });
+
+  it('accepts plain lowercase letters and numbers, no capitals or symbols needed', async () => {
+    expect((await checkPasswordStrength('vqmzt42horizon')).valid).toBe(true);
+    expect((await checkPasswordStrength('42HORIZONVQ')).valid).toBe(true);
   });
 
   it('rejects a long, mixed-class password that is on the local common-password list, without ever calling HIBP', async () => {
@@ -52,8 +60,8 @@ describe('checkPasswordStrength', () => {
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 
-  it('accepts a password with exactly 3 of the 4 classes (not all 4 required)', async () => {
-    expect((await checkPasswordStrength('Vqmzt42Horizon')).valid).toBe(true);
+  it('still accepts a password with capitals and symbols too', async () => {
+    expect((await checkPasswordStrength('Vqmzt42Horizon!')).valid).toBe(true);
   });
 
   it('treats empty/undefined input as invalid rather than throwing', async () => {
@@ -68,38 +76,11 @@ describe('checkPasswordStrength', () => {
   });
 });
 
-describe('checkPasswordStrength -- own-identity check', () => {
-  it('rejects a password containing the email\'s local part, even though it clears every other rule cleanly', async () => {
-    const result = await checkPasswordStrength('Johndoe123!Zk9', { email: 'johndoe@gmail.com' });
-    expect(result.valid).toBe(false);
-    expect(result.issues).toContain('not contain your name, email, or phone number');
-  });
-
-  it('rejects a password containing a real word from the account holder\'s name', async () => {
-    const result = await checkPasswordStrength('Wanjiru77!Xq', { name: 'Jane Wanjiru' });
-    expect(result.valid).toBe(false);
-    expect(result.issues).toContain('not contain your name, email, or phone number');
-  });
-
-  it('rejects a password containing the last 7 digits of the account holder\'s phone number', async () => {
-    const result = await checkPasswordStrength('Xk9!Zq2345678', { phone: '0712345678' });
-    expect(result.valid).toBe(false);
-    expect(result.issues).toContain('not contain your name, email, or phone number');
-  });
-
-  it('does not flag short name words like initials (under 3 characters)', async () => {
-    const result = await checkPasswordStrength('Jo9!KqTrooper2', { name: 'Jo Li' });
-    expect(result.valid).toBe(true);
-  });
-
-  it('accepts a genuinely unrelated password even with full identity info supplied', async () => {
-    const result = await checkPasswordStrength('Xk9!ZqTrooper2', { name: 'Jane Wanjiru', email: 'jane@gmail.com', phone: '0712345678' });
-    expect(result.valid).toBe(true);
-  });
-
-  it('is a pure no-op (no false positive, no crash) when identity info is omitted entirely', async () => {
-    const result = await checkPasswordStrength('Xk9!ZqTrooper2');
-    expect(result.valid).toBe(true);
+// The own-name/email/phone check was dropped with the 2026-12-16
+// simplification, so a password like that is now accepted.
+describe('checkPasswordStrength -- no identity check', () => {
+  it('accepts a password containing the account holder\'s name or email', async () => {
+    expect((await checkPasswordStrength('wanjiru2026', { name: 'Jane Wanjiru', email: 'wanjiru@gmail.com' })).valid).toBe(true);
   });
 });
 
