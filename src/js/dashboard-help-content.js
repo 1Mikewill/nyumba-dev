@@ -428,11 +428,11 @@ export const DASHBOARD_HELP = {
       },
       earb: {
         title: 'EARB Licence',
-        intro: 'Practising as an estate agent in Kenya needs an EARB licence. Verifying it here earns you the Verified Agent badge.',
+        intro: 'Practising as an estate agent in Kenya needs an EARB licence. Verifying it here earns you the Verified Agent badge and makes you a featured agent on OMARI, unless OMARI admin has already approved featuring for you.',
         items: [
           ['Your ID document', 'Upload your national ID or passport before you list. You can list while OMARI reviews it; a rejected ID needs a new upload. Only you and OMARI’s reviewers can see it.'],
           ['Submit for Verification', 'Sends your licence number and dates for OMARI to check.'],
-          ['Licence Status', 'Whether your licence is waiting, verified or needs attention.'],
+          ['Licence Status', 'Whether your licence is waiting, verified or needs attention, and whether you’re a featured agent.'],
           ['Renewal Reminders', 'Once your expiry date is in, you’re reminded before it runs out.'],
         ],
       },

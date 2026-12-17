@@ -63,6 +63,44 @@ function renderListingFlagsStrip(flags) {
   return `<div style="background:rgba(230,126,34,.1);border:1px solid rgba(230,126,34,.3);border-radius:8px;padding:8px 12px;margin-top:8px;font-size:11.5px;color:#E67E22;display:flex;flex-direction:column;gap:3px;">${items.join('')}</div>`;
 }
 
+// Beside an agent's name: their EARB licence status and whether they're a
+// featured agent (shared/featuring.js: a verified EARB licence, or an
+// admin's approval). The admin can approve or withdraw featuring for an
+// agent without a verified licence. Listings themselves can be featured
+// whatever this says. Not shown for landlords or hosts.
+const ADMIN_EARB_NOTE = {
+  verified: ['#1E6B3E', 'EARB licence verified · featured agent'],
+  pending: ['#9C6B1F', 'EARB licence waiting for review'],
+  rejected: ['#A32020', 'EARB licence not accepted'],
+  expired: ['#A32020', 'EARB licence expired'],
+  none: ['var(--stone)', 'No EARB licence submitted'],
+};
+function adminListingEarbNote(l) {
+  if (!l.agent_earb_status) return '';
+  const [color, text] = ADMIN_EARB_NOTE[l.agent_earb_status] || ADMIN_EARB_NOTE.none;
+  const verified = l.agent_earb_status === 'verified';
+  const approval = verified ? '' : (l.agent_featuring_override
+    ? `<div style="font-size:11px;color:#1E6B3E;margin-top:2px;">Featured agent by admin approval · <button type="button" class="ad-feat-approval" style="font-size:11px;background:none;border:0;padding:0;color:var(--stone);text-decoration:underline;cursor:pointer;" onclick="adminSetFeaturingApproval(${l.agent_id},false)">Withdraw</button></div>`
+    : `<div style="font-size:11px;color:var(--stone);margin-top:2px;">Not a featured agent · <button type="button" class="ad-feat-approval" style="font-size:11px;background:none;border:0;padding:0;color:var(--dark);text-decoration:underline;cursor:pointer;" onclick="adminSetFeaturingApproval(${l.agent_id},true)">Make featured agent</button></div>`);
+  return `<div class="ad-earb-note" style="font-size:11px;color:${color};margin-top:2px;">${text}</div>${approval}`;
+}
+
+// Make an agent without a verified EARB licence a featured agent, or take
+// that back.
+export async function adminSetFeaturingApproval(userId, approved) {
+  try {
+    const res = await fetch(`/api/admin/agents/${userId}/featuring-approval`, {
+      method: 'PUT', headers: adAuthHeaders(), body: JSON.stringify({ approved }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (typeof window.T === 'function') window.T(res.ok ? data.message : (data.error || 'Couldn’t update featured agent approval. Try again.'));
+    if (res.ok) await loadAdminListings();
+  } catch (err) {
+    console.error(err);
+    if (typeof window.T === 'function') window.T('Unable to update. Check your connection and try again.');
+  }
+}
+
 export function renderAdminListings() {
   const el = document.getElementById('ad-listings');
   const pageInfo = document.getElementById('ad-listings-page-info');
@@ -90,7 +128,7 @@ export function renderAdminListings() {
     emptyMessage: `No ${ADMIN_STATUS_FILTER} listings.`,
     rows: ADMIN_LISTINGS.map(l => [
       `<strong>${escapeHtml(l.title)}</strong><div style="font-size:11px;color:var(--stone);">${escapeHtml(l.type)} · ${escapeHtml(l.area || l.town)}, ${escapeHtml(l.county)}</div>`,
-      `${escapeHtml(l.agent_name)}<div style="font-size:11px;color:var(--stone);">${escapeHtml(l.agent_email)}${l.agent_phone ? ', ' + escapeHtml(l.agent_phone) : ''}</div>`,
+      `${escapeHtml(l.agent_name)}<div style="font-size:11px;color:var(--stone);">${escapeHtml(l.agent_email)}${l.agent_phone ? ', ' + escapeHtml(l.agent_phone) : ''}</div>${adminListingEarbNote(l)}`,
       `KES ${Number(l.price).toLocaleString()}`,
       new Date(l.created_at).toLocaleDateString('en-KE', { year: 'numeric', month: 'short', day: 'numeric' }),
       renderListingFlagsStrip(l.flags) || '—',

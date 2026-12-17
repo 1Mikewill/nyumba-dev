@@ -702,6 +702,16 @@ export async function initExtendedDB() {
     await db.schema.alterTable('agent_licences', t => { t.timestamp('earb_checked_at'); });
   }
 
+  // Featured agents (shared/featuring.js): an agent's card is featured only
+  // with a verified EARB licence, unless an admin approves it. One row here
+  // per agent an admin has approved; withdrawing deletes it.
+  if (!await has('featuring_overrides')) await db.schema.createTable('featuring_overrides', t => {
+    t.increments('id');
+    t.integer('user_id').notNullable().unique().references('id').inTable('users').onDelete('CASCADE');
+    t.integer('granted_by');
+    t.timestamps(true, true);
+  });
+
   // Listing ownership verification (title deed / lease agreement review) --
   // mirrors agent_licences's shape/vocabulary. One active submission per
   // listing (unique listing_id); a resubmission overwrites it, matching how

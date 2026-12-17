@@ -133,6 +133,7 @@ import {
   showLoadError, balanceLoadFailed,
 } from './ui-primitives.js';
 import { escapeHtml } from './rendering.js';
+import { agentFeaturingLine } from '../../shared/featuring.js';
 import { viewingListingLabel, viewingListingOptions } from './listing-pickers.js';
 import { ldpTenantInitials } from './landlord.js';
 import { downloadCsv } from './download.js';
@@ -1008,6 +1009,12 @@ function renderEARBStatus(licence) {
       <div style="font-size:24px;">${s.icon}</div>
       <div><div style="font-size:13px;font-weight:600;color:${s.color};">${s.label}</div>
       <div style="font-size:12px;color:var(--stone);">${s.sub(licence)}</div></div></div>`;
+    // A verified EARB licence makes the agent a featured agent, unless
+    // OMARI admin approves it (shared/featuring.js): say which applies.
+    if (licence.featuring) {
+      const ok = licence.featuring.featured_agent;
+      el.innerHTML += `<div id="earb-featuring-line" style="margin-top:8px;font-size:12px;color:${ok ? '#1E6B3E' : 'var(--stone)'};">${escapeHtml(agentFeaturingLine({ earbVerified: licence.featuring.earb_verified, agentOverride: licence.featuring.approved_by_admin }))}</div>`;
+    }
   }
   const numEl = document.getElementById('earb-number');
   const issueEl = document.getElementById('earb-issue');

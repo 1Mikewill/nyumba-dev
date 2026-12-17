@@ -22,6 +22,7 @@ import { statCard, fmtKES, renderTrendChart, renderListingsByCountyChart, adminC
 
 import { loadAdminListings, adminListingsPage, adminSetListingFeatured, adminSetListingStatus, adminSetTab, adminSetStayCategory } from '../admin-listings.js';
 import { loadAdminProperties, adminPropertiesPage, adminSetPropertyStatus, adminSetPropertyTab } from '../admin-properties.js';
+import { adminSetFeaturingApproval } from '../admin-listings.js';
 import { loadAdminLicences, adminLicencesPage, adminSetLicenceStatus, adminRejectLicence, adminSetLicenceTab, adminMarkEarbChecked } from '../admin-licences.js';
 import { loadAdminInspections, adminInspectionsPage, adminSetInspectionStatus, adminBookInspection, adminDeclineInspection, adminSetInspectionTab } from '../admin-inspections.js';
 import { loadAdminAgentIds, adminAgentIdsPage, adminSetAgentIdStatus, adminRejectAgentId, adminViewAgentIdFile, adminSetAgentIdTab } from '../admin-agent-ids.js';
@@ -189,6 +190,7 @@ window.adminListingsPage = adminListingsPage;
 window.adminPropertiesPage = adminPropertiesPage;
 window.adminSetPropertyStatus = adminSetPropertyStatus;
 window.adminSetPropertyTab = adminSetPropertyTab;
+window.adminSetFeaturingApproval = adminSetFeaturingApproval;
 window.adminSetListingStatus = adminSetListingStatus;
 window.adminSetListingFeatured = adminSetListingFeatured;
 window.adminSetStayCategory = adminSetStayCategory;

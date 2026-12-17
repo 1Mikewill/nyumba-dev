@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { featuringStatusForUser } from '../featuring.js';
 import { db } from '../db.js';
 import { requireAgentPro } from '../billing.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
@@ -290,7 +291,11 @@ router.get('/licence', requireAuth, requireRole('agent', 'admin'), async (req, r
     const agent = await db('agents').where({ user_id: req.user.id }).first();
     if (!agent) return res.status(404).json({ error: 'Agent profile not found' });
     const licence = await db('agent_licences').where({ agent_id: agent.id }).first();
-    res.json(licence || { status: 'not_registered' });
+    // Whether the agent is a featured agent (shared/featuring.js), so the
+    // EARB tab can tell them plainly.
+    const f = await featuringStatusForUser(db, req.user.id);
+    const featuring = { featured_agent: f.earbVerified || f.agentOverride, approved_by_admin: f.agentOverride, earb_verified: f.earbVerified };
+    res.json({ ...(licence || { status: 'not_registered' }), featuring });
   } catch (err) { reportError(err, { route: 'GET /api/crm/licence', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 

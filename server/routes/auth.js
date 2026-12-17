@@ -50,7 +50,7 @@ const WELCOME_NEXT_STEPS = {
     cta: 'Start browsing', path: '/',
   },
   agent: {
-    text: 'Next, get your agent profile verified so it appears under Top Agents, add a profile photo if you haven\'t yet, and list your first property.',
+    text: 'Next, get your agent profile verified so it appears in OMARI\'s agent directory, verify your EARB licence to become a featured agent, add a profile photo if you haven\'t yet, and list your first property.',
     cta: 'Open your dashboard', path: '/agent-dashboard',
   },
   landlord: {
