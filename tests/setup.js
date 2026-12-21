@@ -2,6 +2,7 @@
 // safe for every test file to `import { db } from '../server/db.js'` and get
 // the test database, not the real one, since db.js reads DATABASE_URL at
 // import time.
+import { vi } from 'vitest';
 import 'dotenv/config';
 
 if (!process.env.TEST_DATABASE_URL) {
@@ -103,3 +104,15 @@ afterAll(() => {
   }
   Object.assign(process.env, envSnapshotForThisFile);
 });
+
+// Payment and withdrawal result messages are checked with Safaricom (or carry a
+// secret) before they count. Tests that post such messages stand in for a
+// genuine one here; tests/payment-result-checks.test.js turns these off.
+vi.mock('../server/mpesaVerify.js', async importOriginal => ({
+  ...await importOriginal(),
+  confirmResult: async (_checkoutRequestId, claimed) => (Number(claimed) === 0 ? 'paid' : 'failed'),
+}));
+vi.mock('../server/payoutCallback.js', async importOriginal => ({
+  ...await importOriginal(),
+  payoutCallbackAllowed: () => true,
+}));

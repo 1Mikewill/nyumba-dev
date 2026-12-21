@@ -14,7 +14,7 @@ import { reportError } from './errors.js';
 import { listingIdFromPath } from '../shared/share-photos.js';
 import { releaseMaturedHolds } from './ledger.js';
 import { checkVideoLinks } from './videoTrust.js';
-import { chargeLandlordSubscriptions } from './routes/mpesa.js';
+import { chargeLandlordSubscriptions, reconcilePendingStk } from './routes/mpesa.js';
 import { sendAutomaticRentReminders } from './tenantMessaging.js';
 import { initSockets } from './sockets/index.js';
 import { isSensitivePath } from './security-paths.js';
@@ -349,6 +349,10 @@ async function start() {
     processQueuedPaybillReceipts().catch(err => console.error('processQueuedPaybillReceipts sweep failed:', err.message));
   }, 15 * 1000);
   // Meta lead notifications a Graph or token problem left unfiled.
+  // Payment prompts whose result never arrived or couldn't be confirmed yet.
+  setInterval(() => {
+    reconcilePendingStk().catch(err => console.error('reconcilePendingStk sweep failed:', err.message));
+  }, 60 * 1000);
   setInterval(() => {
     retryFailedMetaEvents(db).catch(err => console.error('retryFailedMetaEvents sweep failed:', err.message));
   }, 5 * 60 * 1000);
