@@ -538,7 +538,7 @@ nav{position:fixed;top:0;left:0;right:0;z-index:300;background:var(--nav-bg);bac
    .mmn's z-index is raised above this below so the open mobile nav (which
    spans full width, so left/right placement wouldn't matter for it anyway)
    still wins visually over the fab instead of sitting under it. */
-.ai-chat-fab{position:fixed;bottom:28px;right:28px;width:52px;height:52px;border-radius:50%;background:var(--dark);color:var(--cream);border:none;font-size:22px;cursor:pointer;box-shadow:0 4px 20px rgba(15,15,13,.25);z-index:350;transition:all .2s;display:flex;align-items:center;justify-content:center;}
+.ai-chat-fab{position:fixed;bottom:28px;right:28px;width:52px;height:52px;border-radius:50%;background:var(--dark);color:var(--cream);border:none;font-size:22px;cursor:pointer;box-shadow:0 4px 20px rgba(15,15,13,.25);z-index:9001;/* above the full-screen dashboards (9000), below modals (9999) */transition:all .2s;display:flex;align-items:center;justify-content:center;}
 @media(max-width:700px) {
   .ai-chat-fab{ width:44px; height:44px; font-size:18px; bottom:16px; right:14px; }
 }

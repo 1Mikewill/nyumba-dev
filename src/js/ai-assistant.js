@@ -209,7 +209,9 @@ export function getAIReply(question, ctx) {
     if (!hasRole(ctx, LANDLORD_ROLES)) return refuse(ctx, 'Portfolio income and occupancy data', LANDLORD_ROLES);
     const overview = landlord.overview || {};
     const total = Number(overview.total_properties) || 0;
-    const occPct = total > 0 ? Math.round(((Number(overview.occupied_units) || 0) / total) * 100) : 0;
+    // Units, not properties: one building listing can hold many units.
+    const units = Number(overview.total_units != null ? overview.total_units : overview.total_properties) || 0;
+    const occPct = units > 0 ? Math.min(100, Math.round(((Number(overview.occupied_units) || 0) / units) * 100)) : 0;
     const tenants = arr(landlord.tenants);
     const propLines = arr(landlord.properties).slice(0, MAX_LISTED).map(p => {
       const occupied = tenants.some(t => t.listing_id === p.id && t.status === 'active');
@@ -220,7 +222,7 @@ export function getAIReply(question, ctx) {
     return '📊 <strong>Portfolio Analytics:</strong><br>'
       + '💰 Monthly income: <strong>' + (money(overview.monthly_income) || 'KES 0') + '</strong><br>'
       + '⚠️ Outstanding: <strong>' + (money(overview.outstanding) || 'KES 0') + '</strong><br>'
-      + '🏠 Occupancy: <strong>' + occPct + '%</strong> (' + total + ' properties)<br><br>'
+      + '🏠 Occupancy: <strong>' + occPct + '%</strong> (' + units + ' units across ' + total + ' properties)<br><br>'
       + (propLines ? '<strong>Property breakdown:</strong><br>' + propLines + '<br><br>' : '')
       + 'View full charts in <strong>Landlord Portal → Analytics</strong>.';
   }

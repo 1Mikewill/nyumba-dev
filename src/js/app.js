@@ -30,6 +30,7 @@ import { slugifyCounty, unslugifyCounty, PAGE_META, updatePageMeta, dashboardPag
 import { escapeHtml, safeAssetUrl, safeInteger, escapeInlineHandlerValue, cloudinarySized } from './rendering.js';
 import { REQUEST_LAYOUT, LAND_USES, STAY_CATEGORIES, STAY_DURATIONS, STAY_GUESTS, requestDetailChips } from '../../shared/request-options.js';
 import { getAIReply as buildAIReply } from './ai-assistant.js';
+import { getAssistantResponse, welcomeHtml, DASHBOARD_PAGE } from './assistant-help.js';
 import { subscriptionBanner, topbarFor } from './landlord-portal.js';
 import { OM2, CM, T, normalizeKenyanPhone, crmAuthHeaders, timeAgo, toggleTheme, showLoadError, apiErrorText } from './ui-primitives.js';
 import { initCountyTypeahead } from './county-typeahead.js';
@@ -1730,7 +1731,8 @@ const aiBtn=document.createElement('button');
 // old inline flex:1 beat the map-search mobile rule.
 aiBtn.className='ai-chat-fab';
 aiBtn.innerHTML='🤖';
-aiBtn.title='AI Property Assistant';
+aiBtn.title='OMARI Assistant';
+aiBtn.setAttribute('aria-label','Open the OMARI Assistant');
 aiBtn.onmouseenter=function(){this.style.transform='scale(1.1)';this.style.background='#2a2a26';};
 aiBtn.onmouseleave=function(){this.style.transform='';this.style.background='var(--dark)';};
 aiBtn.onclick=openAIChat;
@@ -4629,7 +4631,21 @@ function selectSlot(el){
 }
 
 // AI Chat assistant
+// The dashboard that's open right now, if any (its role), so the assistant
+// answers about that dashboard (assistant-help.js).
+var AI_PORTALS = { landlord: '#landlord-portal', agent: '#agent-portal', provider: '#provider-portal', host: '#host-portal', admin: '#admin-portal' };
+function openDashboardRole(){
+  for (var role in AI_PORTALS) {
+    var el = document.querySelector(AI_PORTALS[role]);
+    if (el && el.classList.contains('open')) return role;
+  }
+  var ud = document.getElementById('user-dashboard');
+  return ud && ud.classList.contains('act') ? 'buyer' : null;
+}
+
 function openAIChat(){
+  var role = (window.currentUser && window.currentUser.role) || null;
+  var inDashboard = !!openDashboardRole();
   var existing=document.getElementById('m-ai');
   if(!existing){
     existing=document.createElement('div');
@@ -4638,35 +4654,59 @@ function openAIChat(){
     existing.addEventListener('click',function(e){if(e.target===existing)CM('m-ai');});
     existing.innerHTML='<div class="md" style="max-width:500px;height:580px;display:flex;flex-direction:column;">'
       +'<div class="mh" style="flex-shrink:0;"><div>'
-          +'<div class="mt">OMARI AI Assistant</div>'
-          +'<div style="font-size:12px;color:var(--stone);margin-top:2px;">Properties · Tenants · Maintenance · Services · CRM · Market</div>'
+          +'<div class="mt">OMARI Assistant</div>'
+          +'<div style="font-size:12px;color:var(--stone);margin-top:2px;">Properties · BnBs · Agents · Services · Your dashboard</div>'
         +'</div>'
         +'<button class="mx" onclick="CM(\'m-ai\')">✕</button>'
       +'</div>'
       +'<div id="ai-msgs" style="flex:1;overflow-y:auto;padding:16px 20px;display:flex;flex-direction:column;gap:11px;">'
-        +'<div style="align-self:flex-start;background:var(--sur2);border-radius:10px;padding:11px 14px;font-size:13.5px;color:var(--dark);max-width:85%;line-height:1.6;">'
-          +'👋 Hi! I\'m your OMARI assistant. Ask me about:<br>'
-          +'• Stays, land and listings on the platform<br>'
-          +'• Verified agents and how to reach them<br>'
-          +'• Home service providers<br>'
-          +'• Buying from abroad<br>'
-          +'<span style="color:var(--stone);font-size:12.5px;">I answer from real listings — if I don\'t have something loaded, I\'ll say so rather than guess.</span>'
-        +'</div>'
+        +'<div id="ai-welcome" style="align-self:flex-start;background:var(--sur2);border-radius:10px;padding:11px 14px;font-size:13.5px;color:var(--dark);max-width:85%;line-height:1.6;"></div>'
       +'</div>'
       +'<div style="padding:12px 16px;border-top:1px solid var(--bdr);display:flex;gap:8px;flex-shrink:0;">'
-        +'<input id="ai-input" class="fi" placeholder="Ask about properties, tenants, services, CRM…" style="flex:1;font-size:13px;" '
+        +'<input id="ai-input" class="fi" placeholder="Ask anything, or say where to go…" style="flex:1;font-size:13px;" '
           +'onkeydown="if(event.key===\'Enter\')sendAIMsg()">'
         +'<button class="btn bp" style="padding:9px 16px;font-size:13px;" onclick="sendAIMsg()">Send</button>'
       +'</div>'
     +'</div>';
     document.body.appendChild(existing);
   }
+  // Re-worded on every open: the user may have signed in, or opened a dashboard.
+  var welcome=document.getElementById('ai-welcome');
+  if(welcome) welcome.innerHTML=welcomeHtml(role, inDashboard);
   OM2('m-ai');
   setTimeout(function(){
     var inp=document.getElementById('ai-input');
     if(inp)inp.focus();
   },150);
 }
+
+// Takes the user where the assistant's answer points: a site page, or a view
+// inside their own dashboard (opening the dashboard first when it's closed).
+var AI_DASHBOARD_NAV = {
+  landlord: function(view){ var el=document.querySelector('#landlord-portal .ldp-nav-item[onclick*="\''+view+'\'"]'); window.ldpNav && window.ldpNav(el, view); },
+  host: function(view){ var el=document.querySelector('#host-portal .ldp-nav-item[onclick*="\''+view+'\'"]'); window.hdNav && window.hdNav(el, view); },
+  provider: function(view){ var el=document.querySelector('#provider-portal .ldp-nav-item[onclick*="\''+view+'\'"]'); window.pdNav && window.pdNav(el, view); },
+  agent: function(view){ var tab=view.replace('crm-panel-',''); var el=document.querySelector('#agent-portal .ldp-nav-item[onclick*="\''+tab+'\'"]'); window.setCRMTab && window.setCRMTab(tab, el); },
+};
+function runAssistantAction(action){
+  if(!action) return;
+  CM('m-ai');
+  if(action.type==='page'){
+    if(openDashboardRole() && !/-dashboard$/.test(action.page)){
+      // Leave the full-screen dashboard so the page is actually visible.
+      ['closeLandlordPortal','closeAgentPortal','closeProviderPortal','closeHostPortal','closeAdminPortal'].forEach(function(fn){ if(typeof window[fn]==='function'){ try{ window[fn](); }catch(e){} } });
+    }
+    window.SP(action.page);
+    if(action.tgl && typeof window.setTgl==='function') window.setTgl(action.tgl);
+    return;
+  }
+  if(action.type==='view'){
+    var go=function(){ if(action.view && AI_DASHBOARD_NAV[action.role]) AI_DASHBOARD_NAV[action.role](action.view); };
+    if(openDashboardRole()===action.role) go();
+    else { window.SP(DASHBOARD_PAGE[action.role]||'user-dashboard'); setTimeout(go, 400); }
+  }
+}
+window.runAssistantAction = runAssistantAction;
 
 // getAIReply() used to live here: a second, older keyword matcher that
 // answered with its own invented price ranges and market percentages. It was
@@ -5190,8 +5230,8 @@ function realListingsOfType(type) {
     .filter(function (r) { return r && r.type === type; });
 }
 
-function getAIReplyFull(q) {
-  return buildAIReply(q, {
+function aiReplyContext() {
+  return {
     role: (window.currentUser && window.currentUser.role) || null,
     landlord: getLandlordAIContext(),
     crm: getAgentAIContext(),
@@ -5200,10 +5240,31 @@ function getAIReplyFull(q) {
       land:  realListingsOfType('land'),
     },
     agents: REAL_AGENTS_CACHE,
-  });
+  };
+}
+
+function getAIReplyFull(q) {
+  return buildAIReply(q, aiReplyContext());
 }
 
 window.getAIReply = getAIReplyFull;
+
+// The live-figures answer (ai-assistant.js), labelled for assistant-help.js:
+// generic when it's only the "I can help with" fallback, personal when it's
+// about the asker's own tenants, rent, repairs, leads or income.
+var AI_PERSONAL = /\b(tenant|overdue|rent collection|evict|my (repairs?|maintenance)|maintenance requests?|leads?|crm|pipeline|prospects?|commission|income|revenue|earnings?|analytics|occupancy|profit)\b/i;
+function aiDataReply(q) {
+  var ctx = aiReplyContext();
+  var html = buildAIReply(q, ctx);
+  return { html: html, generic: html === buildAIReply('\u0000', ctx), personal: !!ctx.role && AI_PERSONAL.test(q) };
+}
+
+function aiBubble(html) {
+  var div = document.createElement('div');
+  div.style.cssText = 'align-self:flex-start;background:var(--sur2);border-radius:10px;padding:11px 14px;font-size:13.5px;color:var(--dark);max-width:88%;line-height:1.6;';
+  div.innerHTML = html;
+  return div;
+}
 
 function sendAIMsg() {
   var inp = document.getElementById('ai-input');
@@ -5221,19 +5282,33 @@ function sendAIMsg() {
 
   var typing = document.createElement('div');
   typing.style.cssText = 'align-self:flex-start;background:var(--sur2);border-radius:10px;padding:10px 14px;font-size:13px;color:var(--stone);';
-  typing.textContent = 'OMARI AI is thinking…';
+  typing.textContent = 'OMARI Assistant is thinking…';
   box.appendChild(typing);
   box.scrollTop = box.scrollHeight;
 
   setTimeout(function () {
     typing.remove();
-    var reply = getAIReplyFull(msg);
-    var aiDiv = document.createElement('div');
-    aiDiv.style.cssText = 'align-self:flex-start;background:var(--sur2);border-radius:10px;padding:11px 14px;font-size:13.5px;color:var(--dark);max-width:88%;line-height:1.6;';
-    aiDiv.innerHTML = reply;
+    var res = getAssistantResponse(msg, {
+      role: (window.currentUser && window.currentUser.role) || null,
+      inDashboard: !!openDashboardRole(),
+      dataReply: aiDataReply,
+    });
+    var aiDiv = aiBubble(res.html);
+    if (res.action && !res.go) {
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'btn bp ai-action-btn';
+      btn.style.cssText = 'display:inline-flex;margin-top:10px;font-size:12.5px;padding:7px 14px;';
+      btn.textContent = res.action.label + ' →';
+      btn.onclick = function () { runAssistantAction(res.action); };
+      aiDiv.appendChild(document.createElement('br'));
+      aiDiv.appendChild(btn);
+    }
     box.appendChild(aiDiv);
     box.scrollTop = box.scrollHeight;
-  }, 900);
+    // They asked to go somewhere: take them, after a moment to read the reply.
+    if (res.go && res.action) setTimeout(function () { runAssistantAction(res.action); }, 900);
+  }, 500);
 }
 window.sendAIMsg = sendAIMsg;
 
