@@ -141,9 +141,10 @@ describe('homepage and blog page rendering', () => {
 
   it('cards are keyboard-reachable', () => {
     const card = latestInsightCardHtml();
-    expect(card).toContain('role="button"');
-    expect(card).toContain('tabindex="0"');
-    expect(card).toMatch(/onkeydown="[^"]*Enter/);
+    // A real button on the title: keyboards and screen readers get one control,
+    // and the card keeps its article structure.
+    expect(card).toContain('<button type="button" class="blog-title-btn">');
+    expect(card).not.toContain('role="button"');
   });
 
   it('the blog page lists every article in order, and the filter narrows it', () => {

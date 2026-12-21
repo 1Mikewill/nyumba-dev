@@ -159,7 +159,7 @@ describe('blog cards open the article they name (WI-22)', () => {
     const card = latestInsightCardHtml();
     const opens = [...card.matchAll(/openBlogArticle\('(b\d)'\)/g)].map(m => m[1]);
     expect(new Set(opens)).toEqual(new Set([FEATURED_ARTICLE_ID]));
-    const title = card.match(/blog-title">([^<]+)</)[1];
+    const title = card.match(/blog-title-btn">([^<]+)</)[1];
     expect(title).toBe(BLOG_ARTICLES[FEATURED_ARTICLE_ID].title);
   });
 

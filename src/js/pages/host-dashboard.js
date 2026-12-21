@@ -34,6 +34,7 @@ import { nairobiDateString } from '../../../shared/stay-pricing.js';
 import { formatYmd } from '../plan-state.js';
 import { kraYearRange } from './stays.js';
 import { INSPECTION_STATUS_LABEL } from '../../../shared/inspection-requests.js';
+import { STAY_TIERS, STAY_TIER_INFO, normalizeStayTier } from '../../../shared/stay-tiers.js';
 import { facilityThumbHtml, facilityPhotoUrls } from '../facility-photos.js';
 
 const GUEST_FEE_PCT = formatRatePct(STAY_GUEST_SERVICE_FEE_RATE);
@@ -428,36 +429,21 @@ export function renderHostDashboardPage() {
                 </div>
 
                 <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:20px;">
-                  <div style="font-weight:700;font-size:14px;margin-bottom:12px;">🏅 Property Verification Tiers</div>
+                  <div style="font-weight:700;font-size:14px;margin-bottom:4px;">🏅 OMARI stay badges</div>
+                  <div style="font-size:12px;color:var(--stone);margin-bottom:12px;">Guests see the badge on your stay's card. Select stays show first in stay results and are featured.</div>
                   <div style="display:flex;flex-direction:column;gap:10px;">
-                    <div style="display:flex;align-items:center;gap:12px;padding:10px;background:var(--sur2);border-radius:8px;">
-                      <div style="font-size:18px;">🔵</div>
-                      <div>
-                        <div style="font-weight:600;font-size:13px;">OMARI Listed</div>
-                        <div style="font-size:11.5px;color:var(--stone);">Basic listing - no inspection required</div>
-                      </div>
-                    </div>
-                    <div style="display:flex;align-items:center;gap:12px;padding:10px;background:#FFF3CD;border-radius:8px;">
-                      <div style="font-size:18px;">🟡</div>
-                      <div>
-                        <div style="font-weight:600;font-size:13px;">OMARI Verified <span style="font-weight:600;font-size:10.5px;color:var(--stone);">· Coming soon</span></div>
-                        <div style="font-size:11.5px;color:var(--stone);">Planned: a badge after a physical inspection - WiFi test, appliances, security check</div>
-                      </div>
-                    </div>
-                    <div style="display:flex;align-items:center;gap:12px;padding:10px;background:#E8F5E9;border-radius:8px;">
-                      <div style="font-size:18px;">🟢</div>
-                      <div>
-                        <div style="font-weight:600;font-size:13px;">OMARI Select <span style="font-weight:600;font-size:10.5px;color:var(--stone);">· Coming soon</span></div>
-                        <div style="font-size:11.5px;color:var(--stone);">Planned: a badge for the top-rated stays</div>
-                      </div>
-                    </div>
+                    ${STAY_TIERS.map(t => `<div class="hd-tier hd-tier-${t}">
+                      <span class="stay-tier stay-tier-${t}">${STAY_TIER_INFO[t].icon ? STAY_TIER_INFO[t].icon + ' ' : ''}${STAY_TIER_INFO[t].label}</span>
+                      <div style="font-size:11.5px;color:var(--stone);margin-top:5px;">${STAY_TIER_INFO[t].about}</div>
+                    </div>`).join('')}
                   </div>
+                  <div id="hd-tier-mine" class="hd-tier-mine"></div>
                   <!-- A real request now (hdRequestInspection below): it waits in
                        the admin dashboard's Inspection Requests queue, and the
                        host sees where it stands here. -->
                   <div class="hd-insp" id="hd-insp">
                     <div class="hd-insp-title">Ask OMARI to inspect a stay</div>
-                    <div class="hd-insp-sub" style="margin-bottom:8px;">OMARI visits and checks it. This doesn’t add a badge yet.</div>
+                    <div class="hd-insp-sub" style="margin-bottom:8px;">OMARI visits and checks it. If it passes, it gets the OMARI Verified badge.</div>
                     <label class="fl" for="hd-insp-listing">Which stay</label>
                     <select class="fi" id="hd-insp-listing"></select>
                     <label class="fl" for="hd-insp-note" style="margin-top:8px;">Anything we should know (optional)</label>
@@ -1264,6 +1250,17 @@ export async function loadAndRenderHostInspections() {
     if (keep && stays.some(l => String(l.id) === keep)) sel.value = keep;
     const btn = document.getElementById('hd-insp-btn');
     if (btn) btn.disabled = !stays.length;
+    // Each stay's badge today, so the host knows where they stand.
+    const mine = document.getElementById('hd-tier-mine');
+    if (mine) {
+      mine.innerHTML = stays.length
+        ? '<div class="hd-insp-list-title">Your stays</div>' + stays.map(function (l) {
+            const tier = normalizeStayTier(l.stay_tier);
+            return '<div class="hd-insp-item"><div class="hd-insp-stay" style="flex:1;min-width:0;">' + escapeHtml(l.unit_type || l.title) + '</div>'
+              + '<span class="stay-tier stay-tier-' + tier + '">' + (STAY_TIER_INFO[tier].icon ? STAY_TIER_INFO[tier].icon + ' ' : '') + STAY_TIER_INFO[tier].label + '</span></div>';
+          }).join('')
+        : '';
+    }
     list.innerHTML = requests.length
       ? '<div class="hd-insp-list-title">Your requests</div>' + requests.map(function (r) {
           const tone = r.status === 'done' ? 'high' : r.status === 'declined' ? 'low' : 'mid';

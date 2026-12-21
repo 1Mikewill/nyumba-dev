@@ -10,6 +10,7 @@ import { showLoadError } from './ui-primitives.js';
 import { adAuthHeaders, adminIsAuthError, adminShowAuthRequired, renderAdminListSummary, renderAdminTable } from './admin-ui.js';
 import { refreshAdminCounts } from './admin-counts.js';
 import { INSPECTION_STATUS_LABEL } from '../../shared/inspection-requests.js';
+import { STAY_TIERS, STAY_TIER_INFO, normalizeStayTier } from '../../shared/stay-tiers.js';
 
 let ADMIN_INSPECTIONS = [];
 let ADMIN_INSPECTIONS_TOTAL = 0;
@@ -82,7 +83,8 @@ export function renderAdminInspections() {
         r.note ? escapeHtml(r.note) : '—',
         fmtDate(r.created_at),
         r.admin_note ? escapeHtml(r.admin_note) : '—',
-        `<div style="display:flex;gap:6px;flex-wrap:wrap;">
+        `<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+          ${filter === 'done' ? stayTierPicker(r) : ''}
           ${filter === 'pending' ? `<button class="btn bp" style="font-size:12px;" onclick="adminBookInspection(${id})">Book inspection</button>` : ''}
           ${filter === 'pending' || filter === 'scheduled' ? `<button class="btn bg" style="font-size:12px;" onclick="adminSetInspectionStatus(${id},'done')">Mark inspected</button>` : ''}
           ${filter === 'pending' || filter === 'scheduled' ? `<button class="btn bg" style="font-size:12px;" onclick="adminDeclineInspection(${id})">Decline</button>` : ''}
@@ -92,6 +94,31 @@ export function renderAdminInspections() {
     }),
   });
   el.innerHTML = summaryHtml + tableHtml;
+}
+
+// An inspected stay's badge (shared/stay-tiers.js): Listed, Verified or
+// Select. The host is told when it changes.
+function stayTierPicker(r) {
+  const listingId = Number(r.listing_id);
+  const current = normalizeStayTier(r.stay_tier);
+  return `<label style="font-size:11px;color:var(--stone);display:flex;align-items:center;gap:5px;">Badge
+    <select class="fi ad-stay-tier" data-listing-id="${listingId}" style="font-size:12px;padding:4px 6px;width:auto;" onchange="adminSetStayTier(${listingId}, this.value)">
+      ${STAY_TIERS.map(t => `<option value="${t}"${t === current ? ' selected' : ''}>${STAY_TIER_INFO[t].label}</option>`).join('')}
+    </select></label>`;
+}
+
+export async function adminSetStayTier(listingId, tier) {
+  try {
+    const res = await fetch(`/api/admin/stays/${Number(listingId)}/tier`, {
+      method: 'PATCH', headers: adAuthHeaders(), body: JSON.stringify({ tier }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (typeof window.T === 'function') window.T(res.ok ? data.message : (data.error || 'Failed to update the badge'));
+    await loadAdminInspections();
+  } catch (err) {
+    console.error(err);
+    if (typeof window.T === 'function') window.T('Unable to update. Check your connection and try again.');
+  }
 }
 
 export async function adminSetInspectionStatus(id, status, adminNote) {
