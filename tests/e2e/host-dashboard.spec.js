@@ -128,7 +128,7 @@ test.describe('Host role and Host Dashboard', () => {
     await expect(page.locator('#hd-pricing')).toHaveClass(/active/);
 
     await expect(page.locator('#host-dashboard')).toContainText('Dynamic Pricing Suggestions');
-    await expect(page.locator('#host-dashboard')).toContainText('Property Verification Tiers');
+    await expect(page.locator('#host-dashboard')).toContainText('OMARI stay badges');
     await expect(page.locator('#host-dashboard')).toContainText('KRA Tax Report');
     await expect(page.locator('#kra-year option')).not.toHaveCount(0);
 

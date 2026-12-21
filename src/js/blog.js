@@ -309,10 +309,16 @@ export function blogCategories() {
   );
 }
 
+// The whole card opens the article on a click. Keyboards and screen readers get
+// a real button on the title (its click bubbles to the card), so the card keeps
+// its article structure instead of being announced as one long button.
 function cardAttrs(id) {
-  return ' role="button" tabindex="0" data-article="' + id + '"'
-    + ' onclick="openBlogArticle(\'' + id + '\')"'
-    + ' onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();openBlogArticle(\'' + id + '\')}"';
+  return ' data-article="' + id + '"'
+    + ' onclick="openBlogArticle(\'' + id + '\')"';
+}
+
+function cardTitleHtml(a) {
+  return '<div class="blog-title"><button type="button" class="blog-title-btn">' + escapeHtml(a.title) + '</button></div>';
 }
 
 export function blogCardHtml(id) {
@@ -322,7 +328,7 @@ export function blogCardHtml(id) {
     + '<div class="blog-img ' + a.tone + '" aria-hidden="true">' + a.icon + '</div>'
     + '<div class="blog-body">'
       + '<div class="blog-cat">' + escapeHtml(a.cat) + '</div>'
-      + '<div class="blog-title">' + escapeHtml(a.title) + '</div>'
+      + cardTitleHtml(a)
       + '<div class="blog-sum">' + escapeHtml(a.summary) + '</div>'
       + '<div class="blog-meta">' + articleReadTime(a) + ' · Facts checked ' + escapeHtml(a.checked) + '</div>'
     + '</div>'
@@ -339,7 +345,7 @@ export function latestInsightCardHtml() {
     + '<div class="blog-img ' + a.tone + '" aria-hidden="true">' + a.icon + '</div>'
     + '<div class="blog-body">'
       + '<div class="blog-cat">' + escapeHtml(a.cat) + '</div>'
-      + '<div class="blog-title">' + escapeHtml(a.title) + '</div>'
+      + cardTitleHtml(a)
       + '<div class="blog-sum">' + escapeHtml(a.summary) + '</div>'
       + '<div class="blog-meta">' + articleReadTime(a) + ' · Facts checked ' + escapeHtml(a.checked) + '</div>'
       + '<span class="blog-more">Read article →</span>'

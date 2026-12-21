@@ -4,6 +4,7 @@ import { notifyUser } from '../../notify.js';
 import { computeListSummary, logAdminAction } from './helpers.js';
 import { reportError } from '../../errors.js';
 import { INSPECTION_STATUSES, INSPECTION_NOTE_MAX, inspectionStatusMessage } from '../../../shared/inspection-requests.js';
+import { STAY_TIERS, stayTierMessage } from '../../../shared/stay-tiers.js';
 
 const router = Router();
 
@@ -23,7 +24,7 @@ router.get('/inspection-requests', async (req, res) => {
     const rows = await query.clone()
       .orderBy('r.created_at', 'asc').limit(limit).offset(offset)
       .select('r.*', 'u.name as host_name', 'u.email as host_email', 'u.phone as host_phone',
-        'l.title as listing_title', 'l.town as listing_town', 'l.county as listing_county');
+        'l.title as listing_title', 'l.town as listing_town', 'l.county as listing_county', 'l.stay_tier');
     const summary = await computeListSummary(db('stay_inspection_requests'), {
       breakdowns: [{ column: 'status', label: 'status' }], dateColumn: 'created_at',
     });
@@ -61,10 +62,50 @@ router.patch('/inspection-requests/:id', async (req, res) => {
           text: inspectionStatusMessage(status, request.listing_title, adminNote),
         });
       }
+      // A badge rests on a finished inspection. Undo the only one and the
+      // stay goes back to Listed.
+      if (request.status === 'done' && status !== 'done') {
+        const otherDone = await trx('stay_inspection_requests')
+          .where({ listing_id: request.listing_id, status: 'done' }).whereNot({ id: request.id }).first('id');
+        if (!otherDone) {
+          await trx('listings').where({ id: request.listing_id }).whereNot({ stay_tier: 'listed' })
+            .update({ stay_tier: 'listed', updated_at: new Date() });
+        }
+      }
     });
     await sendPush?.();
     res.json({ message: `Request marked ${status}` });
   } catch (err) { reportError(err, { route: 'PATCH /api/admin/inspection-requests/:id', userId: req.user.id }); res.status(500).json({ error: err.message }); }
+});
+
+// PATCH /api/admin/stays/:listingId/tier {tier} -- give a stay its badge
+// (shared/stay-tiers.js). Verified and Select both need a finished OMARI
+// inspection of that stay; Listed takes the badge away. The host is told.
+router.patch('/stays/:listingId/tier', async (req, res) => {
+  try {
+    const tier = req.body?.tier;
+    if (!STAY_TIERS.includes(tier)) return res.status(400).json({ error: `tier must be one of: ${STAY_TIERS.join(', ')}` });
+    const listing = await db('listings').where({ id: Number(req.params.listingId) || 0 }).first('id', 'type', 'title', 'agent_id', 'stay_tier');
+    if (!listing) return res.status(404).json({ error: 'Stay not found' });
+    if (listing.type !== 'stay') return res.status(400).json({ error: 'Only stays get an OMARI badge.' });
+    if (tier !== 'listed') {
+      const inspected = await db('stay_inspection_requests').where({ listing_id: listing.id, status: 'done' }).first('id');
+      if (!inspected) return res.status(400).json({ error: 'Inspect this stay first: a badge needs a finished OMARI inspection.' });
+    }
+    if (listing.stay_tier === tier) return res.json({ message: 'No change', tier });
+
+    let sendPush;
+    await db.transaction(async trx => {
+      await trx('listings').where({ id: listing.id }).update({ stay_tier: tier, updated_at: new Date() });
+      await logAdminAction(trx, req.user.id, 'listing.stay_tier', 'listing', listing.id, { from: listing.stay_tier, to: tier });
+      sendPush = await notifyUser(trx, {
+        userId: listing.agent_id, type: 'stay_tier', link: 'host-dashboard',
+        text: stayTierMessage(tier, listing.title),
+      });
+    });
+    await sendPush?.();
+    res.json({ message: tier === 'listed' ? 'Badge removed' : `Stay is now OMARI ${tier === 'select' ? 'Select' : 'Verified'}`, tier });
+  } catch (err) { reportError(err, { route: 'PATCH /api/admin/stays/:listingId/tier', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 export default router;

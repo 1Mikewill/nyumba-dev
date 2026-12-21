@@ -27,7 +27,7 @@ import { renderServicesPage } from './pages/services.js';
 // to router.js (WI-28) along with SP()/bootstrapRouteFromUrl()/popstate, the
 // only things here that used them.
 import { slugifyCounty, unslugifyCounty, PAGE_META, updatePageMeta, dashboardPageForRole, dashboardLabelForRole } from './routing.js';
-import { escapeHtml, safeAssetUrl, safeInteger, escapeInlineHandlerValue } from './rendering.js';
+import { escapeHtml, safeAssetUrl, safeInteger, escapeInlineHandlerValue, cloudinarySized } from './rendering.js';
 import { REQUEST_LAYOUT, LAND_USES, STAY_CATEGORIES, STAY_DURATIONS, STAY_GUESTS, requestDetailChips } from '../../shared/request-options.js';
 import { getAIReply as buildAIReply } from './ai-assistant.js';
 import { subscriptionBanner, topbarFor } from './landlord-portal.js';
@@ -337,6 +337,7 @@ import {
 import { watchMessageBadge } from './message-badge.js';
 import { closePortalNotifications } from './portal-inbox.js';
 import { dealDisplay } from './stay-deals.js';
+import { stayTierOf, stayTierBadgeHtml } from '../../shared/stay-tiers.js';
 
 // UI utility modals and widgets (WI-26 extraction out of this file -- see
 // ui-utility.js's own header comment for the full rationale, including the
@@ -841,7 +842,7 @@ function renderAgentCard(agent, compact){
   // tel:/wa.me links behind Contact Agent, which need a deliberate tap. The
   // number itself is never readable or copyable without going through them.
   const photoReport = agent.avatar_url && agent.user_id
-    ? `<div style="margin-top:4px;"><span role="button" style="font-size:11px;color:var(--stone);text-decoration:underline;cursor:pointer;" onclick="event.stopPropagation();reportProfilePhoto(${Number(agent.user_id)})">Report photo</span></div>`
+    ? `<div style="margin-top:4px;"><span class="txt-min" role="button" style="font-size:11px;color:var(--stone);text-decoration:underline;cursor:pointer;" onclick="event.stopPropagation();reportProfilePhoto(${Number(agent.user_id)})">Report photo</span></div>`
     : '';
   // Card layout follows the agents design: a tall photo tile (the agent's own
   // profile photo, or their initials until they add one), name and agency
@@ -1031,6 +1032,13 @@ function facilitiesLineHtml(row){
 }
 window.facilitiesLineHtml = facilitiesLineHtml;
 
+// A listing photo at card size. The stored upload can be several megabytes, and
+// a card is never more than a few hundred pixels wide. c_limit only ever
+// shrinks, so the card crops it exactly as before.
+function cardPhoto(url){
+  return escapeHtml(cloudinarySized(url, 'c_limit,w_800,q_auto,f_auto'));
+}
+
 function realPropCard(row){
   const id = safeInteger(row.id);
   if (id === null) return '';
@@ -1084,9 +1092,18 @@ function realPropCard(row){
   var realActMap = {stay:{label:'Book', fn:'OS_stay'}, rent:{label:'Enquire', fn:'ORent'}, buy:{label:'Enquire', fn:'OBuy'}, land:{label:'Enquire', fn:'ORealLand'}};
   var realAction = realActMap[row.type];
   var actionBtn = realAction ? '<button class="pcta" onclick="event.stopPropagation();'+realAction.fn+'('+row.id+')">'+realAction.label+'</button>' : '';
-  return '<div class="pc" data-pid="'+row.id+'" onclick="showRealListingQuickView('+row.id+')">'
+  // One badge beside the title. A stay shows its OMARI tier
+  // (shared/stay-tiers.js): Verified means OMARI inspected it, so a stay
+  // whose ownership papers alone were checked says "Owner verified" instead,
+  // never a second teal Verified. Other listing types keep their badge.
+  var stayTier = stayTierOf(row);
+  var titleBadgeHtml = stayTier
+    ? (stayTierBadgeHtml(row) || (row.verification_tier === 'verified' ? ' <span class="owner-verified">✓ Owner verified</span>' : ''))
+    : (row.verification_tier === 'verified' ? ' <span style="background:#2A9D8F;color:#fff;border-radius:10px;padding:1px 8px;font-size:10.5px;">✓ VERIFIED</span>' : '');
+  if (stayTier && stayTier !== 'listed') titleBadgeHtml = ' ' + titleBadgeHtml;
+  return '<div class="pc'+(stayTier === 'select' ? ' pc-select' : '')+'" data-pid="'+row.id+'" onclick="showRealListingQuickView('+row.id+')">'
     +'<div class="pi" style="position:relative;background:var(--sur2);display:flex;align-items:center;justify-content:center;font-size:32px;overflow:hidden;">'
-      +(row.cover_photo ? '<img src="'+row.cover_photo+'" style="width:100%;height:100%;object-fit:cover;" alt="">' : '🏠')
+      +(row.cover_photo ? '<img src="'+cardPhoto(row.cover_photo)+'" loading="lazy" style="width:100%;height:100%;object-fit:cover;" alt="">' : '🏠')
       +'<div class="plbl">'+(row.town||row.area||row.county||'')+'</div>'
       +'<div class="pbdg '+badgeClass+'">'+badgeText+'</div>'
       +(deal ? '<div class="pdeal">'+escapeHtml(deal.ribbon)+'</div>' : '')
@@ -1099,7 +1116,7 @@ function realPropCard(row){
     +'</div>'
     +'<div class="pb">'
       +'<span class="listing-src src-agent" style="margin-bottom:5px;">👤 Agent</span>'
-      +'<div class="pn">'+row.title+(row.verification_tier === 'verified' ? ' <span style="background:#2A9D8F;color:#fff;border-radius:10px;padding:1px 8px;font-size:10.5px;">✓ VERIFIED</span>' : '')+'</div>'
+      +'<div class="pn">'+row.title+titleBadgeHtml+'</div>'
       +'<div class="plc">📍 '+loc+'</div>'
       +'<div class="pp">'+priceLabel+'</div>'
       +dealNoteHtml
@@ -1149,7 +1166,7 @@ function buildingPropCard(group){
   var badgeClass = first.type==='rent' ? 'bbr' : first.type==='land' ? 'bbl' : first.type==='stay' ? 'bby' : 'bbs';
   return '<div class="pc" data-pid="building-'+propertyId+'" onclick="showBuildingQuickView('+propertyId+')">'
     +'<div class="pi" style="position:relative;background:var(--sur2);display:flex;align-items:center;justify-content:center;font-size:32px;overflow:hidden;">'
-      +(coverPhoto ? '<img src="'+coverPhoto+'" style="width:100%;height:100%;object-fit:cover;" alt="">' : '🏢')
+      +(coverPhoto ? '<img src="'+cardPhoto(coverPhoto)+'" loading="lazy" style="width:100%;height:100%;object-fit:cover;" alt="">' : '🏢')
       +'<div class="plbl">'+escapeHtml(first.town||first.area||first.county||'')+'</div>'
       +'<div class="pbdg '+badgeClass+'">'+badgeText+'</div>'
       +'<div style="position:absolute;bottom:10px;right:10px;background:rgba(15,15,13,.7);color:#fff;font-size:11px;padding:4px 10px;border-radius:20px;">🏢 '+group.units.length+' unit type'+(group.units.length===1?'':'s')+'</div>'
@@ -1834,7 +1851,7 @@ async function openCompare(){
     var badgeClass = r.type==='rent'?'bbr':r.type==='land'?'bbl':r.type==='stay'?'bby':'bbs';
     html+='<div style="background:var(--sur2);border-radius:var(--r);overflow:hidden;border:1px solid var(--bdr);">';
     html+='<div class="pi" style="height:110px;position:relative;background:var(--sur2);display:flex;align-items:center;justify-content:center;overflow:hidden;">'
-      +(r.cover_photo?'<img src="'+r.cover_photo+'" style="width:100%;height:100%;object-fit:cover;" alt="">':'🏠')
+      +(r.cover_photo?'<img src="'+cardPhoto(r.cover_photo)+'" loading="lazy" style="width:100%;height:100%;object-fit:cover;" alt="">':'🏠')
       +'<div class="pbdg '+badgeClass+'" style="position:absolute;top:8px;right:8px;">'+badgeText+'</div></div>';
     html+='<div style="padding:11px;"><div style="font-weight:600;font-size:13px;color:var(--dark);margin-bottom:5px;line-height:1.3;">'+escapeHtml(r.title)+'</div>';
     html+='<div style="font-size:11px;color:var(--stone);margin-bottom:9px;">📍 '+escapeHtml((r.town||r.area||'')+(r.county?', '+r.county:''))+'</div>';
@@ -3086,7 +3103,7 @@ async function renderRecentlyViewed(){
     r = { ...r, id: id, cover_photo: safeAssetUrl(r.cover_photo), title: escapeHtml(r.title) };
     return '<div class="rv-chip" onclick="showRealListingQuickView('+r.id+')">'
       +'<div class="rv-chip-img pi" style="min-height:unset;background:var(--sur2);display:flex;align-items:center;justify-content:center;overflow:hidden;">'
-        +(r.cover_photo?'<img src="'+r.cover_photo+'" style="width:100%;height:100%;object-fit:cover;" alt="">':'🏠')
+        +(r.cover_photo?'<img src="'+cardPhoto(r.cover_photo)+'" loading="lazy" style="width:100%;height:100%;object-fit:cover;" alt="">':'🏠')
       +'</div>'
       +'<div style="min-width:0;"><div class="rv-chip-name">'+r.title+'</div><div class="rv-chip-price">KES '+Number(r.price).toLocaleString()+'</div></div>'
     +'</div>';
