@@ -199,8 +199,7 @@ async function applyPhotos(s, categoryCards, serviceCards, reduceMotion) {
 
   const listings = data.listings || {};
   categoryCards.forEach((card, i) => {
-    const pool = (Array.isArray(listings[card.dataset.cardPhotos]) ? listings[card.dataset.cardPhotos] : [])
-      .map(safeAssetUrl).filter(Boolean);
+    const pool = listingPhotoPool(listings, card.dataset.cardPhotos);
     if (!pool.length) return;
     const prepared = prepareCategoryCard(card);
     if (prepared) startCardRotation(s, { ...prepared, pool, offset: i * STAGGER_MS, reduceMotion });
@@ -213,6 +212,16 @@ async function applyPhotos(s, categoryCards, serviceCards, reduceMotion) {
     const prepared = prepareCategoryCard(card);
     if (prepared) startCardRotation(s, { ...prepared, pool, offset: (i % 4) * STAGGER_MS + STAGGER_MS / 2, reduceMotion });
   });
+}
+
+// One card type's photos. 'any' (Map Search, Property Requests and List a
+// Property, replacing their stock photos on 2026-12-21) takes every live
+// listing photo, without duplicates.
+export function listingPhotoPool(listings, key) {
+  const lists = key === 'any' ? Object.values(listings || {}) : [(listings || {})[key]];
+  const seen = new Set();
+  return lists.flatMap(list => (Array.isArray(list) ? list : []))
+    .map(safeAssetUrl).filter(url => url && !seen.has(url) && seen.add(url));
 }
 
 export function initHomeCardPhotos() {
