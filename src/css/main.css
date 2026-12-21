@@ -243,6 +243,11 @@ nav{position:fixed;top:0;left:0;right:0;z-index:300;background:var(--nav-bg);bac
    aren't a property type, so a stock photo wouldn't represent anything real. */
 .cc-photo{padding:0;overflow:hidden;}
 .cc-photo-img{width:100%;height:120px;object-fit:cover;display:block;}
+/* A held-back stock photo (data-stock-src, no src yet): a plain panel, never a broken-image box. */
+.cc-photo-img:not([src]){visibility:hidden;}
+/* A picture of a page (Property Requests) is shown whole, on its own cream, so narrow cards don't cut its words. */
+.cc-photo-img.cc-photo-contain{object-fit:contain;background:#F5F0E8;}
+.cc-photo{background-color:var(--sur2);}
 .cc-photo-body{padding:16px;}
 /* Real listing/provider photos (src/js/home-card-photos.js): two stacked
    layers crossfade inside a frame the same 120px tall as the single static
