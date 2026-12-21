@@ -232,9 +232,9 @@ async function applyPhotos(s, categoryCards, serviceCards, reduceMotion) {
   });
 }
 
-// One card type's photos. 'any' (Map Search, Property Requests and List a
-// Property, replacing their stock photos on 2026-12-21) takes every live
-// listing photo, without duplicates.
+// One card type's photos, safe URLs only, without duplicates. 'any' takes
+// every live listing's photos (no card uses it at the moment: Map Search,
+// Property Requests and List a Property have their own pictures).
 export function listingPhotoPool(listings, key) {
   const lists = key === 'any' ? Object.values(listings || {}) : [(listings || {})[key]];
   const seen = new Set();

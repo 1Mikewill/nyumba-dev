@@ -247,6 +247,7 @@ nav{position:fixed;top:0;left:0;right:0;z-index:300;background:var(--nav-bg);bac
 .cc-photo-img:not([src]){visibility:hidden;}
 /* A picture of a page (Property Requests) is shown whole, on its own cream, so narrow cards don't cut its words. */
 .cc-photo-img.cc-photo-contain{object-fit:contain;background:#F5F0E8;}
+.cc-photo-img.cc-photo-contain.cc-photo-dark{background:#17140E;}
 .cc-photo{background-color:var(--sur2);}
 .cc-photo-body{padding:16px;}
 /* Real listing/provider photos (src/js/home-card-photos.js): two stacked

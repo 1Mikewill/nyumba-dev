@@ -91,12 +91,11 @@ test.describe('homepage cards show real listing and provider photos', () => {
     await expect(buyFrame).toHaveAttribute('data-photo', second, { timeout: 15000 });
     await expect(page.locator('[data-card-photos="buy"] .cc-photo-img.on')).toHaveCount(1);
 
-    // List a Property takes any listing's photos (2026-12-21), so with only
-    // Buy photos it shows those too. Its stock photo never loaded.
-    await expect(page.locator('[data-card-photos="any"] .cc-photo-frame')).toHaveCount(1, { timeout: 10000 });
-    await expect(page.locator('[data-card-photos="any"] .cc-photo-frame')).toHaveAttribute('data-photo', /persona-(buyer|landlord)\.jpg$/);
+    // Buy has real photos, so its stock photo never loads.
     await expect(page.locator('[data-card-photos="buy"] img[src="/category-buy.jpg"]')).toHaveCount(0);
-    // Map Search and Property Requests have their own pictures of those pages.
+    // Map Search, Property Requests and List a Property have their own
+    // pictures of those pages (2026-12-21).
+    await expect(page.locator('#home .cc', { hasText: 'List a Property' }).locator('img')).toHaveAttribute('src', '/list-property-card.jpg');
     await expect(page.locator('#home .cc', { hasText: 'Map Search' }).locator('img')).toHaveAttribute('src', '/map-search-card.jpg');
     await expect(page.locator('#home .cc', { hasText: 'Property Requests' }).locator('img')).toHaveAttribute('src', '/property-requests-card.jpg');
     // The AI Property Assistant card (a stock robot photo) is gone; the
