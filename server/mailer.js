@@ -51,6 +51,32 @@ const RETRY_DELAY_MS = 2000;
 
 function sleep(ms) { return new Promise(resolve => setTimeout(resolve, ms)); }
 
+// When the mail server answers with a rejection (a numeric SMTP reply such
+// as Zoho's "550 5.4.6 Unusual sending activity detected", seen 2026-12-21
+// on a landlord's tenant invite), nodemailer's error message is that raw
+// reply, HTML links included, and routes that return err.message showed it
+// to the user as-is. This keeps the raw reply for logs and Sentry and gives
+// callers a plain message instead. Connection-level errors (no reply code)
+// pass through unchanged.
+export class EmailSendError extends Error {
+  constructor(original) {
+    const blocked = original.responseCode === 550 && /5\.4\.6|unusual sending activity/i.test(original.response || original.message || '');
+    super(blocked
+      ? 'Email sending is paused by our mail provider, so this email was not sent. Please try again later.'
+      : 'The email could not be sent right now. Please try again later.');
+    this.name = 'EmailSendError';
+    this.status = 503;
+    this.code = blocked ? 'email_sending_blocked' : 'email_rejected';
+    this.responseCode = original.responseCode;
+    this.smtpResponse = original.response || original.message;
+    this.cause = original;
+  }
+}
+
+function wrapSmtpError(err) {
+  return Number.isInteger(err?.responseCode) ? new EmailSendError(err) : err;
+}
+
 export async function sendMail({ to, subject, text, html, attachments, replyTo, logDevContent = true }) {
   if (!transporter) {
     if (logDevContent) console.log(`\n📧 [DEV EMAIL — SMTP not configured] To: ${to}\nSubject: ${subject}\n${text}\n`);
@@ -67,6 +93,7 @@ export async function sendMail({ to, subject, text, html, attachments, replyTo, 
   try {
     return await transporter.sendMail(message);
   } catch (err) {
+    if (Number.isInteger(err?.responseCode)) throw wrapSmtpError(err);
     // The exact message text ('Connection timeout') is an undocumented
     // nodemailer implementation detail, not part of its public error
     // contract -- confirmed against its source as accurate today, but a
@@ -76,6 +103,10 @@ export async function sendMail({ to, subject, text, html, attachments, replyTo, 
     // ever appears to stop firing for a real connection-timeout incident.
     if (err.code !== 'ETIMEDOUT' || err.command !== 'CONN' || err.message !== 'Connection timeout') throw err;
     await sleep(RETRY_DELAY_MS);
-    return retryTransporter.sendMail(message);
+    try {
+      return await retryTransporter.sendMail(message);
+    } catch (retryErr) {
+      throw wrapSmtpError(retryErr);
+    }
   }
 }
