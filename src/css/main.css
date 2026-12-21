@@ -186,6 +186,17 @@ nav{position:fixed;top:0;left:0;right:0;z-index:300;background:var(--nav-bg);bac
 .bbr{background:#1F7A6F;color:#fff;}
 .bbl{background:#7B5030;color:#fff;}
 .bby{background:#5A3888;color:#fff;}
+/* Stay badge tiers (shared/stay-tiers.js). Listed carries no badge. */
+.stay-tier{font-family:'DM Sans',sans-serif;display:inline-block;vertical-align:middle;border-radius:10px;padding:1px 8px;font-size:10.5px;font-weight:700;letter-spacing:.01em;white-space:nowrap;}
+.stay-tier-verified{background:#2A9D8F;color:#fff;}
+.stay-tier-select{background:#0F0F0D;color:#E8CA78;box-shadow:inset 0 0 0 1px #C8A84B;}
+.owner-verified{font-family:'DM Sans',sans-serif;display:inline-block;vertical-align:middle;border-radius:10px;padding:1px 8px;font-size:10.5px;font-weight:600;background:var(--sur2);color:var(--stone);border:1px solid var(--bdr);}
+.pc.pc-select{box-shadow:0 0 0 1.5px #C8A84B,var(--shd);}
+.stay-tier-listed{background:#EFEAE0;color:#5F574A;}
+.hd-tier{padding:10px;border-radius:8px;background:var(--sur2);}
+.hd-tier-verified{border-left:3px solid #2A9D8F;}
+.hd-tier-select{border-left:3px solid #C8A84B;}
+.hd-tier-mine{margin-top:12px;}
 .bbx{background:#E63946;color:#fff;}
 .pfv{position:absolute;top:10px;left:10px;width:30px;height:30px;background:rgba(255,255,255,.9);border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:14px;cursor:pointer;transition:transform .2s;backdrop-filter:blur(4px);}
 .pfv:hover{transform:scale(1.2);}

@@ -21,6 +21,7 @@ import { OPEN_INSPECTION_STATUSES, INSPECTION_NOTE_MAX } from '../../shared/insp
 import { getNotificationPreferences, setNotificationPreferences, HOST_PREFERENCE_KEYS } from '../notificationPreferences.js';
 import { upsertStayListingMeta } from '../stayListingMeta.js';
 import { STAY_DESTINATIONS, whereInDestination } from '../stayDestinations.js';
+import { stayTierOrderSql } from '../../shared/stay-tiers.js';
 
 const router = Router();
 
@@ -57,6 +58,7 @@ router.get('/listings', async (req, res) => {
         'sl.wifi_speed_mbps', 'sl.no_cleaning_fee_monthly',
         'sl.direct_booking_link'
       )
+      .orderByRaw(stayTierOrderSql('l'))
       .orderBy('l.featured', 'desc')
       .orderBy('l.views', 'desc')
       .limit(Number(limit))

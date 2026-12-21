@@ -91,6 +91,7 @@ import { OS_stay, ORent, OBuy } from './booking-payment.js';
 import { dealDisplay, videoPlatformLabel } from './stay-deals.js';
 import { videoTrustNote, reportVideoButton } from './video-trust.js';
 import { facilityListHtml } from './facility-photos.js';
+import { stayTierBadgeHtml } from '../../shared/stay-tiers.js';
 
 // ── Quick-view modal for a single real listing ───────────────────────────
 // Set here, read by rvOpenGallery()/rvOpenShare() below -- inline onclick=""
@@ -156,6 +157,9 @@ export function showRealListingQuickView(id){
     facEl.innerHTML = facilityListHtml(facs);
   }
   document.getElementById('rv-loc').textContent = '📍 '+(row.town||row.area||'')+(row.county?', '+row.county:'');
+  // A stay's OMARI badge (shared/stay-tiers.js), fixed text only.
+  var tierBadge = stayTierBadgeHtml(row);
+  if(tierBadge) document.getElementById('rv-loc').insertAdjacentHTML('beforeend', ' '+tierBadge);
 
   var badgeText = row.type==='rent'?'For Rent':row.type==='land'?'Land':row.type==='stay'?'BnB & Stays':'For Sale';
   var badgeClass = row.type==='rent'?'bbr':row.type==='land'?'bbl':row.type==='stay'?'bby':'bbs';

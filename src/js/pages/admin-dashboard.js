@@ -26,7 +26,7 @@ import { loadAdminListings, adminListingsPage, adminSetListingFeatured, adminSet
 import { loadAdminProperties, adminPropertiesPage, adminSetPropertyStatus, adminSetPropertyTab } from '../admin-properties.js';
 import { adminSetFeaturingApproval } from '../admin-listings.js';
 import { loadAdminLicences, adminLicencesPage, adminSetLicenceStatus, adminRejectLicence, adminSetLicenceTab, adminMarkEarbChecked } from '../admin-licences.js';
-import { loadAdminInspections, adminInspectionsPage, adminSetInspectionStatus, adminBookInspection, adminDeclineInspection, adminSetInspectionTab } from '../admin-inspections.js';
+import { loadAdminInspections, adminInspectionsPage, adminSetInspectionStatus, adminBookInspection, adminDeclineInspection, adminSetInspectionTab, adminSetStayTier } from '../admin-inspections.js';
 import { loadAdminAgentIds, adminAgentIdsPage, adminSetAgentIdStatus, adminRejectAgentId, adminViewAgentIdFile, adminSetAgentIdTab } from '../admin-agent-ids.js';
 import { loadAdminVerifications, adminVerificationsPage, adminSetVerificationStatus, adminRejectVerification, adminSetVerificationTab, adminDownloadVerificationFile } from '../admin-verifications.js';
 import { loadAdminCommissions, adminCommissionsPage, adminSetCommissionStatus, adminRejectCommission, adminSetCommissionTab } from '../admin-commissions.js';
@@ -202,6 +202,7 @@ window.adminSetLicenceTab = adminSetLicenceTab;
 window.adminLicencesPage = adminLicencesPage;
 window.adminInspectionsPage = adminInspectionsPage;
 window.adminSetInspectionStatus = adminSetInspectionStatus;
+window.adminSetStayTier = adminSetStayTier;
 window.adminBookInspection = adminBookInspection;
 window.adminDeclineInspection = adminDeclineInspection;
 window.adminSetInspectionTab = adminSetInspectionTab;
