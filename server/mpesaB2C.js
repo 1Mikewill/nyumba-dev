@@ -1,3 +1,4 @@
+import { payoutCallbackUrl } from './payoutCallback.js';
 import axios from 'axios';
 import { getMpesaToken, MPESA_BASE } from './mpesaAuth.js';
 import { buildSecurityCredential } from './mpesaSecurityCredential.js';
@@ -25,8 +26,8 @@ export async function initiateB2C({ amount, phone, remarks, occasionRef }) {
     PartyA:             B2C_SHORTCODE,
     PartyB:             phone,
     Remarks:            remarks || 'OMARI payout',
-    QueueTimeOutURL:    TIMEOUT_URL,
-    ResultURL:          RESULT_URL,
+    QueueTimeOutURL:    payoutCallbackUrl(TIMEOUT_URL),
+    ResultURL:          payoutCallbackUrl(RESULT_URL),
     Occasion:           occasionRef || 'OMARI',
   }, { headers: { Authorization: `Bearer ${token}` } });
   return data; // { ConversationID, OriginatorConversationID, ResponseCode, ResponseDescription }

@@ -1,3 +1,4 @@
+import { payoutCallbackUrl } from './payoutCallback.js';
 import axios from 'axios';
 import { getMpesaToken, MPESA_BASE } from './mpesaAuth.js';
 import { buildSecurityCredential } from './mpesaSecurityCredential.js';
@@ -39,8 +40,8 @@ export async function initiateB2B({ amount, kind, businessNumber, accountNumber,
     // it carries our own reference instead.
     AccountReference:       String(kind === 'paybill' ? accountNumber : (occasionRef || 'OMARI')).slice(0, B2B_ACCOUNT_REFERENCE_MAX),
     Remarks:                remarks || 'OMARI payout',
-    QueueTimeOutURL:        TIMEOUT_URL,
-    ResultURL:              RESULT_URL,
+    QueueTimeOutURL:        payoutCallbackUrl(TIMEOUT_URL),
+    ResultURL:              payoutCallbackUrl(RESULT_URL),
   }, { headers: { Authorization: `Bearer ${token}` } });
   return data; // { ConversationID, OriginatorConversationID, ResponseCode, ResponseDescription }
 }

@@ -1,3 +1,4 @@
+import { payoutCallbackAllowed } from '../payoutCallback.js';
 import { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import { db } from '../db.js';
@@ -389,6 +390,7 @@ router.post('/refunds', requireAuth, async (req, res) => {
 // call: only ever act on a payout that (a) exists and (b) is still
 // 'processing' -- mirrors mpesa.js's own forgery-resistance guard exactly.
 router.post('/b2c/result', async (req, res) => {
+  if (!payoutCallbackAllowed(req)) return res.status(403).json({ error: 'Not allowed' });
   try {
     const result = req.body?.Result;
     if (!result) return res.status(400).json({ error: 'Invalid result payload' });
@@ -424,6 +426,7 @@ router.post('/b2c/result', async (req, res) => {
 // POST /api/payouts/b2c/timeout — Safaricom's queue timeout callback, fired
 // when a B2C request never resolves within Safaricom's own SLA.
 router.post('/b2c/timeout', async (req, res) => {
+  if (!payoutCallbackAllowed(req)) return res.status(403).json({ error: 'Not allowed' });
   try {
     const result = req.body?.Result;
     const payout = result?.OriginatorConversationID
