@@ -314,6 +314,13 @@ nav{position:fixed;top:0;left:0;right:0;z-index:300;background:var(--nav-bg);bac
 .pro-name-agent{font-family:'Playfair Display',serif;font-size:17px;text-transform:uppercase;letter-spacing:.01em;}
 .pro-sub{font-size:12.5px;color:var(--stone);margin-top:3px;line-height:1.45;}
 .pro-meta{font-size:12.5px;color:var(--text);margin-top:6px;}
+.pro-reviews-link{background:none;border:none;padding:0;font:inherit;color:inherit;cursor:pointer;text-decoration:underline;text-underline-offset:2px;}
+.svc-review{padding:12px 0;border-bottom:1px solid var(--bdr);}
+.svc-review:last-child{border-bottom:none;}
+.svc-review-head{display:flex;gap:8px;flex-wrap:wrap;align-items:center;font-size:12px;color:var(--stone);}
+.svc-review-stars{color:#C8A84B;font-size:13px;letter-spacing:1px;}
+.svc-review-text{font-size:13px;color:var(--text);margin-top:5px;line-height:1.5;}
+.svc-review-reply{font-size:12.5px;color:var(--stone);margin-top:6px;padding-left:10px;border-left:2px solid var(--bdr);}
 .pro-badge{display:inline-block;margin-top:8px;font-size:10px;background:#C8A84B;color:#fff;padding:3px 8px;border-radius:8px;font-weight:700;}
 .pro-report{display:inline-block;margin-top:8px;font-size:11px;color:var(--stone);text-decoration:underline;cursor:pointer;}
 .pro-bio{font-size:12px;color:var(--stone);margin-bottom:12px;line-height:1.5;}
@@ -2829,3 +2836,7 @@ footer a[href^="mailto:"]{color:var(--sl);}
   /* one-off labels styled inline */
   .txt-min { font-size:12px !important; }
 }
+
+/* Provider dashboard: what a service's review status means. */
+.pd-svc-note{font-size:11.5px;color:var(--stone);margin-top:5px;line-height:1.45;}
+.pd-svc-note-bad{color:#C0392B;}

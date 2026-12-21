@@ -27,17 +27,13 @@ async function book(category = 'plumbing') {
 }
 
 describe('service deposit override', () => {
-  it('keeps each category\'s own deposit when the setting is not there', async () => {
-    expect(Number((await book('plumbing')).deposit_amount)).toBe(200);
-    expect(Number((await book('cleaning')).deposit_amount)).toBe(150);
-  });
-
-  it('asks for the override amount on a new booking, and stores it', async () => {
+  // 2026-12-19: new bookings take no deposit at all, override or not.
+  it('takes no deposit on a new booking, even with the override set', async () => {
+    expect((await book('plumbing')).deposit_amount ?? null).toBeNull();
     process.env.SERVICE_DEPOSIT_OVERRIDE_KES = '1';
     const created = await book('plumbing');
-    expect(Number(created.deposit_amount)).toBe(1);
     const row = await db('service_bookings').where({ id: created.id }).first();
-    expect(Number(row.deposit_amount)).toBe(1);
+    expect(row.deposit_amount).toBeNull();
   });
 
   it('shows the override on the categories list too, so the screen and the charge agree', async () => {
@@ -45,13 +41,6 @@ describe('service deposit override', () => {
     const res = await request(app).get('/api/services/market/categories');
     expect(res.body.length).toBeGreaterThan(0);
     expect(res.body.every(c => c.deposit_amount === 1)).toBe(true);
-  });
-
-  it('leaves bookings made before the switch with the deposit they already had', async () => {
-    const before = await book('plumbing');
-    process.env.SERVICE_DEPOSIT_OVERRIDE_KES = '1';
-    const row = await db('service_bookings').where({ id: before.id }).first();
-    expect(Number(row.deposit_amount)).toBe(200);
   });
 
   it('ignores anything that is not a whole number of 1 or more', () => {

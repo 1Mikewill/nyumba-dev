@@ -70,6 +70,18 @@ describe('tenant invitation and shared documents', () => {
     expect(failed.status).toBe(503);
   });
 
+  it('shows a plain message, not the raw mail server reply, when the mail provider blocks sending', async () => {
+    const data = await setup();
+    const { EmailSendError } = await vi.importActual('../server/mailer.js');
+    sendMail.mockRejectedValueOnce(new EmailSendError(Object.assign(new Error('Message failed: 550 5.4.6 Unusual sending activity detected. <a href=x>'), {
+      responseCode: 550, response: '550 5.4.6 Unusual sending activity detected. <a href=x>',
+    })));
+    const res = await request(app).post(`/api/landlord/tenants/${data.tenantId}/invite`).set(auth(data.landlord.token));
+    expect(res.status).toBe(503);
+    expect(res.body.code).toBe('email_sending_blocked');
+    expect(res.body.error).not.toMatch(/<a|550/);
+  });
+
   it('limits document access to a linked tenant and removes access after unlinking', async () => {
     const data = await setup();
     const [{ id: docId }] = await db('documents').insert({

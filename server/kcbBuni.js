@@ -41,7 +41,7 @@ export function paymentProvider() {
 
 export function kcbConfigured() {
   const s = settings();
-  return !!(s.baseUrl && s.key && s.secret && s.accountNumber && s.callbackUrl);
+  return !!(s.baseUrl && s.key && s.secret && s.accountNumber && s.callbackUrl && s.callbackSecret);
 }
 
 let cachedToken = null; // { value, expiresAt }
@@ -77,7 +77,9 @@ export function kcbCallbackUrl() {
 
 export function kcbCallbackAllowed(providedKey) {
   const { callbackSecret } = settings();
-  if (!callbackSecret) return true;
+  // With no secret set there is nothing to tell a real message from a made-up
+  // one, so none are accepted.
+  if (!callbackSecret) return false;
   const a = Buffer.from(String(providedKey || ''));
   const b = Buffer.from(callbackSecret);
   return a.length === b.length && crypto.timingSafeEqual(a, b);

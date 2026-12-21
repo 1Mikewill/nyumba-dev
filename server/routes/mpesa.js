@@ -9,6 +9,7 @@ import { shouldNotify } from '../notificationPreferences.js';
 import { requireAuth } from '../middleware/auth.js';
 import { planForUser, periodFrom } from '../billing.js';
 import { paymentProvider, kcbConfigured, kcbStkPush, parseKcbCallback, kcbCallbackAllowed } from '../kcbBuni.js';
+import { confirmResult, queryStk } from '../mpesaVerify.js';
 
 const router = Router();
 
@@ -512,6 +513,12 @@ router.post('/stk', requireAuth, async (req, res) => {
       return res.status(400).json({ error: 'source_table (or booking_id) is required' });
     }
     if (!AMOUNT_SOURCES[source_table]) return res.status(400).json({ error: 'Unknown source_table' });
+    // Since 2026-12-19 clients pay service providers directly; OMARI takes no
+    // payment for a service job (shared/service-pricing.js). Callbacks for
+    // payments started before then are still handled below.
+    if (source_table === 'service_bookings') {
+      return res.status(410).json({ error: 'Pay the provider directly. OMARI no longer takes payments for service jobs.', code: 'pay_provider_directly' });
+    }
     const src = AMOUNT_SOURCES[source_table];
     const row = await db(src.table).where({ id: source_id }).first();
     if (!row) return res.status(404).json({ error: `${src.table} record not found` });
@@ -657,9 +664,12 @@ async function resolveCollection(existing, { checkoutId, resultCode, resultDesc,
       // than silently refusing it forever. See applyPaymentSuccess's comment.
       let sendPush;
       await db.transaction(async trx => {
-        await trx('mpesa_transactions')
-          .where({ checkout_request_id: checkoutId })
+        // Claiming the row first means a second message arriving at the same
+        // moment finds nothing waiting and changes nothing.
+        const claimed = await trx('mpesa_transactions')
+          .where({ checkout_request_id: checkoutId, status: 'pending' })
           .update({ status: 'success', mpesa_receipt: receipt, raw_callback: JSON.stringify(body) });
+        if (!claimed) return;
 
         sendPush = await applyPaymentSuccess(trx, existing, receipt);
       });
@@ -670,7 +680,7 @@ async function resolveCollection(existing, { checkoutId, resultCode, resultDesc,
     } else {
       // Payment failed/cancelled
       await db('mpesa_transactions')
-        .where({ checkout_request_id: checkoutId })
+        .where({ checkout_request_id: checkoutId, status: 'pending' })
         .update({ status: 'failed', raw_callback: JSON.stringify(body) });
 
       console.log(`❌ M-Pesa payment failed: ${resultDesc}`);
@@ -700,7 +710,16 @@ router.post('/callback', async (req, res) => {
       return res.json({ ResultCode: 0, ResultDesc: 'Accepted' }); // still ack so Safaricom stops retrying
     }
 
-    await resolveCollection(existing, { checkoutId, resultCode, resultDesc, body });
+    // The message carries no proof of who sent it, so Safaricom is asked what
+    // really happened and that answer is applied. While it can't say, the
+    // payment stays waiting; the sweep below asks again.
+    const state = await confirmResult(checkoutId, resultCode);
+    if (state !== 'pending') {
+      const confirmed = state === 'paid' ? 0 : (Number(resultCode) || 1);
+      // A receipt number is only believed from a message Safaricom agrees with.
+      const details = state === 'paid' && Number(resultCode) !== 0 ? {} : body;
+      await resolveCollection(existing, { checkoutId, resultCode: confirmed, resultDesc, body: details });
+    }
 
     // Always respond 200 to Safaricom
     res.json({ ResultCode: 0, ResultDesc: 'Accepted' });
@@ -807,20 +826,19 @@ router.post('/query', requireAuth, async (req, res) => {
       return res.json({ result_code: '1037', result_desc: 'The payment is still being processed' });
     }
 
-    const token       = await getToken();
-    const { ts, pwd } = buildPassword();
+    if (existing.status === 'success') return res.json({ result_code: '0', result_desc: 'Payment received' });
 
-    const { data } = await axios.post(
-      `${BASE}/mpesa/stkpushquery/v1/query`,
-      { BusinessShortCode: SHORTCODE, Password: pwd, Timestamp: ts, CheckoutRequestID: checkout_request_id },
-      { headers: { Authorization: `Bearer ${token}` } }
-    );
+    const answer = await queryStk(checkout_request_id);
+    if (answer.state === 'pending') {
+      return res.json({ result_code: '1037', result_desc: 'The payment is still being processed' });
+    }
+    const data = { ResultCode: answer.code, ResultDesc: answer.desc };
 
     // Update local record. This is the only path that can ever run in local
     // dev (the /callback route needs a publicly-reachable URL Safaricom can
     // reach, which localhost never is) -- so it must update the linked
     // booking itself, not just the transaction row, mirroring /callback.
-    const resolved = data.ResultCode === '0' || data.ResultCode === 0;
+    const resolved = answer.state === 'paid';
     const newStatus = resolved ? 'success' : 'failed';
 
     // Same single-transaction requirement as /callback above -- this is the
@@ -829,9 +847,11 @@ router.post('/query', requireAuth, async (req, res) => {
     // third-party network I/O while holding a pool connection and row locks.
     let sendPush;
     await db.transaction(async trx => {
-      await trx('mpesa_transactions')
+      const claimed = await trx('mpesa_transactions')
         .where({ checkout_request_id })
+        .whereNot({ status: 'success' })
         .update({ status: newStatus });
+      if (!claimed) return;
 
       // txn.amount is the server-derived, trusted amount stored at STK-push
       // time (never whatever Safaricom's query response happens to include) --
@@ -864,6 +884,26 @@ router.post('/query', requireAuth, async (req, res) => {
     res.status(500).json({ error: msg });
   }
 });
+
+// Asks Safaricom about prompts still waiting after a little while: a result
+// message that was lost, or arrived while Safaricom couldn't yet confirm it,
+// must not leave a real payment unrecorded. Run from server/index.js.
+export async function reconcilePendingStk() {
+  const waiting = await db('mpesa_transactions')
+    .where({ status: 'pending', provider: 'daraja' })
+    .where('created_at', '<', new Date(Date.now() - 45 * 1000))
+    .where('created_at', '>', new Date(Date.now() - 24 * 60 * 60 * 1000))
+    .orderBy('created_at', 'desc')
+    .limit(20);
+  for (const txn of waiting) {
+    const answer = await queryStk(txn.checkout_request_id);
+    if (answer.state === 'pending') continue;
+    await resolveCollection(txn, {
+      checkoutId: txn.checkout_request_id, resultCode: answer.state === 'paid' ? 0 : (Number(answer.code) || 1),
+      resultDesc: answer.desc, body: {},
+    });
+  }
+}
 
 // Bills every active landlord_subscriptions row whose next_charge_at has
 // arrived. Unlike the collection flows above (initiated by a real client

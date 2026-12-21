@@ -115,3 +115,33 @@ describe('sendMail() -- retries a transient SMTP connection failure once', () =>
     expect(sendMailMock).toHaveBeenCalledTimes(1);
   });
 });
+
+// 2026-12-21: Zoho blocked the sending mailbox ("550 5.4.6 Unusual sending
+// activity detected" with HTML links) and a landlord's tenant invite showed
+// that raw reply in a toast. A rejection with an SMTP reply code now throws a
+// plain EmailSendError that keeps the raw reply only for logs.
+describe('sendMail() -- an SMTP rejection becomes a plain error', () => {
+  const zohoBlock = () => Object.assign(
+    new Error('Message failed: 550 5.4.6 Unusual sending activity detected. <a href=https://www.zoho.com/mail/help/usage-policy.html target=_blank>Learn more.</a>'),
+    { code: 'EMESSAGE', responseCode: 550, response: '550 5.4.6 Unusual sending activity detected. <a href=https://www.zoho.com/mail/help/usage-policy.html target=_blank>Learn more.</a>' },
+  );
+
+  it('names a provider block plainly, without the raw reply or its HTML', async () => {
+    sendMailMock.mockRejectedValueOnce(zohoBlock());
+    const err = await sendMail({ to: 'tenant@example.com', subject: 'x', text: 'y' }).catch(e => e);
+    expect(err.name).toBe('EmailSendError');
+    expect(err.code).toBe('email_sending_blocked');
+    expect(err.status).toBe(503);
+    expect(err.message).toMatch(/paused by our mail provider/);
+    expect(err.message).not.toMatch(/<a|zoho|550/i);
+    expect(err.smtpResponse).toMatch(/5\.4\.6/);
+    expect(sendMailMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('gives any other rejection a generic plain message', async () => {
+    sendMailMock.mockRejectedValueOnce(Object.assign(new Error('Message failed: 554 Rejected'), { code: 'EMESSAGE', responseCode: 554, response: '554 Rejected' }));
+    const err = await sendMail({ to: 'tenant@example.com', subject: 'x', text: 'y' }).catch(e => e);
+    expect(err.code).toBe('email_rejected');
+    expect(err.message).toBe('The email could not be sent right now. Please try again later.');
+  });
+});
