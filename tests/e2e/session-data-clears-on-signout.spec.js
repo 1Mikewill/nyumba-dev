@@ -78,3 +78,37 @@ test('signing out clears cached landlord data so the AI assistant cannot leak it
   await db('users').where({ id: reg.user.id }).delete();
   await db.destroy();
 });
+
+// The bell is the same kind of per-person data: signing out on a shared screen
+// must not leave the last person's notifications for the next one.
+test('signing out empties the notification list and bell, even for a list still on its way', async ({ page, request }) => {
+  const db = knex({ client: 'pg', connection: process.env.DATABASE_URL });
+  try {
+    const reg = await request.post('/api/auth/register', {
+      data: { name: 'Bell Leak Buyer', email: `bell_leak_${Date.now()}@example.com`, password: 'Omari9!Falcon2', terms_accepted: true, phone: '0700111333', role: 'buyer' },
+    }).then(r => r.json());
+    await db('notifications').insert({ user_id: reg.user.id, type: 'inspection_request', text: 'Zzyx private notice', read: false });
+
+    await page.goto('/');
+    await page.evaluate(token => localStorage.setItem('omari_token', token), reg.token);
+    await page.goto('/');
+    await expect(page.locator('#notif-badge')).toHaveText('1');
+    await page.evaluate(() => window.loadNotifications().then(window.renderNotifList));
+    await expect(page.locator('#notif-list')).toContainText('Zzyx private notice');
+
+    // A slow reload is still on its way when they sign out.
+    let release;
+    const held = new Promise(resolve => { release = resolve; });
+    await page.route('**/api/notifications', async route => { await held; await route.continue(); });
+    await page.evaluate(() => { window.__late = window.loadNotifications(); });
+    await page.evaluate(() => window.handleSignOut());
+    release();
+    await page.evaluate(() => window.__late);
+    await page.evaluate(() => window.renderNotifList());
+
+    await expect(page.locator('#notif-list')).not.toContainText('Zzyx private notice');
+    await expect(page.locator('#notif-badge')).toBeHidden();
+  } finally {
+    await db.destroy();
+  }
+});
