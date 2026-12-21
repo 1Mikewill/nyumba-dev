@@ -1362,7 +1362,6 @@ export function ldpFindRepairProvider(id) {
   var location = prop ? [prop.title, prop.town || prop.location, prop.county].filter(Boolean).join(', ') : '';
   window.assignProviderForProblem(item.id, item.title, { description: item.description || '', location: location });
 }
-window.ldpFindRepairProvider = ldpFindRepairProvider;
 
 // The booking's own steps (accept range, agreed price, confirm done) live on
 // the Services page's My Bookings, the same screen every client uses.
@@ -1371,7 +1370,6 @@ export function ldpOpenRepairBooking() {
   navigate('services');
   setTimeout(function() { if (typeof window.setSvcTab === 'function') window.setSvcTab('mybookings'); }, 50);
 }
-window.ldpOpenRepairBooking = ldpOpenRepairBooking;
 
 export async function ldpMarkMaintDone(id) {
   try {

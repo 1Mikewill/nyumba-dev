@@ -149,7 +149,7 @@ import {
   ldpGenerateRent, ldpMarkRentPaid, ldpCollectRentMpesa,
   ldpSavePaybillAccount, ldpRegisterPaybill, ldpTogglePaybillAutoAllocate, ldpPaybillAllocate, ldpRenderPaybillReceipts,
   ldpWithdraw, ldpSubscribeToPremium, ldpCancelSubscription,
-  ldpMarkMaintDone, ldpLoadIncomeStatement, ldpExportIncomeStatementCsv,
+  ldpMarkMaintDone, ldpFindRepairProvider, ldpOpenRepairBooking, ldpLoadIncomeStatement, ldpExportIncomeStatementCsv,
   ldpDownloadDocument, ldpUploadDocumentFile, ldpStartVerificationUpload,
   ldpUploadVerificationFile, ldpDeleteDocument,
   ldpToggleSendPicker, ldpSendDocumentToTenants,
@@ -205,6 +205,8 @@ window.ldpWithdraw = ldpWithdraw;
 window.ldpSubscribeToPremium = ldpSubscribeToPremium;
 window.ldpCancelSubscription = ldpCancelSubscription;
 window.ldpMarkMaintDone = ldpMarkMaintDone;
+window.ldpFindRepairProvider = ldpFindRepairProvider;
+window.ldpOpenRepairBooking = ldpOpenRepairBooking;
 window.ldpLoadIncomeStatement = ldpLoadIncomeStatement;
 window.ldpExportIncomeStatementCsv = ldpExportIncomeStatementCsv;
 window.ldpDownloadDocument = ldpDownloadDocument;
