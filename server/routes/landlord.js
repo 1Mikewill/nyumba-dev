@@ -242,7 +242,10 @@ router.post('/tenants/:id/invite', inviteLimit, async (req, res) => {
     if (delivery?.devMode) return res.status(503).json({ error: 'Email is not configured; the invite was not sent.' });
     await logLandlordActivity(db, req.user.id, 'tenant_invited', { tenant_id: tenant.id, name: tenant.name, listing_id: tenant.listing_id });
     res.status(201).json({ message: 'Invite sent' });
-  } catch (err) { reportError(err, { route: 'POST /api/landlord/tenants/:id/invite', userId: req.user.id }); res.status(500).json({ error: err.message }); }
+  } catch (err) {
+    reportError(err, { route: 'POST /api/landlord/tenants/:id/invite', userId: req.user.id, smtpResponse: err.smtpResponse });
+    res.status(err.status || 500).json({ error: err.message, ...(err.code === 'email_sending_blocked' || err.code === 'email_rejected' ? { code: err.code } : {}) });
+  }
 });
 
 // POST /api/landlord/tenants/:id/unlink -- disconnects the tenant's OMARI
