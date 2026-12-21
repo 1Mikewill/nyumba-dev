@@ -895,6 +895,8 @@ export async function loadProviderDashboardData() {
               <div style="font-size:11px;color:var(--stone);">KES ${Number(item.price).toLocaleString()} / ${escapeHtml(item.rate_unit || 'job')}</div>
               ${item.description ? `<div style="font-size:11.5px;color:var(--stone);margin-top:3px;">${escapeHtml(item.description)}</div>` : ''}
               ${photos.length ? `<div class="pd-svc-thumbs">${photos.map(u => `<img alt="" src="${escapeHtml(u)}">`).join('')}</div>` : ''}
+              ${item.status === 'pending' ? '<div class="pd-svc-note">OMARI checks it before customers can book it. It goes live once your ID and trade permit or certificate are verified too.</div>' : ''}
+              ${item.status === 'rejected' && item.review_note ? `<div class="pd-svc-note pd-svc-note-bad">Not approved: ${escapeHtml(item.review_note)} Edit it to send it back for review.</div>` : ''}
               <span class="ldp-card-act" style="display:inline-block;margin-top:6px;" onclick="pdOpenServiceForm(${Number(item.id)})">Edit</span>
             </div>
             <span class="vbdg" style="background:${style[0]};color:${style[1]};">${escapeHtml(style[2])}</span>

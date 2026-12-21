@@ -2,7 +2,10 @@ import { Router } from 'express';
 import { db } from '../../db.js';
 import { computeListSummary, logAdminAction } from './helpers.js';
 import { reportError } from '../../errors.js';
-import { providerDocsComplete } from '../../../shared/provider-documents.js';
+import { providerDocsComplete, providerDocsMissing } from '../../../shared/provider-documents.js';
+import { notifyUser } from '../../notify.js';
+
+const REVIEW_NOTE_MAX = 500;
 import { emitAdminDecision } from './realtime.js';
 
 const router = Router();
@@ -28,7 +31,16 @@ router.get('/service-items', async (req, res) => {
     const total = await query.clone().count('ps.id as count').first();
     const rows = await query.clone()
       .orderBy('ps.created_at', 'asc').limit(Math.min(Number(limit) || 50, 100)).offset(Number(offset) || 0)
-      .select('ps.*', 'sp.name as provider_name', 'u.email as owner_email', 'u.phone as owner_phone');
+      .select('ps.*', 'sp.name as provider_name', 'sp.user_id as owner_user_id', 'u.email as owner_email', 'u.phone as owner_phone');
+    // Whether each provider's documents would let the service go live, so
+    // the admin sees that before pressing Approve.
+    const providerIds = [...new Set(rows.map(r => r.provider_id))];
+    const docs = providerIds.length ? await db('provider_verifications').whereIn('provider_id', providerIds) : [];
+    for (const r of rows) {
+      const mine = docs.filter(d => d.provider_id === r.provider_id);
+      r.docs_complete = providerDocsComplete(mine);
+      r.docs_missing = providerDocsMissing(mine).map(m => m.label);
+    }
 
     const summary = await computeListSummary(db('provider_services'), {
       breakdowns: [{ column: 'status', label: 'status' }], dateColumn: 'created_at',
@@ -44,6 +56,9 @@ router.patch('/service-items/:id/status', async (req, res) => {
     if (!VALID_STATUSES.includes(status)) {
       return res.status(400).json({ error: `status must be one of: ${VALID_STATUSES.join(', ')}` });
     }
+    const note = typeof req.body.note === 'string' ? req.body.note.trim() : '';
+    if (note.length > REVIEW_NOTE_MAX) return res.status(400).json({ error: `Keep the note under ${REVIEW_NOTE_MAX} characters.` });
+    if (status === 'rejected' && !note) return res.status(400).json({ error: 'Say why it was rejected; the provider sees it.' });
     const item = await db('provider_services').where({ id: req.params.id }).first();
     if (!item) return res.status(404).json({ error: 'Service item not found' });
     const provider = await db('service_providers').where({ id: item.provider_id }).first();
@@ -55,10 +70,25 @@ router.patch('/service-items/:id/status', async (req, res) => {
         return res.status(409).json({ error: 'This provider needs a verified ID and a verified trade permit or accredited certificate before their services can go live. Review their documents under Service Providers first.' });
       }
     }
-    await db('provider_services').where({ id: req.params.id }).update({ status, updated_at: new Date() });
-    await logAdminAction(db, req.user.id, 'service_item.status', 'service_item', item.id, { from: item.status, to: status });
+    let sendPush;
+    await db.transaction(async trx => {
+      await trx('provider_services').where({ id: item.id })
+        .update({ status, review_note: status === 'rejected' ? note : null, updated_at: new Date() });
+      await logAdminAction(trx, req.user.id, 'service_item.status', 'service_item', item.id, { from: item.status, to: status, note: note || null });
+      // The provider used to learn of a decision only if their dashboard
+      // happened to be open. Now it's in their notifications too.
+      if (item.status !== status && provider?.user_id && status !== 'pending') {
+        sendPush = await notifyUser(trx, {
+          userId: provider.user_id, type: 'service_item_status', link: 'provider-dashboard',
+          text: status === 'live'
+            ? `Your service "${item.name}" is live. Customers can now book it.`
+            : `Your service "${item.name}" was not approved. ${note}`,
+        });
+      }
+    });
+    await sendPush?.();
     if (item.status !== status) emitAdminDecision(provider?.user_id, 'service_item', item.id, status);
-    res.json({ message: `Item marked ${status}` });
+    res.json({ message: status === 'live' ? 'Service approved and live' : status === 'rejected' ? 'Service rejected' : 'Service moved back to pending' });
   } catch (err) { reportError(err, { route: 'PATCH /api/admin/service-items/:id/status', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 

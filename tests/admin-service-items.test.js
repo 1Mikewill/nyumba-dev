@@ -123,12 +123,73 @@ describe('PATCH /api/admin/service-items/:id/status', () => {
     const admin = await makeAuthedUser({ role: 'admin' });
     const { id } = await makeServiceItem({ status: 'pending' });
     await request(app).patch(`/api/admin/service-items/${id}/status`)
-      .set('Authorization', `Bearer ${admin.token}`).send({ status: 'rejected' });
+      .set('Authorization', `Bearer ${admin.token}`).send({ status: 'rejected', note: 'Price is per day, not per hour.' });
 
     const log = await request(app).get('/api/admin/audit-log').set('Authorization', `Bearer ${admin.token}`);
     const entry = log.body.data.find(e => e.action === 'service_item.status');
     expect(entry).toBeTruthy();
     expect(entry.target_id).toBe(id);
-    expect(entry.details).toEqual({ from: 'pending', to: 'rejected' });
+    expect(entry.details).toEqual({ from: 'pending', to: 'rejected', note: 'Price is per day, not per hour.' });
+  });
+});
+
+// 2026-12-17: providers' services sat in Pending Review because no admin
+// screen used this queue. The queue now shows whether each provider's
+// documents allow going live, a rejection needs a reason the provider sees,
+// and the provider is notified either way.
+describe('the Service Listings admin screen', () => {
+  const patch = (admin, id, body) => request(app).patch(`/api/admin/service-items/${id}/status`).set('Authorization', `Bearer ${admin.token}`).send(body);
+
+  it('says whether each provider’s documents let the service go live', async () => {
+    const admin = await makeAuthedUser({ role: 'admin' });
+    const ready = await makeServiceItem({ name: 'Ready Room' });
+    await giveVerifiedDocs(ready.providerId, ready.owner.user.id);
+    await makeServiceItem({ name: 'Waiting Room' });
+    const res = await request(app).get('/api/admin/service-items').set('Authorization', `Bearer ${admin.token}`);
+    const byName = Object.fromEntries(res.body.data.map(r => [r.name, r]));
+    expect(byName['Ready Room']).toMatchObject({ docs_complete: true, docs_missing: [] });
+    expect(byName['Waiting Room'].docs_complete).toBe(false);
+    expect(byName['Waiting Room'].docs_missing).toEqual(['a verified ID', 'a verified trade permit or accredited certificate']);
+  });
+
+  it('needs a reason to reject, saves it, and tells the provider', async () => {
+    const admin = await makeAuthedUser({ role: 'admin' });
+    const { id, owner } = await makeServiceItem();
+    expect((await patch(admin, id, { status: 'rejected' })).status).toBe(400);
+    const res = await patch(admin, id, { status: 'rejected', note: 'Add a clear photo of the room.' });
+    expect(res.status).toBe(200);
+    expect(res.body.message).toBe('Service rejected');
+    expect((await db('provider_services').where({ id }).first()).review_note).toBe('Add a clear photo of the room.');
+    const notes = await db('notifications').where({ user_id: owner.user.id, type: 'service_item_status' });
+    expect(notes).toHaveLength(1);
+    expect(notes[0].text).toBe('Your service "Admin Test Boardroom" was not approved. Add a clear photo of the room.');
+  });
+
+  it('tells the provider when a service goes live, and clears an old reason', async () => {
+    const admin = await makeAuthedUser({ role: 'admin' });
+    const { id, owner, providerId } = await makeServiceItem({ status: 'rejected', review_note: 'Blurry photo' });
+    await giveVerifiedDocs(providerId, owner.user.id);
+    const res = await patch(admin, id, { status: 'live' });
+    expect(res.status).toBe(200);
+    expect(res.body.message).toBe('Service approved and live');
+    expect(await db('provider_services').where({ id }).first()).toMatchObject({ status: 'live', review_note: null });
+    const notes = await db('notifications').where({ user_id: owner.user.id, type: 'service_item_status' });
+    expect(notes[0].text).toBe('Your service "Admin Test Boardroom" is live. Customers can now book it.');
+  });
+
+  it('counts waiting services for the sidebar badge', async () => {
+    const admin = await makeAuthedUser({ role: 'admin' });
+    await makeServiceItem();
+    await makeServiceItem({ status: 'live' });
+    const res = await request(app).get('/api/admin/pending-counts').set('Authorization', `Bearer ${admin.token}`);
+    expect(Number(res.body.service_items)).toBe(1);
+  });
+
+  it('a provider’s edit to a rejected service sends it back with the old reason cleared', async () => {
+    const { id, owner, providerId } = await makeServiceItem({ status: 'rejected', review_note: 'Blurry photo' });
+    const res = await request(app).put(`/api/services/market/providers/${providerId}/items/${id}`)
+      .set('Authorization', `Bearer ${owner.token}`).send({ description: 'Seats 12, projector included' });
+    expect(res.status).toBe(200);
+    expect(await db('provider_services').where({ id }).first()).toMatchObject({ status: 'pending', review_note: null });
   });
 });
