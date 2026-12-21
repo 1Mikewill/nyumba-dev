@@ -41,8 +41,8 @@ test('My Bookings shows stays, property viewings and service jobs, and only the 
     ]);
     await db('service_bookings').insert({
       reference: `SVC-${stamp}`, customer_id: customer.user.id, service_category: 'plumbing',
-      description: 'Leaking kitchen tap', location: 'Kilimani, Nairobi', scheduled_at: day(2), status: 'pending',
-      deposit_amount: 200, payment_status: 'unpaid',
+      description: 'Leaking kitchen tap', location: 'Kilimani, Nairobi', scheduled_at: day(2), status: 'range_sent',
+      range_min: 1500, range_max: 3000,
     });
 
     await page.goto('/');
@@ -65,7 +65,8 @@ test('My Bookings shows stays, property viewings and service jobs, and only the 
     await list.locator('button.fc', { hasText: 'Services' }).click();
     await expect(list).toContainText('Leaking kitchen tap');
     await expect(list).not.toContainText(`STAY-${stamp}`);
-    await expect(list.locator('button:has-text("Pay Deposit")')).toBeVisible();
+    await expect(list.locator('button:has-text("Accept range")')).toBeVisible();
+    await expect(list.locator('button:has-text("Pay Deposit")')).toHaveCount(0);
     await list.locator('button.fc', { hasText: 'BnBs & Stays' }).click();
     await expect(list).toContainText(`STAY-${stamp}`);
     await expect(list).not.toContainText(`VIEW-${stamp}`);

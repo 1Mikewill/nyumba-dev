@@ -4,7 +4,9 @@ import { VIDEO_CONSENT_TEXT, videoStatusText } from '../video-trust.js';
 import { escapeHtml } from '../rendering.js';
 import { SKILL_OPTIONS as PROVIDER_SKILL_OPTIONS, skillsByCategory } from '../service-skills.js';
 import { downloadCsv } from '../download.js';
+import { directionsUrl, rangeText, formatKes, EMERGENCY_SURCHARGE_RATE, parseYearsExperience, ratingText } from '../../../shared/service-pricing.js';
 import { portalBellHtml, portalInboxViewHtml, openPortalInbox } from '../portal-inbox.js';
+import { fetchPlan, planCardHtml, planStripHtml, startPlanPayment } from '../plan-billing.js';
 
 function pdAuthHeaders() {
   const token = localStorage.getItem('omari_token');
@@ -146,11 +148,12 @@ async function openProviderProfileModal() {
       statusEl.style.display = 'block';
       statusEl.innerHTML = (p.verified ? '✅ Verified' : '⏳ Pending admin verification')
         + ' · ' + (p.jobs_completed || 0) + ' jobs completed'
-        + (p.rating ? ' · ' + Number(p.rating).toFixed(1) + '★' : '');
+        + ' · ' + ratingText(p);
       document.getElementById('pp-location').value = p.location || '';
       document.getElementById('pp-start-price').value = Number(p.starting_price) > 0 ? Math.round(Number(p.starting_price)) : '';
       document.getElementById('pp-price-unit').value = p.price_unit || 'job';
       document.getElementById('pp-bio').value = p.bio || '';
+      document.getElementById('pp-experience').value = p.years_experience ?? '';
       document.getElementById('pp-available').checked = !!p.available;
       fillPpSkills(Array.isArray(p.skills) ? p.skills.slice(0, 2) : []);
     } else {
@@ -164,6 +167,7 @@ async function openProviderProfileModal() {
       document.getElementById('pp-start-price').value = '';
       document.getElementById('pp-price-unit').value = 'job';
       document.getElementById('pp-bio').value = '';
+      document.getElementById('pp-experience').value = '';
       document.getElementById('pp-available').checked = true;
       fillPpSkills([]);
     }
@@ -322,6 +326,10 @@ async function submitProviderProfile() {
   const price_unit = document.getElementById('pp-price-unit').value || 'job';
   const bio = document.getElementById('pp-bio').value.trim();
   const available = document.getElementById('pp-available').checked;
+  const expStr = document.getElementById('pp-experience').value.trim();
+  const experience = parseYearsExperience(expStr);
+  if (experience.error) { window.T(experience.error); return; }
+  const years_experience = experience.value;
 
   const btn = document.getElementById('pp-submit-btn');
   btn.disabled = true; btn.textContent = 'Saving…';
@@ -330,7 +338,7 @@ async function submitProviderProfile() {
     if (_ppProviderId) {
       res = await fetch('/api/services/market/providers/' + _ppProviderId, {
         method: 'PUT', headers: pdAuthHeaders(),
-        body: JSON.stringify({ skills, location, starting_price, price_unit, bio, available }),
+        body: JSON.stringify({ skills, location, starting_price, price_unit, bio, available, years_experience }),
       });
     } else {
       const name = document.getElementById('pp-name').value.trim();
@@ -338,7 +346,7 @@ async function submitProviderProfile() {
       if (!name || !phone) { window.T('Name and phone are required'); btn.disabled = false; btn.textContent = 'Save Profile'; return; }
       res = await fetch('/api/services/market/providers', {
         method: 'POST', headers: pdAuthHeaders(),
-        body: JSON.stringify({ name, phone, skills, location, starting_price, price_unit, bio }),
+        body: JSON.stringify({ name, phone, skills, location, starting_price, price_unit, bio, years_experience }),
       });
     }
     const data = await res.json();
@@ -363,34 +371,171 @@ window.submitProviderProfile = submitProviderProfile;
 // guess-a-price-on-confirm flow with a real deposit/quote/dual-confirm one
 // -- a catalog-item booking (a real, known price already) is completely
 // unaffected and keeps the exact actions it always had.
+const PD_BTN = 'font-size:11px;padding:5px 10px;';
+const PD_WAIT = 'font-size:11px;color:var(--stone);';
+
+// Directions to the client's pinned spot (Google Maps picks up the
+// provider's own location as the start). Shown once the provider is
+// actually going: an accepted open request (the visit) or a confirmed or
+// running job. No pin falls back to the typed address.
+function pdDirectionsButton(b) {
+  if (!['accepted', 'confirmed', 'in_progress'].includes(b.status)) return '';
+  const url = directionsUrl(b);
+  if (!url) return '';
+  return `<a class="btn bg" style="${PD_BTN}text-decoration:none;" href="${escapeHtml(url)}" target="_blank" rel="noopener" onclick="pdShareLocation(${Number(b.id)})">📍 Directions</a>`;
+}
+
+// 2026-12-19 (owner's decision): open requests have no deposit and no visit
+// fee. The provider sends a cost range before seeing the job, the client
+// accepts it, the provider visits, and both type the price they agreed;
+// matching figures confirm the job. Clients pay the provider directly.
+// Older bookings that already took a deposit keep the WI-46 quote flow.
 function pdJobActions(b) {
   const { id, status } = b;
   const isOpen = !b.service_item_id;
+  const legacyDeposit = isOpen && b.deposit_amount != null && Number(b.deposit_amount) > 0;
+  const decline = `<button class="btn bg" style="${PD_BTN}" onclick="pdUpdateBookingStatus(${id},'cancelled')">Decline</button>`;
+  const cancel = `<button class="btn bg" style="${PD_BTN}" onclick="pdUpdateBookingStatus(${id},'cancelled')">Cancel</button>`;
+  const directions = pdDirectionsButton(b);
   if (status === 'pending') {
-    if (isOpen) {
-      if (b.payment_status !== 'paid') return `<span style="font-size:11px;color:var(--stone);">Awaiting the customer's deposit</span>`;
-      return `<button class="btn bp" style="font-size:11px;padding:5px 10px;" onclick="pdSubmitQuote(${id})">Submit Quote</button>`
-        + `<button class="btn bg" style="font-size:11px;padding:5px 10px;" onclick="pdUpdateBookingStatus(${id},'cancelled')">Decline</button>`;
+    if (legacyDeposit) {
+      if (b.payment_status !== 'paid') return `<span style="${PD_WAIT}">Awaiting the customer's deposit</span>`;
+      return `<button class="btn bp" style="${PD_BTN}" onclick="pdSubmitQuote(${id})">Submit Quote</button>` + decline;
     }
-    return `<button class="btn bp" style="font-size:11px;padding:5px 10px;" onclick="pdConfirmBooking(${id})">Confirm</button>`
-      + `<button class="btn bg" style="font-size:11px;padding:5px 10px;" onclick="pdUpdateBookingStatus(${id},'cancelled')">Decline</button>`;
+    if (isOpen) return `<button class="btn bp" style="${PD_BTN}" onclick="pdSendRange(${id})">Send cost range</button>` + decline;
+    return `<button class="btn bp" style="${PD_BTN}" onclick="pdConfirmBooking(${id})">Confirm</button>` + decline;
+  }
+  if (status === 'range_sent') {
+    return `<span style="${PD_WAIT}">Range sent: ${escapeHtml(rangeText(b.range_min, b.range_max))}. Waiting on the client.</span>`
+      + `<button class="btn bg" style="${PD_BTN}" onclick="pdSendRange(${id})">Change range</button>` + decline;
+  }
+  if (status === 'accepted') {
+    const mine = b.provider_agreed_amount != null ? Number(b.provider_agreed_amount) : null;
+    const theirs = b.customer_agreed_amount != null ? Number(b.customer_agreed_amount) : null;
+    let note = 'Client accepted your range. Visit, agree the price, then enter it.';
+    if (mine != null && theirs != null && mine !== theirs) note = `You entered ${formatKes(mine)}, the client entered ${formatKes(theirs)}. Talk it over and enter the price you both agreed.`;
+    else if (mine != null) note = `You entered ${formatKes(mine)}. Waiting on the client to enter theirs.`;
+    else if (theirs != null) note = 'The client has entered the agreed price. Enter yours to confirm the job.';
+    return `<span style="${PD_WAIT}flex-basis:100%;">${escapeHtml(note)}</span>`
+      + `<button class="btn bp" style="${PD_BTN}" onclick="pdEnterAgreedPrice(${id})">Enter agreed price</button>` + directions + cancel;
   }
   if (status === 'quoted') {
-    return `<span style="font-size:11px;color:var(--stone);">Waiting on the customer to approve your quote</span>`;
+    return `<span style="${PD_WAIT}">Waiting on the customer to approve your quote</span>`;
   }
   if (status === 'confirmed') {
-    return `<button class="btn bp" style="font-size:11px;padding:5px 10px;" onclick="pdUpdateBookingStatus(${id},'in_progress')">Start Job</button>`
-      + `<button class="btn bg" style="font-size:11px;padding:5px 10px;" onclick="pdUpdateBookingStatus(${id},'cancelled')">Cancel</button>`;
+    return `<button class="btn bp" style="${PD_BTN}" onclick="pdUpdateBookingStatus(${id},'in_progress')">Start Job</button>` + directions + cancel;
   }
   if (status === 'in_progress') {
     if (isOpen) {
-      if (b.provider_confirmed_at) return `<span style="font-size:11px;color:var(--stone);">Marked done — waiting on the customer</span>`;
-      return `<button class="btn bp" style="font-size:11px;padding:5px 10px;" onclick="pdMarkJobDone(${id})">Mark Done</button>`
-        + `<button class="btn bg" style="font-size:11px;padding:5px 10px;" onclick="pdDisputeCompletion(${id})">Job done, customer won't confirm?</button>`;
+      if (b.provider_confirmed_at) return `<span style="${PD_WAIT}">Marked done, waiting on the customer</span>` + directions;
+      return `<button class="btn bp" style="${PD_BTN}" onclick="pdMarkJobDone(${id})">Mark Done</button>` + directions
+        + `<button class="btn bg" style="${PD_BTN}" onclick="pdDisputeCompletion(${id})">Job done, customer won't confirm?</button>`;
     }
-    return `<button class="btn bp" style="font-size:11px;padding:5px 10px;" onclick="pdCompleteBooking(${id})">Mark Complete</button>`;
+    return `<button class="btn bp" style="${PD_BTN}" onclick="pdCompleteBooking(${id})">Mark Complete</button>` + directions;
   }
   return '';
+}
+
+// ── Provider plan (2026-12-19) ──────────────────────────────────────────
+// OMARI takes no commission on service jobs; providers pay a flat monthly
+// plan instead (shared/plans.js), free during the launch period and a
+// 30-day trial. A lapsed plan only stops new requests (POST /bookings).
+async function pdLoadPlan() {
+  const plan = await fetchPlan();
+  const strip = document.getElementById('pd-plan-strip');
+  const card = document.getElementById('pd-plan-card');
+  if (!plan || plan.plan !== 'provider') { if (strip) strip.innerHTML = ''; if (card) card.innerHTML = ''; return; }
+  // Free or paid up: just the one-line strip; its link opens the full card.
+  // Due: the card itself, so the Pay button is right there.
+  const due = !plan.active;
+  if (strip) strip.innerHTML = due ? '' : planStripHtml(plan, 'pdShowPlanCard()');
+  if (card) { card.innerHTML = planCardHtml(plan, 'pdPayPlan'); card.style.display = due ? '' : 'none'; }
+}
+
+function pdShowPlanCard() {
+  const card = document.getElementById('pd-plan-card');
+  if (!card) return;
+  card.style.display = '';
+  card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+window.pdShowPlanCard = pdShowPlanCard;
+
+function pdPayPlan(interval) {
+  return startPlanPayment(interval, pdLoadPlan);
+}
+window.pdPayPlan = pdPayPlan;
+
+// ── Reviews and replies ─────────────────────────────────────────────────
+function pdRenderReviews(bookings) {
+  const el = document.getElementById('pd-reviews');
+  if (!el) return;
+  const rated = (bookings || []).filter(b => b.rating != null && !b.review_hidden)
+    .sort((a, b) => new Date(b.reviewed_at || b.updated_at || 0) - new Date(a.reviewed_at || a.updated_at || 0))
+    .slice(0, 20);
+  if (!rated.length) {
+    el.innerHTML = '<div style="color:var(--stone);font-size:13px;">No reviews yet. You show as 5.0 until your first one.</div>';
+    return;
+  }
+  el.innerHTML = rated.map(b => {
+    const n = Math.max(0, Math.min(5, Number(b.rating) || 0));
+    return `<div class="svc-review">
+      <div class="svc-review-head"><span class="svc-review-stars">${'★'.repeat(n)}${'☆'.repeat(5 - n)}</span><span>${escapeHtml(String(b.customer_name || 'Client').trim().split(/\s+/)[0])} · ${escapeHtml(b.service_category || '')}</span></div>
+      ${b.review ? `<div class="svc-review-text">${escapeHtml(b.review)}</div>` : ''}
+      ${b.review_reply ? `<div class="svc-review-reply"><strong>Your reply:</strong> ${escapeHtml(b.review_reply)}</div>` : ''}
+      <span class="ldp-card-act" style="display:inline-block;margin-top:6px;" onclick="pdReplyToReview(${Number(b.id)})">${b.review_reply ? 'Edit reply' : 'Reply'}</span>
+    </div>`;
+  }).join('');
+}
+
+function pdReplyToReview(id) {
+  const reply = prompt('Your public reply to this review (up to 500 characters):', '');
+  if (reply === null) return;
+  if (!reply.trim()) { window.T('Write a reply first'); return; }
+  pdPost(`/api/services/market/bookings/${Number(id)}/review-reply`, { reply: reply.trim() }, 'Reply posted');
+}
+window.pdReplyToReview = pdReplyToReview;
+
+async function pdPost(url, body, okMessage) {
+  try {
+    const res = await fetch(url, { method: 'POST', headers: pdAuthHeaders(), body: JSON.stringify(body) });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) { alert(data.error || 'Unable to save'); return; }
+    if (window.T) window.T(okMessage);
+    loadProviderDashboardData();
+  } catch (err) { console.error(err); alert('Unable to reach the server. Check your connection.'); }
+}
+
+// Live location while heading to the client, so their tracking map moves.
+function pdShareLocation(id) {
+  if (window.startProviderLocationSharing) window.startProviderLocationSharing(id);
+}
+window.pdShareLocation = pdShareLocation;
+
+function pdSendRange(id) {
+  const minStr = prompt('Lowest this job is likely to cost (KES), before you see it:');
+  if (minStr === null) return;
+  const maxStr = prompt('Highest this job is likely to cost (KES):');
+  if (maxStr === null) return;
+  const note = prompt('Anything the client should know about the range? (optional)', '') || '';
+  pdRequest(`/api/services/market/bookings/${id}/range`, { min: minStr, max: maxStr, note }, 'Range sent to the client');
+}
+window.pdSendRange = pdSendRange;
+
+function pdEnterAgreedPrice(id) {
+  const amountStr = prompt('The price you and the client agreed after seeing the job (KES). The client pays you directly.');
+  if (amountStr === null) return;
+  pdRequest(`/api/services/market/bookings/${id}/agree`, { amount: amountStr }, null);
+}
+window.pdEnterAgreedPrice = pdEnterAgreedPrice;
+
+async function pdRequest(url, body, okMessage) {
+  try {
+    const res = await fetch(url, { method: 'PATCH', headers: pdAuthHeaders(), body: JSON.stringify(body) });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) { alert(data.error || 'Unable to update the job'); return; }
+    if (window.T) window.T(okMessage || data.message || 'Saved');
+    loadProviderDashboardData();
+  } catch (err) { console.error(err); alert('Unable to reach the server. Check your connection.'); }
 }
 
 // WI-46: the provider actually seeing the job replaces the old
@@ -716,8 +861,8 @@ window.pdAddPortfolioVideo = pdAddPortfolioVideo;
 window.pdRemovePortfolioItem = pdRemovePortfolioItem;
 
 function pdStatusLabel(status) {
-  const labels = { pending: 'Pending', quoted: 'Quoted', confirmed: 'Confirmed', in_progress: 'In Progress', completed: 'Completed', cancelled: 'Cancelled' };
-  const colors = { pending: '#C8A84B', quoted: '#C8A84B', confirmed: '#2A9D8F', in_progress: '#2563EB', completed: '#6B7280', cancelled: '#E63946' };
+  const labels = { pending: 'Pending', range_sent: 'Range sent', accepted: 'Visit agreed', quoted: 'Quoted', confirmed: 'Confirmed', in_progress: 'In Progress', completed: 'Completed', cancelled: 'Cancelled' };
+  const colors = { pending: '#C8A84B', range_sent: '#C8A84B', accepted: '#2A9D8F', quoted: '#C8A84B', confirmed: '#2A9D8F', in_progress: '#2563EB', completed: '#6B7280', cancelled: '#E63946' };
   return `<span style="color:${colors[status] || '#666'};font-weight:700;">${escapeHtml(labels[status] || status)}</span>`;
 }
 
@@ -845,7 +990,7 @@ export async function loadProviderDashboardData() {
     pdRenderSteps(provider);
     const bookings = bookingsRes.ok ? await bookingsRes.json() : [];
 
-    const upcoming = bookings.filter(b => ['pending', 'quoted', 'confirmed', 'in_progress'].includes(b.status));
+    const upcoming = bookings.filter(b => ['pending', 'range_sent', 'accepted', 'quoted', 'confirmed', 'in_progress'].includes(b.status));
     const activeClients = new Set(bookings.map(b => b.customer_id)).size;
     _pdUpcomingCount = upcoming.length;
     pdRefreshTopbarIfOnDashboard();
@@ -860,7 +1005,9 @@ export async function loadProviderDashboardData() {
     set('pd-balance-monthly', 'KES ' + Number(provider.monthly_revenue || 0).toLocaleString());
     set('pd-active-clients', activeClients);
     // rating comes back as "0.00" for a provider nobody has reviewed yet.
-    set('pd-rating', Number(provider.rating) > 0 ? Number(provider.rating).toFixed(1) : 'New');
+    set('pd-rating', ratingText(provider).replace('⭐ ', ''));
+    pdRenderReviews(bookings);
+    pdLoadPlan();
 
     const skillsEl = document.getElementById('pd-skills-list');
     if (skillsEl) {
@@ -909,22 +1056,29 @@ export async function loadProviderDashboardData() {
             const dt = b.scheduled_at ? new Date(b.scheduled_at) : null;
             const when = dt ? dt.toLocaleDateString('en-KE', { weekday: 'short', month: 'short', day: 'numeric' }) + ' ' + dt.toLocaleTimeString('en-KE', { hour: '2-digit', minute: '2-digit' }) : 'Unscheduled';
             const rawCategory = b.service_category || '';
+            const rawBooking = b;
             b = {
               ...b,
               service_category: escapeHtml(rawCategory),
               description: b.description ? escapeHtml(b.description) : '',
               location: escapeHtml(b.location || 'Location TBC'),
             };
-            const actions = pdJobActions(b);
-            // WI-46: an open booking with no quote yet shows the deposit
-            // (already paid, not the job's price); once quoted, the real
-            // total is deposit + the provider's own remaining figure.
-            const amountLabel = b.quoted_amount
-              ? 'KES ' + (Number(b.quoted_amount) + Number(b.deposit_amount || 0)).toLocaleString()
-              : (b.deposit_amount ? 'Deposit: KES ' + Number(b.deposit_amount).toLocaleString() : '—');
+            // directionsUrl needs the raw address, not the escaped copy.
+            const actions = pdJobActions({ ...b, location: rawBooking.location });
+            // An agreed job shows the price the client pays (emergency
+            // surcharge included); an open request shows its range; older
+            // WI-46 bookings keep deposit + remaining quote.
+            const amountLabel = b.final_amount != null
+              ? formatKes(b.final_amount)
+              : b.quoted_amount
+                ? formatKes(Number(b.quoted_amount) + Number(b.deposit_amount || 0))
+                : b.range_min != null
+                  ? 'Range: ' + escapeHtml(rangeText(b.range_min, b.range_max))
+                  : (b.deposit_amount ? 'Deposit: ' + formatKes(b.deposit_amount) : '—');
+            const emergencyTag = b.emergency ? `<span style="font-size:10.5px;font-weight:700;color:#E63946;"> · Emergency +${Math.round(EMERGENCY_SURCHARGE_RATE * 100)}%</span>` : '';
             return `
             <div style="display:flex;justify-content:space-between;gap:12px;padding:14px;border-radius:12px;background:var(--sur2);flex-wrap:wrap;">
-              <div><div style="font-size:13px;font-weight:600;">${b.service_category.charAt(0).toUpperCase() + b.service_category.slice(1)}${b.description ? ' - ' + b.description : ''}</div><div style="font-size:11px;color:var(--stone);">${b.location || 'Location TBC'} · ${when}</div>
+              <div><div style="font-size:13px;font-weight:600;">${b.service_category.charAt(0).toUpperCase() + b.service_category.slice(1)}${b.description ? ' - ' + b.description : ''}</div><div style="font-size:11px;color:var(--stone);">${b.location || 'Location TBC'} · ${when}${emergencyTag}</div>
                 ${actions ? `<div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap;">${actions}</div>` : ''}
               </div>
               <div style="text-align:right;"><div style="font-size:12px;">${pdStatusLabel(b.status)}</div><div style="font-size:12px;color:var(--stone);">${amountLabel}</div></div>
@@ -1011,6 +1165,8 @@ export function renderProviderDashboardPage() {
 
           <!-- ── VIEW: DASHBOARD ── -->
           <div class="ldp-view active" id="pd-dashboard">
+            <div id="pd-plan-strip"></div>
+            <div id="pd-plan-card" style="display:none;margin-bottom:20px;"></div>
             <div id="pd-steps-card" style="display:none;background:var(--sur);border:1px solid rgba(200,168,75,.45);border-radius:14px;padding:18px;margin-bottom:20px;">
               <div style="font-size:14px;font-weight:700;margin-bottom:4px;" id="pd-steps-title">Get ready to take jobs</div>
               <div style="font-size:12px;color:var(--stone);margin-bottom:12px;">Finish these so customers can find and book you.</div>
@@ -1044,6 +1200,11 @@ export function renderProviderDashboardPage() {
               <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;"><div><div style="font-size:14px;font-weight:700;" data-help="requests">Upcoming Service Requests</div><div style="font-size:12px;color:var(--stone);">Respond quickly to keep your rating high.</div></div></div>
               <div id="pd-jobs-list" style="display:flex;flex-direction:column;gap:12px;">
                 <div style="color:var(--stone);font-size:13px;padding:20px 0;">Loading…</div>
+              </div>
+              <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:20px;margin-top:18px;">
+                <div style="font-size:14px;font-weight:700;margin-bottom:4px;">Your reviews</div>
+                <div style="font-size:12px;color:var(--stone);margin-bottom:12px;">Clients' reviews are public on your profile. A short, polite reply shows under each one.</div>
+                <div id="pd-reviews" style="display:flex;flex-direction:column;gap:10px;">Loading…</div>
               </div>
               <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:20px;margin-top:18px;">
                 <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;gap:10px;"><div style="font-size:14px;font-weight:700;" data-help="services">My Service Listings</div><button class="btn bp" style="font-size:12px;padding:6px 12px;" onclick="pdOpenServiceForm()">＋ Add a service</button></div>

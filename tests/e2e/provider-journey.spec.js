@@ -36,7 +36,7 @@ test.describe('provider journey', () => {
       await expect(steps).toContainText('Upload your national ID or passport');
       await expect(steps).toContainText('Upload a trade permit, or a certificate from an accredited institution');
       await expect(steps).toContainText('Add a fixed-price service');
-      await expect(page.locator('#pd-rating')).toHaveText('New');
+      await expect(page.locator('#pd-rating')).toHaveText('5.0 · New');
 
       // Add a fixed-price service.
       await page.locator('button[onclick="pdOpenServiceForm()"]').first().click();

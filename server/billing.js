@@ -8,7 +8,7 @@
 import { nairobiDateString } from '../shared/stay-pricing.js';
 import { stayCommissionRateOn } from '../shared/commission-rates.js';
 import {
-  planStatus, landlordMonthlyPrice, agentProPrice, isYmd, addDays, addMonths,
+  planStatus, PROVIDER_MONTHLY_KES, landlordMonthlyPrice, agentProPrice, isYmd, addDays, addMonths,
   AGENT_PRO_YEARLY_KES, FREE_AGENT_REQUEST_REPLIES_PER_MONTH,
 } from '../shared/plans.js';
 
@@ -59,6 +59,7 @@ export async function setFreeUntil(conn, ymd, adminId = null) {
 export function planForRole(role) {
   if (role === 'agent') return 'agent_pro';
   if (role === 'landlord') return 'landlord';
+  if (role === 'provider') return 'provider';
   return null;
 }
 
@@ -102,7 +103,7 @@ export async function planForUser(conn, user, today = nairobiDateString()) {
   const account = await conn('users').where({ id: user.id }).first('created_at');
   const accountStart = account?.created_at ? nairobiDateString(new Date(account.created_at)) : today;
   const units = plan === 'landlord' ? await landlordBillableUnits(conn, user.id) : null;
-  const priceMonth = plan === 'landlord' ? landlordMonthlyPrice(units) : agentProPrice('month');
+  const priceMonth = plan === 'landlord' ? landlordMonthlyPrice(units) : plan === 'provider' ? PROVIDER_MONTHLY_KES : agentProPrice('month');
   const paidThrough = ymdOf(sub?.paid_through);
   const status = planStatus({ plan, today, freeUntil, accountStart, paidThrough, price: priceMonth });
   const result = {
