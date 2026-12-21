@@ -438,11 +438,14 @@ async function buildIncomeStatement(landlordId, year, propertyId) {
   // timestamp-without-tz type, so this comparison happens entirely inside
   // Postgres against its own stored wall-clock value -- no JS Date, no
   // timezone question, unlike the month-bucketing below which does need one).
+  // 2026-12-21: a repair booked through OMARI (server/maintenanceBookings.js)
+  // gets its cost and completed_at when the job completes, so it's dated by
+  // when it was finished; older rows with no completed_at keep created_at.
   let maintQuery = db('maintenance')
     .where({ landlord_id: landlordId })
     .whereNotNull('cost')
-    .whereBetween('created_at', [`${yearStr}-01-01 00:00:00`, `${yearStr}-12-31 23:59:59.999999`])
-    .select('cost', 'listing_id', 'created_at');
+    .whereRaw('coalesce(completed_at, created_at) between ? and ?', [`${yearStr}-01-01 00:00:00`, `${yearStr}-12-31 23:59:59.999999`])
+    .select('cost', 'listing_id', db.raw('coalesce(completed_at, created_at) as created_at'));
   if (propertyId) maintQuery = maintQuery.where('listing_id', propertyId);
   const maintRows = await maintQuery;
 

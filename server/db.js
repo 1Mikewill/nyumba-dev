@@ -1153,6 +1153,16 @@ export async function initExtendedDB() {
     await db.schema.alterTable('listings', t => { t.string('stay_tier').notNullable().defaultTo('listed'); });
   }
 
+  // Landlord repair bookings (server/maintenanceBookings.js): a service job
+  // booked for a maintenance request, and when that request was finished
+  // (the Income Statement dates the repair's cost by it).
+  if (await has('service_bookings') && !await db.schema.hasColumn('service_bookings', 'maintenance_id')) {
+    await db.schema.alterTable('service_bookings', t => { t.integer('maintenance_id'); t.index('maintenance_id'); });
+  }
+  if (await has('maintenance') && !await db.schema.hasColumn('maintenance', 'completed_at')) {
+    await db.schema.alterTable('maintenance', t => { t.timestamp('completed_at'); });
+  }
+
   if (!await has('host_booking_settings')) {
     await db.schema.createTable('host_booking_settings', t => {
       t.increments('id');

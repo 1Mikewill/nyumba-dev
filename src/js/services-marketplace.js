@@ -223,7 +223,7 @@ import {
 } from './ui-primitives.js';
 import { videoTrustNote, reportVideoButton } from './video-trust.js';
 import { escapeHtml } from './rendering.js';
-import { closeLandlordPortal, ldpNav } from './landlord.js';
+import { closeLandlordPortal } from './landlord.js';
 import { startStkPayment } from './booking-payment.js';
 import { skillsByCategory, skillLabel } from './service-skills.js';
 import { ensureGoogleMapsLoaded } from './maps-loader.js';
@@ -385,7 +385,7 @@ export function renderProviders(providers, targetId) {
         <button class="btn bg" onclick='contactProvider(${JSON.stringify(raw).replace(/'/g,"&#39;")})'>📱 Contact</button>
         ${bookButton}
       </div>
-      ${_assigningMaintenance ? `<button class="btn bg" style="width:100%;justify-content:center;font-size:12px;margin-top:7px;background:var(--gold);color:#0F0E0A;border:none;" onclick="assignProviderToMaintenance(${Number(raw.id)},'${p.name.replace(/'/g,"\\'")}')">✓ Assign to "${escapeHtml(_assigningMaintenance.title).replace(/'/g,"\\'")}"</button>` : ''}
+      ${_assigningMaintenance && !unavailable && !busy ? `<button class="btn bg pro-repair-btn" style="width:100%;justify-content:center;font-size:12px;margin-top:7px;background:var(--gold);color:#0F0E0A;border:none;" onclick='bookProviderForRepair(${JSON.stringify(raw).replace(/'/g,"&#39;")})'>🔧 Book for “${escapeHtml(_assigningMaintenance.title)}”</button>` : ''}
     </div>`;
   }).join('');
 }
@@ -512,37 +512,9 @@ export async function openProviderReviews(providerId) {
 }
 window.openProviderReviews = openProviderReviews;
 
-// WI-9: completes the "Find Provider" flow -- writes the chosen real
-// provider back onto the maintenance record that started it, instead of
-// leaving that button as a dead-end navigation link.
-export async function assignProviderToMaintenance(providerId, providerName) {
-  if (!_assigningMaintenance) return;
-  const { id, title } = _assigningMaintenance;
-  try {
-    const token = localStorage.getItem('omari_token');
-    const res = await fetch('/api/maintenance/' + id, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
-      body: JSON.stringify({ provider_id: providerId }),
-    });
-    if (!res.ok) { T('Unable to assign — check your connection'); return; }
-    _assigningMaintenance = null;
-    T(providerName + ' assigned to "' + title + '" ✓');
-    // navigate('landlord-dashboard') -> router.js's SP() already calls
-    // renderLandlordDashboardPage()/openLandlordPortal(true)/opens the
-    // overlay on its own (confirmed by reading router.js directly before
-    // writing this -- calling openLandlordPortal() again here as well would
-    // just re-render everything a second time for nothing). This only needs
-    // to additionally land on the Maintenance tab specifically, which the
-    // router's own navigation doesn't target.
-    navigate('landlord-dashboard');
-    ldpNav(null, 'ldp-maintenance');
-  } catch (err) {
-    console.error('Failed to assign provider to maintenance request:', err);
-    T('Unable to assign — check your connection');
-  }
-}
-window.assignProviderToMaintenance = assignProviderToMaintenance;
+// WI-9's assignProviderToMaintenance() (stamp a provider on the request
+// and stop) was replaced 2026-12-21 by bookProviderForRepair() above, which
+// books the provider through the full request flow.
 
 export function filterProviders(q) {
   PROV_FILTERS.q = q;
@@ -704,8 +676,29 @@ async function loadServiceItemPickerForProvider(providerId) {
   }
 }
 
+// Landlord repair bookings (2026-12-21): "Find Provider" on a maintenance
+// request books the provider through the normal request flow, linked to the
+// request (server/maintenanceBookings.js), instead of just stamping a name
+// on it. The job then goes range -> accept -> visit -> agreed price -> start
+// -> both confirm done, and its price lands as a maintenance expense.
+let _rqMaintenance = null;
+
+export function bookProviderForRepair(p) {
+  const repair = _assigningMaintenance;
+  bookProvider(p);
+  if (!repair || _rqProvider !== p) return;
+  _rqMaintenance = repair;
+  document.getElementById('svcrq-description').value = repair.title + (repair.description ? ': ' + repair.description : '');
+  if (repair.location) document.getElementById('svcrq-location').value = repair.location;
+  const title = document.getElementById('svcrq-result-title');
+  if (title) title.textContent = '';
+  T('Booking ' + (p.name || 'this provider') + ' for “' + repair.title + '”');
+}
+window.bookProviderForRepair = bookProviderForRepair;
+
 export function bookProvider(p) {
   if (!p) return;
+  _rqMaintenance = null;
   // Same two refusals the server makes (POST /bookings) -- caught here so a
   // stale card can't open the request form for someone who can't take it.
   if (p.available === false) { T(`${p.name || 'This provider'} isn't taking new jobs right now`); return; }
@@ -833,6 +826,7 @@ export async function submitServiceRequest() {
       method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + localStorage.getItem('omari_token') },
       body: JSON.stringify({
         provider_id: _rqProvider.id, service_item_id, service_category, description, location, scheduled_at, estimated_hours, emergency,
+        maintenance_id: _rqMaintenance ? _rqMaintenance.id : undefined,
         pickup_lat: _rqPickupCoords ? _rqPickupCoords.lat : null, pickup_lng: _rqPickupCoords ? _rqPickupCoords.lng : null,
       }),
     });
@@ -849,9 +843,12 @@ export async function submitServiceRequest() {
     document.getElementById('svcrq-result').style.display = '';
     document.getElementById('svcrq-result-title').textContent = 'Request sent ✓';
     const name = _rqProvider.name || 'The provider';
-    document.getElementById('svcrq-result-msg').textContent = data.quoted_amount
+    const forRepair = _rqMaintenance;
+    document.getElementById('svcrq-result-msg').textContent = (data.quoted_amount
       ? `${name} has been notified. Price: ${formatKes(data.quoted_amount)}${emergency ? ', emergency 30% included' : ''}. Pay ${name} directly once they confirm.`
-      : `${name} has been notified and will send you a cost range. After the visit you both enter the price you agreed. Pay ${name} directly; there's no deposit or visit fee.`;
+      : `${name} has been notified and will send you a cost range. After the visit you both enter the price you agreed. Pay ${name} directly; there's no deposit or visit fee.`)
+      + (forRepair ? ` Follow the job under My Bookings or on the repair in your Maintenance list. When you both confirm it done, its price is recorded as a maintenance expense.` : '');
+    if (forRepair) { _assigningMaintenance = null; _rqMaintenance = null; }
   } catch (err) {
     console.error(err);
     T('Unable to reach the server — check your connection');
@@ -961,7 +958,7 @@ var SERVICE_SKILL_NAMES = {
 // WI-9: set while a landlord is mid-"Find Provider" flow from a specific
 // maintenance request, so renderProviders() knows to offer a real "Assign"
 // button on each card instead of just Contact/Book Now, and
-// assignProviderToMaintenance() below knows which request to write back to.
+// bookProviderForRepair() knows which request the booking is for.
 // Cleared on a successful assignment or on leaving the Providers tab some
 // other way -- app.js's setSvcTab() already resets _pendingEmergencyBooking
 // on every tab switch for the identical reason (a half-finished flow must
@@ -976,7 +973,9 @@ export function clearAssigningMaintenance() { _assigningMaintenance = null; }
  * @param {number} maintenanceId - the real maintenance request being assigned
  * @param {string} problemText  - description of the issue
  */
-export function assignProviderForProblem(maintenanceId, problemText) {
+export function assignProviderForProblem(maintenanceId, problemText, extra) {
+  extra = extra || {};
+  var repair = { id: maintenanceId, title: problemText, description: extra.description || '', location: extra.location || '' };
   var lower = (problemText || '').toLowerCase();
   var detectedSkill = null;
 
@@ -998,8 +997,8 @@ export function assignProviderForProblem(maintenanceId, problemText) {
     // same flag on every tab switch (see its own header comment in app.js),
     // so setting it any earlier would just have it immediately cleared by
     // this very call.
-    _assigningMaintenance = { id: maintenanceId, title: problemText };
-    T('Service providers loaded — select the right specialist');
+    _assigningMaintenance = repair;
+    T('Pick a provider to book for “' + problemText + '”');
     return;
   }
 
@@ -1011,7 +1010,7 @@ export function assignProviderForProblem(maintenanceId, problemText) {
   setTimeout(function () {
     setSvcTab('providers');
     // Same ordering reason as the fallback branch above.
-    _assigningMaintenance = { id: maintenanceId, title: problemText };
+    _assigningMaintenance = repair;
     // Filter providers list to matching skill
     filterProvidersBySkill(detectedSkill);
     // Also highlight / toast

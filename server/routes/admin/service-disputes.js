@@ -8,6 +8,7 @@ import { computeListSummary, logAdminAction } from './helpers.js';
 import { postLedgerTransaction, reverseLedgerTransaction } from '../../ledger.js';
 import { applyBookingConfirmation } from '../services_market.js';
 import { reportError } from '../../errors.js';
+import { onBookingCancelled } from '../../maintenanceBookings.js';
 
 const router = Router();
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -80,6 +81,7 @@ router.patch('/service-disputes/:id/status', async (req, res) => {
           });
         }
         await trx('service_bookings').where({ id: booking.id }).update({ status: 'cancelled', updated_at: new Date() });
+        await onBookingCancelled(trx, booking);
       } else if (status === 'approved' && dispute.kind === 'completion_dispute') {
         await applyBookingConfirmation(trx, booking, { asCustomer: true });
       }
