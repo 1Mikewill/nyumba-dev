@@ -18,6 +18,11 @@ import {
   parseIdentityFiles, publicFileList, sendIdentityFile,
 } from '../identityDocs.js';
 import { PROVIDER_DOC_TYPES, providerDocSlot, providerDocsComplete } from '../../shared/provider-documents.js';
+import {
+  withEmergency, checkRange, parseKes, parseYearsExperience, REVIEW_MAX_LENGTH, REVIEW_REPLY_MAX_LENGTH,
+} from '../../shared/service-pricing.js';
+import { planForUser } from '../billing.js';
+import { notifyUser } from '../notify.js';
 
 const router = Router();
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -208,7 +213,8 @@ router.get('/providers', async (req, res) => {
       // and available. Newest-first among ties means a fresh approval is
       // reliably visible immediately, not dependent on how many other
       // zero-rated providers happen to already exist.
-      .orderByRaw('sp.available DESC, busy ASC, sp.rating DESC, sp.created_at DESC')
+      // A provider with no reviews yet counts as 5.0 (shared/service-pricing.js).
+      .orderByRaw('sp.available DESC, busy ASC, (CASE WHEN coalesce(sp.review_count, 0) = 0 THEN 5.0 ELSE sp.rating END) DESC, sp.created_at DESC')
       .limit(Number(limit))
       .select('sp.*', 'u.email', 'u.avatar_url', // email is needed for the real contact links (WhatsApp/SMS/Email use sp.phone directly)
         db.raw('EXISTS (SELECT 1 FROM service_bookings sb WHERE sb.provider_id = sp.id AND sb.status = ANY(?)) AS busy', [ACTIVE_JOB_STATUSES]),
@@ -276,7 +282,7 @@ router.get('/providers/me', requireAuth, async (req, res) => {
     const [{ monthly_revenue }] = await db('service_bookings')
       .where({ provider_id: provider.id })
       .where('confirmed_at', '>=', monthStart)
-      .sum({ monthly_revenue: db.raw('coalesce(deposit_amount, 0) + coalesce(quoted_amount, 0)') });
+      .sum({ monthly_revenue: db.raw('coalesce(final_amount, coalesce(deposit_amount, 0) + coalesce(quoted_amount, 0))') });
     const [{ outstanding }] = await db('service_bookings')
       .where({ provider_id: provider.id, status: 'pending' })
       .whereNot('payment_status', 'paid')
@@ -300,12 +306,17 @@ router.get('/providers/:id', async (req, res) => {
   try {
     const provider = await db('service_providers').where({ id: req.params.id }).first();
     if (!provider) return res.status(404).json({ error: 'Provider not found' });
-    const recent_reviews = await db('service_bookings')
-      .where({ provider_id: provider.id })
-      .whereNotNull('review')
-      .orderBy('updated_at', 'desc')
-      .limit(10)
-      .select('rating', 'review', 'service_category', 'updated_at');
+    // Public reviews (2026-12-19): every rated job admin hasn't hidden, with
+    // the reviewer's first name only and the provider's reply.
+    const recent_reviews = (await db('service_bookings as sb')
+      .leftJoin('users as u', 'sb.customer_id', 'u.id')
+      .where({ 'sb.provider_id': provider.id, 'sb.review_hidden': false })
+      .whereNotNull('sb.rating')
+      .orderByRaw('coalesce(sb.reviewed_at, sb.updated_at) desc')
+      .limit(20)
+      .select('sb.id', 'sb.rating', 'sb.review', 'sb.service_category', 'sb.review_reply', 'sb.review_reply_at',
+        db.raw('coalesce(sb.reviewed_at, sb.updated_at) as reviewed_at'), 'u.name as reviewer_name'))
+      .map(({ reviewer_name, ...r }) => ({ ...r, reviewer: String(reviewer_name || 'Client').trim().split(/\s+/)[0] }));
     // Public view: only live items, fetched fresh rather than relying on any
     // client-side cache -- same reasoning as properties.js's GET /:id.
     const items = await db('provider_services').where({ provider_id: provider.id, status: 'live' });
@@ -330,12 +341,15 @@ router.post('/providers', requireAuth, async (req, res) => {
     if (!isValidKenyanPhone(phone)) {
       return res.status(400).json({ error: 'Please enter a valid Kenyan phone number' });
     }
+    const experience = parseYearsExperience(req.body.years_experience);
+    if (experience.error) return res.status(400).json({ error: experience.error });
     const existing = await db('service_providers').where({ user_id: req.user.id }).first();
     if (existing) return res.status(409).json({ error: 'Already registered as provider' });
     const [{ id }] = await db('service_providers').insert({
       user_id: req.user.id, name, phone,
       skills: JSON.stringify(normalizeSkills(skills)),
       location, bio, starting_price: pricing.starting_price, price_unit: pricing.price_unit,
+      years_experience: experience.value,
     }).returning('id');
     res.status(201).json({ id, message: 'Provider profile created — pending verification' });
   } catch (err) { reportError(err, { route: 'POST /api/services/market/providers', userId: req.user.id }); res.status(500).json({ error: err.message }); }
@@ -352,6 +366,11 @@ router.put('/providers/:id', requireAuth, async (req, res) => {
     const allowed = ['bio','location','available','skills'];
     const update = {};
     allowed.forEach(k => { if (req.body[k] !== undefined) update[k] = req.body[k]; });
+    if (req.body.years_experience !== undefined) {
+      const experience = parseYearsExperience(req.body.years_experience);
+      if (experience.error) return res.status(400).json({ error: experience.error });
+      update.years_experience = experience.value;
+    }
     // Starting price and unit are validated together. Sending starting_price
     // as null or '' clears it, so the card goes back to "Quote after viewing".
     // An old dashboard bundle that still sends hourly_rate updates the
@@ -623,10 +642,15 @@ router.get('/bookings/provider', requireAuth, async (req, res) => {
   try {
     const provider = await db('service_providers').where({ user_id: req.user.id }).first();
     if (!provider) return res.status(404).json({ error: 'Not a provider' });
-    const rows = await db('service_bookings')
-      .where({ provider_id: provider.id })
-      .orderBy('scheduled_at', 'asc');
-    res.json(rows);
+    // The client's first name only, for the provider's reviews list.
+    const rows = await db('service_bookings as b')
+      .leftJoin('users as u', 'b.customer_id', 'u.id')
+      .where({ 'b.provider_id': provider.id })
+      .orderBy('b.scheduled_at', 'asc')
+      .select('b.*', 'u.name as customer_full_name');
+    res.json(rows.map(({ customer_full_name, ...r }) => ({
+      ...r, customer_name: String(customer_full_name || 'Client').trim().split(/\s+/)[0],
+    })));
   } catch (err) { reportError(err, { route: 'GET /api/services/market/bookings/provider', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
@@ -689,7 +713,7 @@ router.get('/bookings/:id', requireAuth, async (req, res) => {
     res.json({
       ...booking,
       provider: provider ? {
-        id: provider.id, name: provider.name, phone: provider.phone, rating: provider.rating,
+        id: provider.id, name: provider.name, phone: provider.phone, rating: provider.rating, review_count: provider.review_count,
         avatar_url: providerAvatarUrl,
         current_lat: provider.current_lat, current_lng: provider.current_lng,
         last_location_update: provider.last_location_update,
@@ -739,6 +763,15 @@ router.post('/bookings', requireAuth, async (req, res) => {
       if (await activeJobQuery(db, provider.id).first('id')) {
         return res.status(409).json({ error: `${provider.name} is on another job and can be booked once it's complete.`, code: 'provider_busy' });
       }
+      // Providers pay a monthly subscription (shared/plans.js); one whose
+      // plan is unpaid after the free period takes no new requests.
+      if (provider.user_id) {
+        const owner = await db('users').where({ id: provider.user_id }).first('id', 'role');
+        const plan = owner ? await planForUser(db, owner) : null;
+        if (plan && plan.plan === 'provider' && !plan.active) {
+          return res.status(409).json({ error: `${provider.name} isn't taking new jobs right now.`, code: 'provider_plan_due' });
+        }
+      }
       provider_id = provider.id;
     }
 
@@ -748,17 +781,18 @@ router.post('/bookings', requireAuth, async (req, res) => {
     // it charges a flat, category-based deposit instead (WI-46) and leaves
     // quoted_amount null until the provider submits a real quote via PATCH
     // /bookings/:id/quote.
+    // 2026-12-19: an open request takes no deposit. The provider sends a
+    // cost range, then both sides enter the agreed price (PATCH .../range,
+    // .../accept-range, .../agree). The client pays the provider directly.
+    emergency = emergency === true || emergency === 'true';
     let quoted_amount = null;
-    let deposit_amount = null;
+    const deposit_amount = null;
     if (item) {
       // 'day'/'event' items are priced flat per booking -- estimated_hours
       // (the only duration field this schema has today) only makes sense to
       // multiply against an hourly rate, not a day rate or a flat event fee.
-      quoted_amount = item.rate_unit === 'hour' ? Number(item.price) * estimated_hours : Number(item.price);
-      if (emergency) quoted_amount *= 1.5;
-    } else {
-      const category = SERVICE_CATEGORIES.find(c => c.id === service_category);
-      deposit_amount = serviceDepositFor(category);
+      const base = item.rate_unit === 'hour' ? Number(item.price) * estimated_hours : Number(item.price);
+      quoted_amount = withEmergency(base, emergency);
     }
 
     const [{ id }] = await db('service_bookings').insert({
@@ -813,7 +847,7 @@ router.patch('/bookings/:id/status', requireAuth, async (req, res) => {
       // directly from 'pending' through this generic route, or the whole
       // deposit/quote/approve flow could just be skipped.
       if (status === 'confirmed' && booking.status === 'pending' && !booking.service_item_id) {
-        const err = new Error('This booking needs a provider quote and customer approval first -- see PATCH /bookings/:id/quote');
+        const err = new Error('This request needs a cost range and an agreed price first -- see PATCH /bookings/:id/range and /agree');
         err.status = 409;
         throw err;
       }
@@ -830,6 +864,8 @@ router.patch('/bookings/:id/status', requireAuth, async (req, res) => {
 
       const allowedTransitions = {
         pending: ['confirmed', 'cancelled'],
+        range_sent: ['cancelled'], // -> accepted only via /accept-range
+        accepted: ['cancelled'],   // -> confirmed only via /agree, once both prices match
         quoted: ['cancelled'], // quoted -> confirmed only via /approve-quote
         confirmed: ['in_progress', 'cancelled'],
         in_progress: ['completed', 'cancelled'],
@@ -844,7 +880,7 @@ router.patch('/bookings/:id/status', requireAuth, async (req, res) => {
 
       // Customers may withdraw a not-yet-started request. Providers drive
       // fulfilment and may also decline/cancel; admins retain operational access.
-      const customerAction = status === 'cancelled' && ['pending', 'quoted', 'confirmed'].includes(booking.status);
+      const customerAction = status === 'cancelled' && ['pending', 'range_sent', 'accepted', 'quoted', 'confirmed'].includes(booking.status);
       if (!isAdmin && !(isProvider || (isCustomer && customerAction))) {
         const err = new Error('Not authorized for this status transition');
         err.status = 403;
@@ -912,6 +948,10 @@ router.patch('/bookings/:id/quote', requireAuth, async (req, res) => {
     const booking = await db('service_bookings').where({ id: req.params.id }).first();
     if (!booking) return res.status(404).json({ error: 'Booking not found' });
     if (booking.service_item_id) return res.status(400).json({ error: 'This booking already has a fixed price -- no quote needed' });
+    // Only requests made under the old deposit flow still use this route.
+    if (!(Number(booking.deposit_amount) > 0)) {
+      return res.status(409).json({ error: 'Send a cost range instead -- see PATCH /bookings/:id/range' });
+    }
 
     const provider = booking.provider_id ? await db('service_providers').where({ id: booking.provider_id }).first() : null;
     if (provider?.user_id !== req.user.id) return res.status(403).json({ error: 'Only the assigned provider can submit a quote' });
@@ -1005,6 +1045,146 @@ async function applyBookingConfirmation(trx, booking, { asProvider = false, asCu
 // PATCH /api/services/market/bookings/:id/confirm-done — either side marks
 // the job done independently; the booking only actually completes, and its
 // held ledger entries only release, once BOTH have confirmed.
+
+// ── Open requests: cost range, then a price both sides enter ──────────────
+// Owner's decision 2026-12-19 (shared/service-pricing.js). No deposit, no
+// visit fee, and no money through OMARI: the client pays the provider
+// directly. The flow:
+//   pending     -> the provider sends a range (PATCH /range)        -> range_sent
+//   range_sent  -> the client accepts it (PATCH /accept-range)      -> accepted
+//                  (the provider now visits; the job card has directions)
+//   accepted    -> each side enters the agreed amount (PATCH /agree);
+//                  when the two match                              -> confirmed
+//   then in_progress and both sides confirming done, as before.
+
+async function loadOpenBooking(trx, id) {
+  const booking = await trx('service_bookings').where({ id }).forUpdate().first();
+  if (!booking) { const err = new Error('Booking not found'); err.status = 404; throw err; }
+  if (booking.service_item_id) { const err = new Error('This booking has a listed price -- no range or agreed price needed'); err.status = 400; throw err; }
+  const provider = booking.provider_id ? await trx('service_providers').where({ id: booking.provider_id }).first() : null;
+  return { booking, provider };
+}
+
+function httpError(status, message, code) {
+  const err = new Error(message); err.status = status; if (code) err.code = code; return err;
+}
+
+// PATCH /api/services/market/bookings/:id/range {min, max, note?} -- the
+// provider's likely cost before seeing the job.
+router.patch('/bookings/:id/range', requireAuth, async (req, res) => {
+  try {
+    const range = checkRange(req.body?.min, req.body?.max);
+    if (range.error) return res.status(400).json({ error: range.error });
+    const note = typeof req.body?.note === 'string' ? req.body.note.trim().slice(0, 300) : '';
+    let out;
+    await db.transaction(async trx => {
+      const { booking, provider } = await loadOpenBooking(trx, req.params.id);
+      if (provider?.user_id !== req.user.id) throw httpError(403, 'Only the provider on this request can send a range');
+      if (!['pending', 'range_sent'].includes(booking.status)) throw httpError(409, `Cannot send a range on a ${booking.status} request`);
+      await trx('service_bookings').where({ id: booking.id }).update({
+        range_min: range.min, range_max: range.max, range_note: note || null,
+        range_sent_at: new Date(), status: 'range_sent', updated_at: new Date(),
+      });
+      const send = await notifyUser(trx, {
+        userId: booking.customer_id, type: 'service_range', link: 'services',
+        text: `${provider.name} expects your ${booking.service_category} job to cost KES ${range.min.toLocaleString('en-KE')} to ${range.max.toLocaleString('en-KE')}${booking.emergency ? ', plus the 30% emergency surcharge' : ''}. Accept it so they can come and see the job.`,
+      });
+      out = { bookingId: booking.id, send };
+    });
+    await out.send?.();
+    io?.to(`booking:${out.bookingId}`).emit('booking:status', { bookingId: out.bookingId, status: 'range_sent' });
+    res.json({ message: 'Range sent', status: 'range_sent', range_min: range.min, range_max: range.max });
+  } catch (err) { if (!err.status) reportError(err, { route: 'PATCH /api/services/market/bookings/:id/range', userId: req.user.id }); res.status(err.status || 500).json({ error: err.message }); }
+});
+
+// PATCH /api/services/market/bookings/:id/accept-range -- the client is
+// happy with the range, so the provider can come and see the job.
+router.patch('/bookings/:id/accept-range', requireAuth, async (req, res) => {
+  try {
+    let out;
+    await db.transaction(async trx => {
+      const { booking, provider } = await loadOpenBooking(trx, req.params.id);
+      if (booking.customer_id !== req.user.id) throw httpError(403, 'Only the client who made this request can accept the range');
+      if (booking.status !== 'range_sent') throw httpError(409, `Cannot accept a range on a ${booking.status} request`);
+      await trx('service_bookings').where({ id: booking.id }).update({ status: 'accepted', updated_at: new Date() });
+      const send = provider?.user_id ? await notifyUser(trx, {
+        userId: provider.user_id, type: 'service_range_accepted', link: 'provider-dashboard',
+        text: `Your range for the ${booking.service_category} job was accepted. Open the job for directions, see it, then enter the price you agree on.`,
+      }) : null;
+      out = { bookingId: booking.id, send };
+    });
+    await out.send?.();
+    io?.to(`booking:${out.bookingId}`).emit('booking:status', { bookingId: out.bookingId, status: 'accepted' });
+    res.json({ message: 'Range accepted', status: 'accepted' });
+  } catch (err) { if (!err.status) reportError(err, { route: 'PATCH /api/services/market/bookings/:id/accept-range', userId: req.user.id }); res.status(err.status || 500).json({ error: err.message }); }
+});
+
+// PATCH /api/services/market/bookings/:id/agree {amount} -- each side enters
+// the price they agreed after the visit (before any emergency surcharge).
+// The job is confirmed only once both figures match.
+router.patch('/bookings/:id/agree', requireAuth, async (req, res) => {
+  try {
+    const amount = parseKes(req.body?.amount);
+    if (amount === null) return res.status(400).json({ error: 'Enter the agreed price in KES' });
+    let out;
+    await db.transaction(async trx => {
+      const { booking, provider } = await loadOpenBooking(trx, req.params.id);
+      const isCustomer = booking.customer_id === req.user.id;
+      const isProvider = provider?.user_id === req.user.id;
+      if (!isCustomer && !isProvider) throw httpError(403, 'Only the client and the provider on this job can enter the agreed price');
+      if (booking.status !== 'accepted') throw httpError(409, `Cannot agree a price on a ${booking.status} request`);
+
+      const providerAmount = isProvider ? amount : (booking.provider_agreed_amount == null ? null : Number(booking.provider_agreed_amount));
+      const customerAmount = isCustomer ? amount : (booking.customer_agreed_amount == null ? null : Number(booking.customer_agreed_amount));
+      const update = { updated_at: new Date() };
+      if (isProvider) update.provider_agreed_amount = amount;
+      if (isCustomer) update.customer_agreed_amount = amount;
+
+      const matched = providerAmount !== null && customerAmount !== null && providerAmount === customerAmount;
+      const mismatch = providerAmount !== null && customerAmount !== null && providerAmount !== customerAmount;
+      if (matched) {
+        // Busy on another job: keep this side's figure, don't confirm yet.
+        const other = booking.provider_id
+          ? await activeJobQuery(trx, booking.provider_id).whereNot({ id: booking.id }).first('id') : null;
+        if (other) {
+          await trx('service_bookings').where({ id: booking.id }).update(update);
+          out = { busy: true };
+          return;
+        }
+        await assertProviderFreeToConfirm(trx, booking, 'This provider is on another job right now.');
+        Object.assign(update, {
+          quoted_amount: amount, final_amount: withEmergency(amount, booking.emergency),
+          agreed_at: new Date(), confirmed_at: new Date(), status: 'confirmed',
+        });
+      }
+      await trx('service_bookings').where({ id: booking.id }).update(update);
+
+      const otherUserId = isProvider ? booking.customer_id : provider?.user_id;
+      const who = isProvider ? (provider?.name || 'The provider') : 'The client';
+      const text = matched
+        ? `The price for the ${booking.service_category} job is agreed at KES ${withEmergency(amount, booking.emergency).toLocaleString('en-KE')}. The job is confirmed.`
+        : mismatch
+          ? `${who} entered KES ${amount.toLocaleString('en-KE')} for the ${booking.service_category} job, which doesn't match your figure. Check with each other and enter the same price.`
+          : `${who} entered KES ${amount.toLocaleString('en-KE')} as the agreed price for the ${booking.service_category} job. Enter the same price to confirm the job.`;
+      const send = await notifyUser(trx, { userId: otherUserId, type: 'service_agree', link: isProvider ? 'services' : 'provider-dashboard', text });
+      out = { bookingId: booking.id, matched, mismatch, send, final: matched ? withEmergency(amount, booking.emergency) : null };
+    });
+    if (out.busy) {
+      return res.status(409).json({
+        error: 'The provider is on another job right now. Your price is saved; enter it again once that job is complete to confirm this one.',
+        code: 'provider_busy',
+      });
+    }
+    await out.send?.();
+    if (out.matched) io?.to(`booking:${out.bookingId}`).emit('booking:status', { bookingId: out.bookingId, status: 'confirmed' });
+    res.json(out.matched
+      ? { message: 'Price agreed -- the job is confirmed', status: 'confirmed', final_amount: out.final }
+      : out.mismatch
+        ? { message: "Your price doesn't match the other side's. Check with each other and enter the same price.", status: 'accepted', mismatch: true }
+        : { message: 'Saved -- waiting for the other side to enter the same price', status: 'accepted' });
+  } catch (err) { if (!err.status) reportError(err, { route: 'PATCH /api/services/market/bookings/:id/agree', userId: req.user.id }); res.status(err.status || 500).json({ error: err.message, code: err.code }); }
+});
+
 router.patch('/bookings/:id/confirm-done', requireAuth, async (req, res) => {
   try {
     let result;
@@ -1094,30 +1274,55 @@ router.post('/bookings/:id/disputes', requireAuth, (req, res, next) => {
 // POST /api/services/market/bookings/:id/review — customer rates provider
 router.post('/bookings/:id/review', requireAuth, async (req, res) => {
   try {
-    const { rating, review } = req.body;
-    if (!rating || rating < 1 || rating > 5) {
+    const rating = Number(req.body?.rating);
+    if (!Number.isInteger(rating) || rating < 1 || rating > 5) {
       return res.status(400).json({ error: 'rating must be 1-5' });
     }
+    const review = typeof req.body?.review === 'string' ? req.body.review.trim() : '';
+    if (review.length > REVIEW_MAX_LENGTH) return res.status(400).json({ error: `Keep the review under ${REVIEW_MAX_LENGTH} characters` });
     const booking = await db('service_bookings')
       .where({ id: req.params.id, customer_id: req.user.id }).first();
     if (!booking) return res.status(404).json({ error: 'Booking not found' });
     if (booking.status !== 'completed') {
       return res.status(400).json({ error: 'Can only review completed jobs' });
     }
+    // Reviews are public (2026-12-19), so one per job and final.
+    if (booking.rating != null) return res.status(409).json({ error: 'You already reviewed this job' });
 
-    await db('service_bookings').where({ id: req.params.id }).update({ rating, review, updated_at: new Date() });
-
-    // Recalculate provider average rating
-    if (booking.provider_id) {
-      const ratings = await db('service_bookings')
-        .where({ provider_id: booking.provider_id })
-        .whereNotNull('rating')
-        .avg('rating as avg').first();
-      const newRating = Number(ratings.avg || 0).toFixed(1);
-      await db('service_providers').where({ id: booking.provider_id }).update({ rating: newRating });
-    }
+    await db('service_bookings').where({ id: req.params.id }).update({
+      rating, review: review || null, reviewed_at: new Date(), updated_at: new Date(),
+    });
+    if (booking.provider_id) await recalcProviderRating(db, booking.provider_id);
     res.json({ message: 'Review submitted' });
   } catch (err) { reportError(err, { route: 'POST /api/services/market/bookings/:id/review', userId: req.user.id }); res.status(500).json({ error: err.message }); }
+});
+
+// The provider's public average and count, from reviews admin hasn't hidden.
+export async function recalcProviderRating(conn, providerId) {
+  const row = await conn('service_bookings')
+    .where({ provider_id: providerId }).whereNotNull('rating').where({ review_hidden: false })
+    .avg('rating as avg').count('id as n').first();
+  const n = Number(row?.n) || 0;
+  await conn('service_providers').where({ id: providerId }).update({
+    rating: n ? Number(Number(row.avg).toFixed(1)) : 0, review_count: n,
+  });
+}
+
+// POST /api/services/market/bookings/:id/review-reply {reply} -- the
+// provider's one public reply to a review (editable).
+router.post('/bookings/:id/review-reply', requireAuth, async (req, res) => {
+  try {
+    const reply = typeof req.body?.reply === 'string' ? req.body.reply.trim() : '';
+    if (!reply) return res.status(400).json({ error: 'Write a reply' });
+    if (reply.length > REVIEW_REPLY_MAX_LENGTH) return res.status(400).json({ error: `Keep the reply under ${REVIEW_REPLY_MAX_LENGTH} characters` });
+    const booking = await db('service_bookings').where({ id: req.params.id }).first();
+    if (!booking) return res.status(404).json({ error: 'Booking not found' });
+    const provider = booking.provider_id ? await db('service_providers').where({ id: booking.provider_id }).first() : null;
+    if (provider?.user_id !== req.user.id) return res.status(403).json({ error: 'Only the provider on this job can reply' });
+    if (booking.rating == null) return res.status(409).json({ error: 'There is no review to reply to yet' });
+    await db('service_bookings').where({ id: booking.id }).update({ review_reply: reply, review_reply_at: new Date() });
+    res.json({ message: 'Reply posted' });
+  } catch (err) { reportError(err, { route: 'POST /api/services/market/bookings/:id/review-reply', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
 // ── CATEGORIES & PRICING ───────────────────────────────────────────────────

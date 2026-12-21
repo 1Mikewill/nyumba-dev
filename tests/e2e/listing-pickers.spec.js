@@ -67,7 +67,7 @@ test.describe('listing pickers and direct booking links', () => {
     await page.locator('#view-datetime').fill('2027-02-10T10:30');
     await page.locator('button[onclick="scheduleViewing()"]').click();
     await expect(page.locator('#viewings-list')).toContainText(`Runda Villa ${stamp} · Runda`);
-    await expect.poll(async () => (await db('viewings').where({ lead_id: leadId }).first())?.listing_id).toBe(wantedId);
+    await expect.poll(async () => (await db('viewings').where({ lead_id: leadId }).orderBy('id', 'desc').first())?.listing_id).toBe(wantedId);
   });
 
   test('a host\'s pricing check picks their stay, and its booking link opens the stay', async ({ page, request }) => {

@@ -19,10 +19,13 @@ function kes(n) {
 export function planSummary(plan) {
   if (!plan) return null;
   const isAgent = plan.plan === 'agent_pro';
-  const name = isAgent ? 'Agent Pro' : 'Landlord plan';
+  const isProvider = plan.plan === 'provider';
+  const name = isAgent ? 'Agent Pro' : isProvider ? 'Provider plan' : 'Landlord plan';
   const after = isAgent
     ? `${kes(plan.price_month)} a month or ${kes(plan.price_year)} a year`
-    : `${kes(plan.price_month)} a month for ${plan.units} units`;
+    : isProvider
+      ? `${kes(plan.price_month)} a month`
+      : `${kes(plan.price_month)} a month for ${plan.units} units`;
   const pay = [];
   if (isAgent) {
     pay.push({ interval: 'month', amount: plan.price_month, label: `Pay ${kes(plan.price_month)} for a month` });
@@ -68,8 +71,10 @@ export function planSummary(plan) {
   }
   return {
     tone: 'due', badge: 'Payment due',
-    title: isAgent ? 'Your Agent Pro free period has ended' : 'Your landlord plan is due',
-    detail: isAgent
+    title: isAgent ? 'Your Agent Pro free period has ended' : isProvider ? 'Your provider plan is due' : 'Your landlord plan is due',
+    detail: isProvider
+      ? `You're not taking new requests until it's paid. Jobs already agreed carry on. The provider plan is ${after}, and OMARI takes no commission on your jobs.`
+      : isAgent
       ? `Pro features are paused: you can read your leads and viewings but not change them, listing stats are locked, and you can reply to ${plan.request_replies_limit || 3} Property Requests a month (${plan.request_replies_used || 0} used). Agent Pro is ${after}. Listings, enquiries and messages stay free.`
       : `You manage ${plan.units} units, so your plan is ${kes(plan.price_month)} a month. Your current tenants keep working; adding tenants is paused until it's paid.`,
     pay,

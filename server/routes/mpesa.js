@@ -513,6 +513,12 @@ router.post('/stk', requireAuth, async (req, res) => {
       return res.status(400).json({ error: 'source_table (or booking_id) is required' });
     }
     if (!AMOUNT_SOURCES[source_table]) return res.status(400).json({ error: 'Unknown source_table' });
+    // Since 2026-12-19 clients pay service providers directly; OMARI takes no
+    // payment for a service job (shared/service-pricing.js). Callbacks for
+    // payments started before then are still handled below.
+    if (source_table === 'service_bookings') {
+      return res.status(410).json({ error: 'Pay the provider directly. OMARI no longer takes payments for service jobs.', code: 'pay_provider_directly' });
+    }
     const src = AMOUNT_SOURCES[source_table];
     const row = await db(src.table).where({ id: source_id }).first();
     if (!row) return res.status(404).json({ error: `${src.table} record not found` });

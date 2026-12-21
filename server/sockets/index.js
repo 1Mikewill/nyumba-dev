@@ -86,7 +86,8 @@ export function initSockets(httpServer) {
         if (!booking || booking.provider_id !== provider.id) {
           return ack?.({ ok: false, error: 'Not your booking' });
         }
-        if (!['confirmed', 'in_progress'].includes(booking.status)) {
+        // 'accepted': the provider is on the way to see an open request's job.
+        if (!['accepted', 'confirmed', 'in_progress'].includes(booking.status)) {
           return ack?.({ ok: false, error: `Cannot update location while status is ${booking.status}` });
         }
 

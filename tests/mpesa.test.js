@@ -219,40 +219,23 @@ describe('POST /api/mpesa/callback -- forgery resistance', () => {
 });
 
 describe('POST /api/mpesa/stk -- service_bookings and rent_payments money safety', () => {
-  it('charges the amount stored on a service booking, ignoring a lower client-supplied amount', async () => {
-    const { user: provider, token } = await makeAuthedUser();
-    const [{ id: providerId }] = await db('service_providers').insert({
-      user_id: provider.id, name: 'Test Provider', phone: '0712345678', skills: JSON.stringify(['plumbing']),
-    }).returning('id');
-    const [{ id: serviceBookingId }] = await db('service_bookings').insert({
-      reference: 'SVC-TEST-1', provider_id: providerId, service_item_id: 1, service_category: 'plumbing', quoted_amount: 4000, payment_status: 'unpaid',
-    }).returning('id');
-
-    const res = await request(app).post('/api/mpesa/stk')
-      .set('Authorization', `Bearer ${token}`)
-      .send({ phone: '254708374149', amount: 1, source_table: 'service_bookings', source_id: serviceBookingId });
-
-    expect(res.status).toBe(200);
-    const stkCall = axios.post.mock.calls.find(c => c[0].includes('stkpush/v1/processrequest'));
-    expect(stkCall[1].Amount).toBe(4000);
-    const savedTxn = await db('mpesa_transactions').where({ checkout_request_id: 'ws_CO_test123' }).first();
-    expect(Number(savedTxn.amount)).toBe(4000);
-    expect(savedTxn.source_table).toBe('service_bookings');
-    expect(savedTxn.source_id).toBe(serviceBookingId);
-  });
-
-  it('rejects an STK request against a service booking that is already paid', async () => {
-    // customer_id must match the caller -- otherwise the new ownership check
-    // (added alongside requireAuth in WI-16) would correctly reject this as
-    // 403 before ever reaching the already-paid check this test is about.
+  // 2026-12-19: clients pay providers directly; OMARI no longer starts an
+  // M-Pesa charge for a service job (callbacks for older payments still post).
+  it('refuses to charge a service booking and sends no STK push', async () => {
     const { user, token } = await makeAuthedUser();
     const [{ id: serviceBookingId }] = await db('service_bookings').insert({
-      reference: 'SVC-TEST-2', customer_id: user.id, service_category: 'plumbing', quoted_amount: 4000, payment_status: 'paid',
+      reference: 'SVC-TEST-1', customer_id: user.id, service_item_id: 1, service_category: 'plumbing', quoted_amount: 4000, payment_status: 'unpaid',
     }).returning('id');
+    axios.post.mockClear();
+
     const res = await request(app).post('/api/mpesa/stk')
       .set('Authorization', `Bearer ${token}`)
       .send({ phone: '254708374149', amount: 4000, source_table: 'service_bookings', source_id: serviceBookingId });
-    expect(res.status).toBe(409);
+
+    expect(res.status).toBe(410);
+    expect(res.body.code).toBe('pay_provider_directly');
+    expect(axios.post.mock.calls.find(c => String(c[0]).includes('stkpush/v1/processrequest'))).toBeUndefined();
+    expect(await db('mpesa_transactions').where({ source_table: 'service_bookings' }).first()).toBeUndefined();
   });
 
   it('rejects an unknown source_table', async () => {

@@ -53,22 +53,25 @@ beforeEach(async () => {
   await truncateAll();
 });
 
-async function openServiceBooking() {
+// A stay booking is the example payment: OMARI no longer takes payments for
+// service jobs, where the client pays the provider directly.
+async function openStayBooking() {
   const customer = await makeAuthedUser({ role: 'buyer' });
-  const providerUser = await makeAuthedUser({ role: 'provider' });
-  const [{ id: providerId }] = await db('service_providers').insert({
-    user_id: providerUser.user.id, name: 'Test Plumber', phone: '0712345678',
-    skills: JSON.stringify(['plumbing']), hourly_rate: 1500,
+  const owner = await makeAuthedUser({ role: 'agent' });
+  const [{ id: listingId }] = await db('listings').insert({
+    slug: `kcb-stay-${Date.now()}-${Math.random()}`, title: 'KCB Test Stay', type: 'stay', county: 'Nairobi', town: 'CBD',
+    price: 200, agent_id: owner.user.id, status: 'live',
   }).returning('id');
-  const res = await request(app).post('/api/services/market/bookings')
-    .set('Authorization', `Bearer ${customer.token}`)
-    .send({ provider_id: providerId, service_category: 'plumbing', location: 'Nairobi', scheduled_at: new Date(Date.now() + 86400000).toISOString() });
-  return { customer, bookingId: res.body.id, deposit: Number(res.body.deposit_amount) };
+  const [{ id: bookingId }] = await db('bookings').insert({
+    reference: `NYM-KCB-${Date.now()}`, user_id: customer.user.id, listing_id: listingId, type: 'stay',
+    total_amount: 200, status: 'pending', payment_status: 'unpaid',
+  }).returning('id');
+  return { customer, bookingId, deposit: 200 };
 }
 
 function pay(token, bookingId, extra = {}) {
   return request(app).post('/api/mpesa/stk').set('Authorization', `Bearer ${token}`)
-    .send({ phone: '254708374149', source_table: 'service_bookings', source_id: bookingId, ...extra });
+    .send({ phone: '254708374149', source_table: 'bookings', source_id: bookingId, ...extra });
 }
 
 function resultMessage(checkoutId, { code = 0, receipt = 'KCBRECEIPT1' } = {}) {
@@ -87,7 +90,7 @@ function resultMessage(checkoutId, { code = 0, receipt = 'KCBRECEIPT1' } = {}) {
 
 describe('KCB payment prompt', () => {
   it('sends the prompt to KCB for the amount OMARI holds, not the amount the customer claims', async () => {
-    const { customer, bookingId, deposit } = await openServiceBooking();
+    const { customer, bookingId, deposit } = await openStayBooking();
 
     const res = await pay(customer.token, bookingId, { amount: 1 });
 
@@ -108,16 +111,16 @@ describe('KCB payment prompt', () => {
   });
 
   it('asks KCB for a token once and reuses it', async () => {
-    const { customer, bookingId } = await openServiceBooking();
+    const { customer, bookingId } = await openStayBooking();
     await pay(customer.token, bookingId);
-    await db('service_bookings').where({ id: bookingId }).update({ payment_status: 'unpaid' });
+    await db('bookings').where({ id: bookingId }).update({ payment_status: 'unpaid' });
     await pay(customer.token, bookingId);
     expect(axios.post.mock.calls.filter(c => c[0].endsWith('/token'))).toHaveLength(1);
   });
 
   it('refuses, and records nothing, when KCB settings are missing', async () => {
     delete process.env.KCB_CONSUMER_SECRET;
-    const { customer, bookingId } = await openServiceBooking();
+    const { customer, bookingId } = await openStayBooking();
 
     const res = await pay(customer.token, bookingId);
 
@@ -135,7 +138,7 @@ describe('KCB payment prompt', () => {
   });
 
   it('does not let another customer start a payment for this booking', async () => {
-    const { bookingId } = await openServiceBooking();
+    const { bookingId } = await openStayBooking();
     const stranger = await makeAuthedUser({ role: 'buyer' });
     const res = await pay(stranger.token, bookingId);
     expect(res.status).toBe(403);
@@ -145,35 +148,35 @@ describe('KCB payment prompt', () => {
 
 describe('KCB result message', () => {
   async function started() {
-    const ctx = await openServiceBooking();
+    const ctx = await openStayBooking();
     await pay(ctx.customer.token, ctx.bookingId);
     return { ...ctx, checkoutId: 'ws_CO_kcb_1' };
   }
   const send = (checkoutId, opts, key = 'shared-secret') =>
     request(app).post(`/api/mpesa/kcb/callback${key ? `?k=${key}` : ''}`).send(resultMessage(checkoutId, opts));
 
-  it('marks the booking paid and holds the deposit in the ledger, once', async () => {
+  it('marks the booking paid and records it in the ledger, once', async () => {
     const { bookingId, deposit, checkoutId } = await started();
 
     expect((await send(checkoutId)).status).toBe(200);
 
     expect((await db('mpesa_transactions').where({ checkout_request_id: checkoutId }).first())
       .status).toBe('success');
-    expect((await db('service_bookings').where({ id: bookingId }).first()).payment_status).toBe('paid');
-    const posted = await db('ledger_transactions').where({ source_table: 'service_bookings', source_id: bookingId, type: 'service_deposit' });
+    expect((await db('bookings').where({ id: bookingId }).first()).payment_status).toBe('paid');
+    const posted = await db('ledger_transactions').where({ source_table: 'bookings', source_id: bookingId, type: 'booking_payment' });
     expect(posted).toHaveLength(1);
     expect(Number(posted[0].amount)).toBe(deposit);
 
     // KCB sending it again changes nothing.
     await send(checkoutId);
-    expect(await db('ledger_transactions').where({ source_table: 'service_bookings', source_id: bookingId, type: 'service_deposit' })).toHaveLength(1);
+    expect(await db('ledger_transactions').where({ source_table: 'bookings', source_id: bookingId, type: 'booking_payment' })).toHaveLength(1);
   });
 
   it('marks the payment failed, and the booking unpaid, when the customer cancels', async () => {
     const { bookingId, checkoutId } = await started();
     await send(checkoutId, { code: 1032 });
     expect((await db('mpesa_transactions').where({ checkout_request_id: checkoutId }).first()).status).toBe('failed');
-    expect((await db('service_bookings').where({ id: bookingId }).first()).payment_status).not.toBe('paid');
+    expect((await db('bookings').where({ id: bookingId }).first()).payment_status).not.toBe('paid');
   });
 
   it('refuses a message without the shared secret', async () => {
@@ -181,7 +184,7 @@ describe('KCB result message', () => {
     expect((await send(checkoutId, {}, null)).status).toBe(403);
     expect((await send(checkoutId, {}, 'wrong')).status).toBe(403);
     expect((await db('mpesa_transactions').where({ checkout_request_id: checkoutId }).first()).status).toBe('pending');
-    expect((await db('service_bookings').where({ id: bookingId }).first()).payment_status).not.toBe('paid');
+    expect((await db('bookings').where({ id: bookingId }).first()).payment_status).not.toBe('paid');
   });
 
   it('ignores a message about a payment it never started', async () => {
@@ -192,7 +195,7 @@ describe('KCB result message', () => {
   });
 
   it('still finds a payment when KCB only ever gave one id', async () => {
-    const ctx = await openServiceBooking();
+    const ctx = await openStayBooking();
     axios.post
       .mockImplementationOnce(async () => ({ data: { access_token: 'kcb-token', expires_in: 3599 } }))
       .mockImplementationOnce(async () => ({ data: { header: { statusCode: '0' }, response: { MerchantRequestID: 'only-id-1' } } }));
@@ -216,7 +219,7 @@ describe('KCB result message', () => {
     const res = await request(app).post('/api/mpesa/callback').send(resultMessage(checkoutId));
     expect(res.status).toBe(200);
     expect((await db('mpesa_transactions').where({ checkout_request_id: checkoutId }).first()).status).toBe('pending');
-    expect((await db('service_bookings').where({ id: bookingId }).first()).payment_status).not.toBe('paid');
+    expect((await db('bookings').where({ id: bookingId }).first()).payment_status).not.toBe('paid');
   });
 });
 
@@ -224,7 +227,7 @@ describe('the payment pop-up polling a KCB payment', () => {
   const ask = (token, checkoutId) => request(app).post('/api/mpesa/query').set('Authorization', `Bearer ${token}`).send({ checkout_request_id: checkoutId });
 
   it('keeps waiting while pending, then reports paid once KCB has confirmed', async () => {
-    const { customer, bookingId } = await openServiceBooking();
+    const { customer, bookingId } = await openStayBooking();
     await pay(customer.token, bookingId);
     axios.post.mockClear();
 
@@ -242,7 +245,7 @@ describe('the payment pop-up polling a KCB payment', () => {
   });
 
   it('only answers the customer who owns the payment', async () => {
-    const { customer, bookingId } = await openServiceBooking();
+    const { customer, bookingId } = await openStayBooking();
     await pay(customer.token, bookingId);
     const stranger = await makeAuthedUser({ role: 'buyer' });
     expect((await ask(stranger.token, 'ws_CO_kcb_1')).status).toBe(403);

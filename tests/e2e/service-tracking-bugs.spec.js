@@ -9,7 +9,7 @@ import knex from 'knex';
 // just re-describing it.
 
 test.describe('Emergency booking surge pricing', () => {
-  test('the 50% emergency surge actually survives to the real booking, not just the toast', async ({ page, request }) => {
+  test('the emergency surcharge flag actually survives to the real booking, not just the toast', async ({ page, request }) => {
     test.setTimeout(60000);
     const db = knex({ client: 'pg', connection: process.env.DATABASE_URL });
     const stamp = Date.now();
@@ -68,7 +68,9 @@ test.describe('Emergency booking surge pricing', () => {
     // set later, by the provider's own quote. The emergency flag's survival
     // to the server is still the real thing worth proving here, just checked
     // directly against the booking row instead of through a computed price.
-    await expect(page.locator('#svcrq-result-msg')).toContainText('deposit');
+    // Since 2026-12-19 there's no deposit either: the provider sends a range
+    // and the 30% is added to the price both sides agree.
+    await expect(page.locator('#svcrq-result-msg')).toContainText('cost range');
 
     const booking = await db('service_bookings').where({ customer_id: customerReg.user.id }).orderBy('id', 'desc').first();
     expect(booking.emergency).toBe(true);

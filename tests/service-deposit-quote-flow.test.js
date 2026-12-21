@@ -1,3 +1,8 @@
+// 2026-12-19: new open requests take no deposit (see
+// tests/service-range-agree-flow.test.js). This file now covers bookings
+// made before that change, which still carry a WI-46 deposit and keep its
+// quote / approve / refund path; makeOpenBooking seeds that deposit.
+//
 // WI-46: an open service booking (no service_item_id) no longer guesses a
 // price at request time. The customer pays a flat, category-based deposit
 // immediately; the provider visits and submits a real quote; the customer
@@ -17,6 +22,9 @@ import { postLedgerTransaction } from '../server/ledger.js';
 beforeAll(async () => { await ensureTestSchema(); });
 beforeEach(async () => { await truncateAll(); });
 
+// The flat deposits bookings carried before 2026-12-19.
+const LEGACY_DEPOSITS = { plumbing: 200, cleaning: 150 };
+
 async function makeOpenBooking({ category = 'plumbing' } = {}) {
   const customer = await makeAuthedUser({ role: 'buyer' });
   const providerUser = await makeAuthedUser({ role: 'provider' });
@@ -30,7 +38,9 @@ async function makeOpenBooking({ category = 'plumbing' } = {}) {
       provider_id: providerId, service_category: category, location: 'Nairobi',
       scheduled_at: new Date(Date.now() + 86400000).toISOString(),
     });
-  return { customer, providerUser, providerId, bookingId: res.body.id, depositAmount: Number(res.body.deposit_amount) };
+  const depositAmount = LEGACY_DEPOSITS[category] || 200;
+  await db('service_bookings').where({ id: res.body.id }).update({ deposit_amount: depositAmount });
+  return { customer, providerUser, providerId, bookingId: res.body.id, depositAmount };
 }
 
 // Simulates the deposit having actually cleared via M-Pesa, the same way
@@ -49,20 +59,20 @@ async function payDeposit(bookingId, amount) {
   });
 }
 
-describe('POST /api/services/market/bookings -- deposit instead of a guessed price', () => {
-  it('charges a flat, category-based deposit and leaves quoted_amount null', async () => {
-    const { bookingId, depositAmount } = await makeOpenBooking({ category: 'plumbing' });
-    expect(depositAmount).toBeGreaterThan(0);
-    const row = await db('service_bookings').where({ id: bookingId }).first();
-    expect(Number(row.deposit_amount)).toBe(depositAmount);
+describe('POST /api/services/market/bookings -- no deposit since 2026-12-19', () => {
+  it('takes no deposit and sets no price on a new open request', async () => {
+    const customer = await makeAuthedUser({ role: 'buyer' });
+    const providerUser = await makeAuthedUser({ role: 'provider' });
+    const [{ id: providerId }] = await db('service_providers').insert({
+      user_id: providerUser.user.id, name: 'Test Plumber', phone: '0712345678', skills: JSON.stringify(['plumbing']),
+    }).returning('id');
+    const res = await request(app).post('/api/services/market/bookings').set('Authorization', `Bearer ${customer.token}`)
+      .send({ provider_id: providerId, service_category: 'plumbing', location: 'Nairobi', scheduled_at: new Date(Date.now() + 86400000).toISOString() });
+    expect(res.status).toBe(201);
+    const row = await db('service_bookings').where({ id: res.body.id }).first();
+    expect(row.deposit_amount).toBeNull();
     expect(row.quoted_amount).toBeNull();
     expect(row.status).toBe('pending');
-  });
-
-  it('uses a different flat deposit for a different category', async () => {
-    const plumbing = await makeOpenBooking({ category: 'plumbing' });
-    const cleaning = await makeOpenBooking({ category: 'cleaning' });
-    expect(plumbing.depositAmount).not.toBe(cleaning.depositAmount);
   });
 });
 
@@ -241,12 +251,12 @@ describe('PATCH /api/services/market/bookings/:id/confirm-done -- dual confirmat
 });
 
 describe('the generic status route no longer skips the quote step for an open booking', () => {
-  it('rejects pending -> confirmed directly, pointing at the quote route instead', async () => {
+  it('rejects pending -> confirmed directly, pointing at the range and agree routes instead', async () => {
     const { providerUser, bookingId } = await makeOpenBooking();
     const res = await request(app).patch(`/api/services/market/bookings/${bookingId}/status`)
       .set('Authorization', `Bearer ${providerUser.token}`).send({ status: 'confirmed' });
     expect(res.status).toBe(409);
-    expect(res.body.error).toMatch(/quote/i);
+    expect(res.body.error).toMatch(/range/i);
   });
 
   it('rejects completing an open booking directly, pointing at confirm-done instead', async () => {

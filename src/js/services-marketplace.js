@@ -229,6 +229,9 @@ import { skillsByCategory, skillLabel } from './service-skills.js';
 import { ensureGoogleMapsLoaded } from './maps-loader.js';
 import { startProviderConversation } from './messages.js';
 import { providerPriceText } from '../../shared/provider-pricing.js';
+import {
+  ratingText, experienceText, rangeText, formatKes, EMERGENCY_SURCHARGE_RATE, REVIEW_MAX_LENGTH, REVIEW_REPLY_MAX_LENGTH,
+} from '../../shared/service-pricing.js';
 
 // ══════════════════════════════════════════════════════════════
 // SERVICES MARKETPLACE — Providers, Bookings, Emergency
@@ -362,7 +365,10 @@ export function renderProviders(providers, targetId) {
         <div class="pro-info">
           <div class="pro-name">${p.name}</div>
           <div class="pro-sub">${p.skills.join(', ')}${p.location ? ' · '+p.location : ''}</div>
-          <div class="pro-meta">${Number(p.rating) > 0 ? `⭐ ${Number(p.rating).toFixed(1)} · ${p.jobs_completed||0} jobs` : `New on OMARI · ${p.jobs_completed||0} jobs`}</div>
+          <div class="pro-meta">${Number(raw.review_count) > 0 && Number.isSafeInteger(providerId)
+            ? `<button type="button" class="pro-reviews-link" onclick="openProviderReviews(${providerId})">${escapeHtml(ratingText(raw))}</button>`
+            : escapeHtml(ratingText(raw))} · ${Number(raw.jobs_completed) || 0} jobs</div>
+          ${experienceText(raw.years_experience) ? `<div class="pro-meta">🛠 ${escapeHtml(experienceText(raw.years_experience))}</div>` : ''}
           ${workButton}
           ${p.top_pro ? '<div class="pro-badge">TOP PRO</div>' : ''}
           ${raw.avatar_url && raw.user_id ? `<span role="button" class="pro-report" onclick="reportProfilePhoto(${Number(raw.user_id)})">Report photo</span>` : ''}
@@ -463,6 +469,48 @@ export async function openProviderPortfolio(providerId) {
   }
 }
 window.openProviderPortfolio = openProviderPortfolio;
+
+// ── Public reviews (2026-12-19) ─────────────────────────────────────────
+// What clients said about a provider's finished jobs, with the provider's
+// reply. Reviewer shows as a first name only; admin can hide abuse.
+export function reviewListHtml(reviews) {
+  if (!reviews || !reviews.length) return '<div class="pf-empty">No reviews yet. New providers start at 5.0.</div>';
+  return reviews.map(r => {
+    const n = Math.max(0, Math.min(5, Number(r.rating) || 0));
+    const when = r.reviewed_at ? new Date(r.reviewed_at).toLocaleDateString('en-KE', { month: 'short', year: 'numeric' }) : '';
+    return `<div class="svc-review">
+      <div class="svc-review-head"><span class="svc-review-stars" aria-label="${n} out of 5">${'★'.repeat(n)}${'☆'.repeat(5 - n)}</span>
+        <span>${escapeHtml(r.reviewer || 'Client')}${r.service_category ? ' · ' + escapeHtml(skillLabel(r.service_category)) : ''}${when ? ' · ' + escapeHtml(when) : ''}</span></div>
+      ${r.review ? `<div class="svc-review-text">${escapeHtml(r.review)}</div>` : ''}
+      ${r.review_reply ? `<div class="svc-review-reply"><strong>Provider's reply:</strong> ${escapeHtml(r.review_reply)}</div>` : ''}
+    </div>`;
+  }).join('');
+}
+
+export async function openProviderReviews(providerId) {
+  const id = Number(providerId);
+  if (!Number.isSafeInteger(id) || id <= 0) return;
+  let modal = document.getElementById('m-provider-reviews');
+  if (!modal) {
+    modal = document.createElement('div');
+    modal.id = 'm-provider-reviews';
+    modal.className = 'mo';
+    modal.addEventListener('click', e => { if (e.target === modal) CM('m-provider-reviews'); });
+    document.body.appendChild(modal);
+  }
+  modal.innerHTML = '<div class="md"><div class="mh"><div class="mt">Reviews</div><button class="mx" onclick="CM(\'m-provider-reviews\')">✕</button></div><div class="mb"><div class="pf-empty">Loading…</div></div></div>';
+  OM2('m-provider-reviews');
+  try {
+    const res = await fetch(`/api/services/market/providers/${id}`);
+    if (!res.ok) { modal.querySelector('.mb').innerHTML = '<div class="pf-empty">These reviews aren\'t available.</div>'; return; }
+    const p = await res.json();
+    modal.querySelector('.mt').textContent = `${p.name || 'Provider'}: ${ratingText(p)}`;
+    modal.querySelector('.mb').innerHTML = reviewListHtml(p.recent_reviews);
+  } catch (err) {
+    modal.querySelector('.mb').innerHTML = '<div class="pf-empty">Could not load reviews. Check your connection.</div>';
+  }
+}
+window.openProviderReviews = openProviderReviews;
 
 // WI-9: completes the "Find Provider" flow -- writes the chosen real
 // provider back onto the maintenance record that started it, instead of
@@ -791,32 +839,19 @@ export async function submitServiceRequest() {
     const data = await res.json();
     if (!res.ok) { T(data.error || 'Unable to send request'); return; }
     _rqBookingId = data.id;
-    // WI-46: a catalog item still has a real, known price right away
-    // (quoted_amount). An open request has no price yet -- it charges a
-    // flat deposit instead, which is what unlocks the provider actually
-    // sending a real quote. _rqQuotedAmount doubles as "the amount to pay
-    // right now" for either case; payForServiceRequest() doesn't need to
-    // know which one it is.
-    _rqQuotedAmount = data.quoted_amount || data.deposit_amount;
+    _rqQuotedAmount = data.quoted_amount || null;
 
+    // 2026-12-19: no deposit, no visit fee, and OMARI takes no payment for
+    // service jobs. A listed service has its price now; an open request gets
+    // a cost range from the provider, then both agree the price after the
+    // visit. Either way the client pays the provider directly.
     document.getElementById('svcrq-form').style.display = 'none';
     document.getElementById('svcrq-result').style.display = '';
     document.getElementById('svcrq-result-title').textContent = 'Request sent ✓';
-    const payBlock = document.getElementById('svcrq-pay-block');
-    if (data.quoted_amount) {
-      document.getElementById('svcrq-result-msg').textContent = `${_rqProvider.name} has been notified. Quoted: KES ${Number(data.quoted_amount).toLocaleString()}.`;
-      document.getElementById('svcrq-pay-amount').textContent = 'KES ' + Number(data.quoted_amount).toLocaleString();
-      document.getElementById('svcrq-pay-phone').value = (window.currentUser && window.currentUser.phone) || '';
-      payBlock.style.display = '';
-    } else if (data.deposit_amount) {
-      document.getElementById('svcrq-result-msg').textContent = `${_rqProvider.name} has been notified. Pay the deposit below to unlock a real quote.`;
-      document.getElementById('svcrq-pay-amount').textContent = 'KES ' + Number(data.deposit_amount).toLocaleString() + ' deposit';
-      document.getElementById('svcrq-pay-phone').value = (window.currentUser && window.currentUser.phone) || '';
-      payBlock.style.display = '';
-    } else {
-      document.getElementById('svcrq-result-msg').textContent = `${_rqProvider.name} will confirm a quote shortly. You'll be able to pay once it's set.`;
-      payBlock.style.display = 'none';
-    }
+    const name = _rqProvider.name || 'The provider';
+    document.getElementById('svcrq-result-msg').textContent = data.quoted_amount
+      ? `${name} has been notified. Price: ${formatKes(data.quoted_amount)}${emergency ? ', emergency 30% included' : ''}. Pay ${name} directly once they confirm.`
+      : `${name} has been notified and will send you a cost range. After the visit you both enter the price you agreed. Pay ${name} directly; there's no deposit or visit fee.`;
   } catch (err) {
     console.error(err);
     T('Unable to reach the server — check your connection');
@@ -825,17 +860,10 @@ export async function submitServiceRequest() {
   }
 }
 
+// Kept for old markup and cached pages: service jobs are paid to the
+// provider directly now (2026-12-19), so there's nothing to charge here.
 export function payForServiceRequest() {
-  const phone = document.getElementById('svcrq-pay-phone')?.value.trim();
-  if (!phone) { T('Enter the phone number to charge'); return; }
-  if (!_rqBookingId || !_rqQuotedAmount) return;
-  CM('m-request-service');
-  startStkPayment({
-    sourceTable: 'service_bookings', sourceId: _rqBookingId, phone, amount: _rqQuotedAmount,
-    description: (_rqProvider && _rqProvider.name) ? 'Service — ' + _rqProvider.name : 'Service payment',
-    successMessage: 'Payment confirmed! Your service booking is paid.',
-    onSuccess: function() { refreshMyServiceBookings(); },
-  });
+  T('Pay the provider directly. OMARI no longer takes payments for service jobs.');
 }
 
 export function openJoinAsProvider() {
@@ -844,8 +872,8 @@ export function openJoinAsProvider() {
 
 // Real emergency dispatch -- previously just a toast claiming a provider was
 // on the way while nothing happened (see the P1 report). The real booking
-// route (POST /api/services/market/bookings) already applies the genuine
-// 50% emergency surge when emergency:true is sent (services_market.js), and
+// route (POST /api/services/market/bookings) applies the 30% emergency
+// surcharge (shared/service-pricing.js) when emergency:true is sent (services_market.js), and
 // bookProvider()/submitServiceRequest() already are the real request flow --
 // this just routes the Emergency tab's four category buttons into that real
 // flow instead of a fake success message. Auto-picking the single nearest
@@ -869,7 +897,7 @@ export function openEmergencyBooking(category) {
   // after. Setting it first and switching tabs second cleared the flag
   // before the customer ever reached the booking form, silently skipping the
   // 50% surge on every emergency booking.
-  T(`Showing available ${labels[category] || category} providers now — pick one to send an emergency request (50% surge applies).`);
+  T(`Showing available ${labels[category] || category} providers now. Pick one to send an emergency request (30% extra applies).`);
   setSvcTab('providers');
   setPendingEmergencyBooking(true);
   PROV_FILTERS.skill = skill;
@@ -1009,8 +1037,8 @@ export function assignProviderForProblem(maintenanceId, problemText) {
 // ever recorded the separate category quick-book flow's fake payments.
 // ══════════════════════════════════════════════════════════════
 export function svcBookingStatusBadge(status) {
-  var colors = { pending: '#C8A84B', quoted: '#C8A84B', confirmed: '#2563EB', in_progress: '#2563EB', completed: '#2A9D8F', cancelled: '#8B8880' };
-  var labels = { pending: 'Pending', quoted: 'Quote Ready', confirmed: 'Confirmed', in_progress: 'In Progress', completed: 'Completed', cancelled: 'Cancelled' };
+  var colors = { pending: '#C8A84B', range_sent: '#C8A84B', accepted: '#2A9D8F', quoted: '#C8A84B', confirmed: '#2563EB', in_progress: '#2563EB', completed: '#2A9D8F', cancelled: '#8B8880' };
+  var labels = { pending: 'Pending', range_sent: 'Range Ready', accepted: 'Visit Agreed', quoted: 'Quote Ready', confirmed: 'Confirmed', in_progress: 'In Progress', completed: 'Completed', cancelled: 'Cancelled' };
   return '<span style="font-size:11px;background:' + colors[status] + '1F;color:' + colors[status] + ';padding:3px 10px;border-radius:10px;font-weight:600;">' + (labels[status] || status) + '</span>';
 }
 
@@ -1050,38 +1078,61 @@ export function serviceBookingCardHtml(b) {
     var dt = b.scheduled_at ? new Date(b.scheduled_at) : null;
     var when = dt ? dt.toLocaleDateString('en-KE', { weekday: 'short', month: 'short', day: 'numeric' }) + ' ' + dt.toLocaleTimeString('en-KE', { hour: '2-digit', minute: '2-digit' }) : 'Unscheduled';
     var isOpen = !b.service_item_id;
-    // WI-46: an open booking has no guessed price -- before a quote exists,
-    // the only real figure is the deposit already paid; once quoted, the
-    // real total is the deposit plus the provider's own remaining figure.
-    var amount = isOpen
-      ? (b.quoted_amount ? Number(b.quoted_amount) + Number(b.deposit_amount || 0) : null)
-      : (b.final_amount || b.quoted_amount);
-    var canPayDeposit = isOpen && b.status === 'pending' && b.payment_status !== 'paid' && Number(b.deposit_amount) > 0;
-    var canPay = !isOpen && ['pending', 'confirmed', 'in_progress'].includes(b.status) && b.payment_status !== 'paid' && Number(b.quoted_amount) > 0;
-    var canApproveQuote = isOpen && b.status === 'quoted';
+    // Bookings made before 2026-12-19 took a deposit through OMARI (WI-46)
+    // and keep that flow: quote approval and the deposit refund request.
+    // Everything newer is paid to the provider directly.
+    var legacyDeposit = isOpen && Number(b.deposit_amount) > 0;
+    var amount = b.final_amount != null ? Number(b.final_amount)
+      : legacyDeposit ? (b.quoted_amount ? Number(b.quoted_amount) + Number(b.deposit_amount || 0) : null)
+      : (!isOpen && b.quoted_amount ? Number(b.quoted_amount) : null);
+    var range = b.range_min != null ? rangeText(b.range_min, b.range_max) : '';
+    var mine = b.customer_agreed_amount != null ? Number(b.customer_agreed_amount) : null;
+    var theirs = b.provider_agreed_amount != null ? Number(b.provider_agreed_amount) : null;
+    var canAcceptRange = isOpen && b.status === 'range_sent';
+    var canAgree = isOpen && b.status === 'accepted';
+    var canApproveQuote = legacyDeposit && b.status === 'quoted';
     var canMarkDone = isOpen && b.status === 'in_progress' && !b.customer_confirmed_at;
-    var canRequestRefund = isOpen && b.payment_status === 'paid' && ['pending', 'quoted', 'confirmed', 'in_progress'].includes(b.status);
-    var canCancel = ['pending', 'confirmed'].includes(b.status) && !canRequestRefund; // a paid deposit goes through the refund-request/admin path instead of a bare cancel
-    var canReview = b.status === 'completed' && !b.rating;
-    var canTrack = ['confirmed', 'in_progress'].includes(b.status);
-    var amountLabel = amount ? 'KES ' + Number(amount).toLocaleString() : (canPayDeposit ? 'Deposit: KES ' + Number(b.deposit_amount).toLocaleString() : 'Awaiting quote');
-    return '<div style="background:var(--sur);border:1px solid var(--bdr);border-radius:12px;padding:14px;margin-bottom:10px;">'
+    var canRequestRefund = legacyDeposit && b.payment_status === 'paid' && ['pending', 'quoted', 'confirmed', 'in_progress'].includes(b.status);
+    var canCancel = ['pending', 'range_sent', 'accepted', 'quoted', 'confirmed'].includes(b.status) && !canRequestRefund;
+    var canReview = b.status === 'completed' && b.rating == null;
+    var canTrack = ['accepted', 'confirmed', 'in_progress'].includes(b.status);
+    var amountLabel = amount != null ? formatKes(amount)
+      : range ? 'Range: ' + escapeHtml(range)
+      : (legacyDeposit ? 'Deposit: ' + formatKes(b.deposit_amount) : 'Awaiting range');
+
+    var note = '';
+    if (canAcceptRange) {
+      note = 'The provider expects ' + range + (b.emergency ? ', plus 30% for an emergency' : '') + '. Accept to arrange the visit. There is no visit fee.'
+        + (b.range_note ? ' Note: ' + b.range_note : '');
+    } else if (canAgree) {
+      if (mine != null && theirs != null && mine !== theirs) note = 'You entered ' + formatKes(mine) + ', the provider entered ' + formatKes(theirs) + '. Talk it over and enter the price you both agreed.';
+      else if (mine != null) note = 'You entered ' + formatKes(mine) + '. Waiting on the provider to enter theirs.';
+      else if (theirs != null) note = 'The provider has entered the agreed price. Enter yours to confirm the job.';
+      else note = 'After the provider sees the job, agree the price and both enter it here.';
+    } else if (!legacyDeposit && amount != null && ['confirmed', 'in_progress', 'completed'].includes(b.status)) {
+      note = 'Pay the provider directly' + (b.emergency ? ' (emergency 30% included)' : '') + '. OMARI doesn\u2019t hold service payments.';
+    }
+
+    var btn = function (cls, onclick, label) { return '<button class="btn ' + cls + '" style="font-size:11.5px;" onclick="' + onclick + '">' + label + '</button>'; };
+    var actions = ''
+      + (canTrack ? btn('bp', 'openTracking(' + Number(b.id) + ')', '📍 Track Provider') : '')
+      + (canAcceptRange ? btn('bp', 'acceptSvcRange(' + Number(b.id) + ')', 'Accept range') : '')
+      + (canAgree ? btn('bp', 'agreeSvcPrice(' + Number(b.id) + ')', 'Enter agreed price') : '')
+      + (canApproveQuote ? btn('bp', 'approveSvcQuote(' + Number(b.id) + ',' + Number(b.quoted_amount) + ',' + Number(b.deposit_amount || 0) + ')', 'Approve Quote') : '')
+      + (canMarkDone ? btn('bp', 'markSvcDone(' + Number(b.id) + ')', 'Mark Done') : '')
+      + (canCancel ? btn('bg', 'cancelSvcBooking(' + Number(b.id) + ')', canAcceptRange ? 'Decline' : 'Cancel') : '')
+      + (canRequestRefund ? btn('bg', 'requestSvcRefund(' + Number(b.id) + ')', 'Request Refund') : '')
+      + (canReview ? btn('bg', 'reviewSvcBooking(' + Number(b.id) + ')', 'Leave a Review') : '');
+    return '<div class="svc-booking-card" data-booking-id="' + Number(b.id) + '" style="background:var(--sur);border:1px solid var(--bdr);border-radius:12px;padding:14px;margin-bottom:10px;">'
       + '<div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;">'
         + '<div><div style="font-size:13px;font-weight:600;">' + escapeHtml((b.service_category||'').charAt(0).toUpperCase() + (b.service_category||'').slice(1)) + (b.description ? ' — ' + escapeHtml(b.description) : '') + '</div>'
-        + '<div style="font-size:12px;color:var(--stone);margin-top:2px;">' + escapeHtml(b.location || '') + ' · ' + when + '</div></div>'
+        + '<div style="font-size:12px;color:var(--stone);margin-top:2px;">' + escapeHtml(b.location || '') + ' · ' + when + (b.emergency ? ' · <span style="color:#E63946;font-weight:600;">Emergency</span>' : '') + '</div></div>'
         + '<div style="text-align:right;">' + svcBookingStatusBadge(b.status) + '<div style="font-size:13px;font-weight:700;margin-top:4px;">' + amountLabel + '</div>'
-        + (b.payment_status === 'paid' ? '<div style="font-size:10.5px;color:#2A9D8F;font-weight:600;">✓ Deposit Paid</div>' : '') + '</div>'
+        + (legacyDeposit && b.payment_status === 'paid' ? '<div style="font-size:10.5px;color:#2A9D8F;font-weight:600;">✓ Deposit Paid</div>' : '') + '</div>'
       + '</div>'
-      + (canPay || canPayDeposit || canApproveQuote || canMarkDone || canCancel || canReview || canTrack || canRequestRefund ? '<div style="display:flex;gap:7px;margin-top:10px;flex-wrap:wrap;">'
-        + (canTrack ? '<button class="btn bp" style="font-size:11.5px;" onclick="openTracking(' + b.id + ')">📍 Track Provider</button>' : '')
-        + (canPayDeposit ? '<button class="btn bp" style="font-size:11.5px;" onclick="paySvcDeposit(' + b.id + ',' + b.deposit_amount + ',\'' + escapeHtml(b.service_category||'') + '\')">Pay Deposit</button>' : '')
-        + (canPay ? '<button class="btn bp" style="font-size:11.5px;" onclick="paySvcBooking(' + b.id + ',' + b.quoted_amount + ',\'' + escapeHtml(b.service_category||'') + '\')">Pay Now</button>' : '')
-        + (canApproveQuote ? '<button class="btn bp" style="font-size:11.5px;" onclick="approveSvcQuote(' + b.id + ',' + b.quoted_amount + ',' + (b.deposit_amount||0) + ')">Approve Quote</button>' : '')
-        + (canMarkDone ? '<button class="btn bp" style="font-size:11.5px;" onclick="markSvcDone(' + b.id + ')">Mark Done</button>' : '')
-        + (canCancel ? '<button class="btn bg" style="font-size:11.5px;" onclick="cancelSvcBooking(' + b.id + ')">Cancel</button>' : '')
-        + (canRequestRefund ? '<button class="btn bg" style="font-size:11.5px;" onclick="requestSvcRefund(' + b.id + ')">Request Refund</button>' : '')
-        + (canReview ? '<button class="btn bg" style="font-size:11.5px;" onclick="reviewSvcBooking(' + b.id + ')">Leave a Review</button>' : '')
-      + '</div>' : '')
+      + (note ? '<div class="svc-booking-note" style="font-size:12px;color:var(--stone);margin-top:8px;">' + escapeHtml(note) + '</div>' : '')
+      + (b.rating != null ? '<div style="font-size:12px;margin-top:8px;">Your review: <span style="color:#C8A84B;">' + '★'.repeat(Number(b.rating)) + '</span>' + (b.review ? ' ' + escapeHtml(b.review) : '') + (b.review_reply ? '<div style="color:var(--stone);margin-top:3px;">Provider\u2019s reply: ' + escapeHtml(b.review_reply) + '</div>' : '') + '</div>' : '')
+      + (actions ? '<div style="display:flex;gap:7px;margin-top:10px;flex-wrap:wrap;">' + actions + '</div>' : '')
     + '</div>';
 }
 
@@ -1115,6 +1166,29 @@ export function paySvcDeposit(id, depositAmount, category) {
     description: 'Deposit — ' + category, successMessage: 'Deposit paid! The provider can now see the job and send a quote.',
     onSuccess: refreshMyServiceBookings,
   });
+}
+
+async function svcBookingPatch(id, path, body, okMessage) {
+  try {
+    var res = await fetch('/api/services/market/bookings/' + Number(id) + '/' + path, {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + localStorage.getItem('omari_token') },
+      body: JSON.stringify(body || {}),
+    });
+    var data = await res.json().catch(function () { return {}; });
+    if (!res.ok) { T(data.error || 'Unable to update the booking'); return; }
+    T(okMessage || data.message || 'Saved');
+    refreshMyServiceBookings();
+  } catch (err) { console.error(err); T('Unable to reach the server. Check your connection.'); }
+}
+
+export function acceptSvcRange(id) {
+  svcBookingPatch(id, 'accept-range', null, 'Range accepted. The provider will come and see the job.');
+}
+
+export function agreeSvcPrice(id) {
+  var amount = prompt('The price you and the provider agreed after they saw the job (KES). You pay the provider directly.');
+  if (amount === null) return;
+  svcBookingPatch(id, 'agree', { amount: amount.trim() }, null);
 }
 
 export async function approveSvcQuote(id, remaining, deposit) {
@@ -1185,8 +1259,9 @@ export async function cancelSvcBooking(id) {
 
 export async function reviewSvcBooking(id) {
   var rating = Number(prompt('Rate this provider 1-5 stars:', '5'));
-  if (!rating || rating < 1 || rating > 5) { T('Enter a rating from 1 to 5'); return; }
-  var review = prompt('Leave a short review (optional):', '') || '';
+  if (!Number.isInteger(rating) || rating < 1 || rating > 5) { T('Enter a whole number from 1 to 5'); return; }
+  var review = (prompt('Leave a short review (optional). Reviews are public, shown with your first name.', '') || '').trim();
+  if (review.length > REVIEW_MAX_LENGTH) { T('Keep the review under ' + REVIEW_MAX_LENGTH + ' characters'); return; }
   try {
     var res = await fetch('/api/services/market/bookings/' + id + '/review', {
       method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + localStorage.getItem('omari_token') },
@@ -1412,7 +1487,7 @@ export function applyTrackStatus(data) {
   if (data.provider) {
     var card = document.getElementById('track-provider-card');
     card.innerHTML = '<div class="tpc-av" style="overflow:hidden;">' + avatarHtml(data.provider.name || '?', data.provider.avatar_url) + '</div>'
-      + '<div><div class="tpc-name">' + escapeHtml(data.provider.name || '') + '</div><div class="tpc-meta">⭐ ' + (data.provider.rating ? Number(data.provider.rating).toFixed(1) : '—') + ' · ' + escapeHtml(data.provider.phone || '') + '</div></div>'
+      + '<div><div class="tpc-name">' + escapeHtml(data.provider.name || '') + '</div><div class="tpc-meta">' + escapeHtml(ratingText(data.provider)) + ' · ' + escapeHtml(data.provider.phone || '') + '</div></div>'
       + '<div class="tpc-eta" id="tpc-eta"><strong>—</strong>ETA</div>';
     card.style.display = 'flex';
     // != null, not &&: a provider's real GPS position can legitimately be

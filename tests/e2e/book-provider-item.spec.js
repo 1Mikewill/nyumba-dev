@@ -60,6 +60,9 @@ test.describe('Booking a specific catalog item from the public request modal', (
     await expect(page.locator('#svcrq-result-title')).toHaveText('Request sent ✓', { timeout: 10000 });
     // 3000/hr * 2 hours = 6000, priced off the item -- the provider's own
     // hourly_rate (1500) would have given 3000, a clearly different number.
-    await expect(page.locator('#svcrq-pay-amount')).toContainText('6,000');
+    // There is no payment box: the client pays the provider directly, and the
+    // price is in the confirmation.
+    await expect(page.locator('#svcrq-result-msg')).toContainText('6,000');
+    await expect(page.locator('#svcrq-result-msg')).toContainText('directly');
   });
 });

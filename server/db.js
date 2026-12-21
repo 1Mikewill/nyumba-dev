@@ -1107,6 +1107,39 @@ export async function initExtendedDB() {
     });
   }
 
+  // Services, owner's decisions 2026-12-19 (shared/service-pricing.js):
+  // clients pay providers directly, open requests get a cost range and then
+  // a price both sides enter, reviews are public with a provider reply, a
+  // provider with no reviews shows 5.0, and providers state their experience.
+  if (await has('service_providers')) {
+    if (!await db.schema.hasColumn('service_providers', 'years_experience')) {
+      await db.schema.alterTable('service_providers', t => { t.integer('years_experience'); });
+    }
+    if (!await db.schema.hasColumn('service_providers', 'review_count')) {
+      await db.schema.alterTable('service_providers', t => { t.integer('review_count').notNullable().defaultTo(0); });
+      await db.raw(`UPDATE service_providers sp SET review_count = (
+        SELECT count(*) FROM service_bookings sb WHERE sb.provider_id = sp.id AND sb.rating IS NOT NULL)`);
+    }
+  }
+  if (await has('service_bookings')) {
+    const add = async (col, fn) => {
+      if (!await db.schema.hasColumn('service_bookings', col)) await db.schema.alterTable('service_bookings', fn);
+    };
+    await add('range_min', t => { t.decimal('range_min', 12, 2); });
+    await add('range_max', t => { t.decimal('range_max', 12, 2); });
+    await add('range_note', t => { t.text('range_note'); });
+    await add('range_sent_at', t => { t.timestamp('range_sent_at'); });
+    await add('provider_agreed_amount', t => { t.decimal('provider_agreed_amount', 12, 2); });
+    await add('customer_agreed_amount', t => { t.decimal('customer_agreed_amount', 12, 2); });
+    await add('agreed_at', t => { t.timestamp('agreed_at'); });
+    await add('reviewed_at', t => { t.timestamp('reviewed_at'); });
+    await add('review_reply', t => { t.text('review_reply'); });
+    await add('review_reply_at', t => { t.timestamp('review_reply_at'); });
+    await add('review_hidden', t => { t.boolean('review_hidden').notNullable().defaultTo(false); });
+    await add('review_hidden_reason', t => { t.text('review_hidden_reason'); });
+    await add('review_hidden_by', t => { t.integer('review_hidden_by'); });
+  }
+
   // Why OMARI rejected a provider's service, shown to the provider.
   if (await has('provider_services') && !await db.schema.hasColumn('provider_services', 'review_note')) {
     await db.schema.alterTable('provider_services', t => { t.text('review_note'); });

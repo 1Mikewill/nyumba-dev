@@ -9,7 +9,7 @@ const router = Router();
 
 // GET /api/billing/plan — where the caller's own plan stands: the launch
 // free period, their trial, what's paid, and what a payment costs. 404 for a
-// role with no plan (buyers, hosts, providers).
+// role with no plan (buyers, hosts).
 router.get('/plan', requireAuth, async (req, res) => {
   try {
     const state = await planForUser(db, req.user);
@@ -25,15 +25,15 @@ router.get('/plan', requireAuth, async (req, res) => {
 router.post('/payments', requireAuth, async (req, res) => {
   try {
     const state = await planForUser(db, req.user);
-    if (!state) return res.status(403).json({ error: 'Only agents and landlords have a plan to pay for' });
+    if (!state) return res.status(403).json({ error: 'Only agents, landlords and service providers have a plan to pay for' });
     const requested = req.body?.interval ?? 'month';
     if (!BILLING_INTERVALS.includes(requested)) {
       return res.status(400).json({ error: 'interval must be month or year' });
     }
-    if (state.plan === 'landlord' && requested === 'year') {
-      return res.status(400).json({ error: 'Landlord plans are paid monthly' });
+    if ((state.plan === 'landlord' || state.plan === 'provider') && requested === 'year') {
+      return res.status(400).json({ error: state.plan === 'provider' ? 'Provider plans are paid monthly' : 'Landlord plans are paid monthly' });
     }
-    const amount = state.plan === 'landlord' ? state.price_month : agentProPrice(requested);
+    const amount = state.plan === 'agent_pro' ? agentProPrice(requested) : state.price_month;
     if (!(amount > 0)) {
       return res.status(400).json({ error: 'Your first unit is free, so there is nothing to pay' });
     }

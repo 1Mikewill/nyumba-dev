@@ -11,6 +11,10 @@
 //   Landlords: the first unit is free forever. Units 2 to 20 cost KES 150
 //              each a month and every unit above 20 costs KES 100, so there
 //              is no price cliff. New landlords get 30 days free.
+//   Providers: KES 500 a month (owner's decision 2026-12-19: providers pay a
+//              subscription instead of OMARI taking commission on jobs).
+//              New providers get 30 days free. Unpaid after that, a provider
+//              takes no new requests until they pay.
 //   Launch:    no agent or landlord is charged for a plan until the launch
 //              free period ends. Its end date lives in platform_settings so
 //              OMARI can move it (see server/billing.js). It covers these
@@ -26,6 +30,9 @@ export const LANDLORD_FREE_UNITS = 1;
 export const LANDLORD_UNIT_PRICE_KES = 150;
 export const LANDLORD_UNIT_PRICE_BREAK = 20;
 export const LANDLORD_LARGE_UNIT_PRICE_KES = 100;
+
+export const PROVIDER_MONTHLY_KES = 500;
+export const PROVIDER_TRIAL_DAYS = 30;
 
 export const LAUNCH_FREE_MONTHS = 2;
 
@@ -90,13 +97,13 @@ export function freePeriodEnd(startYmd, months = LAUNCH_FREE_MONTHS) {
 
 // Where one account's plan stands on `today`. Every date is inclusive: an
 // account is covered on any day up to and including its covered_until.
-//   plan:          'agent_pro' or 'landlord'
+//   plan:          'agent_pro', 'landlord' or 'provider'
 //   freeUntil:     last day of the launch free period
 //   accountStart:  the day the account was created (starts its trial)
 //   paidThrough:   last day covered by a payment, or null
 //   price:         what a month (agents) or this month (landlords) costs
 export function planStatus({ plan, today, freeUntil, accountStart, paidThrough, price }) {
-  const trialDays = plan === 'landlord' ? LANDLORD_TRIAL_DAYS : AGENT_TRIAL_DAYS;
+  const trialDays = plan === 'landlord' ? LANDLORD_TRIAL_DAYS : plan === 'provider' ? PROVIDER_TRIAL_DAYS : AGENT_TRIAL_DAYS;
   const trialEnds = isYmd(accountStart) ? addDays(accountStart, trialDays - 1) : null;
   const coveredUntil = maxYmd(freeUntil, trialEnds, paidThrough);
   let status;

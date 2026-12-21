@@ -350,17 +350,14 @@
         <div class="fg"><label class="fl">Date &amp; Time</label><input class="fi" type="datetime-local" id="svcrq-datetime"></div>
         <div class="fg"><label class="fl">Estimated Hours</label><input class="fi" type="number" id="svcrq-hours" min="1" max="12" value="2"></div>
       </div>
-      <label style="display:flex;align-items:center;gap:8px;font-size:13px;color:var(--dark);margin-bottom:16px;cursor:pointer;"><input type="checkbox" id="svcrq-emergency"> This is an emergency (50% surge fee)</label>
+      <label style="display:flex;align-items:center;gap:8px;font-size:13px;color:var(--dark);margin-bottom:16px;cursor:pointer;"><input type="checkbox" id="svcrq-emergency"> This is an emergency (30% extra on the price)</label>
+      <div style="font-size:12px;color:var(--stone);margin:-8px 0 14px;">No deposit and no visit fee. You pay the provider directly once you agree the price.</div>
       <button class="btn bp" style="width:100%;justify-content:center;padding:12px;" id="svcrq-submit-btn" onclick="submitServiceRequest()">Send Request</button>
     </div>
     <div id="svcrq-result" style="display:none;text-align:center;padding:10px 0;">
       <div style="font-size:44px;margin-bottom:10px;" id="svcrq-result-icon">✅</div>
       <div style="font-size:14px;font-weight:600;color:var(--dark);margin-bottom:6px;" id="svcrq-result-title"></div>
       <div style="font-size:13px;color:var(--stone);margin-bottom:18px;" id="svcrq-result-msg"></div>
-      <div id="svcrq-pay-block" style="display:none;">
-        <div class="fg" style="text-align:left;"><label class="fl">Phone (M-Pesa)</label><input class="fi" id="svcrq-pay-phone" placeholder="07xx xxx xxx"></div>
-        <button class="btn bp" style="width:100%;justify-content:center;padding:12px;margin-bottom:8px;" onclick="payForServiceRequest()">Pay <span id="svcrq-pay-amount"></span> with M-Pesa</button>
-      </div>
       <button class="btn bg" style="width:100%;justify-content:center;" onclick="CM('m-request-service');SP('services');setSvcTab('mybookings')">View My Bookings</button>
     </div>
   </div>
@@ -415,6 +412,7 @@
         </div>
       </div>
     </div>
+    <div class="fg"><label class="fl" for="pp-experience">Years of experience</label><input class="fi" type="number" min="0" max="60" step="1" inputmode="numeric" id="pp-experience" placeholder="e.g. 5" style="max-width:160px;"></div>
     <div class="fg"><label class="fl">Bio</label><textarea class="ft" id="pp-bio" style="min-height:70px;" placeholder="Tell customers about your experience…"></textarea></div>
     <label style="display:flex;align-items:center;gap:8px;font-size:13px;color:var(--dark);margin-bottom:16px;cursor:pointer;"><input type="checkbox" id="pp-available"> Available for new jobs right now</label>
     <button class="btn bp" style="width:100%;justify-content:center;padding:12px;" id="pp-submit-btn" onclick="submitProviderProfile()">Save Profile</button>

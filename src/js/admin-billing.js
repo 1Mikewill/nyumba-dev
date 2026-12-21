@@ -8,7 +8,7 @@ import { escapeHtml } from './rendering.js';
 import { T } from './ui-primitives.js';
 import { formatYmd } from './plan-state.js';
 import {
-  AGENT_PRO_MONTHLY_KES, AGENT_PRO_YEARLY_KES, LANDLORD_UNIT_PRICE_KES, LANDLORD_LARGE_UNIT_PRICE_KES,
+  AGENT_PRO_MONTHLY_KES, AGENT_PRO_YEARLY_KES, LANDLORD_UNIT_PRICE_KES, LANDLORD_LARGE_UNIT_PRICE_KES, PROVIDER_MONTHLY_KES,
 } from '../../shared/plans.js';
 
 export async function loadAdminBilling() {
@@ -20,10 +20,10 @@ export async function loadAdminBilling() {
     const data = await res.json();
     if (!res.ok) { el.innerHTML = '<div style="color:var(--stone);font-size:13px;">' + escapeHtml(data.error || 'Unable to load') + '</div>'; return; }
     const status = !data.free_until
-      ? 'There is no free period: agent and landlord plans and host commission are charged.'
+      ? 'There is no free period: agent, landlord and provider plans and host commission are charged.'
       : data.free_period_active
-        ? `Agent and landlord plans and host commission on stays are free until ${formatYmd(data.free_until)}. Charging starts the day after.`
-        : `The free period ended on ${formatYmd(data.free_until)}. Agent and landlord plans and host commission are charged.`;
+        ? `Agent, landlord and provider plans and host commission on stays are free until ${formatYmd(data.free_until)}. Charging starts the day after.`
+        : `The free period ended on ${formatYmd(data.free_until)}. Agent, landlord and provider plans and host commission are charged.`;
     const paying = data.paying || {};
     el.innerHTML = `
       <div class="hd-card" style="max-width:640px;">
@@ -34,14 +34,15 @@ export async function loadAdminBilling() {
           <input class="fi" type="date" id="ad-free-until" value="${escapeHtml(data.free_until || '')}" style="max-width:200px;">
           <button class="btn bp" style="font-size:12.5px;" onclick="adminSaveFreeUntil()">Save</button>
         </div>
-        <div class="hd-card-sub" style="margin-top:10px;margin-bottom:0;">While it runs, agents and landlords pay nothing for their plans, and hosts pay no commission on stays booked in that time (each booking keeps the rate it was made at). Guests still pay the service fee.</div>
+        <div class="hd-card-sub" style="margin-top:10px;margin-bottom:0;">While it runs, agents, landlords and service providers pay nothing for their plans, and hosts pay no commission on stays booked in that time (each booking keeps the rate it was made at). Guests still pay the service fee.</div>
       </div>
       <div class="hd-card" style="max-width:640px;margin-top:16px;">
         <div class="hd-card-title">💳 Plans</div>
         <div class="hd-bal-row"><span>Agents paying for Agent Pro</span><strong>${Number(paying.agent_pro || 0)}</strong></div>
         <div class="hd-bal-row"><span>Landlords paying for their plan</span><strong>${Number(paying.landlord || 0)}</strong></div>
+        <div class="hd-bal-row"><span>Service providers paying for their plan</span><strong>${Number(paying.provider || 0)}</strong></div>
         <div class="hd-bal-row"><span>Collected this month</span><strong>KES ${Number(data.collected_this_month || 0).toLocaleString('en-KE')}</strong></div>
-        <div class="hd-card-sub" style="margin-top:10px;margin-bottom:0;">Agent Pro: KES ${AGENT_PRO_MONTHLY_KES.toLocaleString('en-KE')} a month or KES ${AGENT_PRO_YEARLY_KES.toLocaleString('en-KE')} a year, after 60 free days. Landlords: first unit free, KES ${LANDLORD_UNIT_PRICE_KES} per unit for units 2 to 20 and KES ${LANDLORD_LARGE_UNIT_PRICE_KES} above 20, after 30 free days.</div>
+        <div class="hd-card-sub" style="margin-top:10px;margin-bottom:0;">Agent Pro: KES ${AGENT_PRO_MONTHLY_KES.toLocaleString('en-KE')} a month or KES ${AGENT_PRO_YEARLY_KES.toLocaleString('en-KE')} a year, after 60 free days. Landlords: first unit free, KES ${LANDLORD_UNIT_PRICE_KES} per unit for units 2 to 20 and KES ${LANDLORD_LARGE_UNIT_PRICE_KES} above 20, after 30 free days. Service providers: KES ${PROVIDER_MONTHLY_KES.toLocaleString('en-KE')} a month after 30 free days.</div>
       </div>`;
   } catch (err) {
     console.error('Failed to load billing settings:', err);

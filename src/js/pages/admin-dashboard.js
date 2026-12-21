@@ -17,6 +17,7 @@
 import { navigate, unlockBodyScroll, closePortalSidebar } from '../ui-primitives.js';
 import { loadAdminAvatarReports } from '../admin-avatars.js';
 import { loadAdminVideoReports } from '../admin-video-reports.js';
+import { loadAdminServiceReviews, adminHideReview, adminSetReviewHidden } from '../admin-service-reviews.js';
 import { loadAdminServiceItems, adminSetServiceItemStatus, adminRejectServiceItem } from '../admin-service-items.js';
 import { startAdminCounts } from '../admin-counts.js';
 import { avatarHtml } from '../rendering.js';
@@ -136,6 +137,7 @@ function adminSetSection(section, el) {
     'agent-ids': ['Agent IDs', 'Agents’ ID documents, checked before their listings are trusted.'],
     avatars: ['Profile Photos', 'Photos reported by users. Remove a photo that breaks the rules, or dismiss unfounded reports.'],
     videos: ['Videos', 'Linked videos hidden by a report or by the weekly check. Restore a video that\u2019s fine, or remove it for good.'],
+    'service-reviews': ['Service Reviews', 'Clients\u2019 public reviews of providers. Hide an abusive or fake one with a reason; it leaves the provider\u2019s profile and average.'],
     verifications: ['Listing Verifications', 'Review ownership documents and fraud/plausibility signals.'],
     providers: ['Service Providers', 'Verify service providers before they appear in the public marketplace.'],
     'service-items': ['Service Listings', 'Fixed-price services providers add from their dashboard. Approve one to make it bookable, or reject it with a reason.'],
@@ -159,6 +161,7 @@ function adminSetSection(section, el) {
   if (ca) ca.scrollTop = 0;
   if (section === 'avatars') loadAdminAvatarReports();
   if (section === 'videos') loadAdminVideoReports();
+  if (section === 'service-reviews') loadAdminServiceReviews();
   if (section === 'service-items') loadAdminServiceItems();
 
   const providersEl = document.getElementById('ad-section-providers');
@@ -191,6 +194,9 @@ window.adminChartTooltipShow = adminChartTooltipShow;
 window.adminChartTooltipTouch = adminChartTooltipTouch;
 window.adminChartTooltipHide = adminChartTooltipHide;
 window.adminTrendCrosshair = adminTrendCrosshair;
+window.loadAdminServiceReviews = loadAdminServiceReviews;
+window.adminHideReview = adminHideReview;
+window.adminSetReviewHidden = adminSetReviewHidden;
 window.adminSetTab = adminSetTab;
 window.loadAdminServiceItems = loadAdminServiceItems;
 window.adminSetServiceItemStatus = adminSetServiceItemStatus;
@@ -320,6 +326,9 @@ export function renderAdminDashboardPage() {
               <div class="ldp-nav-item" onclick="adminSetSection('videos', this)">
                 <span class="ldp-nav-icon">▶️</span> Videos
                 <span class="ldp-badge" id="ad-video-report-count" style="display:none;">0</span>
+              </div>
+              <div class="ldp-nav-item" onclick="adminSetSection('service-reviews', this)">
+                <span class="ldp-nav-icon">⭐</span> Service Reviews
               </div>
               <div class="ldp-nav-item" onclick="adminSetSection('licences', this)">
                 <span class="ldp-nav-icon">🎖</span> Agent Licences
@@ -473,6 +482,7 @@ export function renderAdminDashboardPage() {
 
       <div id="ad-section-avatars" class="ldp-view"><div id="ad-avatars"></div></div>
       <div id="ad-section-videos" class="ldp-view"><div id="ad-videos"></div></div>
+      <div id="ad-section-service-reviews" class="ldp-view"><div id="ad-service-reviews"></div></div>
       <div id="ad-section-service-items" class="ldp-view"><div id="ad-service-items"></div></div>
       <div id="ad-section-licences" class="ldp-view">
         <div style="margin-bottom:24px;">
