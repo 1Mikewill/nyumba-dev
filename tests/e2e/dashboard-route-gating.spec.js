@@ -56,6 +56,6 @@ test.describe('dashboard route gating', () => {
     // exact: true -- the About page's video caption ("OMARI Platform
     // Overview") also lives in the DOM regardless of which page is active
     // in this single-document SPA, and a substring match resolves to both.
-    await expect(page.getByText('Platform Overview', { exact: true })).toBeVisible();
+    await expect(page.locator('#ad-section-overview .ado-header')).toBeVisible();
   });
 });

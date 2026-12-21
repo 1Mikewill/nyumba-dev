@@ -24,6 +24,25 @@ async function bookingsPerDayLast30() {
   return days;
 }
 
+// Confirmed M-Pesa money per day, zero-filled like the bookings trend.
+async function revenuePerDayLast30() {
+  const rows = await db('mpesa_transactions')
+    .where({ status: 'success' })
+    .where('created_at', '>=', db.raw("timezone('utc', now()) - interval '30 days'"))
+    .select(db.raw("to_char(date_trunc('day', timezone('utc', created_at)), 'YYYY-MM-DD') as day"))
+    .sum('amount as total')
+    .groupBy('day');
+  const byDay = rows.reduce((acc, r) => { acc[r.day] = Number(r.total); return acc; }, {});
+  const days = [];
+  for (let i = 29; i >= 0; i--) {
+    const d = new Date();
+    d.setUTCDate(d.getUTCDate() - i);
+    const key = d.toISOString().slice(0, 10);
+    days.push({ day: key, amount: byDay[key] || 0 });
+  }
+  return days;
+}
+
 // Returns the top 10 (chart stays legible) plus the real total county count,
 // so the UI can say "+N more" instead of silently capping the picture --
 // a bare top-10 with no indicator would look complete when it isn't.
@@ -45,7 +64,7 @@ router.get('/overview', async (req, res) => {
       mpesaByStatus, mpesaSuccessAmount,
       serviceBookingsByStatus,
       providersTotal, providersUnverified,
-      bookingsTrend, listingsByCounty,
+      bookingsTrend, listingsByCounty, revenueTrend,
     ] = await Promise.all([
       countByColumn('users', 'role'),
       db('users').where({ suspended: true }).count('id as count').first(),
@@ -61,6 +80,7 @@ router.get('/overview', async (req, res) => {
       db('service_providers').where({ verified: false }).count('id as count').first(),
       bookingsPerDayLast30(),
       listingsByCountyTop10(),
+      revenuePerDayLast30(),
     ]);
 
     res.json({
@@ -71,7 +91,7 @@ router.get('/overview', async (req, res) => {
       mpesa: { byStatus: mpesaByStatus, successAmount: Number(mpesaSuccessAmount.total || 0) },
       serviceBookings: { byStatus: serviceBookingsByStatus },
       serviceProviders: { total: Number(providersTotal.count), unverified: Number(providersUnverified.count) },
-      bookingsTrend, listingsByCounty,
+      bookingsTrend, listingsByCounty, revenueTrend,
     });
   } catch (err) { reportError(err, { route: 'GET /api/admin/overview', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });

@@ -160,40 +160,30 @@ test.describe('Responsive audit -- home page and all 6 dashboards', () => {
     expect(overviewResult.ok()).toBe(true);
     const overview = await overviewResult.json();
     await expect(page.locator('#admin-portal.open')).toBeVisible();
-    const metricCards = page.locator('#ad-overview .ad-metric-card');
-    await expect(metricCards).toHaveCount(10);
-    await expect(metricCards.nth(0).locator('.ad-metric-value'))
-      .toHaveText(String((overview.listings.byStatus?.pending || 0) + (overview.agentLicences.byStatus?.pending || 0)));
-    await expect(metricCards.nth(0).locator('.ad-summary-chip')).toHaveCount(2);
-    await expect(metricCards.nth(1).locator('.ad-metric-value'))
-      .toHaveText(String(overview.users.total));
-    if (Object.keys(overview.users.byRole || {}).length) {
-      await expect(metricCards.nth(1).locator('.ad-summary-chip'))
-        .toHaveCount(Object.keys(overview.users.byRole).length);
-    }
+    // Three top tiles (waiting, money, users), then a card for each area.
+    await expect(page.locator('#ad-overview .ado-tile')).toHaveCount(3);
+    await expect(page.locator('#ad-overview .ado-area')).toHaveCount(4);
+    await expect(page.locator('#ad-overview [data-overview="users"]')).toHaveText(Number(overview.users.total).toLocaleString('en-KE'));
 
     for (const [label, width] of Object.entries({ phone: 390, tablet: 768, desktop: 1280 })) {
       await page.setViewportSize({ width, height: 900 });
       await page.waitForTimeout(300);
       const responsiveState = await page.locator('#ad-overview').evaluate(overviewNode => {
-        const grid = overviewNode.querySelector('.ad-overview-metrics');
+        const grid = overviewNode.querySelector('.ado-areas');
         const columns = getComputedStyle(grid).gridTemplateColumns.split(' ').length;
-        const cards = [...overviewNode.querySelectorAll('.ad-overview-chart-card')];
         const viewportWidth = document.documentElement.clientWidth;
+        const fits = card => card.scrollWidth <= card.clientWidth + 1 && card.getBoundingClientRect().right <= viewportWidth + 1;
         return {
           columns,
           hasHorizontalOverflow: document.documentElement.scrollWidth > viewportWidth,
-          metricsFit: [...overviewNode.querySelectorAll('.ad-metric-card')]
-            .every(card => card.scrollWidth <= card.clientWidth + 1),
-          chartsFit: cards.every(card =>
-            card.scrollWidth <= card.clientWidth + 1 &&
-            card.getBoundingClientRect().right <= viewportWidth + 1),
+          metricsFit: [...overviewNode.querySelectorAll('.ado-tile, .ado-area')].every(fits),
+          chartsFit: [...overviewNode.querySelectorAll('.ado-chart')].every(fits),
         };
       });
       expect(responsiveState.hasHorizontalOverflow, `${label} viewport should not overflow horizontally`).toBe(false);
       expect(responsiveState.metricsFit, `${label} metric cards should fit`).toBe(true);
       expect(responsiveState.chartsFit, `${label} chart cards should fit`).toBe(true);
-      expect(responsiveState.columns).toBe(label === 'desktop' ? 4 : 2);
+      expect(responsiveState.columns).toBe(label === 'desktop' ? 4 : label === 'tablet' ? 2 : 1);
 
       if (label === 'phone') {
         const hamburger = page.locator('#admin-portal .ldp-hamburger');

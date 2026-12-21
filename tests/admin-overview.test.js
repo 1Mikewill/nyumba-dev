@@ -117,3 +117,21 @@ describe('GET /api/admin/overview', () => {
     expect(res.body.listingsByCounty.total).toBe(12); // but the real count of distinct counties is not hidden
   });
 });
+
+describe('GET /api/admin/overview -- revenue per day', () => {
+  it('gives 30 days of confirmed M-Pesa money, counting only successful payments', async () => {
+    const { token } = await makeAuthedUser({ role: 'admin' });
+    await db('mpesa_transactions').insert([
+      { checkout_request_id: `ov_a_${Date.now()}`, phone: '254700000000', amount: 500, status: 'success' },
+      { checkout_request_id: `ov_b_${Date.now()}`, phone: '254700000000', amount: 250, status: 'success' },
+      { checkout_request_id: `ov_c_${Date.now()}`, phone: '254700000000', amount: 999, status: 'failed' },
+    ]);
+
+    const res = await request(app).get('/api/admin/overview').set('Authorization', `Bearer ${token}`);
+
+    expect(res.status).toBe(200);
+    expect(res.body.revenueTrend).toHaveLength(30);
+    expect(res.body.revenueTrend.at(-1).amount).toBe(750);
+    expect(res.body.revenueTrend.reduce((sum, d) => sum + d.amount, 0)).toBe(750);
+  });
+});

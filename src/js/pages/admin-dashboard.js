@@ -14,6 +14,7 @@
 // functions and exposing the ones referenced by inline onclick="" markup
 // on `window`, since those run in global scope.
 
+import { loadAdminOverview } from '../admin-overview.js';
 import { navigate, unlockBodyScroll, closePortalSidebar } from '../ui-primitives.js';
 import { loadAdminAvatarReports } from '../admin-avatars.js';
 import { loadAdminVideoReports } from '../admin-video-reports.js';
@@ -21,7 +22,7 @@ import { loadAdminServiceItems, adminSetServiceItemStatus, adminRejectServiceIte
 import { startAdminCounts } from '../admin-counts.js';
 import { avatarHtml } from '../rendering.js';
 import { portalBellHtml } from '../portal-inbox.js';
-import { statCard, fmtKES, renderTrendChart, renderListingsByCountyChart, adminChartTooltipShow, adminChartTooltipTouch, adminChartTooltipHide, adminTrendCrosshair, adAuthHeaders } from '../admin-ui.js';
+import { adminChartTooltipShow, adminChartTooltipTouch, adminChartTooltipHide, adminTrendCrosshair, adAuthHeaders } from '../admin-ui.js';
 
 import { loadAdminListings, adminListingsPage, adminSetListingFeatured, adminSetListingStatus, adminSetTab, adminSetStayCategory } from '../admin-listings.js';
 import { loadAdminProperties, adminPropertiesPage, adminSetPropertyStatus, adminSetPropertyTab } from '../admin-properties.js';
@@ -42,59 +43,6 @@ import { loadAdminAudit, adminAuditFilterAction, adminAuditPage } from '../admin
 import { loadAdminBilling, adminSaveFreeUntil } from '../admin-billing.js';
 import { loadAdminUsers, adminUsersSearch, adminUsersFilterRole, adminUsersFilterSuspended, adminUsersPage, adminToggleUserSuspend, adminToggleLandlordSubscription, adminChangeUserRole } from '../admin-users.js';
 
-// ── Overview ─────────────────────────────────────────────────────────────
-// Small enough (one fetch, one render, no queue/tab/mutate actions) that it
-// stays here rather than becoming a 13th single-purpose module.
-async function loadAdminOverview({ quiet = false } = {}) {
-  const el = document.getElementById('ad-overview');
-  if (el && !quiet) el.innerHTML = '<div style="text-align:center;padding:40px;color:var(--stone);">Loading…</div>';
-  try {
-    const res = await fetch('/api/admin/overview', { headers: adAuthHeaders() });
-    if (res.status === 401 || res.status === 403) {
-      if (el) el.innerHTML = '<div style="text-align:center;padding:40px;color:var(--stone);">Sign in with an admin account to view this page.</div>';
-      return;
-    }
-    if (!res.ok) throw new Error('Failed to load overview');
-    renderAdminOverview(await res.json());
-  } catch (err) {
-    console.error('Failed to load admin overview:', err);
-    if (el && !quiet) el.innerHTML = '<div style="text-align:center;padding:40px;color:var(--stone);">Unable to load overview — check your connection.</div>';
-  }
-}
-
-function renderAdminOverview(o) {
-  const el = document.getElementById('ad-overview');
-  if (!el) return;
-  const chipsFor = statuses => Object.entries(statuses || {}).map(([label, value]) => ({
-    label: label.replace(/_/g, ' '),
-    value,
-  }));
-  const byRole = chipsFor(o.users.byRole);
-  const listingStatus = chipsFor(o.listings.byStatus);
-  const bookingStatus = chipsFor(o.bookings.byStatus);
-  const mpesaStatus = chipsFor(o.mpesa.byStatus);
-  const svcStatus = chipsFor(o.serviceBookings.byStatus);
-  const pendingListings = o.listings.byStatus?.pending || 0;
-  const pendingLicences = o.agentLicences.byStatus?.pending || 0;
-
-  el.innerHTML = `
-  <div class="ad-overview-metrics">
-    ${statCard('Pending Moderation', pendingListings + pendingLicences, [{ label: 'Listings', value: pendingListings }, { label: 'Licences', value: pendingLicences }], 'ad-metric-card ad-metric-card--pending')}
-    ${statCard('Total Users', o.users.total, byRole.length ? byRole : 'no users yet', 'ad-metric-card')}
-    ${statCard('Suspended Users', o.users.suspended, '', 'ad-metric-card')}
-    ${statCard('Listings', Object.values(o.listings.byStatus || {}).reduce((a, b) => a + b, 0), listingStatus.length ? listingStatus : 'none yet', 'ad-metric-card')}
-    ${statCard('Bookings', Object.values(o.bookings.byStatus || {}).reduce((a, b) => a + b, 0), bookingStatus.length ? bookingStatus : 'none yet', 'ad-metric-card')}
-    ${statCard('Paid Booking Revenue', fmtKES(o.bookings.paidRevenue), '', 'ad-metric-card')}
-    ${statCard('M-Pesa Transactions', Object.values(o.mpesa.byStatus || {}).reduce((a, b) => a + b, 0), mpesaStatus.length ? mpesaStatus : 'none yet', 'ad-metric-card')}
-    ${statCard('M-Pesa Confirmed Revenue', fmtKES(o.mpesa.successAmount), '', 'ad-metric-card')}
-    ${statCard('Service Bookings', Object.values(o.serviceBookings.byStatus || {}).reduce((a, b) => a + b, 0), svcStatus.length ? svcStatus : 'none yet', 'ad-metric-card')}
-    ${statCard('Service Providers', o.serviceProviders.total, [{ label: 'unverified', value: o.serviceProviders.unverified }], 'ad-metric-card')}
-  </div>
-  <div class="ad-overview-charts">
-    ${renderTrendChart(o.bookingsTrend || [], { title: 'Bookings, last 30 days', unitLabel: 'booking' })}
-    ${renderListingsByCountyChart(o.listingsByCounty || { data: [], total: 0 })}
-  </div>`;
-}
 
 // Keeps the sidebar numbers (and the Overview cards, while they're showing)
 // current while the dashboard is open. Called on every visit (router.js).
@@ -110,6 +58,13 @@ export function startAdminLiveCounts() {
 // a new adNav() plus this for data-loading -- since every one of its 16 call
 // sites (all inline onclick="adminSetSection(...)" in the sidebar markup
 // above) already uses this exact name and signature.
+// Opens a section from the Overview, lighting its menu entry as a click would.
+function adminOpenSection(section) {
+  var item = document.querySelector('#admin-portal .ldp-nav-item[onclick*="\'' + section + '\'"]');
+  adminSetSection(section, item);
+}
+window.adminOpenSection = adminOpenSection;
+
 function adminSetSection(section, el) {
   var portal = document.getElementById('admin-portal');
   if (portal) {
@@ -425,8 +380,12 @@ export function renderAdminDashboardPage() {
         <div class="ldp-content" id="ad-content-area">
 
       <div id="ad-section-overview" class="ldp-view active">
-        <div style="margin-bottom:24px;">
-          <div class="st" style="margin-bottom:4px;">Platform <span>Overview</span></div>
+        <div class="ado-header">
+          <div>
+            <div class="st" style="margin-bottom:4px;">Overview</div>
+            <div class="ado-updated" id="ado-updated" aria-live="polite"></div>
+          </div>
+          <button type="button" class="ldp-btn-outline" onclick="adminOpenSection('overview')">Refresh</button>
         </div>
         <div id="ad-overview"></div>
       </div>
