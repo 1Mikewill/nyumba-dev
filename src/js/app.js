@@ -337,6 +337,7 @@ import {
 import { watchMessageBadge } from './message-badge.js';
 import { closePortalNotifications } from './portal-inbox.js';
 import { dealDisplay } from './stay-deals.js';
+import { stayTierOf, stayTierBadgeHtml } from '../../shared/stay-tiers.js';
 
 // UI utility modals and widgets (WI-26 extraction out of this file -- see
 // ui-utility.js's own header comment for the full rationale, including the
@@ -844,7 +845,7 @@ function renderAgentCard(agent, compact){
   // tel:/wa.me links behind Contact Agent, which need a deliberate tap. The
   // number itself is never readable or copyable without going through them.
   const photoReport = agent.avatar_url && agent.user_id
-    ? `<div style="margin-top:4px;"><span role="button" style="font-size:11px;color:var(--stone);text-decoration:underline;cursor:pointer;" onclick="event.stopPropagation();reportProfilePhoto(${Number(agent.user_id)})">Report photo</span></div>`
+    ? `<div style="margin-top:4px;"><span class="txt-min" role="button" style="font-size:11px;color:var(--stone);text-decoration:underline;cursor:pointer;" onclick="event.stopPropagation();reportProfilePhoto(${Number(agent.user_id)})">Report photo</span></div>`
     : '';
   // Card layout follows the agents design: a tall photo tile (the agent's own
   // profile photo, or their initials until they add one), name and agency
@@ -1094,7 +1095,16 @@ function realPropCard(row){
   var realActMap = {stay:{label:'Book', fn:'OS_stay'}, rent:{label:'Enquire', fn:'ORent'}, buy:{label:'Enquire', fn:'OBuy'}, land:{label:'Enquire', fn:'ORealLand'}};
   var realAction = realActMap[row.type];
   var actionBtn = realAction ? '<button class="pcta" onclick="event.stopPropagation();'+realAction.fn+'('+row.id+')">'+realAction.label+'</button>' : '';
-  return '<div class="pc" data-pid="'+row.id+'" onclick="showRealListingQuickView('+row.id+')">'
+  // One badge beside the title. A stay shows its OMARI tier
+  // (shared/stay-tiers.js): Verified means OMARI inspected it, so a stay
+  // whose ownership papers alone were checked says "Owner verified" instead,
+  // never a second teal Verified. Other listing types keep their badge.
+  var stayTier = stayTierOf(row);
+  var titleBadgeHtml = stayTier
+    ? (stayTierBadgeHtml(row) || (row.verification_tier === 'verified' ? ' <span class="owner-verified">✓ Owner verified</span>' : ''))
+    : (row.verification_tier === 'verified' ? ' <span style="background:#2A9D8F;color:#fff;border-radius:10px;padding:1px 8px;font-size:10.5px;">✓ VERIFIED</span>' : '');
+  if (stayTier && stayTier !== 'listed') titleBadgeHtml = ' ' + titleBadgeHtml;
+  return '<div class="pc'+(stayTier === 'select' ? ' pc-select' : '')+'" data-pid="'+row.id+'" onclick="showRealListingQuickView('+row.id+')">'
     +'<div class="pi" style="position:relative;background:var(--sur2);display:flex;align-items:center;justify-content:center;font-size:32px;overflow:hidden;">'
       +(row.cover_photo ? '<img src="'+cardPhoto(row.cover_photo)+'" loading="lazy" style="width:100%;height:100%;object-fit:cover;" alt="">' : '🏠')
       +'<div class="plbl">'+(row.town||row.area||row.county||'')+'</div>'
@@ -1109,7 +1119,7 @@ function realPropCard(row){
     +'</div>'
     +'<div class="pb">'
       +'<span class="listing-src src-agent" style="margin-bottom:5px;">👤 Agent</span>'
-      +'<div class="pn">'+row.title+(row.verification_tier === 'verified' ? ' <span style="background:#2A9D8F;color:#fff;border-radius:10px;padding:1px 8px;font-size:10.5px;">✓ VERIFIED</span>' : '')+'</div>'
+      +'<div class="pn">'+row.title+titleBadgeHtml+'</div>'
       +'<div class="plc">📍 '+loc+'</div>'
       +'<div class="pp">'+priceLabel+'</div>'
       +dealNoteHtml

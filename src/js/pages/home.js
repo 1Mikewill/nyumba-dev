@@ -177,9 +177,9 @@ export function renderHomePage() {
           <svg width="15" height="15" fill="none" stroke="#8A8070" stroke-width="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg>
           <input type="text" placeholder="Search by location, property type…" id="hs">
           <div class="sdv"></div>
-          <select class="ssel" id="hs-beds"><option value="">Any Beds</option><option value="1">1+ Beds</option><option value="2">2+ Beds</option><option value="3">3+ Beds</option><option value="4">4+ Beds</option><option value="5">5+ Beds</option></select>
+          <select class="ssel" id="hs-beds" aria-label="Bedrooms"><option value="">Any Beds</option><option value="1">1+ Beds</option><option value="2">2+ Beds</option><option value="3">3+ Beds</option><option value="4">4+ Beds</option><option value="5">5+ Beds</option></select>
           <div class="sdv"></div>
-          <select class="ssel" id="hs-price"><option>Any Price</option><option>Under 5M</option><option>5M–20M</option><option>20M–50M</option><option>50M+</option></select>
+          <select class="ssel" id="hs-price" aria-label="Price range"><option>Any Price</option><option>Under 5M</option><option>5M–20M</option><option>20M–50M</option><option>50M+</option></select>
           <button class="btn bp" style="white-space:nowrap;font-size:12.5px;" onclick="doSearch()">Search</button>
         </div>
       </div>
@@ -255,10 +255,10 @@ export function renderHomePage() {
       <div class="diaspora-top">
         <div class="diaspora-flags">🇬🇧🇺🇸🇦🇪🇨🇦</div>
         <div class="diaspora-body" style="flex:1;">
-          <h3>Investing from the diaspora?</h3>
+          <h2>Investing from the diaspora?</h2>
           <p>Buying from abroad is built in: virtual viewings, USD/GBP pricing, SWIFT payments, and digital title deed verification - all in one place.</p>
         </div>
-        <div style="flex-shrink:0;"><button class="btn bgo" onclick="openBlogArticle('b6')">Learn More →</button></div>
+        <div style="flex-shrink:0;"><button class="btn bgo txt-min" onclick="openBlogArticle('b6')">Learn More →</button></div>
       </div>
     </div>
 

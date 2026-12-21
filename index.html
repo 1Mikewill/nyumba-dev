@@ -120,7 +120,7 @@
 </div>
 <div class="toast" id="toast"></div>
 <nav>
-  <a class="logo" onclick="SP('home')"><img src="/omari-logo-small.webp" width="145" height="108" alt="OMARI Platform" style="height:36px;width:auto;"></a>
+  <a class="logo" href="/" onclick="SP('home');return false"><img src="/omari-logo-small.webp" width="145" height="108" alt="OMARI Platform" style="height:36px;width:auto;"></a>
   <div class="nls">
     <button class="nl on" id="nl-home" onclick="SP('home',this)">Home</button>
     <div class="nl-dropdown">
@@ -879,7 +879,7 @@
     <div class="fg"><label class="fl">Full Name</label><input class="fi" id="su-name" type="text" placeholder="Jane Doe"></div>
     <div class="fg"><label class="fl">Email</label><input class="fi" id="su-email" type="email" placeholder="you@example.com"></div>
     <div class="fg"><label class="fl">Phone</label><input class="fi" id="su-phone" type="tel" placeholder="07xx xxx xxx"></div>
-    <div class="fg agent-only" style="display:none;"><label class="fl">Licence Number</label><input class="fi" id="su-license" type="text" placeholder="Licence #"></div>
+    <div class="fg agent-only" style="display:none;"><label class="fl">Licence Number <span style="font-weight:400;color:var(--stone);">(optional)</span></label><input class="fi" id="su-license" type="text" placeholder="Licence #"></div>
     <div class="fg agent-only" style="display:none;"><label class="fl">Agency Name</label><input class="fi" id="su-agency" type="text" placeholder="Agency Ltd"></div>
     <div class="fg agent-only" style="display:none;"><label class="fl">County <span style="font-weight:400;color:var(--stone);">(where you're starting out -- you'll show up under your real listings' counties once you have any)</span></label><select class="fi" id="su-agent-county"><option value="" disabled selected>Select county</option><option>Baringo</option><option>Bomet</option><option>Bungoma</option><option>Busia</option><option>Elgeyo-Marakwet</option><option>Embu</option><option>Garissa</option><option>Homa Bay</option><option>Isiolo</option><option>Kajiado</option><option>Kakamega</option><option>Kericho</option><option>Kiambu</option><option>Kilifi</option><option>Kirinyaga</option><option>Kisii</option><option>Kisumu</option><option>Kitui</option><option>Kwale</option><option>Laikipia</option><option>Lamu</option><option>Machakos</option><option>Makueni</option><option>Mandera</option><option>Marsabit</option><option>Meru</option><option>Migori</option><option>Mombasa</option><option>Murang'a</option><option>Nairobi</option><option>Nakuru</option><option>Nandi</option><option>Narok</option><option>Nyamira</option><option>Nyandarua</option><option>Nyeri</option><option>Samburu</option><option>Siaya</option><option>Taita-Taveta</option><option>Tana River</option><option>Tharaka-Nithi</option><option>Trans-Nzoia</option><option>Turkana</option><option>Uasin Gishu</option><option>Vihiga</option><option>Wajir</option><option>West Pokot</option></select></div>
     <!-- The same two pickers as the provider profile (shared/service-skills.js),
@@ -930,9 +930,9 @@
       <div class="flo"><img src="/omari-logo-small.webp" width="145" height="108" alt="OMARI Platform" style="height:28px;width:auto;"></div>
       <p class="fds">Kenya's most trusted real estate platform - connecting buyers, renters, and investors with verified properties and agents across all 47 counties.</p>
       <div style="display:flex;gap:7px;margin-top:14px;flex-wrap:wrap;">
-        <span style="background:rgba(200,168,75,.15);color:var(--gl);font-size:11px;padding:4px 11px;border-radius:20px;border:1px solid rgba(200,168,75,.2);">✅ Verified</span>
-        <span style="background:rgba(200,168,75,.15);color:var(--gl);font-size:11px;padding:4px 11px;border-radius:20px;border:1px solid rgba(200,168,75,.2);">📱 M-Pesa</span>
-        <span style="background:rgba(200,168,75,.15);color:var(--gl);font-size:11px;padding:4px 11px;border-radius:20px;border:1px solid rgba(200,168,75,.2);">🌍 Diaspora</span>
+        <span class="txt-min" style="background:rgba(200,168,75,.15);color:var(--gl);font-size:11px;padding:4px 11px;border-radius:20px;border:1px solid rgba(200,168,75,.2);">✅ Verified</span>
+        <span class="txt-min" style="background:rgba(200,168,75,.15);color:var(--gl);font-size:11px;padding:4px 11px;border-radius:20px;border:1px solid rgba(200,168,75,.2);">📱 M-Pesa</span>
+        <span class="txt-min" style="background:rgba(200,168,75,.15);color:var(--gl);font-size:11px;padding:4px 11px;border-radius:20px;border:1px solid rgba(200,168,75,.2);">🌍 Diaspora</span>
       </div>
       <div style="margin-top:14px;font-size:12px;color:var(--stone);">✉ <a href="#" id="footer-email-link">contact us</a></div>
       <div style="margin-top:4px;font-size:12px;color:var(--stone);"><a href="https://www.google.com/maps/search/?api=1&amp;query=OMARI+Platform+Nairobi" target="_blank" rel="noopener" title="Get directions" style="text-decoration:none;color:inherit;">📍</a> Westlands, Nairobi</div>
@@ -986,7 +986,7 @@
     <div class="hbg">OMARI</div>
     <div class="abt-hero-inner">
       <div class="abt-eyebrow">Built for Kenya's Property Market</div>
-      <div class="abt-hero-text">We started OMARI to fix a broken listing market — fake photos, ghost agents, and no way to check a title deed from your laptop. Today, thousands of Kenyans buy, rent, and manage property through it without ever driving out to see if a listing is even real.<a href="javascript:void(0)" class="abt-scroll-link" onclick="document.getElementById('abt-numbers').scrollIntoView({behavior:'smooth'})">Learn more <em>↓</em></a></div>
+      <div class="abt-hero-text">We started OMARI to fix a broken listing market — fake photos, ghost agents, and no way to check a title deed from your laptop. Today, thousands of Kenyans buy, rent, and manage property through it without ever driving out to see if a listing is even real.<a href="#abt-numbers" class="abt-scroll-link" onclick="document.getElementById('abt-numbers').scrollIntoView({behavior:'smooth'});return false">Learn more <em>↓</em></a></div>
     </div>
   </div>
 

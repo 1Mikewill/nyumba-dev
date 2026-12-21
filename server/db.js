@@ -1140,6 +1140,19 @@ export async function initExtendedDB() {
     await add('review_hidden_by', t => { t.integer('review_hidden_by'); });
   }
 
+  // Why OMARI rejected a provider's service, shown to the provider.
+  if (await has('provider_services') && !await db.schema.hasColumn('provider_services', 'review_note')) {
+    await db.schema.alterTable('provider_services', t => { t.text('review_note'); });
+  }
+
+  // A stay's badge tier (shared/stay-tiers.js): listed, verified (passed an
+  // OMARI inspection) or select (OMARI's top stays). Admin-set from the
+  // inspection queue. Not stays_listings.verification_tier, an older column
+  // nothing ever filled in, kept off listings to avoid a third "verified".
+  if (await has('listings') && !await db.schema.hasColumn('listings', 'stay_tier')) {
+    await db.schema.alterTable('listings', t => { t.string('stay_tier').notNullable().defaultTo('listed'); });
+  }
+
   if (!await has('host_booking_settings')) {
     await db.schema.createTable('host_booking_settings', t => {
       t.increments('id');
