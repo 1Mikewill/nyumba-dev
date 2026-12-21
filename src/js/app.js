@@ -1574,6 +1574,7 @@ function resetSessionScopedCaches(){
   resetLandlordPortalCaches();
   resetAgentCrmCaches();
   resetServicesMarketplaceCaches();
+  resetNotifications();
   // _pendingEmergencyBooking stays resident here rather than moving into
   // resetServicesMarketplaceCaches() -- see its own declaration a few
   // hundred lines below (right above setSvcTab()) for why: a test regex-
@@ -2905,12 +2906,28 @@ async function loadNotifications(){
   try {
     var res=await fetch('/api/notifications',{headers:notifAuthHeaders()});
     if(!res.ok) throw new Error('Notifications request failed ('+res.status+')');
-    NOTIFS = await res.json();
+    var rows = await res.json();
+    // Signed out, or someone else signed in, while this was on its way: these
+    // belong to the previous person and must not be shown.
+    if(localStorage.getItem('omari_token') !== token) return;
+    NOTIFS = rows;
     NOTIFS_LOAD_FAILED = false;
-  } catch(err){ console.error('Failed to load notifications:', err); NOTIFS=[]; NOTIFS_LOAD_FAILED = true; }
+  } catch(err){
+    if(localStorage.getItem('omari_token') !== token) return;
+    console.error('Failed to load notifications:', err); NOTIFS=[]; NOTIFS_LOAD_FAILED = true;
+  }
   updateNotifBadge();
 }
 window.loadNotifications = loadNotifications;
+
+// Signing out (or in as someone else) on a shared screen: forget the previous
+// person's notifications, in memory, in every mounted list and on every bell.
+function resetNotifications(){
+  NOTIFS = [];
+  NOTIFS_LOAD_FAILED = false;
+  NOTIF_LIST_TARGETS.forEach(function(id){ var el = document.getElementById(id); if(el) el.innerHTML = ''; });
+  updateNotifBadge();
+}
 
 // Every surface that shows the same real notification list -- the main site
 // topbar and each role portal bell reuse this data/render layer. Listed so a
