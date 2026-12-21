@@ -698,7 +698,7 @@ function pCard(id){
     +'<div class="pi '+p.ic+'" style="position:relative;">'
       +'<div class="plbl">'+p.l.split(',')[0]+'</div>'
       +'<div class="pbdg '+p.bc+'">'+p.bdg+'</div>'
-      +'<div class="pfv" id="fv-'+id+'" onclick="event.stopPropagation();tFav(getPid(this))">'+(sv?'♥':'♡')+'</div>'
+      +'<div class="pfv'+(sv?' pfv-on':'')+'" id="fv-'+id+'" onclick="event.stopPropagation();tFav(getPid(this))">'+(sv?'♥':'♡')+'</div>'
     +'</div>'
     +'<div class="pb">'
       +verBdg+srcBdg
@@ -961,7 +961,7 @@ async function renderWish(){
   if(typeof applyCurrencyToPrices==='function') applyCurrencyToPrices();
 }
 
-function tFav(id){const sv=wishlist.has(id);sv?wishlist.delete(id):wishlist.add(id);document.querySelectorAll(`#fv-${id}`).forEach(el=>{el.textContent=wishlist.has(id)?'♥':'♡';el.style.color=wishlist.has(id)?'#E63946':'';});T(sv?'Removed from saved properties':'Saved to your wishlist ♥');if(document.getElementById('wishlist').classList.contains('act'))renderWish();
+function tFav(id){const sv=wishlist.has(id);sv?wishlist.delete(id):wishlist.add(id);document.querySelectorAll(`#fv-${id}`).forEach(el=>{el.textContent=wishlist.has(id)?'♥':'♡';el.classList.toggle('pfv-on',wishlist.has(id));});T(sv?'Removed from saved properties':'Saved to your wishlist ♥');if(document.getElementById('wishlist').classList.contains('act'))renderWish();
   if(typeof updateAccSaved==="function") updateAccSaved();
 }
 
@@ -1111,7 +1111,7 @@ function realPropCard(row){
       +'<div class="pbdg '+badgeClass+'">'+badgeText+'</div>'
       +(deal ? '<div class="pdeal">'+escapeHtml(deal.ribbon)+'</div>' : '')
       +(hasVideo ? '<div class="pvid" onclick="event.stopPropagation();showRealListingQuickView('+row.id+')" title="Watch the host\'s video">▶ Video</div>' : '')
-      +'<div class="pfv" id="rfv-'+row.id+'" onclick="event.stopPropagation();toggleSavedListing('+row.id+')">'+(SAVED_LISTING_IDS.has(row.id)?'♥':'♡')+'</div>'
+      +'<div class="pfv'+(SAVED_LISTING_IDS.has(row.id)?' pfv-on':'')+'" id="rfv-'+row.id+'" onclick="event.stopPropagation();toggleSavedListing('+row.id+')">'+(SAVED_LISTING_IDS.has(row.id)?'♥':'♡')+'</div>'
       +'<div class="pgal">'
         +'<div class="pgal-btn" onclick="event.stopPropagation();openRealPropertyGallery('+row.id+',0)" title="Photo Tour">🏠</div>'
         +'<div class="pgal-btn" onclick="event.stopPropagation();openShareModal('+row.id+')" title="Share">📤</div>'
@@ -1284,7 +1284,9 @@ function refreshSavedHeartIcons(){
     var id = Number(el.id.slice(4));
     var sv = SAVED_LISTING_IDS.has(id);
     el.textContent = sv?'♥':'♡';
-    el.style.color  = sv?'#E63946':'';
+    // Red comes from the class (main.css .pfv-on), so a saved heart stays
+    // red when the cards are drawn again, not only right after the click.
+    el.classList.toggle('pfv-on', sv);
   });
 }
 window.refreshSavedHeartIcons = refreshSavedHeartIcons;
