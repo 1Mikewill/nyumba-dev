@@ -22,8 +22,11 @@ async function computeListSummary(baseQuery, { breakdowns = [], revenue = null, 
   const summary = {};
   for (const { column, label } of breakdowns) {
     const rows = await baseQuery.clone().select(column).count('* as count').groupBy(column);
+    // A table-qualified column ('u.role') comes back from the database as
+    // plain 'role'; reading it by the qualified name made every row 'none'.
+    const field = column.split('.').pop();
     summary[label || column] = rows.reduce((acc, r) => {
-      const key = r[column] === null || r[column] === undefined ? 'none' : String(r[column]);
+      const key = r[field] === null || r[field] === undefined ? 'none' : String(r[field]);
       acc[key] = Number(r.count);
       return acc;
     }, {});

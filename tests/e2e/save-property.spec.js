@@ -36,9 +36,18 @@ test('sign up, save a real property, and confirm it persists after reload', asyn
   await expect(heart).toHaveText('♡'); // not saved yet
   await heart.click();
   await expect(heart).toHaveText('♥'); // optimistic UI update
+  await expect(heart).toHaveCSS('color', 'rgb(230, 57, 70)'); // red
 
   await page.reload();
   const heartAfterReload = page.locator(`#g-props #rfv-${listingId}`);
   await expect(heartAfterReload).toBeVisible({ timeout: 10000 });
   await expect(heartAfterReload).toHaveText('♥'); // still saved server-side, not just in local state
+  // Still red after the cards are drawn again (it used to turn black).
+  await expect(heartAfterReload).toHaveCSS('color', 'rgb(230, 57, 70)');
+  await heartAfterReload.hover();
+  await expect(heartAfterReload).toHaveCSS('color', 'rgb(230, 57, 70)');
+  // Leaving and coming back draws the cards again; still red.
+  await page.goto('/');
+  await page.goto('/for-sale');
+  await expect(page.locator(`#g-props #rfv-${listingId}`)).toHaveCSS('color', 'rgb(230, 57, 70)', { timeout: 10000 });
 });
