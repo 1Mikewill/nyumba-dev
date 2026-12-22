@@ -108,6 +108,10 @@ test.describe('launch pricing', () => {
       await expect(page.locator('#ldp-sub-banner')).toContainText('Your landlord plan is due', { timeout: 10000 });
       await expect(page.locator('#ldp-sub-banner')).toContainText('You manage 5 units, so your plan is KES 600 a month.');
       await page.locator('#ldp-sub-banner button').click();
+      // The button opens My Plan itself, not Settings (2026-12-21).
+      await expect(page.locator('#ldp-plan')).toBeVisible();
+      await expect(page.locator('#ldp-nav-plan')).toHaveClass(/ldp-active/);
+      await expect(page.locator('#ldp-subscription-body')).toBeVisible();
       await expect(page.locator('#ldp-subscription-body')).toContainText('Payment due', { timeout: 10000 });
       await expect(page.locator('#ldp-subscription-body .plan-pay-btn')).toHaveText('Pay KES 600 for a month');
     } finally {

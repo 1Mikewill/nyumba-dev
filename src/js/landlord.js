@@ -160,7 +160,7 @@ import { downloadCsv } from './download.js';
 import {
   subscriptionBanner, topbarFor, tenantPhoneDigits, whatsappLink, smsLink, channelSummary,
   sendOutcome, bulkOutcome, shortAgo, tenantBalance, lastReminderFor, tenantThreadList,
-  tenantMessageTemplates, broadcastTemplates,
+  tenantMessageTemplates, broadcastTemplates, occupancyFigures,
 } from './landlord-portal.js';
 import { paybillStatus, paymentReason, paymentStatus } from './rent-wording.js';
 import { fetchPlan, planCardHtml, startPlanPayment } from './plan-billing.js';
@@ -538,8 +538,7 @@ function ldpUpdateSummaries() {
   set('ldp-balance-outstanding', 'KES ' + o.outstanding.toLocaleString());
   set('ldp-balance-monthly', 'KES ' + o.monthly_income.toLocaleString());
 
-  var occPct = totalUnits > 0 ? Math.round((o.occupied_units / totalUnits) * 100) : 0;
-  set('ldp-an-occupancy', occPct + '%');
+  set('ldp-an-occupancy', occupancyFigures(o).pct + '%');
   var ytd = (o.income_trend || []).filter(function(t) { return t.period.startsWith(String(new Date().getFullYear())); })
     .reduce(function(s, t) { return s + t.total; }, 0);
   set('ldp-an-ytd', 'KES ' + ytd.toLocaleString());
@@ -955,16 +954,17 @@ export async function ldpRefreshActivity() {
 }
 
 // ── Render: Occupancy ──────────────────────────────────────────
-// No historical occupancy is tracked, so this shows the current
-// snapshot rather than fabricating an 8-month trend.
+// No historical occupancy is tracked, so this shows the current snapshot.
+// 2026-12-21: it divided tenants by properties, not units, so one tenant in
+// a 10-unit building read 100%. Now units let over total units, the same
+// figures as the Occupied Units tile.
 function ldpRenderOccChart() {
   var el = document.getElementById('ldp-occ-chart'); if (!el) return;
-  var occupied = LDP_OVERVIEW.occupied_units || 0;
-  var total    = LDP_OVERVIEW.total_properties || 0;
-  var pct      = total > 0 ? Math.round((occupied / Math.max(total, 1)) * 100) : 0;
+  var f = occupancyFigures(LDP_OVERVIEW);
   el.innerHTML = '<div style="text-align:center;padding:12px 0;">'
-    + '<div style="font-family:\'Playfair Display\',serif;font-size:32px;font-weight:700;color:var(--gold);">' + pct + '%</div>'
-    + '<div style="font-size:12px;color:#8B8880;margin-top:4px;">' + occupied + ' active tenant' + (occupied === 1 ? '' : 's') + ' across ' + total + ' propert' + (total === 1 ? 'y' : 'ies') + '</div>'
+    + '<div style="font-family:\'Playfair Display\',serif;font-size:32px;font-weight:700;color:var(--gold);">' + f.pct + '%</div>'
+    + '<div style="font-size:12px;color:#8B8880;margin-top:4px;">' + f.occupied + ' of ' + f.total + ' unit' + (f.total === 1 ? '' : 's') + ' let · ' + f.vacant + ' vacant</div>'
+    + '<div style="height:8px;border-radius:4px;background:rgba(212,175,55,.2);margin-top:12px;overflow:hidden;"><div style="height:100%;width:' + f.pct + '%;background:var(--gold);"></div></div>'
   + '</div>';
 }
 
@@ -1247,7 +1247,8 @@ function ldpRenderPlanBanner(plan) {
       + '<div style="font-size:12px;color:var(--stone);margin-top:2px;">Couldn\'t reach the server to check your plan. Rent collection is unaffected.</div></div>';
     return;
   }
-  const gotoSettings = 'ldpNav(document.querySelector(\'.ldp-nav-item:last-child\'),\'ldp-settings\')';
+  // Opens My Plan itself (it used to open Settings, where the plan isn't).
+  const gotoSettings = 'ldpNav(document.getElementById(\'ldp-nav-plan\'),\'ldp-plan\')';
   const muted = s.tone === 'due' ? ' style="background:#E9C46A;color:#3a2c00;"' : s.tone === 'ok' ? '' : ' style="background:#2A9D8F;color:#fff;"';
   el.style.display = '';
   el.innerHTML = '<div class="ldp-sub-badge"' + muted + '>' + escapeHtml(s.badge) + '</div>'
