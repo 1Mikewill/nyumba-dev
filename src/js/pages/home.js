@@ -194,15 +194,14 @@ export function renderHomePage() {
   <div class="sec">
     <div class="shdr"><div><div class="st">Browse by <span>category</span></div><div class="ssub">Everything you need in one platform</div></div></div>
     <div class="cg">
-      <div class="cc cc-photo" data-card-photos="buy" onclick="SP('properties');setTgl('buy')"><img class="cc-photo-img" src="/category-buy.jpg" alt="" loading="lazy"><div class="cc-photo-body"><div class="cn">Buy Property</div><div class="cct"><span data-platform-stat="buy">—</span> listings</div></div></div>
-      <div class="cc cc-photo" data-card-photos="rent" onclick="SP('properties');setTgl('rent')"><img class="cc-photo-img" src="/category-rent.jpg" alt="" loading="lazy"><div class="cc-photo-body"><div class="cn">Rent Property</div><div class="cct"><span data-platform-stat="rent">—</span> listings</div></div></div>
-      <div class="cc cc-photo" data-card-photos="stay" onclick="SP('stays')"><img class="cc-photo-img" src="/category-stay.jpg" alt="" loading="lazy"><div class="cc-photo-body"><div class="cn">BnB &amp; Stays</div><div class="cct"><span data-platform-stat="stay">—</span> listings</div></div></div>
-      <div class="cc cc-photo" data-card-photos="land" onclick="SP('land')"><img class="cc-photo-img" src="/category-land.jpg" alt="" loading="lazy"><div class="cc-photo-body"><div class="cn">Land &amp; Plots</div><div class="cct"><span data-platform-stat="land">—</span> listings</div></div></div>
-      <div class="cc cc-photo" onclick="SP('map-search')"><img class="cc-photo-img" src="/category-map-search.jpg" alt="" loading="lazy"><div class="cc-photo-body"><div class="cn">Map Search</div><div class="cct">Search by location</div></div></div>
-      <div class="cc cc-photo" onclick="SP('requests')"><img class="cc-photo-img" src="/category-requests.jpg" alt="" loading="lazy"><div class="cc-photo-body"><div class="cn">Property Requests</div><div class="cct">Tell agents what you need</div></div></div>
-      <div class="cc cc-photo" onclick="SP('list-property')"><img class="cc-photo-img" src="/category-list-property.jpg" alt="" loading="lazy"><div class="cc-photo-body"><div class="cn">List a Property</div><div class="cct">Free listings for agents</div></div></div>
+      <div class="cc cc-photo" data-card-photos="buy" onclick="SP('properties');setTgl('buy')"><img class="cc-photo-img" data-stock-src="/category-buy.jpg" alt="" loading="lazy"><div class="cc-photo-body"><div class="cn">Buy Property</div><div class="cct"><span data-platform-stat="buy">—</span> listings</div></div></div>
+      <div class="cc cc-photo" data-card-photos="rent" onclick="SP('properties');setTgl('rent')"><img class="cc-photo-img" data-stock-src="/category-rent.jpg" alt="" loading="lazy"><div class="cc-photo-body"><div class="cn">Rent Property</div><div class="cct"><span data-platform-stat="rent">—</span> listings</div></div></div>
+      <div class="cc cc-photo" data-card-photos="stay" onclick="SP('stays')"><img class="cc-photo-img" data-stock-src="/category-stay.jpg" alt="" loading="lazy"><div class="cc-photo-body"><div class="cn">BnB &amp; Stays</div><div class="cct"><span data-platform-stat="stay">—</span> listings</div></div></div>
+      <div class="cc cc-photo" data-card-photos="land" onclick="SP('land')"><img class="cc-photo-img" data-stock-src="/category-land.jpg" alt="" loading="lazy"><div class="cc-photo-body"><div class="cn">Land &amp; Plots</div><div class="cct"><span data-platform-stat="land">—</span> listings</div></div></div>
+      <div class="cc cc-photo" onclick="SP('map-search')"><img class="cc-photo-img cc-photo-contain cc-photo-dark" src="/map-search-card.jpg" alt="OMARI Map Search showing listing prices across Kenya" loading="lazy"><div class="cc-photo-body"><div class="cn">Map Search</div><div class="cct">Search by location</div></div></div>
+      <div class="cc cc-photo" onclick="SP('requests')"><img class="cc-photo-img cc-photo-contain cc-photo-dark" src="/property-requests-card.jpg" alt="OMARI Property Requests form" loading="lazy"><div class="cc-photo-body"><div class="cn">Property Requests</div><div class="cct">Tell agents what you need</div></div></div>
+      <div class="cc cc-photo" onclick="SP('list-property')"><img class="cc-photo-img cc-photo-contain cc-photo-dark" src="/list-property-card.jpg" alt="The Add a Property form" loading="lazy"><div class="cc-photo-body"><div class="cn">List a Property</div><div class="cct">Free listings for agents</div></div></div>
       <div class="cc cc-photo" onclick="SP('blog')"><img class="cc-photo-img" src="/category-blog.jpg" alt="" loading="lazy"><div class="cc-photo-body"><div class="cn">Real Estate Blog</div><div class="cct">Buying &amp; investment guides</div></div></div>
-      <div class="cc cc-photo" onclick="openAIChat()"><img class="cc-photo-img" src="/category-ai-assistant.jpg" alt="" loading="lazy"><div class="cc-photo-body"><div class="cn">AI Property Assistant</div><div class="cct">Ask a question, get matched</div></div></div>
     </div>
 
     <div class="shdr" style="margin-top:38px; margin-bottom:16px;"><div><div class="st">Our <span>Home Services</span></div><div class="ssub">Trusted service providers for every property need.</div></div><button class="btn bg" onclick="SP('services')">Browse services →</button></div>
@@ -216,11 +215,11 @@ export function renderHomePage() {
           'Events & Home Life': 'Catering, moving, tutoring &amp; more',
           'Tech & Vehicles': 'IT support &amp; vehicle mechanics',
         };
-        // Stock photo per category, shown until home-card-photos.js finds a
-        // real verified provider with their own photos in that category and
-        // upgrades to those (same cc-photo/cc-photo-img structure the Buy/
-        // Rent/Stay/Land cards above already use, reused as-is by
-        // home-card-photos.js's prepareCategoryCard -- see its own comment).
+        // Stock photo per category, used only when home-card-photos.js finds
+        // no verified provider with their own photos in that category (it's
+        // held in data-stock-src so it never flashes before the real ones).
+        // Same cc-photo/cc-photo-img structure as the Buy/Rent/Stay/Land
+        // cards above, reused by home-card-photos.js's prepareCategoryCard.
         const stockPhotos = {
           'Repairs & Installations': '/category-repairs.jpg',
           'Cleaning & Pest Control': '/category-cleaning.jpg',
@@ -229,7 +228,7 @@ export function renderHomePage() {
           'Events & Home Life': '/category-events.jpg',
           'Tech & Vehicles': '/category-tech.jpg',
         };
-        return skillsByCategory().map(g => `<div class="cc cc-photo" data-service-category="${g.category.replace(/&/g, '&amp;')}" onclick="openServicesCategory('${g.category}')"><img class="cc-photo-img" src="${stockPhotos[g.category] || ''}" alt="" loading="lazy"><div class="cc-photo-body"><div class="cn">${g.category}</div><div class="cct">${blurbs[g.category] || ''}</div></div></div>`).join('');
+        return skillsByCategory().map(g => `<div class="cc cc-photo" data-service-category="${g.category.replace(/&/g, '&amp;')}" onclick="openServicesCategory('${g.category}')"><img class="cc-photo-img" data-stock-src="${stockPhotos[g.category] || ''}" alt="" loading="lazy"><div class="cc-photo-body"><div class="cn">${g.category}</div><div class="cct">${blurbs[g.category] || ''}</div></div></div>`).join('');
       })()}
     </div>
 

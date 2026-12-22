@@ -71,3 +71,14 @@ describe('shuffled', () => {
     expect(input).toEqual([1, 2, 3, 4, 5]);
   });
 });
+
+describe('listingPhotoPool', () => {
+  it("gives one type's photos, or every type's for 'any', without duplicates", async () => {
+    const { listingPhotoPool } = await import('../src/js/home-card-photos.js');
+    const listings = { buy: ['https://res.cloudinary.com/x/image/upload/a.jpg'], rent: ['https://res.cloudinary.com/x/image/upload/b.jpg', 'https://res.cloudinary.com/x/image/upload/a.jpg'] };
+    expect(listingPhotoPool(listings, 'rent')).toHaveLength(2);
+    expect(listingPhotoPool(listings, 'any')).toEqual(['https://res.cloudinary.com/x/image/upload/a.jpg', 'https://res.cloudinary.com/x/image/upload/b.jpg']);
+    expect(listingPhotoPool(listings, 'land')).toEqual([]);
+    expect(listingPhotoPool({ buy: ['javascript:alert(1)'] }, 'any')).toEqual([]);
+  });
+});
