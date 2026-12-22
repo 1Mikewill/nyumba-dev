@@ -7,12 +7,11 @@ import path from 'path';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
 import { db, initDB, initExtendedDB } from './db.js';
-import { metaForPath, injectMeta, listingMeta, buildSitemapXml, buildRobotsTxt, agentMeta } from './seo.js';
-import { agentIdFromPath } from '../shared/agent-links.js';
+import { injectMeta, buildSitemapXml, buildRobotsTxt } from './seo.js';
+import { resolvePage, sitemapEntries, appPageIds } from './site-render.js';
+import { HOME } from '../shared/site-pages.js';
 import { LEGAL_PAGES, renderLegalPage } from './legalPages.js';
-import { findPublicListing } from './publicListing.js';
 import { reportError } from './errors.js';
-import { listingIdFromPath } from '../shared/share-photos.js';
 import { releaseMaturedHolds } from './ledger.js';
 import { checkVideoLinks } from './videoTrust.js';
 import { chargeLandlordSubscriptions, reconcilePendingStk } from './routes/mpesa.js';
@@ -267,9 +266,15 @@ app.get('/api/health', async (_req, res) => {
 // ── SEO: sitemap + robots (available in every env -- cheap, no build
 // artifact dependency, and dev only ever matters for local curl checks
 // since crawlers never hit a dev server) ───────────────────────
-app.get('/sitemap.xml', (req, res) => {
+app.get('/sitemap.xml', async (req, res) => {
   const siteOrigin = `${req.protocol}://${req.get('host')}`;
-  res.type('application/xml').send(buildSitemapXml(siteOrigin));
+  try {
+    res.type('application/xml').send(buildSitemapXml(siteOrigin, await sitemapEntries(db)));
+  } catch (err) {
+    // An error, not a short list: a crawler keeps the last good copy.
+    reportError(err, { route: 'GET /sitemap.xml' });
+    res.status(503).type('text/plain').send('Sitemap unavailable, try again later');
+  }
 });
 app.get('/robots.txt', (req, res) => {
   const siteOrigin = `${req.protocol}://${req.get('host')}`;
@@ -283,35 +288,31 @@ app.get(Object.keys(LEGAL_PAGES), (req, res) => {
 });
 
 // ── Serve frontend in production ─────────────────────────────
-// index.html is read once at boot and meta/OG/JSON-LD tags are injected
-// per-request based on the URL, mirroring updatePageMeta()'s client-side
-// logic (see server/seo.js) so a crawler and a browser never disagree.
+// index.html is read once at boot. Each address gets its own status, tags and
+// readable content (server/site-render.js), so a crawler that can't run the
+// app still gets the page.
+export function servePages(target, indexHtmlTemplate) {
+  const appPages = appPageIds(indexHtmlTemplate);
+  target.get('*', async (req, res) => {
+    const siteOrigin = `${req.protocol}://${req.get('host')}`;
+    let page;
+    try {
+      page = await resolvePage(db, req.path, appPages);
+    } catch (err) {
+      // The app still opens. 503 tells crawlers to come back rather than
+      // record a page with nothing on it.
+      reportError(err, { route: 'GET page for crawlers' });
+      page = { status: 503, meta: { title: HOME.title, desc: HOME.desc, url: req.path }, body: '' };
+    }
+    res.status(page.status).type('html').send(injectMeta(indexHtmlTemplate, page.meta, siteOrigin, page.body));
+  });
+}
+
 if (PROD) {
   const dist = path.join(__dirname, '..', 'dist');
   const indexHtmlTemplate = fs.readFileSync(path.join(dist, 'index.html'), 'utf8');
   app.use(express.static(dist, { index: false }));
-  app.get('*', async (req, res) => {
-    const siteOrigin = `${req.protocol}://${req.get('host')}`;
-    let meta = metaForPath(req.path);
-    // A shared listing link gets that listing's title, price and photos as
-    // its preview. A lookup failure just falls back to the default tags.
-    const listingId = listingIdFromPath(req.path);
-    if (listingId) {
-      try {
-        const row = await findPublicListing(db, listingId);
-        if (row) meta = listingMeta(row, req.path);
-      } catch (err) { reportError(err, { route: 'GET /listing/:id (preview tags)' }); }
-    }
-    const agentId = agentIdFromPath(req.path);
-    if (agentId) {
-      try {
-        const agent = await db('agents').join('users', 'agents.user_id', 'users.id').where({ 'agents.id': agentId, 'agents.verified': true })
-          .first('agents.location', 'agents.rating', 'agents.review_count', 'agents.total_sales', 'users.name', 'users.avatar_url');
-        if (agent) meta = agentMeta(agent, req.path);
-      } catch (err) { reportError(err, { route: 'GET /agent/:id (preview tags)' }); }
-    }
-    res.type('html').send(injectMeta(indexHtmlTemplate, meta, siteOrigin));
-  });
+  servePages(app, indexHtmlTemplate);
 }
 
 // ── Start ────────────────────────────────────────────────────

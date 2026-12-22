@@ -141,9 +141,9 @@ describe('homepage and blog page rendering', () => {
 
   it('cards are keyboard-reachable', () => {
     const card = latestInsightCardHtml();
-    // A real button on the title: keyboards and screen readers get one control,
+    // A real link on the title: keyboards and screen readers get one control,
     // and the card keeps its article structure.
-    expect(card).toContain('<button type="button" class="blog-title-btn">');
+    expect(card).toContain('<a class="blog-title-btn" href="/blog/');
     expect(card).not.toContain('role="button"');
   });
 
@@ -168,8 +168,8 @@ describe('homepage and blog page rendering', () => {
 
 describe('shared article links', () => {
   it('point at the app root with the article id', () => {
-    expect(articleShareUrl('b3', 'https://omari.example/')).toBe('https://omari.example/?article=b3');
-    expect(articleShareUrl('b3', 'https://omari.example')).toBe('https://omari.example/?article=b3');
+    expect(articleShareUrl('b3', 'https://omari.example/')).toBe('https://omari.example/blog/kmrc-home-loans');
+    expect(articleShareUrl('b3', 'https://omari.example')).toBe('https://omari.example/blog/kmrc-home-loans');
   });
 
   it('only open real articles', () => {

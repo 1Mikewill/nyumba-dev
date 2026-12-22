@@ -79,7 +79,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="theme-color" content="#0F0F0D">
   <meta name="description" id="meta-description" content="One marketplace and agency to buy, rent, stay and invest in Kenyan property.">
-  <title>OMARI - Kenya Real Estate</title>
+  <title>OMARI Platform: BnBs, Houses for Rent &amp; Sale, and Land in Kenya</title>
   <!-- ?v=2: the O+house icon set replaced the previous icons under the same
        filenames, and browsers cache favicons far longer than normal assets.
        Bump the version whenever these files change again. -->
@@ -100,6 +100,8 @@
        the server's socket.io package.json version so client/server never drift. -->
   <script src="https://cdn.jsdelivr.net/npm/socket.io-client@4.8.3/dist/socket.io.min.js" defer></script>
   <script src="https://accounts.google.com/gsi/client" async defer></script>
+  <!-- The splash is taken away by script, so without one it must never show. -->
+  <noscript><style>#splash{display:none}</style></noscript>
 </head>
 <body>
 <!-- IN-APP SPLASH — a brief branded moment shown once per tab on the very
@@ -126,10 +128,10 @@
     <div class="nl-dropdown">
       <button class="nl" id="nl-properties" onclick="toggleNavPropertiesMenu(event)">Properties ▾</button>
       <div class="nl-menu" id="nav-properties-menu">
-        <div class="cur-opt" onclick="navGoProperties('buy')">🏠 Buy — listed properties for sale</div>
-        <div class="cur-opt" onclick="navGoProperties('rent')">🔑 Rent — rentals</div>
-        <div class="cur-opt" onclick="navGoProperties('stays')">🌴 Stays — staycations &amp; BnBs</div>
-        <div class="cur-opt" onclick="navGoProperties('land')">📐 Land — land for sale</div>
+        <a class="cur-opt" href="/for-sale" data-page-link>🏠 Buy — listed properties for sale</a>
+        <a class="cur-opt" href="/for-rent" data-page-link>🔑 Rent — rentals</a>
+        <a class="cur-opt" href="/stays" data-page-link>🌴 Stays — staycations &amp; BnBs</a>
+        <a class="cur-opt" href="/land" data-page-link>📐 Land — land for sale</a>
       </div>
     </div>
     <button class="nl" id="nl-map-search" onclick="SP('map-search',this)">🗺️ Map</button>
@@ -193,6 +195,7 @@
       <button type="button" class="mnl" onclick="SP('stays');this.closest('#mm').classList.remove('op')">🌴 Stays</button>
       <button type="button" class="mnl" onclick="SP('land');this.closest('#mm').classList.remove('op')">📐 Land &amp; Plots</button>
       <button type="button" class="mnl" onclick="SP('services');this.closest('#mm').classList.remove('op')">🔧 Services</button>
+      <button type="button" class="mnl" onclick="SP('rental-management');this.closest('#mm').classList.remove('op')">🔑 Rental Management</button>
       <button type="button" class="mnl" onclick="SP('agents');this.closest('#mm').classList.remove('op')">👤 Agents</button>
       <button type="button" class="mnl" onclick="SP('blog');this.closest('#mm').classList.remove('op')">📰 Blog &amp; Insights</button>
       <button type="button" class="mnl mnl-ask" onclick="openAIChat();this.closest('#mm').classList.remove('op')">🤖 Ask OMARI</button>
@@ -528,13 +531,14 @@
   </div>
 </div></div>
 <!-- HOME -->
+<div id="prerender"></div>
 <div id="home" class="page act"></div>
 
 <div id="user-dashboard" class="page"></div>
 
 <!-- PROPERTIES -->
 <div id="properties" class="page"><div class="sec">
-  <div class="st" style="margin-bottom:4px;" id="prop-title">Buy <span>Properties</span></div>
+  <h1 class="st" style="margin-bottom:4px;" id="prop-title">Houses &amp; apartments for sale in Kenya</h1>
   <div class="ssub" style="margin-bottom:20px;" id="prop-sub">Residential &amp; commercial properties across Kenya</div>
   <div style="display:flex;gap:10px;align-items:center;margin-bottom:16px;flex-wrap:wrap;">
     <div class="tw" style="margin-bottom:0;"><button class="tg on" id="tg-buy" onclick="setTgl('buy')">Buy</button><button class="tg" id="tg-rent" onclick="setTgl('rent')">Rent</button></div>
@@ -581,7 +585,7 @@
 
 <!-- LAND -->
 <div id="land" class="page"><div class="sec">
-  <div class="st" style="margin-bottom:4px;">Land <span>&amp; Plots</span></div>
+  <h1 class="st" id="land-title" style="margin-bottom:4px;">Land &amp; plots for sale in Kenya</h1>
   <div class="ssub" style="margin-bottom:24px;">Residential, commercial &amp; agricultural land</div>
   <div class="fb" id="land-filters">
     <div class="fc on" onclick="filterLand(this,'')">All</div>
@@ -594,12 +598,15 @@
   <div class="pg" id="g-land"></div>
 </div></div>
 
+<!-- RENTAL MANAGEMENT: public page about the landlord tools (src/js/pages/rental-management.js) -->
+<div id="rental-management" class="page"></div>
+
 <!-- SERVICES -->
 <div id="services" class="page"></div>
 
 <!-- AGENTS -->
 <div id="agents" class="page"><div class="sec">
-  <div class="st" style="margin-bottom:4px;">Find <span>Agents</span></div>
+  <h1 class="st" style="margin-bottom:4px;">Real estate agents in Kenya</h1>
   <div class="ssub" style="margin-bottom:24px;">Verified real estate professionals across Kenya</div>
   <div class="fb" id="agents-filters">
     <div class="fc on" onclick="filterAgents(this)">All</div>
@@ -933,6 +940,7 @@
 </div>
 
 <!-- FOOTER -->
+<section id="page-guide" aria-label="About this page" hidden></section>
 <footer id="ft" style="display:none;">
   <div class="ft-list"><div>Have a property to list?</div><button class="btn bgo" onclick="SP('list-property')">List it free</button></div>
   <div class="fi2">
@@ -959,16 +967,20 @@
     </div>
     <div class="flg">
       <div class="fct">Properties</div>
-      <div class="fln" onclick="SP('properties');setTgl('buy')">Buy Property</div>
-      <div class="fln" onclick="SP('properties');setTgl('rent')">Rent Property</div>
-      <div class="fln" onclick="SP('stays')">BnB &amp; Stays</div>
-      <div class="fln" onclick="SP('land')">Land &amp; Plots</div>
-      <div class="fln" onclick="SP('map-search')">🗺️ Map Search</div>
-      <div class="fln" onclick="SP('requests')">🏘️ Property Requests</div>
+      <a class="fln" href="/for-sale" data-page-link>Buy Property</a>
+      <a class="fln" href="/for-rent" data-page-link>Rent Property</a>
+      <a class="fln" href="/stays" data-page-link>BnB &amp; Stays</a>
+      <a class="fln" href="/land" data-page-link>Land &amp; Plots</a>
+      <a class="fln" href="/map-search" data-page-link>🗺️ Map Search</a>
+      <a class="fln" href="/requests" data-page-link>🏘️ Property Requests</a>
       <div class="fln" onclick="SP('list-property')">+ List a Property</div>
     </div>
     <div class="flg">
       <div class="fct">Platform</div>
+      <a class="fln" href="/services" data-page-link>Home Services</a>
+      <a class="fln" href="/rental-management" data-page-link>Rental Management System</a>
+      <a class="fln" href="/agents" data-page-link>Find an Agent</a>
+      <a class="fln" href="/blog" data-page-link>Property Guides</a>
       <div class="fln" onclick="openDashboardForUser()">My Dashboard</div>
       <div class="fln" onclick="SP('agent-dashboard')">🧑‍💼 Agent Dashboard</div>
       <div class="fln" onclick="SP('landlord-dashboard')">🔑 Landlord Tools</div>
@@ -977,7 +989,7 @@
     </div>
     <div class="flg">
       <div class="fct">Company</div>
-      <div class="fln" onclick="SP('about')">About OMARI</div>
+      <a class="fln" href="/about" data-page-link>About OMARI</a>
       <a class="fln" href="https://agoraprasisgroup.vercel.app/#group" target="_blank" rel="noopener" style="text-decoration:none;">Parent company</a>
       <div class="fln" onclick="openPrivacyPolicy()">Privacy Policy</div>
       <div class="fln" onclick="openTermsOfService()">Terms of Service</div>

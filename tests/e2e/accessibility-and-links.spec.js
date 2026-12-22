@@ -15,10 +15,10 @@ test('search boxes are named, links are real and headings are in order', async (
   await expect(page.locator('#home .diaspora-body h3')).toHaveCount(0);
 });
 
-test('the blog card is an article with a button that opens it from the keyboard', async ({ page }) => {
+test('the blog card is an article with a link that opens it from the keyboard', async ({ page }) => {
   await page.goto('/');
   const card = page.locator('#home-latest-insight article.blog-card');
   await expect(card).not.toHaveAttribute('role', 'button');
-  await card.locator('button.blog-title-btn').press('Enter');
+  await card.locator('a.blog-title-btn').press('Enter');
   await expect(page.locator('#m-blog')).toBeVisible();
 });

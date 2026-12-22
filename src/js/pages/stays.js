@@ -82,7 +82,7 @@ export function renderStaysPage() {
   <!-- Header -->
   <div style="display:flex;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-bottom:8px;">
     <div>
-      <div class="st" style="margin-bottom:4px;">OMARI <span>Stays</span></div>
+      <h1 class="st" id="stays-title" style="margin-bottom:4px;">BnBs &amp; short stays in Kenya</h1>
       <div class="ssub">Kenya's local short-stay platform - lower fees, M-Pesa native, KRA compliant</div>
     </div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;">

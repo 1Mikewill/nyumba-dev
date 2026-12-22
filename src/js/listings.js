@@ -400,6 +400,7 @@ export async function loadListingsGrid(gridId, mode, county, extra, emptyNoun){
       if(extra.stay_vibe) qs += '&stay_vibe='+encodeURIComponent(extra.stay_vibe);
       if(extra.destination) qs += '&destination='+encodeURIComponent(extra.destination);
       if(extra.featured)  qs += '&featured=true';
+      if(extra.place)     qs += '&place='+encodeURIComponent(extra.place);
     }
     var res = await fetch('/api/listings?'+qs);
     // A server error goes to the catch below ("Unable to load"), not "No listings found".
@@ -410,7 +411,7 @@ export async function loadListingsGrid(gridId, mode, county, extra, emptyNoun){
     var groups = partitionRowsByBuilding(rows);
     grid.innerHTML = groups.length
       ? groups.map(function(g){ return g.kind==='standalone' ? renderPropertyCard(g.row) : renderBuildingCard(g); }).join('')
-      : '<div style="grid-column:1/-1;text-align:center;padding:40px;color:var(--stone);">No '+(emptyNoun||'listings')+' found'+(county?' in '+county:'')+' yet.</div>';
+      : '<div style="grid-column:1/-1;text-align:center;padding:40px;color:var(--stone);">No '+(emptyNoun||'listings')+' found'+(county || (extra && extra.place) ? ' in '+escapeHtml(county || extra.place) : '')+' yet.</div>';
     // applyCurrencyToPrices is an app.js-owned display helper, reached via
     // ui-primitives.js's applyCurrency() -- see that file's header comment
     // for why every app.js crossing point in this file goes through a named
