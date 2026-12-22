@@ -78,7 +78,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="theme-color" content="#0F0F0D">
-  <meta name="description" id="meta-description" content="Kenya's premier real estate platform — buy, rent, stay, or invest across Kenya.">
+  <meta name="description" id="meta-description" content="One marketplace and agency to buy, rent, stay and invest in Kenyan property.">
   <title>OMARI - Kenya Real Estate</title>
   <!-- ?v=2: the O+house icon set replaced the previous icons under the same
        filenames, and browsers cache favicons far longer than normal assets.
@@ -162,6 +162,14 @@
     <button type="button" class="hbg2" aria-label="Menu" aria-controls="mm" aria-expanded="false" onclick="document.getElementById('mm').classList.toggle('op')"><span></span><span></span><span></span><i class="hbg2-dot" id="nav-menu-msg-dot" hidden></i></button>
   </div>
 </nav>
+<!-- Phones only (main.css). Badge and current page: message-badge.js, router.js. -->
+<div class="bnav" id="bnav" role="navigation" aria-label="Main">
+  <button type="button" data-page="home" aria-current="page" onclick="SP('home')"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/></svg>Home</button>
+  <button type="button" data-page="map-search" onclick="SP('map-search')"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 4L3 7v13l6-3 6 3 6-3V4l-6 3zM9 4v13M15 7v13"/></svg>Map</button>
+  <button type="button" data-page="wishlist" onclick="SP('wishlist')"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 20s-8-5-8-11a4.500 4.500 0 0 1 8-2.800A4.500 4.500 0 0 1 20 9c0 6-8 11-8 11z"/></svg>Saved</button>
+  <button type="button" data-page="messages" id="bnav-messages" onclick="SP('messages')"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></svg>Messages<span class="msg-badge" id="bnav-messages-badge" hidden></span></button>
+  <button type="button" data-page="my-account" onclick="SP('my-account')"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 20c1-4 4-6 8-6s7 2 8 6"/></svg>Account</button>
+</div>
 <div class="mmn" id="mm">
   <div class="ldp-nav-group" id="mm-grp-browse">
     <button type="button" class="ldp-nav-label" aria-expanded="true" aria-controls="mm-browse-items" onclick="toggleNavGroup(this)">Browse <span class="ldp-nav-chevron">▾</span></button>
@@ -187,6 +195,7 @@
       <button type="button" class="mnl" onclick="SP('services');this.closest('#mm').classList.remove('op')">🔧 Services</button>
       <button type="button" class="mnl" onclick="SP('agents');this.closest('#mm').classList.remove('op')">👤 Agents</button>
       <button type="button" class="mnl" onclick="SP('blog');this.closest('#mm').classList.remove('op')">📰 Blog &amp; Insights</button>
+      <button type="button" class="mnl mnl-ask" onclick="openAIChat();this.closest('#mm').classList.remove('op')">🤖 Ask OMARI</button>
     </div>
   </div>
 
@@ -925,10 +934,11 @@
 
 <!-- FOOTER -->
 <footer id="ft" style="display:none;">
+  <div class="ft-list"><div>Have a property to list?</div><button class="btn bgo" onclick="SP('list-property')">List it free</button></div>
   <div class="fi2">
     <div>
       <div class="flo"><img src="/omari-logo-small.webp" width="145" height="108" alt="OMARI Platform" style="height:28px;width:auto;"></div>
-      <p class="fds">Kenya's most trusted real estate platform - connecting buyers, renters, and investors with verified properties and agents across all 47 counties.</p>
+      <p class="fds">OMARI is one marketplace and agency to buy, rent, stay and invest in Kenyan property.</p>
       <div style="display:flex;gap:7px;margin-top:14px;flex-wrap:wrap;">
         <span class="txt-min" style="background:rgba(200,168,75,.15);color:var(--gl);font-size:11px;padding:4px 11px;border-radius:20px;border:1px solid rgba(200,168,75,.2);">✅ Verified</span>
         <span class="txt-min" style="background:rgba(200,168,75,.15);color:var(--gl);font-size:11px;padding:4px 11px;border-radius:20px;border:1px solid rgba(200,168,75,.2);">📱 M-Pesa</span>
@@ -959,6 +969,7 @@
     </div>
     <div class="flg">
       <div class="fct">Platform</div>
+      <div class="fln" onclick="openDashboardForUser()">My Dashboard</div>
       <div class="fln" onclick="SP('agent-dashboard')">🧑‍💼 Agent Dashboard</div>
       <div class="fln" onclick="SP('landlord-dashboard')">🔑 Landlord Tools</div>
       <div class="fln" onclick="SP('host-dashboard')">🌴 Host Tools</div>
@@ -974,7 +985,7 @@
   </div>
   <div class="fbt">
     <div class="fcpy">© 2026 Agora Prasis Group Limited (trading as OMARI Platform). All rights reserved. Nairobi, Kenya.</div>
-    <div class="fbdg">🏠 M-Pesa · Stripe · Airtel Money · SWIFT</div>
+    <div class="fbdg">🏠 M-Pesa · Stripe · Airtel Money</div>
   </div>
 </footer>
 
@@ -1041,7 +1052,7 @@
           <div class="abt-check"><div class="abt-check-dot">✓</div><div><div class="abt-check-title">No upfront listing fees</div><div class="abt-check-desc">Create your account and list your first property for free.</div></div></div>
           <div class="abt-check"><div class="abt-check-dot">✓</div><div><div class="abt-check-title">Verified buyer &amp; renter traffic</div><div class="abt-check-desc">Every inquiry comes from a real, signed-in user — not a bot.</div></div></div>
           <div class="abt-check"><div class="abt-check-dot">✓</div><div><div class="abt-check-title">Fast M-Pesa payouts</div><div class="abt-check-desc">Booking and rent payments settle to your verified number quickly.</div></div></div>
-          <div class="abt-check"><div class="abt-check-dot">✓</div><div><div class="abt-check-title">Title deed verification</div><div class="abt-check-desc">We check ownership documents before a listing goes live.</div></div></div>
+          <div class="abt-check"><div class="abt-check-dot">✓</div><div><div class="abt-check-title">Ownership checks</div><div class="abt-check-desc">Send us your ownership documents and a listing we have checked shows a Verified badge.</div></div></div>
           <div class="abt-check"><div class="abt-check-dot">✓</div><div><div class="abt-check-title">Diaspora reach</div><div class="abt-check-desc">USD/GBP pricing and virtual viewings for buyers abroad.</div></div></div>
         </div>
         <button class="btn bgo" onclick="SP('list-property')">List a Property</button>
@@ -1064,9 +1075,11 @@
 </div>
 
 <!-- ═══ MESSAGING / INBOX ═══ -->
+<div id="my-account" class="page"></div>
 <div id="messages" class="page"><div class="sec">
   <div class="st" style="margin-bottom:4px;">My <span>Messages</span></div>
   <div class="ssub" style="margin-bottom:28px;">Chat with agents, landlords and service providers</div>
+  <button type="button" class="btn bg ask-omari" onclick="openAIChat()">🤖 Ask OMARI a question</button>
   <div style="display:grid;grid-template-columns:300px 1fr;gap:0;background:var(--sur);border-radius:var(--rl);border:1px solid var(--bdr);overflow:hidden;min-height:480px;" class="msg-body" id="msg-body">
     <!-- Thread list -->
     <div style="border-right:1px solid var(--bdr);" class="msg-thread-list">
@@ -1289,8 +1302,9 @@
     <div id="rv-facilities" class="rv-facilities" style="display:none;"></div>
     <div id="rv-desc" style="font-size:13px;color:var(--stone);line-height:1.7;margin-bottom:14px;"></div>
     <div id="rv-agent" style="display:flex;align-items:center;gap:10px;background:var(--sur2);border-radius:var(--r);padding:12px;margin-bottom:14px;"></div>
+    <button class="btn bp" type="button" id="rv-tour-btn" style="width:100%;justify-content:center;margin-bottom:8px;display:none;">🚪 Property tour</button>
     <div style="display:flex;gap:8px;">
-      <button class="btn bg" style="flex:1;justify-content:center;" onclick="rvOpenGallery()">🏠 Tour Photos</button>
+      <button class="btn bg" style="flex:1;justify-content:center;" onclick="rvOpenGallery()">📷 Photos</button>
       <button class="btn bg" style="flex:1;justify-content:center;" onclick="rvOpenShare()">📤 Share</button>
     </div>
     <button class="btn bp" id="rv-action-btn" style="width:100%;justify-content:center;margin-top:8px;"></button>

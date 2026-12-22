@@ -28,6 +28,7 @@ function setBadge(el, count) {
 function render(count) {
   setBadge(document.getElementById('nav-messages-badge'), count);
   setBadge(document.getElementById('nav-messages-badge-mobile'), count);
+  setBadge(document.getElementById('bnav-messages-badge'), count);
   const dot = document.getElementById('nav-menu-msg-dot');
   if (dot) dot.hidden = !(count > 0);
   // The Messages item in the host, agent and provider dashboards' side menus
@@ -39,7 +40,7 @@ function render(count) {
     el.style.display = count > 0 ? '' : 'none';
   });
   const label = count > 0 ? `Messages, ${count} unread` : 'Messages';
-  ['nav-messages-btn', 'nav-messages-btn-mobile'].forEach(id => {
+  ['nav-messages-btn', 'nav-messages-btn-mobile', 'bnav-messages'].forEach(id => {
     const btn = document.getElementById(id);
     if (btn) btn.setAttribute('aria-label', label);
   });

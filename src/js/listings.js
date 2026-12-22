@@ -92,6 +92,7 @@ import { dealDisplay, videoPlatformLabel } from './stay-deals.js';
 import { videoTrustNote, reportVideoButton } from './video-trust.js';
 import { facilityListHtml } from './facility-photos.js';
 import { stayTierBadgeHtml } from '../../shared/stay-tiers.js';
+import { hasTour } from '../../shared/property-tour.js';
 
 // ── Quick-view modal for a single real listing ───────────────────────────
 // Set here, read by rvOpenGallery()/rvOpenShare() below -- inline onclick=""
@@ -173,6 +174,10 @@ export function showRealListingQuickView(id){
   if(row.size)       specs.push('<span>📐 '+escapeHtml(row.size)+'</span>');
   document.getElementById('rv-specs').innerHTML = specs.join('');
 
+  var tourBtn = document.getElementById('rv-tour-btn');
+  tourBtn.style.display = hasTour(row) ? '' : 'none';
+  tourBtn.onclick = function(){ window.openPropertyTour(row.id); };
+
   document.getElementById('rv-desc').textContent = row.description || 'No description provided for this listing yet.';
 
   var agentEl = document.getElementById('rv-agent');
@@ -181,7 +186,7 @@ export function showRealListingQuickView(id){
   if(row.agent_name){
     agentEl.innerHTML = '<div style="width:36px;height:36px;border-radius:50%;background:var(--dark);color:var(--gold);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px;flex-shrink:0;overflow:hidden;">'+avatarHtml(row.agent_name, row.agent_avatar_url)+'</div>'
       +'<div style="flex:1;min-width:0;"><div style="font-weight:600;font-size:13px;">'+escapeHtml(row.agent_name)+(row.verification_tier==='verified'?' <span style="color:#2A9D8F;">✓</span>':'')+'</div><div style="font-size:11.5px;color:var(--stone);">'+(row.type === 'stay' ? 'Stay Host' : 'Listing Agent')+'</div></div>'
-      +(agentId !== null ? '<button class="btn bg" onclick="startListingConversation('+safeInteger(row.id)+')">'+(row.type === 'stay' ? 'Message Host' : 'Message')+'</button>' : '')
+      +(agentId !== null ? '<button class="btn bg" onclick="CM(\'m-real-view\');startListingConversation('+safeInteger(row.id)+')">'+(row.type === 'stay' ? 'Message Host' : 'Message')+'</button>' : '')
       +(waDigits ? '<a class="wa-btn" href="https://wa.me/'+waDigits+'?text='+encodeURIComponent(listingWhatsAppText(row))+'" target="_blank" rel="noopener">WhatsApp</a>' : '');
   } else {
     agentEl.innerHTML = '';
@@ -421,20 +426,28 @@ export async function loadListingsGrid(gridId, mode, county, extra, emptyNoun){
 // any type (sale, rental, stay, land, commercial). Until something is
 // featured, the newest live listings of any type fill it instead of an
 // empty "No listings" box.
+// Rows as cards, cached so the buttons on them work, with a building's unit
+// types folded into one card. Used by the homepage's search results.
+export function renderListingRows(rows){
+  cacheRows(rows);
+  return partitionRowsByBuilding(rows).map(function(g){ return g.kind==='standalone' ? renderPropertyCard(g.row) : renderBuildingCard(g); }).join('');
+}
+
+// Skipped once the visitor has searched (home-search.js sets data-mode), so a
+// slow answer here never replaces their results.
 export async function loadHomeFeatured(){
   var grid = document.getElementById('g-home');
-  if(!grid) return;
+  if(!grid || grid.dataset.mode==='results') return;
   try{
     var res = await fetch('/api/listings?featured=true&limit=6');
     if(!res.ok) throw new Error('Featured listings request failed ('+res.status+')');
     var data = await res.json();
+    if(grid.dataset.mode==='results') return;
     var featured = (data.data || []).length > 0;
     var sub = document.getElementById('g-home-sub');
     if(sub) sub.textContent = featured ? 'Handpicked by OMARI: homes for sale and rent, stays, land and commercial space' : 'The newest homes, stays, land and commercial space on OMARI';
     if(featured){
-      cacheRows(data.data);
-      var groups = partitionRowsByBuilding(data.data);
-      grid.innerHTML = groups.map(function(g){ return g.kind==='standalone' ? renderPropertyCard(g.row) : renderBuildingCard(g); }).join('');
+      grid.innerHTML = renderListingRows(data.data);
       applyCurrency();
       return;
     }
