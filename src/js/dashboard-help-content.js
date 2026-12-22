@@ -31,7 +31,7 @@ export const DASHBOARD_HELP = {
     pages: {
       'ldp-dashboard': 'overview', 'ldp-properties': 'properties', 'ldp-tenants': 'tenants', 'ldp-rent': 'rent',
       'ldp-income-statement': 'income', 'ldp-analytics': 'analytics', 'ldp-docs': 'docs',
-      'ldp-maintenance': 'maintenance', 'ldp-messages-v': 'messages', 'ldp-settings': 'settings',
+      'ldp-maintenance': 'maintenance', 'ldp-messages-v': 'messages', 'ldp-settings': 'settings', 'ldp-plan': 'plan',
     },
     topics: {
       overview: {
@@ -45,7 +45,7 @@ export const DASHBOARD_HELP = {
           ['Monthly Income', 'Rent collected so far this month.'],
           ['Outstanding', 'Rent your tenants still owe.'],
           ['My Properties', 'Each property with how full it is and its rent. View All opens the full list.'],
-          ['Occupancy Trend', 'Occupied and vacant units over the last 8 months.'],
+          ['Occupancy', 'How many of your units have a tenant right now, and how many are vacant.'],
           ['Recent Activity', 'The latest things that happened, such as payments, new tenants and repair requests.'],
         ],
       },
@@ -79,7 +79,6 @@ export const DASHBOARD_HELP = {
           ['Needs attention', 'Payments OMARI couldn’t match on its own. Pick which tenant and month each one belongs to.'],
           ['Payments received', 'Every payment that came in. OMARI checks each one against your statement before it counts.'],
           ['Balance Overview', 'Money OMARI holds for you, if any, and what you can withdraw. Rent paid to your own Paybill goes straight to you, so it doesn’t show here.'],
-          ['Your OMARI Plan', 'Your subscription, and paying for it.'],
           ['Remind unpaid', 'Sends a reminder to every tenant who hasn’t paid this month. You can also turn on automatic reminders.'],
         ],
       },
@@ -164,6 +163,14 @@ export const DASHBOARD_HELP = {
         items: [
           ['Profile', 'Your name, email and M-Pesa phone number.'],
           ['Notifications', 'Choose which alerts you get: rent received, overdue rent, repair requests, tenant messages and leases ending soon.'],
+        ],
+      },
+      plan: {
+        title: 'My Plan',
+        intro: 'What OMARI costs you for managing your rentals.',
+        items: [
+          ['Your OMARI Plan', 'Your first unit is free; after that you pay per unit each month. It is free for everyone during the launch period.'],
+          ['Pay', 'Pays for a month by M-Pesa. Paying early starts your paid month when the free time ends.'],
         ],
       },
     },

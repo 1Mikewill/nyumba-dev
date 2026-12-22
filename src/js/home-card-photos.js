@@ -14,9 +14,13 @@
 // category/type actually has one -- a service category with no verified
 // provider photos yet just keeps its stock photo, same as a listing type
 // with no live photos yet.
-// Nothing is fetched until the cards are near the viewport, rotation pauses
-// while they're off-screen or the tab is hidden, and under
-// prefers-reduced-motion each card shows one random photo without rotating.
+// 2026-12-21 (owner's request): the photos are fetched as soon as the
+// homepage renders, and a card's stock photo (held in data-stock-src) is
+// only shown when that card has no real photos, or the request is slow or
+// fails. So once someone lists, their photo replaces the stock one straight
+// away, with no stock photo flashing first. Rotation pauses while the cards
+// are off-screen or the tab is hidden, and under prefers-reduced-motion each
+// card shows one random photo without rotating.
 
 import { SKILL_OPTIONS } from './service-skills.js';
 import { safeAssetUrl } from './rendering.js';
@@ -186,22 +190,35 @@ function startCardRotation(s, { frame, layers, pool, offset, reduceMotion }) {
   });
 }
 
+// Shows a card's held-back stock photo, if it has one and nothing else is
+// showing yet.
+export function showStockPhoto(card) {
+  const img = card.querySelector('.cc-photo-img[data-stock-src]:not([src])');
+  if (img && img.dataset.stockSrc && !card.querySelector('.cc-photo-frame')) img.src = img.dataset.stockSrc;
+}
+
+const STOCK_FALLBACK_MS = 3000;
+
 async function applyPhotos(s, categoryCards, serviceCards, reduceMotion) {
+  const allCards = [...categoryCards, ...serviceCards];
+  // A slow request shouldn't leave the cards blank: show stock photos after
+  // a moment, and still crossfade to the real ones when they arrive.
+  schedule(s, () => allCards.forEach(showStockPhoto), STOCK_FALLBACK_MS);
   let data;
   try {
     const res = await fetch('/api/platform/card-photos');
-    if (!res.ok) return;
+    if (!res.ok) throw new Error('HTTP ' + res.status);
     data = await res.json();
   } catch (e) {
-    return; // the stock photos and icons simply stay
+    if (state === s) allCards.forEach(showStockPhoto); // the stock photos stay
+    return;
   }
   if (state !== s || !data) return;
 
   const listings = data.listings || {};
   categoryCards.forEach((card, i) => {
-    const pool = (Array.isArray(listings[card.dataset.cardPhotos]) ? listings[card.dataset.cardPhotos] : [])
-      .map(safeAssetUrl).filter(Boolean);
-    if (!pool.length) return;
+    const pool = listingPhotoPool(listings, card.dataset.cardPhotos);
+    if (!pool.length) { showStockPhoto(card); return; }
     const prepared = prepareCategoryCard(card);
     if (prepared) startCardRotation(s, { ...prepared, pool, offset: i * STAGGER_MS, reduceMotion });
   });
@@ -209,10 +226,20 @@ async function applyPhotos(s, categoryCards, serviceCards, reduceMotion) {
   const byCategory = providerPhotosByCategory(data.providers);
   serviceCards.forEach((card, i) => {
     const pool = byCategory[card.dataset.serviceCategory] || [];
-    if (!pool.length) return; // this category's stock photo stays
+    if (!pool.length) { showStockPhoto(card); return; } // this category's stock photo stays
     const prepared = prepareCategoryCard(card);
     if (prepared) startCardRotation(s, { ...prepared, pool, offset: (i % 4) * STAGGER_MS + STAGGER_MS / 2, reduceMotion });
   });
+}
+
+// One card type's photos, safe URLs only, without duplicates. 'any' takes
+// every live listing's photos (no card uses it at the moment: Map Search,
+// Property Requests and List a Property have their own pictures).
+export function listingPhotoPool(listings, key) {
+  const lists = key === 'any' ? Object.values(listings || {}) : [(listings || {})[key]];
+  const seen = new Set();
+  return lists.flatMap(list => (Array.isArray(list) ? list : []))
+    .map(safeAssetUrl).filter(url => url && !seen.has(url) && seen.add(url));
 }
 
 export function initHomeCardPhotos() {
@@ -240,6 +267,9 @@ export function initHomeCardPhotos() {
     grids.forEach(grid => s.observer.observe(grid));
   } else {
     grids.forEach(grid => s.visible.add(grid));
-    start();
   }
+  // When the homepage is the page showing, fetch straight away rather than
+  // on scroll, so the real photos are ready by the time the cards are seen.
+  // (The homepage's markup also exists behind other pages; there it waits.)
+  if (window.location.pathname === '/' || typeof IntersectionObserver !== 'function') start();
 }

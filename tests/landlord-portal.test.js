@@ -235,3 +235,18 @@ describe('no fabricated literals remain in dashboard markup (WI-22)', () => {
     expect(src).toContain('cma-comparables');
   });
 });
+
+// 2026-12-21: the dashboard's occupancy card divided tenants by properties,
+// so one tenant in a 10-unit building showed 100%.
+describe('occupancyFigures', () => {
+  it('counts units, not properties', async () => {
+    const { occupancyFigures } = await import('../src/js/landlord-portal.js');
+    expect(occupancyFigures({ total_properties: 1, total_units: 10, occupied_units: 1 })).toEqual({ total: 10, occupied: 1, vacant: 9, pct: 10 });
+  });
+  it('never reads above 100% and handles no units', async () => {
+    const { occupancyFigures } = await import('../src/js/landlord-portal.js');
+    expect(occupancyFigures({ total_units: 2, occupied_units: 3 }).pct).toBe(100);
+    expect(occupancyFigures({ total_units: 0, occupied_units: 0 })).toEqual({ total: 0, occupied: 0, vacant: 0, pct: 0 });
+    expect(occupancyFigures({ total_properties: 4, occupied_units: 2 }).pct).toBe(50);
+  });
+});

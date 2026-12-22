@@ -69,6 +69,16 @@ function formatDate(value) {
   return d.toLocaleDateString('en-KE', { year: 'numeric', month: 'short', day: 'numeric' });
 }
 
+// Occupancy right now: units let over total units, capped so it never reads
+// above 100%. 2026-12-21: the dashboard card divided tenants by properties,
+// so one tenant in a 10-unit building read 100%.
+export function occupancyFigures(overview) {
+  var o = overview || {};
+  var total = Number(o.total_units != null ? o.total_units : o.total_properties) || 0;
+  var occupied = Math.min(Number(o.occupied_units) || 0, total);
+  return { total: total, occupied: occupied, vacant: Math.max(total - occupied, 0), pct: total > 0 ? Math.round((occupied / total) * 100) : 0 };
+}
+
 const TITLES = {
   'ldp-dashboard': 'Landlord Dashboard',
   'ldp-properties': 'My Properties',
@@ -79,6 +89,7 @@ const TITLES = {
   'ldp-maintenance': 'Maintenance Requests',
   'ldp-messages-v': 'Messages',
   'ldp-docs': 'Documents',
+  'ldp-plan': 'My Plan',
   'ldp-settings': 'Settings',
 };
 
@@ -126,6 +137,7 @@ export function topbarFor(viewId, ctx) {
     'ldp-maintenance': openMaint + ' open request(s)',
     'ldp-messages-v': 'Inbox · ' + (Number(ctx.unreadMessages) || 0) + ' unread',
     'ldp-docs': 'Leases, receipts, compliance documents',
+    'ldp-plan': 'What OMARI costs you, and paying for it',
     'ldp-settings': 'Account & notification preferences',
   };
 

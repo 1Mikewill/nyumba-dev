@@ -106,7 +106,10 @@ export function renderLandlordDashboardPage() {
           <div class="ldp-nav-group collapsed">
             <div class="ldp-nav-label" onclick="toggleNavGroup(this)">Account <span class="ldp-nav-chevron">▾</span></div>
             <div class="ldp-nav-group-items">
-              <div class="ldp-nav-item" onclick="ldpNav(this,'ldp-settings')">
+              <div class="ldp-nav-item" id="ldp-nav-plan" onclick="ldpNav(this,'ldp-plan')">
+                <span class="ldp-nav-icon">💳</span> My Plan
+              </div>
+              <div class="ldp-nav-item" id="ldp-nav-settings" onclick="ldpNav(this,'ldp-settings')">
                 <span class="ldp-nav-icon">⚙️</span> Settings
               </div>
               <div class="ldp-nav-item" onclick="closeLandlordPortal();SP('list-property')">
@@ -151,7 +154,7 @@ export function renderLandlordDashboardPage() {
                 <div class="notif-list" id="ldp-notif-list"></div>
               </div>
             </div>
-            <div class="ldp-icon-btn" onclick="ldpNav(document.querySelector('.ldp-nav-item:last-child'),'ldp-settings')">⚙</div>
+            <div class="ldp-icon-btn" onclick="ldpNav(document.getElementById('ldp-nav-settings'),'ldp-settings')">⚙</div>
             <button class="ldp-btn-gold" onclick="openLandlordSavePropertyModal()">
               ＋ Add Property
             </button>
@@ -235,7 +238,7 @@ export function renderLandlordDashboardPage() {
               <!-- Right: Occupancy chart + Activity -->
               <div style="display:flex;flex-direction:column;gap:16px;">
                 <div class="ldp-card">
-                  <div class="ldp-card-hdr"><div><div class="ldp-card-title">Occupancy Trend</div><div class="ldp-card-sub">Last 8 months</div></div></div>
+                  <div class="ldp-card-hdr"><div><div class="ldp-card-title">Occupancy</div><div class="ldp-card-sub">Units let right now</div></div></div>
                   <div class="ldp-card-body">
                     <div class="ldp-occ-chart" id="ldp-occ-chart"></div>
                     <div style="display:flex;gap:14px;margin-top:12px;">
@@ -348,12 +351,6 @@ export function renderLandlordDashboardPage() {
                 <div><div style="font-size:11px;color:var(--stone);text-transform:uppercase;letter-spacing:.06em;">Outstanding</div><div style="font-size:22px;font-weight:700;color:#C8963C;" id="ldp-balance-outstanding">—</div></div>
                 <div><div style="font-size:11px;color:var(--stone);text-transform:uppercase;letter-spacing:.06em;">Monthly Revenue</div><div style="font-size:22px;font-weight:700;color:var(--dark);" id="ldp-balance-monthly">—</div></div>
                 <button class="ldp-btn-outline" style="margin-left:auto;" onclick="ldpWithdraw()">↗ Withdraw</button>
-              </div>
-            </div>
-            <div class="ldp-card" style="margin-bottom:16px;">
-              <div class="ldp-card-hdr"><div class="ldp-card-title">Your OMARI Plan</div></div>
-              <div class="ldp-card-body" id="ldp-subscription-body">
-                <div style="color:var(--stone);font-size:13px;">Loading…</div>
               </div>
             </div>
             <div class="ldp-card">
@@ -504,6 +501,17 @@ export function renderLandlordDashboardPage() {
               <input type="file" id="ldp-verify-file-input" style="display:none;" accept=".pdf,.jpg,.jpeg,.png,.doc,.docx" onchange="ldpUploadVerificationFile(this.files[0]);this.value=''">
             </div>
             <div class="ldp-card" id="ldp-props-full"></div>
+          </div>
+
+          <!-- ── VIEW: MY PLAN ── -->
+          <div class="ldp-view" id="ldp-plan">
+            <div style="margin-bottom:20px;"><div style="font-family:'Playfair Display',serif;font-size:22px;font-weight:700;color:var(--dark);">My Plan</div><div style="font-size:12px;color:var(--stone);margin-top:2px;">What OMARI costs you, and paying for it</div></div>
+            <div class="ldp-card" style="margin-bottom:16px;max-width:720px;">
+              <div class="ldp-card-hdr"><div class="ldp-card-title" data-help="plan">Your OMARI Plan</div></div>
+              <div class="ldp-card-body" id="ldp-subscription-body">
+                <div style="color:var(--stone);font-size:13px;">Loading…</div>
+              </div>
+            </div>
           </div>
 
           <!-- ── VIEW: SETTINGS ── -->

@@ -160,7 +160,7 @@ import { downloadCsv } from './download.js';
 import {
   subscriptionBanner, topbarFor, tenantPhoneDigits, whatsappLink, smsLink, channelSummary,
   sendOutcome, bulkOutcome, shortAgo, tenantBalance, lastReminderFor, tenantThreadList,
-  tenantMessageTemplates, broadcastTemplates,
+  tenantMessageTemplates, broadcastTemplates, occupancyFigures,
 } from './landlord-portal.js';
 import { paybillStatus, paymentReason, paymentStatus } from './rent-wording.js';
 import { fetchPlan, planCardHtml, startPlanPayment } from './plan-billing.js';
@@ -538,8 +538,7 @@ function ldpUpdateSummaries() {
   set('ldp-balance-outstanding', 'KES ' + o.outstanding.toLocaleString());
   set('ldp-balance-monthly', 'KES ' + o.monthly_income.toLocaleString());
 
-  var occPct = totalUnits > 0 ? Math.round((o.occupied_units / totalUnits) * 100) : 0;
-  set('ldp-an-occupancy', occPct + '%');
+  set('ldp-an-occupancy', occupancyFigures(o).pct + '%');
   var ytd = (o.income_trend || []).filter(function(t) { return t.period.startsWith(String(new Date().getFullYear())); })
     .reduce(function(s, t) { return s + t.total; }, 0);
   set('ldp-an-ytd', 'KES ' + ytd.toLocaleString());
@@ -955,16 +954,17 @@ export async function ldpRefreshActivity() {
 }
 
 // ── Render: Occupancy ──────────────────────────────────────────
-// No historical occupancy is tracked, so this shows the current
-// snapshot rather than fabricating an 8-month trend.
+// No historical occupancy is tracked, so this shows the current snapshot.
+// 2026-12-21: it divided tenants by properties, not units, so one tenant in
+// a 10-unit building read 100%. Now units let over total units, the same
+// figures as the Occupied Units tile.
 function ldpRenderOccChart() {
   var el = document.getElementById('ldp-occ-chart'); if (!el) return;
-  var occupied = LDP_OVERVIEW.occupied_units || 0;
-  var total    = LDP_OVERVIEW.total_properties || 0;
-  var pct      = total > 0 ? Math.round((occupied / Math.max(total, 1)) * 100) : 0;
+  var f = occupancyFigures(LDP_OVERVIEW);
   el.innerHTML = '<div style="text-align:center;padding:12px 0;">'
-    + '<div style="font-family:\'Playfair Display\',serif;font-size:32px;font-weight:700;color:var(--gold);">' + pct + '%</div>'
-    + '<div style="font-size:12px;color:#8B8880;margin-top:4px;">' + occupied + ' active tenant' + (occupied === 1 ? '' : 's') + ' across ' + total + ' propert' + (total === 1 ? 'y' : 'ies') + '</div>'
+    + '<div style="font-family:\'Playfair Display\',serif;font-size:32px;font-weight:700;color:var(--gold);">' + f.pct + '%</div>'
+    + '<div style="font-size:12px;color:#8B8880;margin-top:4px;">' + f.occupied + ' of ' + f.total + ' unit' + (f.total === 1 ? '' : 's') + ' let · ' + f.vacant + ' vacant</div>'
+    + '<div style="height:8px;border-radius:4px;background:rgba(212,175,55,.2);margin-top:12px;overflow:hidden;"><div style="height:100%;width:' + f.pct + '%;background:var(--gold);"></div></div>'
   + '</div>';
 }
 
@@ -1247,7 +1247,8 @@ function ldpRenderPlanBanner(plan) {
       + '<div style="font-size:12px;color:var(--stone);margin-top:2px;">Couldn\'t reach the server to check your plan. Rent collection is unaffected.</div></div>';
     return;
   }
-  const gotoSettings = 'ldpNav(document.querySelector(\'.ldp-nav-item:last-child\'),\'ldp-settings\')';
+  // Opens My Plan itself (it used to open Settings, where the plan isn't).
+  const gotoSettings = 'ldpNav(document.getElementById(\'ldp-nav-plan\'),\'ldp-plan\')';
   const muted = s.tone === 'due' ? ' style="background:#E9C46A;color:#3a2c00;"' : s.tone === 'ok' ? '' : ' style="background:#2A9D8F;color:#fff;"';
   el.style.display = '';
   el.innerHTML = '<div class="ldp-sub-badge"' + muted + '>' + escapeHtml(s.badge) + '</div>'
@@ -1302,25 +1303,73 @@ function ldpRenderMaintFull() {
   el.innerHTML = LDP_MAINTENANCE.map(function(item) {
     var priority = validPriority.includes(item.priority) ? item.priority : 'medium';
     var badge = item.status === 'completed' || item.status === 'done' ? 'done' : item.status === 'new' ? 'new' : 'prog';
-    var badgeLabel = badge === 'done' ? 'Done' : badge === 'new' ? 'New' : (item.status || 'In Progress');
+    var badgeLabel = badge === 'done' ? 'Done' : badge === 'new' ? 'New' : 'In Progress';
     var when = item.created_at ? new Date(item.created_at).toLocaleDateString('en-KE', { month: 'short', day: 'numeric' }) : '';
-    // provider_name (real, joined server-side -- WI-9) always wins over the
-    // legacy assigned_to string when both are somehow present, since it
-    // reflects an actual service_providers row rather than free text nobody
-    // could ever actually set through this UI.
-    var assignedLabel = item.provider_name ? 'Assigned to ' + item.provider_name
-      : item.assigned_to ? 'Assigned to ' + item.assigned_to : '';
+    var job = ldpRepairJobStatus(item);
+    var providerLabel = item.provider_name || (item.booking && item.booking.provider_name) || item.assigned_to || '';
+    var actions = '';
+    if (badge !== 'done') {
+      if (job && job.open) {
+        actions = '<button class="ldp-remind-btn" style="background:var(--gold);color:#0F0E0A;border:none;" onclick="ldpOpenRepairBooking()">' + escapeHtml(job.action) + ' →</button>';
+      } else {
+        actions = '<button class="ldp-remind-btn" style="background:var(--gold);color:#0F0E0A;border:none;" onclick="ldpFindRepairProvider(' + Number(item.id) + ')">🔧 Find &amp; book a provider →</button>'
+          + '<button class="ldp-remind-btn" onclick="ldpMarkMaintDone(' + Number(item.id) + ')">✓ Mark Done</button>';
+      }
+    }
+    var costLine = badge === 'done' && item.cost != null
+      ? '<div class="ldp-maint-meta" style="color:#2A9D8F;">Cost KES ' + Number(item.cost).toLocaleString() + ' · recorded as a maintenance expense</div>' : '';
     return '<div class="ldp-maint-item">'
       +'<div class="ldp-maint-bar '+priority+'"></div>'
       +'<div style="flex:1;">'
-        +'<div class="ldp-maint-title">'+item.title+'</div>'
-        +'<div class="ldp-maint-meta">'+ldpPropTitle(item.listing_id)+' · Submitted '+when+(assignedLabel?' · '+assignedLabel:'')+'</div>'
-        +(badge!=='done'?'<button class="ldp-remind-btn" style="background:var(--gold);color:#0F0E0A;border:none;" onclick="assignProviderForProblem('+item.id+',\''+item.title.replace(/'/g,"\\'")+'\')">🔧 Find Provider →</button>':'')
-        +(badge!=='done'?'<button class="ldp-remind-btn" onclick="ldpMarkMaintDone('+item.id+')">✓ Mark Done</button>':'')
+        +'<div class="ldp-maint-title">'+escapeHtml(item.title)+'</div>'
+        +'<div class="ldp-maint-meta">'+escapeHtml(ldpPropTitle(item.listing_id))+' · Submitted '+escapeHtml(when)+(providerLabel?' · '+escapeHtml(providerLabel):'')+'</div>'
+        +(job ? '<div class="ldp-maint-meta ldp-repair-step">' + escapeHtml(job.text) + '</div>' : '')
+        +costLine
+        +actions
       +'</div>'
       +'<span class="ldp-maint-badge '+badge+'">'+badgeLabel+'</span>'
     +'</div>';
   }).join('');
+}
+
+// Where a repair's booked job stands, in the order the steps happen. Each
+// step needs the landlord or the provider to act; nothing is skipped.
+export function ldpRepairJobStatus(item) {
+  var b = item && item.booking;
+  if (!b) return null;
+  var kes = function(n) { return 'KES ' + Number(n).toLocaleString(); };
+  var who = b.provider_name || 'The provider';
+  switch (b.status) {
+    case 'pending': return { open: true, text: 'Booked. Waiting on ' + who + ' to send a cost range.', action: 'View booking' };
+    case 'range_sent': return { open: true, text: who + ' expects ' + kes(b.range_min) + ' to ' + kes(b.range_max) + (b.emergency ? ' plus 30% emergency' : '') + '. Accept the range to arrange the visit.', action: 'Accept range' };
+    case 'accepted':
+      if (b.customer_agreed_amount != null && b.provider_agreed_amount != null && Number(b.customer_agreed_amount) !== Number(b.provider_agreed_amount))
+        return { open: true, text: 'You entered ' + kes(b.customer_agreed_amount) + ', ' + who + ' entered ' + kes(b.provider_agreed_amount) + '. Agree one price.', action: 'Enter agreed price' };
+      if (b.customer_agreed_amount != null) return { open: true, text: 'You entered ' + kes(b.customer_agreed_amount) + '. Waiting on ' + who + '.', action: 'View booking' };
+      return { open: true, text: 'Visit agreed. After ' + who + ' sees the job, both of you enter the price you agreed.', action: 'Enter agreed price' };
+    case 'quoted': return { open: true, text: who + ' sent a quote.', action: 'Approve quote' };
+    case 'confirmed': return { open: true, text: 'Price agreed: ' + kes(b.final_amount != null ? b.final_amount : b.quoted_amount) + '. Waiting on ' + who + ' to start.', action: 'View booking' };
+    case 'in_progress': return { open: true, text: 'Under way. Confirm it done once the work is finished; ' + who + ' confirms too.', action: 'Confirm done' };
+    case 'completed': return { open: false, text: 'Job completed by ' + who + '.' };
+    case 'cancelled': return { open: false, text: 'The last booking was cancelled. Book a provider again.' };
+    default: return null;
+  }
+}
+
+export function ldpFindRepairProvider(id) {
+  var item = LDP_MAINTENANCE.find(function(r) { return r.id === Number(id); });
+  if (!item) return;
+  var prop = LDP_PROPERTIES.find(function(x) { return x.id === item.listing_id; });
+  var location = prop ? [prop.title, prop.town || prop.location, prop.county].filter(Boolean).join(', ') : '';
+  window.assignProviderForProblem(item.id, item.title, { description: item.description || '', location: location });
+}
+
+// The booking's own steps (accept range, agreed price, confirm done) live on
+// the Services page's My Bookings, the same screen every client uses.
+export function ldpOpenRepairBooking() {
+  closeLandlordPortal();
+  navigate('services');
+  setTimeout(function() { if (typeof window.setSvcTab === 'function') window.setSvcTab('mybookings'); }, 50);
 }
 
 export async function ldpMarkMaintDone(id) {

@@ -243,6 +243,12 @@ nav{position:fixed;top:0;left:0;right:0;z-index:300;background:var(--nav-bg);bac
    aren't a property type, so a stock photo wouldn't represent anything real. */
 .cc-photo{padding:0;overflow:hidden;}
 .cc-photo-img{width:100%;height:120px;object-fit:cover;display:block;}
+/* A held-back stock photo (data-stock-src, no src yet): a plain panel, never a broken-image box. */
+.cc-photo-img:not([src]){visibility:hidden;}
+/* Pictures of OMARI's own pages (Map Search, Property Requests, List a Property) are shown whole, on a matching background, so narrow cards don't cut them. */
+.cc-photo-img.cc-photo-contain{object-fit:contain;background:#F5F0E8;}
+.cc-photo-img.cc-photo-contain.cc-photo-dark{background:#17140E;}
+.cc-photo{background-color:var(--sur2);}
 .cc-photo-body{padding:16px;}
 /* Real listing/provider photos (src/js/home-card-photos.js): two stacked
    layers crossfade inside a frame the same 120px tall as the single static
