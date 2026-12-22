@@ -7,7 +7,7 @@
 // header comment for the extraction rationale shared by every admin-*.js
 // section module.
 
-import { escapeHtml } from './rendering.js';
+import { escapeHtml, safeAssetUrl } from './rendering.js';
 import { showLoadError } from './ui-primitives.js';
 import { adAuthHeaders, adminIsAuthError, adminShowAuthRequired } from './admin-ui.js';
 import { downloadCsv } from './download.js';
@@ -34,6 +34,16 @@ let MENU_ID = null;         // id whose ⋯ menu is open
 
 const toast = words => { if (typeof window.T === 'function') window.T(words); };
 const number = n => Number(n || 0).toLocaleString('en-KE');
+// The person's profile photo when they have one (verified agents and providers
+// only, never a blocked one), otherwise their initials. A photo that fails to
+// load turns back into the initials.
+function avatarInner(u) {
+  const src = safeAssetUrl(u.avatar_url);
+  const text = initials(u.name);
+  return src
+    ? `<img src="${escapeHtml(src)}" alt="Profile photo of ${escapeHtml(u.name)}" loading="lazy" data-initials="${escapeHtml(text)}" onerror="this.replaceWith(document.createTextNode(this.dataset.initials))">`
+    : escapeHtml(text);
+}
 const initials = name => String(name || '?').trim().split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase() || '?';
 const longDate = d => new Date(d).toLocaleDateString('en-KE', { day: 'numeric', month: 'short', year: 'numeric' });
 const shortDate = d => new Date(d).toLocaleDateString('en-KE', { day: 'numeric', month: 'short' });
@@ -147,7 +157,7 @@ function tableHtml() {
   const rows = ADMIN_USERS.map(u => {
     const subActive = u.subscription_status === 'active';
     return `<tr class="adu-tr${u.id === SELECTED ? ' is-selected' : ''}" onclick="adminUserOpen(${u.id})">`
-      + `<td><div class="adu-who"><span class="adu-avatar">${escapeHtml(initials(u.name))}</span><span><span class="adu-name">${escapeHtml(u.name)}</span>`
+      + `<td><div class="adu-who"><span class="adu-avatar">${avatarInner(u)}</span><span><span class="adu-name">${escapeHtml(u.name)}</span>`
       + `${u.suspended ? ' <span class="adu-flag adu-flag--stop">SUSPENDED</span>' : ''}${u.role === 'landlord' && subActive ? ' <span class="adu-flag adu-flag--good">RENT PREMIUM</span>' : ''}`
       + `<span class="adu-via">via ${via(u)}${u.verified ? ' · Verified' : ''}</span></span></div></td>`
       + `<td onclick="event.stopPropagation()"><div class="adu-contactcell">${contactHtml(u)}</div></td>`
@@ -161,6 +171,7 @@ function tableHtml() {
 
 function shortListHtml() {
   return '<div class="adu-rows">' + ADMIN_USERS.map(u => `<button type="button" class="adu-row" onclick="adminUserOpen(${u.id}, true)">`
+    + `<span class="adu-avatar adu-avatar--row">${avatarInner(u)}</span>`
     + `<span class="adu-row-main"><span class="adu-row-top"><span class="adu-name">${escapeHtml(u.name)}${u.suspended ? ' <span class="adu-flag adu-flag--stop">SUSPENDED</span>' : ''}</span><span class="adu-via">${escapeHtml(shortDate(u.created_at))}</span></span>`
     + `<span class="adu-via">${roleLabel(u.role)} · ${escapeHtml(u.email_masked)}</span></span>`
     + '<span class="adu-chev" aria-hidden="true">›</span></button>').join('') + '</div>';
@@ -222,7 +233,7 @@ function renderPanel() {
   const premium = u.role === 'landlord'
     ? `<button type="button" class="adu-secondary" onclick="adminToggleLandlordSubscription(${u.id}, ${!subActive})">${subActive ? 'Deactivate' : 'Activate'} Premium</button>` : '';
   el.innerHTML = '<div class="adu-grip" aria-hidden="true"></div>'
-    + `<div class="adu-p-head"><span class="adu-avatar adu-avatar--big">${escapeHtml(initials(u.name))}</span>`
+    + `<div class="adu-p-head"><span class="adu-avatar adu-avatar--big">${avatarInner(u)}</span>`
     + `<div class="adu-p-who"><div class="adu-p-name">${escapeHtml(u.name)}</div><div class="adu-fine">${roleLabel(u.role).replace(/^./, c => c.toUpperCase())} · joined ${escapeHtml(longDate(u.created_at))}</div></div>`
     + '<button type="button" class="adu-close" aria-label="Close" onclick="adminUserClose()">✕</button></div>'
     + `<div class="adu-contactbox">${contact}</div>`

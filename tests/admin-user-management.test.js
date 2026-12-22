@@ -308,3 +308,21 @@ describe('Only the owner can handle admin access', () => {
     expect((await request(app).get('/api/admin/users').set(as(normal.token))).body.overall.isOwner).toBe(false);
   });
 });
+
+describe('Users page: profile photos', () => {
+  it('sends a profile photo for the list, and none when it is blocked or missing', async () => {
+    const { token } = await makeAuthedUser({ role: 'admin' });
+    const shown = await makeAuthedUser({ name: 'Pic Shown', role: 'agent' });
+    const blocked = await makeAuthedUser({ name: 'Pic Blocked', role: 'provider' });
+    const none = await makeAuthedUser({ name: 'Pic None', role: 'landlord' });
+    await db('users').where({ id: shown.user.id }).update({ avatar_url: 'https://res.cloudinary.com/demo/image/upload/a.jpg' });
+    await db('users').where({ id: blocked.user.id }).update({ avatar_url: 'https://res.cloudinary.com/demo/image/upload/b.jpg', avatar_blocked: true });
+
+    const res = await request(app).get('/api/admin/users?limit=100').set('Authorization', `Bearer ${token}`);
+    const byName = Object.fromEntries(res.body.data.map(u => [u.name, u]));
+    expect(byName['Pic Shown'].avatar_url).toBe('https://res.cloudinary.com/demo/image/upload/a.jpg');
+    expect(byName['Pic Blocked'].avatar_url).toBeNull();
+    expect(byName['Pic None'].avatar_url).toBeNull();
+    expect(JSON.stringify(res.body)).not.toContain('avatar_blocked'); // the flag itself stays server-side
+  });
+});

@@ -130,3 +130,38 @@ test('an admin who is not the owner cannot see Invite admin or the admin role', 
     await db.destroy();
   }
 });
+
+test('profile photos show where there is one, and initials where there is not or it will not load', async ({ page, request }) => {
+  test.setTimeout(90000);
+  const db = knex({ client: 'pg', connection: process.env.DATABASE_URL });
+  const stamp = Date.now();
+  try {
+    const admin = await adminSession(request, db, stamp);
+    const base = { password_hash: 'x', role: 'agent' };
+    await db('users').insert([
+      { ...base, name: `Pic Yes ${stamp}`, email: `pic_yes_${stamp}@example.com`, avatar_url: '/zz-avatar-ok.png' },
+      { ...base, name: `Pic Broken ${stamp}`, email: `pic_broken_${stamp}@example.com`, avatar_url: '/zz-avatar-missing.png' },
+      { ...base, name: `Pic Zero ${stamp}`, email: `pic_zero_${stamp}@example.com` },
+    ]);
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+    await page.route('**/zz-avatar-ok.png', route => route.fulfill({ status: 200, contentType: 'image/png', body: png }));
+    await page.route('**/zz-avatar-missing.png', route => route.fulfill({ status: 404, body: '' }));
+    await page.goto('/');
+    await page.evaluate(token => localStorage.setItem('omari_token', token), admin.token);
+    await page.goto('/admin-dashboard');
+    await page.evaluate(() => window.adminOpenSection('users'));
+    await page.locator('#adu-search').fill(`Pic `);
+    const row = n => page.locator('.adu-tr', { hasText: `${n} ${stamp}` });
+    await expect(row('Pic Yes').locator('.adu-avatar img')).toHaveCount(1, { timeout: 15000 });
+    await expect(row('Pic Yes').locator('.adu-avatar img')).toHaveAttribute('alt', `Profile photo of Pic Yes ${stamp}`);
+    await expect(row('Pic Broken').locator('.adu-avatar img')).toHaveCount(0);   // failed to load -> initials
+    await expect(row('Pic Broken').locator('.adu-avatar')).toHaveText('PB');
+    await expect(row('Pic Zero').locator('.adu-avatar')).toHaveText('PZ');
+    await row('Pic Yes').click();
+    await expect(page.locator('#adu-panel .adu-avatar--big img')).toHaveCount(1);
+  } finally {
+    await db('admin_audit_log').where({ admin_id: (await db('users').where({ email: 'owner-playwright@example.com' }).first('id'))?.id }).delete();
+    await db('users').whereIn('email', [`pic_yes_${stamp}@example.com`, `pic_broken_${stamp}@example.com`, `pic_zero_${stamp}@example.com`, 'owner-playwright@example.com']).delete();
+    await db.destroy();
+  }
+});
