@@ -125,6 +125,7 @@
 // comes from landlord.js (sibling leaf module -- safe, since landlord.js does
 // not import anything from this file).
 
+import { hasTour } from '../../shared/property-tour.js';
 import { avatarHtml } from './rendering.js';
 import {
   T, OM2, CM, navigate, normalizeKenyanPhone, crmAuthHeaders,
@@ -323,6 +324,7 @@ function renderMyListings() {
       + '</div>'
       + '<div style="font-size:11px;font-weight:700;padding:4px 10px;border-radius:20px;background:' + st.bg + ';color:' + st.color + ';white-space:nowrap;">' + st.label + '</div>'
       + (row.status === 'unlisted' ? '' : '<button class="btn bg" style="font-size:11px;padding:6px 10px;flex-shrink:0;" onclick="openShareModal(' + row.id + ')" title="Share this listing">📢 Share</button>')
+      + '<button class="btn bg" style="font-size:11px;padding:6px 10px;flex-shrink:0;" onclick="openTourEditor(' + Number(row.id) + ')">🚪 ' + (hasTour(row) ? 'Edit tour' : 'Add tour') + '</button>'
       + listingVisibilityButton(row)
     + '</div>';
   }).join('');

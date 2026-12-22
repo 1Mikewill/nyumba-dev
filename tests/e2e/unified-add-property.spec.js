@@ -265,7 +265,7 @@ test.describe('Landlord private save and platform listing flow', () => {
 
     const card = page.locator('#ab-unit-types > div').first();
     await card.locator('input[placeholder="e.g. 2500000"]').fill('2500000');
-    await card.locator('input[placeholder="e.g. 0.125"]').fill('0.125');
+    await card.locator('input[placeholder^="e.g. 0.125"]').fill('0.125');
     await card.locator('select').selectOption('Agricultural');
     await card.locator('input[placeholder*="Ready Title Deed"]').fill('Ready Title Deed, Road Access');
 

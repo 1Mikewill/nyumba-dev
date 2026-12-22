@@ -60,7 +60,8 @@ test.describe('Stay listing in-app messaging', () => {
       await page.goto('/stays');
       const card = page.locator(`#g-stays .pc[data-pid="${listingId}"]`);
       await expect(card).toContainText('E2E Coastal Guest House', { timeout: 15000 });
-      await card.getByRole('button', { name: 'Message Host' }).click();
+      await card.locator('.pn').click();
+      await page.locator('#m-real-view').getByRole('button', { name: 'Message Host' }).click();
       await expect(page.locator('#messages')).toHaveClass(/act/);
       await expect(page.locator('#msg-header')).toContainText('E2E Stay Host');
       await expect(page.locator('#msg-header')).toContainText('Stay: E2E Coastal Guest House');

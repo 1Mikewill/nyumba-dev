@@ -17,13 +17,14 @@
 // knows how to fill #hs-gross-month/#hs-net-month/#hs-bookings/#hs-occupancy;
 // this page reuses those exact ids rather than duplicating that fetch.
 
+import { hasTour } from '../../../shared/property-tour.js';
 import { escapeHtml, avatarHtml } from '../rendering.js';
 import { listingInterestText } from '../listing-interest.js';
 import { portalInboxViewHtml, openPortalInbox } from '../portal-inbox.js';
 import { VIDEO_CONSENT_TEXT, videoStatusText } from '../video-trust.js';
 import { canShareFiles, preparePhotoFiles, sharePhotoSources, sharePhotosNative } from '../share-photos.js';
 import { pricingListingOptions } from '../listing-pickers.js';
-import { T, navigate, unlockBodyScroll, closePortalSidebar, loadNotifications, renderNotifList, showLoadError, balanceLoadFailed } from '../ui-primitives.js';
+import { T, navigate, unlockBodyScroll, closePortalSidebar, loadNotifications, renderNotifList, showLoadError, balanceLoadFailed, crmAuthHeaders, apiErrorText } from '../ui-primitives.js';
 import { DEFAULT_STAY_COMMISSION_RATE, STAY_GUEST_SERVICE_FEE_RATE, formatRatePct } from '../../../shared/commission-rates.js';
 import {
   STAY_DEPOSIT_PERCENT_OPTIONS, DEFAULT_STAY_DEPOSIT_PERCENT, MIN_STAY_DEPOSIT_PERCENT, STAY_BOOKING_FEE_SHARE_PERCENT,
@@ -559,6 +560,26 @@ window.closeHostPortal = closeHostPortal;
 // per unit-type listing yet, so showing a fabricated per-room "occupied"
 // status here would be dishonest. Room types instead show their real price
 // and review status, which is what's actually known per row today.
+// How many guests a stay sleeps, set in place. The homepage's guest filter
+// uses it; a stay without one still shows and the host confirms.
+function guestsFieldHtml(l) {
+  return '<label style="font-size:12px;white-space:nowrap;">Sleeps <input type="number" min="1" max="500" inputmode="numeric" class="fi" style="width:64px;padding:6px 8px;display:inline-block;" value="'
+    + (Number(l.max_guests) || '') + '" aria-label="Guests ' + escapeHtml(l.title) + ' sleeps" onchange="saveStayGuests(' + Number(l.id) + ',this)"></label>';
+}
+
+window.saveStayGuests = async function (id, input) {
+  const n = Number(input.value);
+  if (!Number.isInteger(n) || n < 1 || n > 500) { T('Enter how many guests this stay sleeps, from 1 to 500'); return; }
+  input.disabled = true;
+  try {
+    const res = await fetch('/api/listings/' + id, { method: 'PUT', headers: crmAuthHeaders(), body: JSON.stringify({ max_guests: n }) });
+    T(res.ok ? 'Saved ✓' : await apiErrorText(res, 'Could not save this. Please try again.'));
+  } catch (err) {
+    console.error('Failed to save guests:', err);
+    T('Could not save this. Check your connection and try again.');
+  } finally { input.disabled = false; }
+};
+
 export async function loadAndRenderHostProperties() {
   const el = document.getElementById('host-props-full');
   if (!el) return;
@@ -590,8 +611,10 @@ export async function loadAndRenderHostProperties() {
             : '';
           return '<tr><td>🏠 ' + escapeHtml(l.title) + '</td>'
             + '<td>KES ' + Number(l.price).toLocaleString() + '/night</td>'
+            + '<td>' + guestsFieldHtml(l) + '</td>'
             + '<td><span class="ldp-pill ' + (l.status === 'live' ? 'high' : 'mid') + '"><span class="ldp-dot2"></span>' + lStatus + '</span>' + escapeHtml(verificationStatus) + '</td>'
             + '<td style="font-size:12px;color:var(--stone);white-space:nowrap;">' + escapeHtml(listingInterestText(l)) + '</td>'
+            + (l.status === 'archived' ? '<td></td>' : '<td><span class="ldp-card-act" onclick="openTourEditor(' + Number(l.id) + ')">🚪 ' + (hasTour(l) ? 'Edit tour' : 'Add tour') + '</span></td>')
             + '</tr>';
           }).join('') + '</tbody></table>'
       + '</div>'
@@ -609,8 +632,10 @@ export async function loadAndRenderHostProperties() {
           : '';
         return '<tr><td style="padding-left:24px;">' + escapeHtml(u.unit_type || u.title) + '</td>'
           + '<td>KES ' + Number(u.price).toLocaleString() + '/night</td>'
+            + '<td>' + guestsFieldHtml(u) + '</td>'
           + '<td><span class="ldp-pill ' + (u.status === 'live' ? 'high' : 'mid') + '"><span class="ldp-dot2"></span>' + uStatus + '</span>' + escapeHtml(verificationStatus) + '</td>'
           + '<td style="font-size:12px;color:var(--stone);white-space:nowrap;">' + escapeHtml(listingInterestText(u)) + '</td>'
+            + (u.status === 'archived' ? '<td></td>' : '<td><span class="ldp-card-act" onclick="openTourEditor(' + Number(u.id) + ')">🚪 ' + (hasTour(u) ? 'Edit tour' : 'Add tour') + '</span></td>')
         + '</tr>';
       }).join('');
       return '<div style="background:var(--sur);border:1px solid var(--bdr);border-radius:var(--rl);margin-bottom:16px;overflow:hidden;">'

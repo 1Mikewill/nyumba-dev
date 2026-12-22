@@ -147,6 +147,7 @@
 // Phone numbers go through landlord-portal.js's tenantPhoneDigits(), which
 // wraps ui-primitives.js's normalizeKenyanPhone().
 
+import { hasTour } from '../../shared/property-tour.js';
 import { ldpLoadBankNotices } from './landlord-bank-notices.js';
 import { avatarHtml } from './rendering.js';
 import {
@@ -1879,6 +1880,7 @@ function ldpUnitActions(p) {
   var actions = '';
   if (p.status !== 'archived') {
     actions += '<span class="ldp-card-act" onclick="ldpEditUnit('+id+')">✏️ Edit</span> ';
+    actions += '<span class="ldp-card-act" onclick="openTourEditor('+id+')">🚪 '+(hasTour(p) ? 'Edit tour' : 'Add tour')+'</span> ';
   }
   if (p.status === 'draft' || p.status === 'unlisted') {
     actions += '<button class="ldp-btn-outline" type="button" onclick="ldpSubmitPrivateUnit('+id+')">List on Platform</button> ';

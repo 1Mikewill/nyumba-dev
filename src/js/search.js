@@ -20,18 +20,9 @@
 // are still live, dead-but-present code elsewhere in app.js (the legacy
 // quick-view popup, share modal fallback, comparables) -- removing them is
 // its own separate cleanup (WI-43), not this file's concern.
-import { navigate, renderPropertyCard, getPropertyCache, applyCurrency, getHeroMode } from './ui-primitives.js';
+import { navigate, renderPropertyCard, getPropertyCache, applyCurrency } from './ui-primitives.js';
 import { renderProviders } from './services-marketplace.js';
 import { escapeHtml } from './rendering.js';
-
-// Matches the hero's #hs-price <select> options exactly (home.js) -- not
-// imported from anywhere since that markup has no shared source today.
-const PRICE_RANGES = {
-  'Under 5M': { max_price: 5000000 },
-  '5M–20M': { min_price: 5000000, max_price: 20000000 },
-  '20M–50M': { min_price: 20000000, max_price: 50000000 },
-  '50M+': { min_price: 50000000 },
-};
 
 function setCount(id, n) {
   const el = document.getElementById(id);
@@ -139,21 +130,10 @@ export async function runGlobalSearch(query, opts) {
 }
 window.runGlobalSearch = runGlobalSearch;
 
-// Replaces the old fake doSearch() (SP(page) + a toast, query never sent
-// anywhere) -- same function name and window export, since ui-primitives.js's
-// runFullSearch() (called by the hero's own live-typing dropdown) calls
-// window.doSearch() by that exact name.
+// Searches everything (homes, stays, agents, services) for whatever is in the
+// homepage's location box. The homepage's own button filters listings instead
+// (home-search.js); this is the "Search all of OMARI" path.
 export function doSearch() {
-  const q = (document.getElementById('hs') || {}).value || '';
-  const priceSel = document.getElementById('hs-price');
-  const range = priceSel ? (PRICE_RANGES[priceSel.value] || {}) : {};
-  const bedsSel = document.getElementById('hs-beds');
-  const beds = bedsSel && bedsSel.value ? bedsSel.value : undefined;
-  // 'stays' (the tab's own mode value, home.js) vs 'stay' (listings.type's
-  // real, singular value) -- every other mode value already matches type
-  // exactly (buy/rent/land), so stays is the one case worth a comment.
-  const mode = getHeroMode();
-  const type = mode === 'stays' ? 'stay' : mode;
-  runGlobalSearch(q, { minPrice: range.min_price, maxPrice: range.max_price, beds, type });
+  runGlobalSearch(document.getElementById('hs')?.value);
 }
 window.doSearch = doSearch;

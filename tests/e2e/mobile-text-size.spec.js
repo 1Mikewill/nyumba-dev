@@ -19,6 +19,6 @@ test('homepage text is readable on a phone', async ({ page }) => {
 test('wider screens keep their sizes', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto('/');
-  await expect(page.locator('.htag')).toBeVisible();
-  expect(await page.locator('.htag').evaluate(e => parseFloat(getComputedStyle(e).fontSize))).toBeLessThan(12);
+  await expect(page.locator('#ft .fct').first()).toBeVisible();
+  expect(await page.locator('#ft .fct').first().evaluate(e => parseFloat(getComputedStyle(e).fontSize))).toBeLessThan(12);
 });

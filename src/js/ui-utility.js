@@ -439,14 +439,14 @@ export function shareToSMS(){
 // ══════════════════════════════════════════════════════════════
 export function initSearchOverlay(){
   var inp=document.getElementById('hs');
-  if(!inp||inp.dataset.overlayInit)return;
+  if(!inp||inp.dataset.overlayInit||!document.getElementById('hs-suggest'))return;
   inp.dataset.overlayInit='1';
 
   var overlay=document.createElement('div');
   overlay.id='search-overlay';
-  overlay.style.cssText='position:absolute;top:calc(100% + 6px);left:0;right:0;background:var(--sur);border:1px solid var(--bdr);border-radius:var(--r);box-shadow:var(--shm);z-index:200;max-height:320px;overflow-y:auto;display:none;';
-  inp.parentElement.style.position='relative';
-  inp.parentElement.appendChild(overlay);
+  overlay.style.cssText='margin:10px 12px 12px;background:var(--sur);border:1px solid var(--bdr);border-radius:var(--r);display:none;';
+  // Inside the location panel, under the counties (home-search.js).
+  document.getElementById('hs-suggest').appendChild(overlay);
 
   // Was Object.keys(getDemoProperties()) -- the same hardcoded demo list
   // used elsewhere in this app, filtered client-side. Now a real, debounced
@@ -562,7 +562,7 @@ export function openAbout(){
           +'<div><div style="font-family:\'Playfair Display\',serif;font-size:20px;font-weight:700;">OMARI Platform Ltd</div>'
           +'<div style="font-size:13px;color:var(--stone);">Nairobi, Kenya · Est. 2024 · Reg. PVT-2024-KE-08812</div></div>'
         +'</div>'
-        +'<p style="font-size:13.5px;color:var(--stone);line-height:1.8;margin-bottom:14px;">OMARI is Kenya\'s most trusted real estate platform — connecting buyers, renters, investors, and agents with verified properties across all 47 counties. Built by Kenyans, for Kenya.</p>'
+        +'<p style="font-size:13.5px;color:var(--stone);line-height:1.8;margin-bottom:14px;">OMARI is one marketplace and agency to buy, rent, stay and invest in Kenyan property. Built by Kenyans, for Kenya.</p>'
         // WI-22: a second copy of the About page's fabricated stat cards lived
         // here (3,200+ / 820+ / 50K+), so the same invented figures appeared in
         // two places. Now fed by the same loadPlatformStats() call as the About

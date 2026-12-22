@@ -49,8 +49,8 @@ test.describe('Monthly Stays tab — real data, not a mock array', () => {
     const waLink = card.locator('.wa-btn');
     await expect(waLink).toHaveAttribute('href', /^https:\/\/wa\.me\//);
 
-    // Real View button opens the real quick-view modal for this exact listing.
-    await card.locator('button:has-text("View")').click();
+    // Tapping the card opens the real quick-view modal for this exact listing.
+    await card.locator('.pn').click();
     await expect(page.locator('#m-real-view')).toHaveClass(/op/, { timeout: 5000 });
     await expect(page.locator('#m-real-view')).toContainText('Medium Stay E2E Listing');
 

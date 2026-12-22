@@ -165,7 +165,7 @@ test.describe('profile photos', () => {
 });
 
 test.describe('agent cards', () => {
-  test("an agent's card shows their photo, and Tour opens a message asking them for a viewing tour", async ({ page, request }) => {
+  test("an agent's card shows their photo, has no Tour button, and Contact opens a message to them", async ({ page, request }) => {
     const s = stamp();
     const agentName = `Tour Agent ${s}`;
     const agent = await request.post('/api/auth/register', {
@@ -188,9 +188,11 @@ test.describe('agent cards', () => {
       await expect(card.locator('.pro-tile img')).toHaveAttribute('src', '/persona-agent.jpg');
       await expect(card).not.toContainText('0700222333');
 
-      await card.getByRole('button', { name: '🏠 Tour' }).click();
+      await expect(card.getByRole('button')).toHaveText(['Report photo', 'Contact Agent', 'Share']);
+      await card.getByRole('button', { name: 'Contact Agent' }).click();
+      await page.locator('#ag-msg-btn').click();
       await expect(page.locator('#messages')).toHaveClass(/act/, { timeout: 10000 });
-      await expect(page.locator('#msg-input')).toHaveValue(`Hi ${agentName}, I'd like to book a viewing tour. Which properties can you show me?`);
+      await expect(page.locator('#msg-header')).toContainText(agentName);
     } finally {
       await withDb(db => db('users').where({ id: agent.user.id }).update({ avatar_url: null }));
     }

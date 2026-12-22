@@ -15,6 +15,9 @@ import { deriveStayVibe, STAY_VIBES } from '../stayVibe.js';
 import { findDestination, whereInDestination } from '../stayDestinations.js';
 import { TARGET_GUESTS, BOOKING_DURATIONS, upsertStayListingMeta } from '../stayListingMeta.js';
 import { stayTierOrderSql } from '../../shared/stay-tiers.js';
+import { parseAcres } from '../../shared/plot-size.js';
+import { isTourStop, tourStopLabel, withTourPhoto, withoutTourPhoto } from '../../shared/property-tour.js';
+import { sniffImageType } from './avatars.js';
 
 const router = Router();
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -71,7 +74,7 @@ const uploadVerificationDoc = multer({
 // GET /api/listings
 router.get('/', async (req, res) => {
   try {
-    const { type, county, min_price, max_price, beds, zoning, property_type, verified, off_plan, stay_vibe, destination, q, featured, building_id, limit = 50, offset = 0 } = req.query;
+    const { type, county, min_price, max_price, beds, zoning, property_type, verified, off_plan, stay_vibe, destination, q, place, max_beds, min_acres, max_acres, guests, check_in, check_out, featured, building_id, limit = 50, offset = 0 } = req.query;
     // Left join, not inner: property_id is null for every standalone listing
     // (the overwhelming majority today), and an inner join would silently
     // drop them from every search result. building_id is this filter's own
@@ -89,7 +92,34 @@ router.get('/', async (req, res) => {
     if (min_price)    query = query.where('l.price', '>=', Number(min_price));
     if (max_price)    query = query.where('l.price', '<=', Number(max_price));
     if (beds)         query = query.where('l.bedrooms', '>=', Number(beds));
+    if (max_beds)     query = query.where('l.bedrooms', '<=', Number(max_beds));
     if (zoning)       query = query.where('l.zoning', zoning);
+    // Plot size, over min_acres and up to max_acres. A plot whose size can't
+    // be read has no acres and so never matches a size filter.
+    if (min_acres)    query = query.where('l.acres', '>', Number(min_acres));
+    if (max_acres)    query = query.where('l.acres', '<=', Number(max_acres));
+    // Free text for a place: any part of the county, town or area, or of the
+    // title, in any letter case.
+    if (place) {
+      const s = `%${String(place).trim().replace(/[\\%_]/g, '\\$&')}%`;
+      query = query.where(b => b.whereILike('l.county', s).orWhereILike('l.town', s).orWhereILike('l.area', s).orWhereILike('l.title', s));
+    }
+    // Leaves out stays known to be too small. One that hasn't said how many
+    // it sleeps is kept, and the host confirms.
+    if (guests)       query = query.where(b => b.whereNull('l.max_guests').orWhere('l.max_guests', '>=', Number(guests)));
+    // Leaves out stays already booked for any of these nights, using the same
+    // rule that stops double bookings (bookings_no_overlapping_stay_dates).
+    if (check_in && check_out) {
+      const ymd = /^\d{4}-\d{2}-\d{2}$/;
+      if (!ymd.test(check_in) || !ymd.test(check_out) || Number.isNaN(Date.parse(check_in)) || Number.isNaN(Date.parse(check_out)) || check_out <= check_in) {
+        return res.status(400).json({ error: 'check_out must be after check_in' });
+      }
+      query = query.whereNotExists(function () {
+        this.select(1).from('bookings as bk').whereRaw('bk.listing_id = l.id')
+          .where('bk.type', 'stay').whereNot('bk.status', 'cancelled')
+          .where('bk.check_in', '<', check_out).where('bk.check_out', '>', check_in);
+      });
+    }
     if (property_type) query = query.where('l.property_type', property_type);
     if (verified === 'true') query = query.where('l.verified', true);
     if (off_plan === 'true') query = query.where('l.off_plan', true);
@@ -107,7 +137,7 @@ router.get('/', async (req, res) => {
     if (building_id)  query = query.where('l.property_id', building_id);
     if (q) {
       const s = `%${q}%`;
-      query = query.where(b => b.whereLike('l.title', s).orWhereLike('l.area', s).orWhereLike('l.town', s));
+      query = query.where(b => b.whereILike('l.title', s).orWhereILike('l.area', s).orWhereILike('l.town', s).orWhereILike('l.county', s));
     }
     const total = await query.clone().count('l.id as count').first();
     // Stays: OMARI Select first, then Verified, then the rest by date. A
@@ -188,7 +218,7 @@ router.post('/', requireAuth, requireRole('agent','landlord','host','admin'), as
     const { title, type, property_type, county, town, area, price, price_unit, bedrooms, bathrooms,
             size, description, features, zoning, nightly_rate, cleaning_fee, deposit_amount,
             property_id, unit_type, unit_count, off_plan, save_as_draft,
-            stay_vibe, target_guest, booking_duration, weekly_rate, monthly_rate } = req.body;
+            stay_vibe, target_guest, booking_duration, weekly_rate, monthly_rate, max_guests } = req.body;
     if (!title || !type || !county || !town || !price) {
       return res.status(400).json({ error: 'title, type, county, town, price required' });
     }
@@ -231,6 +261,8 @@ router.post('/', requireAuth, requireRole('agent','landlord','host','admin'), as
     const [{ id }] = await db('listings').insert({
       slug, title, type, property_type: property_type || null, county, town, area, price, price_unit,
       bedrooms, bathrooms, size, description,
+      acres: type === 'land' ? parseAcres(size) : null,
+      max_guests: type === 'stay' && Number.isInteger(Number(max_guests)) && Number(max_guests) > 0 && Number(max_guests) <= 500 ? Number(max_guests) : null,
       features: JSON.stringify(features || []),
       zoning, nightly_rate, cleaning_fee,
       deposit_amount: type === 'rent' ? deposit_amount : null,
@@ -381,6 +413,11 @@ router.put('/:id', requireAuth, async (req, res) => {
     if (isAdmin) allowed.push('status');
     const update  = {};
     allowed.forEach(k => { if (req.body[k] !== undefined) update[k] = req.body[k]; });
+    if (req.body.max_guests !== undefined) {
+      const n = req.body.max_guests;
+      if (row.type !== 'stay' || !Number.isInteger(n) || n < 1 || n > 500) return res.status(400).json({ error: 'Enter how many guests this stay sleeps, from 1 to 500' });
+      update.max_guests = n;
+    }
     if (update.property_id) {
       const owns = await db('properties').where({ id: update.property_id, agent_id: req.user.id }).first();
       if (!owns && !isAdmin) return res.status(403).json({ error: 'Not your property' });
@@ -418,6 +455,62 @@ router.post('/:id/photos', requireAuth, upload.array('photos', 20), async (req, 
     });
     res.json({ message: 'Photos uploaded', photos, cover_photo: coverPhoto });
   } catch (err) { reportError(err, { route: 'POST /api/listings/:id/photos', userId: req.user.id }); res.status(500).json({ error: err.message }); }
+});
+
+// ── Property tour (shared/property-tour.js) ─────────────────────────────
+// One photo per stop. The owner (or an admin) adds, replaces or removes them
+// one at a time, so a dropped connection never loses the rest of the tour.
+async function ownTourListing(trx, req) {
+  const id = Number(req.params.id);
+  const listing = Number.isInteger(id) && id > 0 ? await trx('listings').where({ id }).forUpdate().first() : null;
+  if (!listing) return { status: 404, error: 'Listing not found' };
+  if (listing.agent_id !== req.user.id && req.user.role !== 'admin') return { status: 403, error: 'Not your listing' };
+  if (listing.status === 'archived') return { status: 409, error: 'This unit type is archived — restore it first' };
+  if (!isTourStop(listing.type, req.params.stop)) return { status: 400, error: 'Unknown tour stop' };
+  return { listing };
+}
+
+router.post('/:id/tour/:stop', requireAuth, (req, res, next) => {
+  upload.single('photo')(req, res, err => {
+    if (err) return res.status(400).json({ error: 'The photo must be a JPG, PNG or WebP under 10 MB.' });
+    next();
+  });
+}, async (req, res) => {
+  try {
+    // Checked before the upload, so nobody can fill storage through a
+    // listing that isn't theirs.
+    const check = await db.transaction(trx => ownTourListing(trx, req));
+    if (check.error) return res.status(check.status).json({ error: check.error });
+    if (!req.file) return res.status(400).json({ error: 'Choose a photo' });
+    if (!sniffImageType(req.file.buffer)) return res.status(400).json({ error: 'That file is not a JPG, PNG or WebP image.' });
+    const uploaded = await uploadToCloudinary(req.file.buffer, `omari/listings/${check.listing.id}/tour`);
+    const result = await db.transaction(async trx => {
+      const again = await ownTourListing(trx, req);
+      if (again.error) return again;
+      const { listing } = again;
+      const tour_photos = withTourPhoto(listing, {
+        stop: req.params.stop, label: tourStopLabel(listing.type, req.params.stop, req.body.label), url: uploaded.secure_url,
+      });
+      await trx('listings').where({ id: listing.id }).update({ tour_photos: JSON.stringify(tour_photos), updated_at: new Date() });
+      return { tour_photos };
+    });
+    if (result.error) return res.status(result.status).json({ error: result.error });
+    res.json({ message: 'Tour photo saved', tour_photos: result.tour_photos });
+  } catch (err) { reportError(err, { route: 'POST /api/listings/:id/tour/:stop', userId: req.user.id }); res.status(500).json({ error: 'Could not save this photo. Please try again.' }); }
+});
+
+router.delete('/:id/tour/:stop', requireAuth, async (req, res) => {
+  try {
+    const result = await db.transaction(async trx => {
+      const own = await ownTourListing(trx, req);
+      if (own.error) return own;
+      const tour_photos = withoutTourPhoto(own.listing, req.params.stop);
+      await trx('listings').where({ id: own.listing.id }).update({ tour_photos: JSON.stringify(tour_photos), updated_at: new Date() });
+      return { tour_photos };
+    });
+    if (result.error) return res.status(result.status).json({ error: result.error });
+    res.json({ message: 'Tour photo removed', tour_photos: result.tour_photos });
+  } catch (err) { reportError(err, { route: 'DELETE /api/listings/:id/tour/:stop', userId: req.user.id }); res.status(500).json({ error: 'Could not remove this photo. Please try again.' }); }
 });
 
 // POST /api/listings/:id/verification — submit an ownership document (title

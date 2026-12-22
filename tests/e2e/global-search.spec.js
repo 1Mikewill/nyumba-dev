@@ -52,7 +52,7 @@ test.describe('Global search — real results across all four categories', () =>
 
     await page.goto('/');
     await page.fill('#hs', marker);
-    await page.locator('.sbar button:has-text("Search")').click();
+    await page.locator('#hs-everywhere').click();
 
     await expect(page.locator('#search-results')).toHaveClass(/act/, { timeout: 10000 });
     await expect(page.locator('#search-query-label')).toContainText(marker);
@@ -69,40 +69,9 @@ test.describe('Global search — real results across all four categories', () =>
     await expect(page.locator('#search-count-stays')).toContainText('1');
   });
 
-  test('a price filter actually narrows the properties section', async ({ page, request }) => {
-    test.setTimeout(60000);
-    const marker = `Pricefx${Date.now()}`;
-    const agentEmail = `search_price_${Date.now()}@example.com`;
-    const agentReg = await request.post('/api/auth/register', {
-      data: { name: 'Price Filter Agent', email: agentEmail, password: 'Omari9!Falcon2', terms_accepted: true, phone: '0700777333', role: 'agent' },
-    }).then(r => r.json());
-    await giveAgentId(agentReg.user.id);
-
-    const cheap = await request.post('/api/listings', {
-      headers: { Authorization: `Bearer ${agentReg.token}` },
-      data: { title: `${marker} Cheap Plot`, type: 'buy', county: 'Nairobi', town: 'Ruiru', price: 2000000 },
-    }).then(r => r.json());
-    const expensive = await request.post('/api/listings', {
-      headers: { Authorization: `Bearer ${agentReg.token}` },
-      data: { title: `${marker} Expensive Mansion`, type: 'buy', county: 'Nairobi', town: 'Karen', price: 90000000 },
-    }).then(r => r.json());
-    const db = knex({ client: 'pg', connection: process.env.DATABASE_URL });
-    await db('listings').whereIn('id', [cheap.id, expensive.id]).update({ status: 'live' });
-    await db.destroy();
-
-    await page.goto('/');
-    await page.fill('#hs', marker);
-    await page.selectOption('#hs-price', 'Under 5M');
-    await page.locator('.sbar button:has-text("Search")').click();
-
-    await expect(page.locator('#search-properties')).toContainText(`${marker} Cheap Plot`, { timeout: 10000 });
-    await expect(page.locator('#search-properties')).not.toContainText('Expensive Mansion');
-  });
-
   test('an empty query shows an honest prompt, not fake or stale results', async ({ page }) => {
     await page.goto('/');
-    await page.fill('#hs', '');
-    await page.locator('.sbar button:has-text("Search")').click();
+    await page.evaluate(() => window.runGlobalSearch(''));
     await expect(page.locator('#search-results')).toHaveClass(/act/, { timeout: 10000 });
     await expect(page.locator('#search-properties')).toContainText('Type something to search for');
   });
@@ -110,7 +79,7 @@ test.describe('Global search — real results across all four categories', () =>
   test('a query matching nothing shows honest empty states, not invented results', async ({ page }) => {
     await page.goto('/');
     await page.fill('#hs', `NoSuchThingAnywhere${Date.now()}`);
-    await page.locator('.sbar button:has-text("Search")').click();
+    await page.locator('#hs-everywhere').click();
     await expect(page.locator('#search-results')).toHaveClass(/act/, { timeout: 10000 });
     await expect(page.locator('#search-properties')).toContainText('No properties match', { timeout: 10000 });
     await expect(page.locator('#search-agents')).toContainText('No agents match');

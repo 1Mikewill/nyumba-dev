@@ -1,4 +1,5 @@
 import { listingIdFromPath } from '../../shared/share-photos.js';
+import { agentIdFromPath } from '../../shared/agent-links.js';
 
 // ── URL routing helpers ─────────────────────────────────────────────────
 // Pure functions (no DOM/window access) extracted from app.js so they can be
@@ -21,6 +22,9 @@ export function pathToRoute(pathname){
   // (/stay/<slug>-123) opens that one listing.
   var listingId = listingIdFromPath(pathname);
   if(listingId){ return {id:'listing', listingId:listingId}; }
+  // A shared agent card (/agent/12).
+  var agentId = agentIdFromPath(pathname);
+  if(agentId){ return {id:'agent', agentId:agentId}; }
   return {id:pathname.replace(/^\/|\/$/g,'') || 'home'};
 }
 
@@ -49,13 +53,13 @@ export function updatePageMeta(id, ctx){
     desc = county ? ('Properties to '+(ctx.mode==='rent'?'rent':'buy')+' in '+county+', Kenya.') : 'Browse properties for sale and rent across Kenya.';
   } else if(id==='home'){
     title = 'OMARI - Kenya Real Estate';
-    desc = "Kenya's premier real estate platform — buy, rent, stay, or invest across Kenya.";
+    desc = "One marketplace and agency to buy, rent, stay and invest in Kenyan property.";
   } else if(PAGE_META[id]){
     title = PAGE_META[id].title;
     desc = PAGE_META[id].desc;
   } else {
     title = 'OMARI - Kenya Real Estate';
-    desc = "Kenya's premier real estate platform.";
+    desc = "One marketplace and agency to buy, rent, stay and invest in Kenyan property.";
   }
   document.title = title;
   var metaDesc = document.getElementById('meta-description');

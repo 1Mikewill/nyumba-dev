@@ -55,6 +55,8 @@ import { handleMetaReturn } from './lead-sources-ui.js';
 import { ensureGoogleMapsLoaded } from './maps-loader.js';
 import { renderPropertyEnquiriesPage } from './pages/property-enquiries.js';
 import { refreshMessageBadge } from './message-badge.js';
+import { renderMyAccountPage } from './pages/my-account.js';
+import { openAgentPage } from './agent-profile.js';
 
 // A dashboard's bell and its Messages item show counts as soon as it opens,
 // not only after the next background refresh.
@@ -69,6 +71,7 @@ function refreshDashboardCounts(){
 function SP(id,btn){
   // The old account page is gone. Account lands on the signed-in user's dashboard, and guests go to sign-in.
   if(id==='account') id = window.currentUser ? dashboardPageForRole(window.currentUser.role) : 'signin';
+  if(id==='my-account' && !window.currentUser) id = 'signin';
   // A signed-in user landing on signup/signin (e.g. opening /signup directly)
   // should bounce to their own dashboard, not see a blank create-account form
   // under their own session -- same reasoning as the 'account' redirect just
@@ -110,6 +113,11 @@ function SP(id,btn){
     var fallbackId=(id==='stays'||id==='land')?'properties':id;
     var nb=document.getElementById('nl-'+fallbackId);if(nb)nb.classList.add('on');
   }
+  // The phone's bottom bar. Sign-in counts as Account.
+  document.querySelectorAll('#bnav [data-page]').forEach(function(b){
+    if(b.dataset.page === (id==='signin' ? 'my-account' : id)) b.setAttribute('aria-current','page');
+    else b.removeAttribute('aria-current');
+  });
   window.scrollTo({top:0,behavior:'smooth'});
   var ft=document.getElementById('ft');
   if(ft)ft.style.display=id==='home'?'block':'none';
@@ -140,6 +148,7 @@ function SP(id,btn){
   if(id==='wishlist')        window.renderWish();
   if(id==='bookings')        renderBookings();
   if(id==='home')            window.renderRecentlyViewed();
+  if(id==='my-account')      renderMyAccountPage();
   if(id==='land')            loadListingsGrid('g-land', 'land', null, null, 'land parcels');
   if(id==='messages')        { if(typeof window.renderMsgThreads==='function') window.renderMsgThreads(); }
   if(id==='property-enquiries') renderPropertyEnquiriesPage();
@@ -383,11 +392,13 @@ document.addEventListener('click', function(e){
     // race, not because they actually lack access. ROLE_DASHBOARD_PAGES is a
     // `var` defined later in the file but already assigned by the time this
     // async callback actually runs (same reasoning as the comment below).
-    if ((typeof ROLE_DASHBOARD_PAGES !== 'undefined' && ROLE_DASHBOARD_PAGES[route.id]) || route.id === 'messages' || route.id === 'my-tenancy') {
+    if ((typeof ROLE_DASHBOARD_PAGES !== 'undefined' && ROLE_DASHBOARD_PAGES[route.id]) || route.id === 'messages' || route.id === 'my-tenancy' || route.id === 'my-account' || route.id === 'agent') {
       await restoreSession(); // imported from auth.js -- a live binding, always safely callable here
     }
     if (route.id === 'listing') {
       await openListingRoute(route.listingId);
+    } else if (route.id === 'agent') {
+      await openAgentRoute(route.agentId);
     } else if (route.id === 'properties') {
       setPropertyCountyFilter(route.county);
       SP('properties');
@@ -411,8 +422,15 @@ async function openListingRoute(listingId) {
   if (!opened) window.history.replaceState({}, '', '/');
 }
 
+// A shared agent link: their card over the agents page.
+async function openAgentRoute(agentId) {
+  SP('agents');
+  await openAgentPage(agentId);
+}
+
 window.addEventListener('popstate', async function(){
   const route = pathToRoute(window.location.pathname);
+  if (route.id === 'agent') { await openAgentRoute(route.agentId); return; }
   if (route.id === 'listing') { await openListingRoute(route.listingId); return; }
   if (route.id === 'properties') {
     setPropertyCountyFilter(route.county);

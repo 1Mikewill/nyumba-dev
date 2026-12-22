@@ -109,17 +109,13 @@ export function navigate(id, btn){ return window.SP(id, btn); }
 
 // router.js owns PROPERTY_COUNTY_FILTER's three readers/writers (setTgl,
 // bootstrapRouteFromUrl, popstate), but app.js still has four of its own
-// (setF, browseLocation, applyAdv, clearAdv) -- same cross-module shared-
+// (setF, applyAdv, clearAdv) -- same cross-module shared-
 // state shape as PLATFORM_STATS/SAVED_LISTING_IDS, so it stays a reassigned
 // app.js-owned `let` reached through a getter/setter pair rather than a
 // snapshot either side could silently go stale against.
 export function getPropertyCountyFilter(){ return window.getPropertyCountyFilter(); }
 export function setPropertyCountyFilter(v){ return window.setPropertyCountyFilter(v); }
 
-// HERO_MODE (the hero search bar's Buy/Rent/Stays/Land tab state) is
-// app.js-owned and reassigned, same getter shape as PROPERTY_COUNTY_FILTER
-// above -- read-only here since only heroSetMode() (app.js) ever writes it.
-export function getHeroMode(){ return window.getHeroMode(); }
 
 // Same reasoning as navigate() above, for five more app.js-owned things the
 // listings extraction (WI-20) needs to reach: a live-reference cache, a

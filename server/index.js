@@ -7,7 +7,8 @@ import path from 'path';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
 import { db, initDB, initExtendedDB } from './db.js';
-import { metaForPath, injectMeta, listingMeta, buildSitemapXml, buildRobotsTxt } from './seo.js';
+import { metaForPath, injectMeta, listingMeta, buildSitemapXml, buildRobotsTxt, agentMeta } from './seo.js';
+import { agentIdFromPath } from '../shared/agent-links.js';
 import { LEGAL_PAGES, renderLegalPage } from './legalPages.js';
 import { findPublicListing } from './publicListing.js';
 import { reportError } from './errors.js';
@@ -300,6 +301,14 @@ if (PROD) {
         const row = await findPublicListing(db, listingId);
         if (row) meta = listingMeta(row, req.path);
       } catch (err) { reportError(err, { route: 'GET /listing/:id (preview tags)' }); }
+    }
+    const agentId = agentIdFromPath(req.path);
+    if (agentId) {
+      try {
+        const agent = await db('agents').join('users', 'agents.user_id', 'users.id').where({ 'agents.id': agentId, 'agents.verified': true })
+          .first('agents.location', 'agents.rating', 'agents.review_count', 'agents.total_sales', 'users.name', 'users.avatar_url');
+        if (agent) meta = agentMeta(agent, req.path);
+      } catch (err) { reportError(err, { route: 'GET /agent/:id (preview tags)' }); }
     }
     res.type('html').send(injectMeta(indexHtmlTemplate, meta, siteOrigin));
   });
