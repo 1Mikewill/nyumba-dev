@@ -3037,7 +3037,11 @@ footer a[href^="mailto:"]{color:var(--sl);}
   #admin-dashboard .adu-filters{border:0;padding:0 0 10px;flex-direction:column;align-items:stretch;}
   #admin-dashboard .adu-list{background:none;border:0;}
   #admin-dashboard .adu-search{flex:none;width:100%;height:46px;border-radius:12px;font-size:16px;background:var(--sur);}
-  #admin-dashboard .adu-chips{flex-wrap:nowrap;overflow-x:auto;}
+  /* The role buttons wrap onto more lines on a phone. As one strip that
+     scrolled sideways they were wider than the screen, which made the whole
+     Users page slide left and right. */
+  #admin-dashboard .adu-chips{flex-wrap:wrap;overflow-x:visible;}
+  #admin-dashboard .adu-filters > *{min-width:0;max-width:100%;}
   #admin-dashboard .adu-chip{height:40px;}
   #admin-dashboard .adu-table{display:none;}
   #admin-dashboard .adu-rows{display:block;background:var(--sur);border:1px solid var(--bdr);border-radius:12px;overflow:hidden;}
