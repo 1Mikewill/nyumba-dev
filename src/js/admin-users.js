@@ -129,13 +129,16 @@ function contactHtml(u) {
     + `<button type="button" class="adu-show" onclick="adminUserReveal(${u.id})">Show</button>`;
 }
 
+// Suspending or reactivating an admin is the owner's call alone.
+function canFreeze(u) { return u.role !== 'admin' || !!OVERALL?.isOwner; }
+
 function menuHtml(u) {
   const subActive = u.subscription_status === 'active';
   const items = [
     `<button type="button" role="menuitem" onclick="adminUserOpen(${u.id})">View details</button>`,
     u.role === 'agent' ? `<button type="button" role="menuitem" onclick="adminUserReview(${u.id})">Review agent</button>` : '',
     u.role === 'landlord' ? `<button type="button" role="menuitem" onclick="adminToggleLandlordSubscription(${u.id}, ${!subActive})">${subActive ? 'Deactivate' : 'Activate'} Premium</button>` : '',
-    `<button type="button" role="menuitem" class="${u.suspended ? '' : 'is-danger'}" onclick="adminToggleUserSuspend(${u.id}, ${!u.suspended})">${u.suspended ? 'Reactivate' : 'Suspend'}</button>`,
+    canFreeze(u) ? `<button type="button" role="menuitem" class="${u.suspended ? '' : 'is-danger'}" onclick="adminToggleUserSuspend(${u.id}, ${!u.suspended})">${u.suspended ? 'Reactivate' : 'Suspend'}</button>` : '',
   ].join('');
   return `<div class="adu-menu" role="menu">${items}</div>`;
 }
@@ -175,6 +178,10 @@ export function renderAdminUsers() {
   const nextBtn = document.getElementById('ad-users-next');
   if (prevBtn) prevBtn.disabled = ADMIN_USERS_OFFSET === 0;
   if (nextBtn) nextBtn.disabled = ADMIN_USERS_OFFSET + ADMIN_USERS_LIMIT >= ADMIN_USERS_TOTAL;
+  // Only the owner sees the control that makes someone an admin.
+  const inviteBtn = document.getElementById('adu-invite-btn');
+  if (inviteBtn) inviteBtn.hidden = !OVERALL?.isOwner;
+  if (!OVERALL?.isOwner) { const f = document.getElementById('adu-invite'); if (f) f.hidden = true; }
   const summaryEl = document.getElementById('adu-summary');
   if (summaryEl) summaryEl.innerHTML = summaryHtml();
   const rolesEl = document.getElementById('adu-roles');
@@ -203,7 +210,12 @@ function renderPanel() {
       + `<button type="button" class="adu-show" onclick="adminUserReveal(${u.id})">Show</button></div>`;
   const statusLabel = d ? d.status_label : '…';
   const statusName = u.role === 'agent' ? 'Agent status' : u.role === 'provider' ? 'Provider status' : 'Account status';
-  const roleOptions = USER_ROLES.map(r => `<option value="${r}"${r === u.role ? ' selected' : ''}>${r}</option>`).join('');
+  // Only the owner can give or take away admin, so for everyone else the menu
+  // has no "admin" option, and an admin's own role is shown but can't be changed.
+  const isOwner = !!OVERALL?.isOwner;
+  const roleOptions = USER_ROLES.filter(r => isOwner || r !== 'admin' || u.role === 'admin')
+    .map(r => `<option value="${r}"${r === u.role ? ' selected' : ''}>${r}</option>`).join('');
+  const roleLocked = !isOwner && u.role === 'admin';
   const verify = u.role === 'agent'
     ? `<button type="button" class="adu-primary" ${d?.review ? `onclick="adminUserReview(${u.id})"` : 'disabled'} title="${d?.review ? '' : 'This agent has nothing waiting to be reviewed'}">Verify agent</button>`
     : '';
@@ -218,8 +230,8 @@ function renderPanel() {
     + `<div><b data-users="listings">${d ? number(d.listings) : '…'}</b><span>Listings</span></div>`
     + `<div><b>${d ? number(d.claimed_requests) : '…'}</b><span>Claimed requests</span></div>`
     + `<div><b class="adu-status">${escapeHtml(statusLabel)}</b><span>${statusName}</span></div></div>`
-    + `<div class="adu-field"><label for="adu-role-select">Role</label><select id="adu-role-select" class="adu-select" onchange="adminChangeUserRole(${u.id}, this.value)">${roleOptions}</select></div>`
-    + `<div class="adu-p-actions">${verify}${premium}<button type="button" class="${u.suspended ? 'adu-secondary' : 'adu-danger'}" onclick="adminToggleUserSuspend(${u.id}, ${!u.suspended})">${u.suspended ? 'Reactivate' : 'Suspend'}</button></div>`;
+    + `<div class="adu-field"><label for="adu-role-select">Role</label><select id="adu-role-select" class="adu-select"${roleLocked ? ' disabled title="Only the owner can change an admin"' : ''} onchange="adminChangeUserRole(${u.id}, this.value)">${roleOptions}</select></div>`
+    + `<div class="adu-p-actions">${verify}${premium}${canFreeze(u) ? `<button type="button" class="${u.suspended ? 'adu-secondary' : 'adu-danger'}" onclick="adminToggleUserSuspend(${u.id}, ${!u.suspended})">${u.suspended ? 'Reactivate' : 'Suspend'}</button>` : ''}</div>`;
 }
 
 export function adminUserOpen(id, sheet = false) {

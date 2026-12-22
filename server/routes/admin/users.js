@@ -9,6 +9,18 @@ const router = Router();
 
 const USER_ROLES = ['buyer', 'agent', 'landlord', 'provider', 'host', 'admin'];
 
+// Only the owner may hand out, take away or freeze admin access. The owner is
+// the admin whose account email matches OWNER_EMAIL, a server setting that
+// nothing inside the website can change. With no setting, nobody is the owner
+// (fail closed), so no one can grant admin until it is set.
+export async function isOwner(userId) {
+  const owner = String(process.env.OWNER_EMAIL || '').trim().toLowerCase();
+  if (!owner) return false;
+  const me = await db('users').where({ id: userId }).first('email', 'role');
+  return !!me && me.role === 'admin' && String(me.email || '').trim().toLowerCase() === owner;
+}
+const OWNER_ONLY = 'Only the OMARI owner can give, change or suspend admin access';
+
 // The Users screen shows contact details hidden until an admin presses Show
 // (POST /users/:id/reveal, which is written to the audit log), so the list
 // itself never carries a full email or phone number.
@@ -85,6 +97,8 @@ router.get('/users', async (req, res) => {
         agentsWaiting: Number(waiting.count) || 0,
         // Which existing screen "Review now" should open.
         reviewSection: Number(pendingLicences.count) > 0 ? 'licences' : 'agent-ids',
+        // Lets the screen hide the admin-granting controls from everyone else.
+        isOwner: await isOwner(req.user.id),
       },
     });
   } catch (err) { reportError(err, { route: 'GET /api/admin/users', userId: req.user.id }); res.status(500).json({ error: err.message }); }
@@ -151,6 +165,7 @@ router.post('/users/:id(\\d+)/reveal', async (req, res) => {
 // email. Someone with no account yet has to sign up first.
 router.post('/users/invite-admin', async (req, res) => {
   try {
+    if (!(await isOwner(req.user.id))) return res.status(403).json({ error: OWNER_ONLY });
     const email = String(req.body.email || '').trim().toLowerCase();
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return res.status(400).json({ error: 'Enter a valid email address' });
     const user = await db('users').whereRaw('lower(email) = ?', [email]).first();
@@ -180,6 +195,7 @@ router.patch('/users/:id/suspend', async (req, res) => {
     }
     const user = await db('users').where({ id: req.params.id }).first();
     if (!user) return res.status(404).json({ error: 'User not found' });
+    if (user.role === 'admin' && !(await isOwner(req.user.id))) return res.status(403).json({ error: OWNER_ONLY });
 
     // No token_version bump needed here -- requireAuth already re-reads
     // `suspended` fresh from the DB on every request, so this alone kills an
@@ -202,6 +218,7 @@ router.patch('/users/:id/role', async (req, res) => {
     }
     const user = await db('users').where({ id: req.params.id }).first();
     if (!user) return res.status(404).json({ error: 'User not found' });
+    if ((role === 'admin' || user.role === 'admin') && !(await isOwner(req.user.id))) return res.status(403).json({ error: OWNER_ONLY });
 
     // Bump token_version so a role change takes effect immediately -- an
     // already-issued token still carries the old role in its JWT payload

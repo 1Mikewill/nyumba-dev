@@ -3044,3 +3044,5 @@ footer a[href^="mailto:"]{color:var(--sl);}
   #admin-dashboard .adu-status-filter{width:100%;box-sizing:border-box;}
   #admin-portal.adu-on .ldp-topbar .ldp-icon-btn,#admin-portal.adu-on .ldp-topbar .ldp-btn-outline{background:#2A2721;color:#fff;border-color:#2A2721;}
 }
+
+#admin-dashboard .adu-btn[hidden]{display:none;}

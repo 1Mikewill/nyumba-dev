@@ -673,7 +673,7 @@ export function renderAdminDashboardPage() {
           <div class="st adu-title" style="margin-bottom:0;">Users</div>
           <div class="adu-header-actions">
             <button type="button" class="adu-btn" onclick="adminExportUsers()">Export CSV</button>
-            <button type="button" class="adu-btn adu-btn--dark" onclick="adminToggleInvite()">Invite admin</button>
+            <button type="button" id="adu-invite-btn" class="adu-btn adu-btn--dark" hidden onclick="adminToggleInvite()">Invite admin</button>
           </div>
         </div>
         <form id="adu-invite" class="adu-invite" hidden onsubmit="return adminInviteAdmin(event)">
