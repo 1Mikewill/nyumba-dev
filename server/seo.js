@@ -9,6 +9,7 @@
 // (src/js/app.js) so a server-rendered crawler and a client-rendered browser
 // never disagree about a given URL's title. If those change, update here too.
 
+import { agentSalesText } from '../shared/agent-links.js';
 import { KENYA_COUNTIES } from './data/counties.js';
 import { sharePhotoUrls, sizedPhotoUrl, listingCheckLine, previewStampTransform, isVerifiedListing } from '../shared/share-photos.js';
 
@@ -29,7 +30,7 @@ const PAGE_META = {
 
 const DEFAULT_META = {
   title: 'OMARI - Kenya Real Estate',
-  desc: "Kenya's premier real estate platform — buy, rent, stay, or invest across Kenya.",
+  desc: "One marketplace and agency to buy, rent, stay and invest in Kenyan property.",
 };
 
 // Matches the list-page URL shapes this pass covers. Anything else falls
@@ -87,6 +88,23 @@ export function listingMeta(row, pathname) {
     url: pathname,
     type: 'listing',
     images: sharePhotoUrls(row, 2).map(u => sizedPhotoUrl(u, 'c_fill,w_1200,h_630,q_auto,f_jpg' + (stamp ? '/' + stamp : ''))),
+  };
+}
+
+// Link preview tags for a shared agent card (/agent/<id>).
+export function agentMeta(agent, pathname) {
+  const place = agent.location || 'Kenya';
+  const n = Number(agent.review_count) || 0;
+  const facts = [
+    `Verified agent in ${place}`,
+    n > 0 ? `Rated ${agent.rating} out of 5 by ${n} client${n === 1 ? '' : 's'}` : '',
+    Number(agent.total_sales) > 0 ? agentSalesText(agent.total_sales) : '',
+  ].filter(Boolean);
+  return {
+    title: `${agent.name}, agent - OMARI`,
+    desc: `${facts.join('. ')}. See their card and message them on OMARI.`,
+    url: pathname,
+    images: agent.avatar_url ? [agent.avatar_url] : [],
   };
 }
 
