@@ -23,6 +23,7 @@ import {
 } from '../../shared/service-pricing.js';
 import { planForUser } from '../billing.js';
 import { notifyUser } from '../notify.js';
+import { maintenanceForBooking, onRepairBooked, onBookingCompleted, onBookingCancelled } from '../maintenanceBookings.js';
 
 const router = Router();
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -727,7 +728,7 @@ router.get('/bookings/:id', requireAuth, async (req, res) => {
 router.post('/bookings', requireAuth, async (req, res) => {
   try {
     let { provider_id, service_item_id, service_category, description, location, pickup_lat, pickup_lng,
-          scheduled_at, estimated_hours = 2, emergency = false } = req.body;
+          scheduled_at, estimated_hours = 2, emergency = false, maintenance_id } = req.body;
     if (!location || !scheduled_at) {
       return res.status(400).json({ error: 'location, scheduled_at required' });
     }
@@ -748,6 +749,16 @@ router.post('/bookings', requireAuth, async (req, res) => {
     }
     if (!service_category) {
       return res.status(400).json({ error: 'service_category, location, scheduled_at required' });
+    }
+
+    // A landlord booking a provider for one of their maintenance requests.
+    let maintenance = null;
+    if (maintenance_id !== undefined && maintenance_id !== null && maintenance_id !== '') {
+      try { maintenance = await maintenanceForBooking(db, maintenance_id, req.user); }
+      catch (err) { if (err.status) return res.status(err.status).json({ error: err.message }); throw err; }
+      if (provider_id === undefined || provider_id === null || provider_id === '') {
+        return res.status(400).json({ error: 'Choose a provider for this repair' });
+      }
     }
 
     // A booking for a specific provider needs that provider to be taking
@@ -795,13 +806,30 @@ router.post('/bookings', requireAuth, async (req, res) => {
       quoted_amount = withEmergency(base, emergency);
     }
 
-    const [{ id }] = await db('service_bookings').insert({
-      reference: svcRef(), customer_id: req.user.id,
-      provider_id, service_item_id: service_item_id || null, service_category, description, location,
-      pickup_lat: pickup_lat || null, pickup_lng: pickup_lng || null,
-      scheduled_at, estimated_hours, quoted_amount, deposit_amount,
-      emergency, status: 'pending',
-    }).returning('id');
+    const id = await db.transaction(async trx => {
+      const [{ id: newId }] = await trx('service_bookings').insert({
+        reference: svcRef(), customer_id: req.user.id,
+        provider_id, service_item_id: service_item_id || null, service_category, description, location,
+        pickup_lat: pickup_lat || null, pickup_lng: pickup_lng || null,
+        scheduled_at, estimated_hours, quoted_amount, deposit_amount,
+        emergency, status: 'pending', maintenance_id: maintenance ? maintenance.id : null,
+      }).returning('id');
+      if (maintenance) {
+        const provider = await trx('service_providers').where({ id: provider_id }).first('id', 'name');
+        await onRepairBooked(trx, maintenance, { id: newId }, provider);
+      }
+      return newId;
+    });
+    // The provider hears about the new request straight away.
+    if (provider_id) {
+      const owner = await db('service_providers').where({ id: provider_id }).first('user_id');
+      if (owner?.user_id) {
+        await notifyUser(db, {
+          userId: owner.user_id, type: 'service_booking', link: 'provider-dashboard',
+          text: `New ${emergency ? 'emergency ' : ''}request: ${service_category}${description ? ' (' + String(description).slice(0, 60) + ')' : ''}`,
+        }).catch(err => console.error('[service booking notify]', err.message));
+      }
+    }
     res.status(201).json({ id, reference: (await db('service_bookings').where({ id }).first()).reference, quoted_amount, deposit_amount });
   } catch (err) { reportError(err, { route: 'POST /api/services/market/bookings', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
@@ -923,7 +951,9 @@ router.patch('/bookings/:id/status', requireAuth, async (req, res) => {
       // the guard above sends an open booking to /confirm-done instead.)
       if (status === 'completed') {
         await releaseEntriesForSource(trx, 'service_bookings', booking.id, 'service_payment');
+        await onBookingCompleted(trx, { ...booking, ...update });
       }
+      if (status === 'cancelled') await onBookingCancelled(trx, booking);
       bookingId = booking.id;
     });
     io?.to(`booking:${bookingId}`).emit('booking:status', { bookingId, status });
@@ -1038,6 +1068,7 @@ async function applyBookingConfirmation(trx, booking, { asProvider = false, asCu
     if (booking.provider_id) await trx('service_providers').where({ id: booking.provider_id }).increment('jobs_completed', 1);
     await releaseEntriesForSource(trx, 'service_bookings', booking.id, 'service_deposit');
     await releaseEntriesForSource(trx, 'service_bookings', booking.id, 'service_commission_trueup');
+    await onBookingCompleted(trx, booking);
   }
   return bothConfirmed;
 }

@@ -19,7 +19,19 @@ router.get('/', requireAuth, async (req, res) => {
       .orWhere({ 'm.tenant_id': req.user.id })
       .orderBy('m.created_at', 'desc')
       .select('m.*', 'sp.name as provider_name', 'sp.phone as provider_phone');
-    res.json(rows);
+    // The latest service booking made for each request (landlord repair
+    // bookings, server/maintenanceBookings.js), so the card shows where the
+    // job is: range sent, visit agreed, price agreed, under way or done.
+    const ids = rows.map(r => r.id);
+    const bookings = ids.length ? await db('service_bookings as b')
+      .leftJoin('service_providers as bp', 'b.provider_id', 'bp.id')
+      .whereIn('b.maintenance_id', ids)
+      .orderBy('b.id', 'desc')
+      .select('b.id', 'b.maintenance_id', 'b.reference', 'b.status', 'b.range_min', 'b.range_max', 'b.final_amount', 'b.quoted_amount',
+        'b.provider_agreed_amount', 'b.customer_agreed_amount', 'b.emergency', 'bp.name as provider_name') : [];
+    const latest = new Map();
+    bookings.forEach(b => { if (!latest.has(b.maintenance_id)) latest.set(b.maintenance_id, b); });
+    res.json(rows.map(r => ({ ...r, booking: latest.get(r.id) || null })));
   } catch (err) { reportError(err, { route: 'GET /api/maintenance', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
@@ -74,7 +86,13 @@ router.patch('/:id', requireAuth, async (req, res) => {
     const owns = row.landlord_id === req.user.id || row.tenant_id === req.user.id || req.user.role === 'admin';
     if (!owns) return res.status(403).json({ error: 'Not your maintenance request' });
     const { status, assigned_to, cost, provider_id } = req.body;
+    if (status === 'completed' || status === 'done') {
+      const open = await db('service_bookings').where({ maintenance_id: row.id })
+        .whereIn('status', ['pending', 'range_sent', 'accepted', 'quoted', 'confirmed', 'in_progress']).first('id');
+      if (open) return res.status(409).json({ error: 'A provider is booked for this repair. It is marked done when you and the provider both confirm the job done.' });
+    }
     const update = { status, assigned_to, cost };
+    if (status === 'completed' || status === 'done') update.completed_at = row.completed_at || new Date();
     // Never trust a provider_id the client sends without confirming it's a
     // real row -- same principle this codebase applies to every other
     // client-supplied foreign reference (e.g. listings.js's building_id).
