@@ -20,6 +20,9 @@ const AUDIT_ACTION_LABELS = {
   'service_provider.verify': 'Provider verification changed',
   'user.suspend': 'User suspension changed',
   'user.role': 'User role changed',
+  'user.contact_view': 'User contact details viewed',
+  'user.export': 'Users exported to CSV',
+  'user.invite_admin': 'Admin access given',
 };
 
 export async function loadAdminAudit() {

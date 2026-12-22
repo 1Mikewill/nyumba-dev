@@ -41,7 +41,7 @@ import { loadAdminMpesa, adminMpesaSearch, adminMpesaFilterStatus, adminMpesaPag
 import { loadAdminPaybill, adminVerifyPaybillAccount, adminVerifyPaybillReceipt, adminRejectPaybillReceipt, adminAssignPaybillReceipt, adminVerifyBankAccount } from '../admin-paybill.js';
 import { loadAdminAudit, adminAuditFilterAction, adminAuditPage } from '../admin-audit.js';
 import { loadAdminBilling, adminSaveFreeUntil } from '../admin-billing.js';
-import { loadAdminUsers, adminUsersSearch, adminUsersFilterRole, adminUsersFilterSuspended, adminUsersPage, adminToggleUserSuspend, adminToggleLandlordSubscription, adminChangeUserRole } from '../admin-users.js';
+import { loadAdminUsers, adminUsersEntered, adminUsersSearch, adminUsersFilterRole, adminUsersFilterSuspended, adminUsersPage, adminToggleUserSuspend, adminToggleLandlordSubscription, adminChangeUserRole, adminUserOpen, adminUserClose, adminUserMenu, adminUserReveal, adminUserReview, adminToggleInvite, adminInviteAdmin, adminExportUsers } from '../admin-users.js';
 
 
 // Keeps the sidebar numbers (and the Overview cards, while they're showing)
@@ -74,6 +74,7 @@ function adminSetSection(section, el) {
       var grp = el.closest('.ldp-nav-group'); if (grp) grp.classList.remove('collapsed');
     }
     portal.querySelectorAll('.ldp-view').forEach(function(v) { v.classList.remove('active'); });
+    portal.classList.toggle('adu-on', section === 'users'); // the phone top bar goes dark on the Users page
     var target = document.getElementById('ad-section-' + section);
     if (target) target.classList.add('active');
   }
@@ -133,7 +134,7 @@ function adminSetSection(section, el) {
   if (section === 'payouts') loadAdminPayouts(); // same -- badge needs to stay current
   if (section === 'ledger' && !ledgerEl.dataset.loaded) { ledgerEl.dataset.loaded = '1'; loadAdminLedgerAccounts(); }
   if (section === 'audit' && !auditEl.dataset.loaded) { auditEl.dataset.loaded = '1'; loadAdminAudit(); }
-  if (section === 'users' && !usersEl.dataset.loaded) { usersEl.dataset.loaded = '1'; loadAdminUsers(); }
+  if (section === 'users') adminUsersEntered(); // fresh list every visit, contact details hidden again
   if (section === 'paybill') loadAdminPaybill();
   if (section === 'billing') loadAdminBilling();
   if (section === 'inspections') loadAdminInspections(); // keeps its waiting-count badge current
@@ -212,6 +213,14 @@ window.adminUsersPage = adminUsersPage;
 window.adminToggleUserSuspend = adminToggleUserSuspend;
 window.adminToggleLandlordSubscription = adminToggleLandlordSubscription;
 window.adminChangeUserRole = adminChangeUserRole;
+window.adminUserOpen = adminUserOpen;
+window.adminUserClose = adminUserClose;
+window.adminUserMenu = adminUserMenu;
+window.adminUserReveal = adminUserReveal;
+window.adminUserReview = adminUserReview;
+window.adminToggleInvite = adminToggleInvite;
+window.adminInviteAdmin = adminInviteAdmin;
+window.adminExportUsers = adminExportUsers;
 window.adminCommissionsPage = adminCommissionsPage;
 window.adminSetCommissionStatus = adminSetCommissionStatus;
 window.adminRejectCommission = adminRejectCommission;
@@ -660,33 +669,42 @@ export function renderAdminDashboardPage() {
       </div>
 
       <div id="ad-section-users" class="ldp-view">
-        <div style="margin-bottom:24px;">
-          <div class="st" style="margin-bottom:4px;">User <span>Management</span></div>
-          <div class="ssub">Search and manage every account on the platform — change roles or suspend access.</div>
+        <div class="adu-header">
+          <div class="st adu-title" style="margin-bottom:0;">Users</div>
+          <div class="adu-header-actions">
+            <button type="button" class="adu-btn" onclick="adminExportUsers()">Export CSV</button>
+            <button type="button" class="adu-btn adu-btn--dark" onclick="adminToggleInvite()">Invite admin</button>
+          </div>
         </div>
-        <div style="display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap;">
-          <input class="fi" style="flex:1;min-width:200px;" type="text" placeholder="Search name or email…" oninput="adminUsersSearch(this.value)">
-          <select class="fi" style="width:auto;" onchange="adminUsersFilterRole(this.value)">
-            <option value="">All roles</option>
-            <option value="buyer">Buyer</option>
-            <option value="agent">Agent</option>
-            <option value="landlord">Landlord</option>
-            <option value="provider">Provider</option>
-            <option value="host">Host</option>
-            <option value="admin">Admin</option>
-          </select>
-          <select class="fi" style="width:auto;" onchange="adminUsersFilterSuspended(this.value)">
-            <option value="">All accounts</option>
-            <option value="false">Active only</option>
-            <option value="true">Suspended only</option>
-          </select>
+        <form id="adu-invite" class="adu-invite" hidden onsubmit="return adminInviteAdmin(event)">
+          <label for="adu-invite-email">Email of the person to make an admin (they must already have an OMARI account)</label>
+          <div><input id="adu-invite-email" class="fi" type="email" autocomplete="off" placeholder="name@example.com" required><button type="submit" class="adu-btn adu-btn--dark">Make admin</button></div>
+        </form>
+        <div id="adu-summary"></div>
+        <div class="adu-layout" id="adu-layout">
+          <section class="adu-list" aria-label="User list">
+            <div class="adu-filters">
+              <label for="adu-search" class="adu-sr">Search users</label>
+              <input id="adu-search" class="adu-search" type="search" placeholder="Search name or email" oninput="adminUsersSearch(this.value)">
+              <div class="adu-chips" id="adu-roles" role="group" aria-label="Role"></div>
+              <label for="adu-status" class="adu-sr">Account status</label>
+              <select id="adu-status" class="adu-select adu-status-filter" onchange="adminUsersFilterSuspended(this.value)">
+                <option value="">All accounts</option>
+                <option value="false">Active only</option>
+                <option value="true">Suspended only</option>
+              </select>
+            </div>
+            <div id="ad-users"></div>
+            <div class="adu-pager">
+              <button class="btn bg" id="ad-users-prev" style="font-size:12px;" onclick="adminUsersPage(-1)">← Prev</button>
+              <span id="ad-users-page-info" style="font-size:12px;color:var(--stone);">0–0 of 0</span>
+              <button class="btn bg" id="ad-users-next" style="font-size:12px;" onclick="adminUsersPage(1)">Next →</button>
+            </div>
+          </section>
+          <div class="adu-backdrop" onclick="adminUserClose()"></div>
+          <aside class="adu-panel" id="adu-panel" aria-label="Selected user"></aside>
         </div>
-        <div id="ad-users"></div>
-        <div style="display:flex;justify-content:center;align-items:center;gap:16px;margin-top:16px;">
-          <button class="btn bg" id="ad-users-prev" style="font-size:12px;" onclick="adminUsersPage(-1)">← Prev</button>
-          <span id="ad-users-page-info" style="font-size:12px;color:var(--stone);">0–0 of 0</span>
-          <button class="btn bg" id="ad-users-next" style="font-size:12px;" onclick="adminUsersPage(1)">Next →</button>
-        </div>
+      </div>
       </div>
 
       <div id="ad-section-paybill" class="ldp-view">
@@ -719,6 +737,9 @@ export function renderAdminDashboardPage() {
             <option value="service_provider.verify">Provider verification changed</option>
             <option value="user.suspend">User suspension changed</option>
             <option value="user.role">User role changed</option>
+            <option value="user.contact_view">User contact details viewed</option>
+            <option value="user.export">Users exported to CSV</option>
+            <option value="user.invite_admin">Admin access given</option>
           </select>
         </div>
         <div id="ad-audit"></div>
