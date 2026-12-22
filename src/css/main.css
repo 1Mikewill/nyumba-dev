@@ -3062,3 +3062,6 @@ footer a[href^="mailto:"]{color:var(--sl);}
 }
 
 #admin-dashboard .adu-btn[hidden]{display:none;}
+#admin-dashboard .adu-avatar{overflow:hidden;}
+#admin-dashboard .adu-avatar img{width:100%;height:100%;object-fit:cover;display:block;}
+#admin-dashboard .adu-avatar--row{width:34px;height:34px;font-size:12px;}

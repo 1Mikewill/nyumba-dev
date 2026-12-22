@@ -74,7 +74,7 @@ router.get('/users', async (req, res) => {
       // comes back null, which the frontend already treats as "not subscribed".
       .leftJoin('landlord_subscriptions as ls', 'u.id', 'ls.landlord_id')
       .orderBy('u.created_at', 'desc').limit(Math.min(Number(limit) || 50, 100)).offset(Number(offset) || 0)
-      .select('u.id', 'u.name', 'u.email', 'u.phone', 'u.role', 'u.provider', 'u.verified', 'u.suspended', 'u.created_at', 'ls.status as subscription_status');
+      .select('u.id', 'u.name', 'u.email', 'u.phone', 'u.role', 'u.provider', 'u.verified', 'u.suspended', 'u.created_at', 'u.avatar_url', 'u.avatar_blocked', 'ls.status as subscription_status');
     const summary = await computeListSummary(query, {
       breakdowns: [{ column: 'u.role', label: 'role' }, { column: 'u.suspended', label: 'suspended' }],
       dateColumn: 'u.created_at',
@@ -87,7 +87,7 @@ router.get('/users', async (req, res) => {
     const pendingLicences = await db('agent_licences').where({ status: 'pending' }).count('* as count').first();
     res.json({
       total: Number(total.count),
-      data: rows.map(({ email, phone, ...u }) => ({ ...u, email_masked: maskEmail(email), phone_masked: maskPhone(phone), has_phone: !!phone })),
+      data: rows.map(({ email, phone, avatar_url, avatar_blocked, ...u }) => ({ ...u, avatar_url: avatar_blocked ? null : (avatar_url || null), email_masked: maskEmail(email), phone_masked: maskPhone(phone), has_phone: !!phone })),
       summary,
       overall: {
         total: Number(allTotal.count),
