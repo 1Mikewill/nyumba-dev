@@ -1,11 +1,21 @@
-import { describe, it, expect, beforeAll, beforeEach } from 'vitest';
+import { describe, it, expect, beforeAll, beforeEach, vi } from 'vitest';
 import request from 'supertest';
 import { app } from './helpers/app.js';
 import { ensureTestSchema, truncateAll, db } from './helpers/db.js';
 import { makeAuthedUser } from './helpers/auth.js';
 
+// No real email is ever sent from a test.
+vi.mock('../server/mailer.js', () => ({ sendMail: vi.fn().mockResolvedValue({}) }));
+
 beforeAll(async () => { await ensureTestSchema(); });
-beforeEach(async () => { await truncateAll(); });
+beforeEach(async () => { await truncateAll(); delete process.env.OWNER_EMAIL; });
+
+// The owner is whoever OWNER_EMAIL names, set on the server, never in the site.
+const makeOwner = async () => {
+  const owner = await makeAuthedUser({ role: 'admin' });
+  process.env.OWNER_EMAIL = owner.user.email.toUpperCase(); // matching ignores case
+  return owner;
+};
 
 describe('GET /api/admin/users', () => {
   it('rejects a non-admin', async () => {
@@ -24,11 +34,11 @@ describe('GET /api/admin/users', () => {
     expect(all.body.total).toBeGreaterThanOrEqual(3); // includes the admin itself
 
     const searched = await request(app).get('/api/admin/users?search=amina').set('Authorization', `Bearer ${token}`);
-    expect(searched.body.data.map(u => u.email)).toEqual(['amina@example.com']);
+    expect(searched.body.data.map(u => u.name)).toEqual(['Amina Wanjiru']);
 
     const filtered = await request(app).get('/api/admin/users?role=agent').set('Authorization', `Bearer ${token}`);
     expect(filtered.body.data.every(u => u.role === 'agent')).toBe(true);
-    expect(filtered.body.data.some(u => u.email === 'amina@example.com')).toBe(true);
+    expect(filtered.body.data.some(u => u.name === 'Amina Wanjiru')).toBe(true);
   });
 
   it('never includes password_hash in the response', async () => {
@@ -137,5 +147,164 @@ describe('PATCH /api/admin/users/:id/role', () => {
 
     const freshLogin = await request(app).post('/api/auth/login').send({ email: target.user.email, password: 'Omari9!Falcon2' });
     expect(freshLogin.body.user.role).toBe('agent');
+  });
+});
+
+describe('Users page: hidden contact details', () => {
+  it('lists only masked contact details, never the full email or phone', async () => {
+    const { token } = await makeAuthedUser({ role: 'admin' });
+    await makeAuthedUser({ name: 'Faith Muthoni', email: 'faith.muthoni@example.com', phone: '0712345678', role: 'buyer' });
+    const res = await request(app).get('/api/admin/users?search=faith').set('Authorization', `Bearer ${token}`);
+    const row = res.body.data[0];
+    expect(row.email_masked).toBe('f•••••@example.com');
+    expect(row.phone_masked).toBe('07•• ••• 678');
+    expect(JSON.stringify(res.body)).not.toContain('faith.muthoni@example.com');
+    expect(JSON.stringify(res.body)).not.toContain('0712345678');
+  });
+
+  it('shows the real contact details on request and writes the look to the audit log, without the details', async () => {
+    const { token, user: admin } = await makeAuthedUser({ role: 'admin' });
+    const { user } = await makeAuthedUser({ email: 'grace@example.com', phone: '0722000111', role: 'landlord' });
+    const res = await request(app).post(`/api/admin/users/${user.id}/reveal`).set('Authorization', `Bearer ${token}`);
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ email: 'grace@example.com', phone: '0722000111' });
+    const log = await db('admin_audit_log').where({ action: 'user.contact_view' }).first();
+    expect(log).toMatchObject({ admin_id: admin.id, target_id: user.id });
+    expect(JSON.stringify(log)).not.toContain('grace@example.com');
+  });
+
+  it('refuses a non-admin and a missing user', async () => {
+    const { token: buyer } = await makeAuthedUser({ role: 'buyer' });
+    const { user } = await makeAuthedUser({ role: 'buyer' });
+    expect((await request(app).post(`/api/admin/users/${user.id}/reveal`).set('Authorization', `Bearer ${buyer}`)).status).toBe(403);
+    const { token } = await makeAuthedUser({ role: 'admin' });
+    expect((await request(app).post('/api/admin/users/999999/reveal').set('Authorization', `Bearer ${token}`)).status).toBe(404);
+  });
+});
+
+describe('Users page: summary and details', () => {
+  it('counts everyone by role and the agents waiting for verification, whatever the search', async () => {
+    const { token } = await makeAuthedUser({ role: 'admin' });
+    await makeAuthedUser({ role: 'agent' }); // makeAuthedUser files a pending ID document for an agent
+    await makeAuthedUser({ role: 'buyer' });
+    const res = await request(app).get('/api/admin/users?role=buyer').set('Authorization', `Bearer ${token}`);
+    expect(res.body.overall.total).toBe(3);
+    expect(res.body.overall.byRole).toMatchObject({ admin: 1, agent: 1, buyer: 1 });
+    expect(res.body.overall.agentsWaiting).toBe(1);
+    expect(res.body.overall.reviewSection).toBe('agent-ids');
+    expect(res.body.overall.trend).toHaveLength(30);
+    expect(res.body.overall.joinedLast30Days).toBe(3);
+  });
+
+  it('gives a user\'s listings, claimed requests and agent status', async () => {
+    const { token } = await makeAuthedUser({ role: 'admin' });
+    const { user: agent } = await makeAuthedUser({ role: 'agent' });
+    await db('listings').insert({ slug: `um-${Date.now()}`, title: 'One', type: 'buy', county: 'Nairobi', town: 'Karen', price: 1, agent_id: agent.id, status: 'live' });
+    const res = await request(app).get(`/api/admin/users/${agent.id}`).set('Authorization', `Bearer ${token}`);
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ id: agent.id, listings: 1, claimed_requests: 0, status_label: 'Waiting for review', review: 'agent-ids' });
+    expect((await request(app).get('/api/admin/users/999999').set('Authorization', `Bearer ${token}`)).status).toBe(404);
+  });
+});
+
+describe('Users page: export', () => {
+  it('downloads a CSV of the filtered users, protects formulas, and logs the export', async () => {
+    const { token, user: admin } = await makeAuthedUser({ role: 'admin' });
+    await makeAuthedUser({ name: '=HYPERLINK("http://x")', email: 'evil@example.com', role: 'buyer' });
+    await makeAuthedUser({ name: 'Plain Person', email: 'plain@example.com', role: 'agent' });
+    const res = await request(app).get('/api/admin/users/export.csv?role=buyer').set('Authorization', `Bearer ${token}`);
+    expect(res.status).toBe(200);
+    expect(res.headers['content-type']).toMatch(/text\/csv/);
+    expect(res.text).toContain('Name,Email,Phone,Role');
+    expect(res.text).toContain("\"'=HYPERLINK");
+    expect(res.text).toContain('evil@example.com');
+    expect(res.text).not.toContain('plain@example.com');
+    const log = await db('admin_audit_log').where({ action: 'user.export' }).first();
+    expect(log.admin_id).toBe(admin.id);
+  });
+
+  it('refuses a non-admin', async () => {
+    const { token } = await makeAuthedUser({ role: 'buyer' });
+    expect((await request(app).get('/api/admin/users/export.csv').set('Authorization', `Bearer ${token}`)).status).toBe(403);
+  });
+});
+
+describe('Users page: invite admin', () => {
+  it('makes an existing account an admin, logs it, and ends their old sessions', async () => {
+    const { token, user: admin } = await makeOwner();
+    const { user } = await makeAuthedUser({ email: 'future.admin@example.com', role: 'buyer' });
+    const res = await request(app).post('/api/admin/users/invite-admin').set('Authorization', `Bearer ${token}`).send({ email: 'Future.Admin@Example.com' });
+    expect(res.status).toBe(200);
+    const after = await db('users').where({ id: user.id }).first();
+    expect(after.role).toBe('admin');
+    expect(after.token_version).toBe(user.token_version + 1);
+    const log = await db('admin_audit_log').where({ action: 'user.invite_admin' }).first();
+    expect(log).toMatchObject({ admin_id: admin.id, target_id: user.id });
+  });
+
+  it('says so when there is no account, the person is already an admin, or they are suspended', async () => {
+    const { token } = await makeOwner();
+    expect((await request(app).post('/api/admin/users/invite-admin').set('Authorization', `Bearer ${token}`).send({ email: 'nobody@example.com' })).status).toBe(404);
+    expect((await request(app).post('/api/admin/users/invite-admin').set('Authorization', `Bearer ${token}`).send({ email: 'nope' })).status).toBe(400);
+    const { user: other } = await makeAuthedUser({ email: 'other.admin@example.com', role: 'admin' });
+    expect((await request(app).post('/api/admin/users/invite-admin').set('Authorization', `Bearer ${token}`).send({ email: other.email })).status).toBe(409);
+    const { user: held } = await makeAuthedUser({ email: 'held@example.com', role: 'buyer' });
+    await db('users').where({ id: held.id }).update({ suspended: true });
+    expect((await request(app).post('/api/admin/users/invite-admin').set('Authorization', `Bearer ${token}`).send({ email: 'held@example.com' })).status).toBe(409);
+  });
+
+  it('refuses a non-admin', async () => {
+    const { token } = await makeAuthedUser({ role: 'buyer' });
+    expect((await request(app).post('/api/admin/users/invite-admin').set('Authorization', `Bearer ${token}`).send({ email: 'x@example.com' })).status).toBe(403);
+  });
+});
+
+describe('Only the owner can handle admin access', () => {
+  const as = token => ({ Authorization: `Bearer ${token}` });
+
+  it('refuses a normal admin on every admin-granting or admin-changing action', async () => {
+    await makeOwner();
+    const normal = await makeAuthedUser({ role: 'admin' });
+    const buyer = await makeAuthedUser({ email: 'target.buyer@example.com', role: 'buyer' });
+    const otherAdmin = await makeAuthedUser({ role: 'admin' });
+
+    expect((await request(app).post('/api/admin/users/invite-admin').set(as(normal.token)).send({ email: buyer.user.email })).status).toBe(403);
+    expect((await request(app).patch(`/api/admin/users/${buyer.user.id}/role`).set(as(normal.token)).send({ role: 'admin' })).status).toBe(403);
+    expect((await request(app).patch(`/api/admin/users/${otherAdmin.user.id}/role`).set(as(normal.token)).send({ role: 'buyer' })).status).toBe(403);
+    expect((await request(app).patch(`/api/admin/users/${otherAdmin.user.id}/suspend`).set(as(normal.token)).send({ suspended: true })).status).toBe(403);
+
+    expect((await db('users').where({ id: buyer.user.id }).first()).role).toBe('buyer');
+    expect((await db('users').where({ id: otherAdmin.user.id }).first())).toMatchObject({ role: 'admin', suspended: false });
+  });
+
+  it('lets a normal admin keep every other power', async () => {
+    await makeOwner();
+    const normal = await makeAuthedUser({ role: 'admin' });
+    const buyer = await makeAuthedUser({ role: 'buyer' });
+    expect((await request(app).patch(`/api/admin/users/${buyer.user.id}/role`).set(as(normal.token)).send({ role: 'agent' })).status).toBe(200);
+    expect((await request(app).patch(`/api/admin/users/${buyer.user.id}/suspend`).set(as(normal.token)).send({ suspended: true })).status).toBe(200);
+  });
+
+  it('lets the owner grant, demote and suspend admins', async () => {
+    const owner = await makeOwner();
+    const buyer = await makeAuthedUser({ role: 'buyer' });
+    const other = await makeAuthedUser({ role: 'admin' });
+    expect((await request(app).patch(`/api/admin/users/${buyer.user.id}/role`).set(as(owner.token)).send({ role: 'admin' })).status).toBe(200);
+    expect((await request(app).patch(`/api/admin/users/${other.user.id}/suspend`).set(as(owner.token)).send({ suspended: true })).status).toBe(200);
+    expect((await request(app).patch(`/api/admin/users/${other.user.id}/role`).set(as(owner.token)).send({ role: 'buyer' })).status).toBe(200);
+  });
+
+  it('fails closed: with no OWNER_EMAIL set, nobody can grant admin', async () => {
+    const admin = await makeAuthedUser({ role: 'admin' });
+    const buyer = await makeAuthedUser({ email: 'nobody.owner@example.com', role: 'buyer' });
+    expect((await request(app).post('/api/admin/users/invite-admin').set(as(admin.token)).send({ email: buyer.user.email })).status).toBe(403);
+    expect((await request(app).patch(`/api/admin/users/${buyer.user.id}/role`).set(as(admin.token)).send({ role: 'admin' })).status).toBe(403);
+  });
+
+  it('tells the screen who the owner is, so only they see the controls', async () => {
+    const owner = await makeOwner();
+    const normal = await makeAuthedUser({ role: 'admin' });
+    expect((await request(app).get('/api/admin/users').set(as(owner.token))).body.overall.isOwner).toBe(true);
+    expect((await request(app).get('/api/admin/users').set(as(normal.token))).body.overall.isOwner).toBe(false);
   });
 });

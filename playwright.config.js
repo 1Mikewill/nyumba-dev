@@ -101,6 +101,9 @@ export default defineConfig({
       // forwarding the already-correct value here, not re-deciding it.
       env: {
         NODE_ENV: 'test',
+        // The one owner account the admin Users spec signs in as; only the
+        // owner sees Invite admin and can hand out admin access.
+        OWNER_EMAIL: 'owner-playwright@example.com',
         EMAIL_DOMAIN_DNS_MODE: 'playwright',
         API_RATE_LIMIT_MAX: process.env.API_RATE_LIMIT_MAX || '100000',
         AUTH_RATE_LIMIT_MAX: process.env.AUTH_RATE_LIMIT_MAX || '100000',
