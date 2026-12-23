@@ -50,7 +50,7 @@ export function renderServicesPage() {
   <!-- Header -->
   <div style="display:flex;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-bottom:8px;">
     <div>
-      <div class="st" style="margin-bottom:4px;">Home <span>Services</span></div>
+      <h1 class="st" id="services-title" style="margin-bottom:4px;">Home services and fundis in Kenya</h1>
       <div class="ssub">Vetted fundis, cleaners &amp; specialists - book via app or WhatsApp, pay via M-Pesa</div>
     </div>
     <button class="btn bgo" style="font-size:12px;" onclick="openJoinAsProvider()">Join as Provider →</button>

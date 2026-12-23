@@ -33,7 +33,7 @@
 // getPropertyCountyFilter()/setPropertyCountyFilter(), the same
 // getter/setter-function shape already used for PLATFORM_STATS.
 import {
-  slugifyCounty, pathToRoute, pageToPath, updatePageMeta,
+  pathToRoute, pageToPath, updatePageMeta,
   ROLE_DASHBOARD_PAGES, applyListPropertyRoleGate, dashboardPageForRole,
 } from './routing.js';
 import { restoreSession, hasResetToken } from './auth.js';
@@ -56,7 +56,11 @@ import { ensureGoogleMapsLoaded } from './maps-loader.js';
 import { renderPropertyEnquiriesPage } from './pages/property-enquiries.js';
 import { refreshMessageBadge } from './message-badge.js';
 import { renderMyAccountPage } from './pages/my-account.js';
+import { renderRentalManagementPage } from './pages/rental-management.js';
 import { openAgentPage } from './agent-profile.js';
+import { showPageGuide } from './page-guide.js';
+import { openBlogArticle } from './blog.js';
+import { sectionForPage, sectionPath, sectionText, slugify } from '../../shared/site-pages.js';
 
 // A dashboard's bell and its Messages item show counts as soon as it opens,
 // not only after the next background refresh.
@@ -68,7 +72,10 @@ function refreshDashboardCounts(){
 // Called from booking-payment.js and every other leaf module via
 // window.SP(...)/navigate(...), not an ES import -- see ui-primitives.js's
 // navigate() header comment for why.
-function SP(id,btn){
+// `at` narrows a public page to one county or town ({slug, county} or
+// {slug, place}) or, for services, one trade ({slug, skill}).
+function SP(id,btn,at){
+  at = at && at.slug ? at : {};
   // The old account page is gone. Account lands on the signed-in user's dashboard, and guests go to sign-in.
   if(id==='account') id = window.currentUser ? dashboardPageForRole(window.currentUser.role) : 'signin';
   if(id==='my-account' && !window.currentUser) id = 'signin';
@@ -149,7 +156,11 @@ function SP(id,btn){
   if(id==='bookings')        renderBookings();
   if(id==='home')            window.renderRecentlyViewed();
   if(id==='my-account')      renderMyAccountPage();
-  if(id==='land')            loadListingsGrid('g-land', 'land', null, null, 'land parcels');
+  if(id==='rental-management') renderRentalManagementPage();
+  if(id==='land') {
+    setHeading('land-title', 'land', at);
+    loadListingsGrid('g-land', 'land', at.county || null, at.place ? {place:at.place} : null, 'land parcels');
+  }
   if(id==='messages')        { if(typeof window.renderMsgThreads==='function') window.renderMsgThreads(); }
   if(id==='property-enquiries') renderPropertyEnquiriesPage();
   if(id==='requests')        { if(typeof window.renderRequests==='function') window.renderRequests(); }
@@ -279,6 +290,7 @@ function SP(id,btn){
   }
   if(id==='stays') {
     renderStaysPage();
+    setHeading('stays-title', 'stays', at);
     // Ensure browse tab is active by default
     setTimeout(function(){
       var bt = document.getElementById('stab-browse');
@@ -286,7 +298,7 @@ function SP(id,btn){
       // Init stays grid -- unfiltered, so a destination picked on an earlier
       // visit is dropped rather than left showing as active.
       if (typeof window.clearStayDestination === 'function') window.clearStayDestination(true);
-      loadListingsGrid('g-stays', 'stay', null, null, 'stays');
+      loadListingsGrid('g-stays', 'stay', at.county || null, at.place ? {place:at.place} : null, 'stays');
     }, 50);
   }
   if(id==='services') {
@@ -294,6 +306,8 @@ function SP(id,btn){
     setTimeout(function(){
       var bt = document.getElementById('svtab-book');
       if(bt) { bt.style.background='var(--sur)'; bt.style.color='var(--dark)'; }
+      setHeading('services-title', 'services', at);
+      if(at.skill) window.showProvidersForSkill(at.skill.value);
     }, 50);
   }
   if(id==='map-search'){
@@ -337,26 +351,42 @@ function SP(id,btn){
   // setTgl() right after this call returns, so skip the generic push here
   // to avoid a meaningless intermediate history entry.
   if(id!=='properties'){
-    var path=pageToPath(id);
+    var key = sectionForPage(id);
+    var path = key && at.slug ? sectionPath(key, at.slug) : pageToPath(id);
     if(window.location.pathname!==path) window.history.pushState({id:id}, '', path);
-    updatePageMeta(id);
+    updatePageMeta(key || id, at);
+    showPageGuide(key, at);
   }
 }
 
-function setTgl(m){
+// The page's main heading, naming the place when it is about one.
+function setHeading(elId, key, at){
+  var el = document.getElementById(elId);
+  if(el) el.textContent = sectionText(key, at).h1;
+}
+
+// The Buy/Rent page's heading, address, title and guide for a county or town.
+// Also used by its filters (app.js).
+export function showPropertiesAddress(m, county, place){
+  var key = m==='buy' ? 'sale' : 'rent';
+  var at = place ? {slug:slugify(place), place:place} : county ? {slug:slugify(county), county:county} : {};
+  setHeading('prop-title', key, at);
+  document.getElementById('prop-sub').textContent = m==='buy' ? 'Homes and commercial property' : 'Monthly and long-term rentals';
+  var path = sectionPath(key, at.slug);
+  if(window.location.pathname!==path) window.history.pushState({id:'properties',mode:m,county:county || null}, '', path);
+  updatePageMeta(key, at);
+  showPageGuide(key, at);
+}
+
+// `place` is a town from a link such as /for-rent/kitengela. Without it the
+// page uses the county filter, if one is set.
+function setTgl(m, place){
   document.getElementById('tg-buy').classList.toggle('on',m==='buy');
   document.getElementById('tg-rent').classList.toggle('on',m==='rent');
   if(typeof window.resetPropQuickFilters === 'function') window.resetPropQuickFilters(m);
   var county = getPropertyCountyFilter();
-  var titleBase = m==='buy' ? 'Buy' : 'Rent';
-  document.getElementById('prop-title').innerHTML = county ? titleBase+' Properties in <span>'+county+'</span>' : titleBase+' <span>Properties</span>';
-  document.getElementById('prop-sub').textContent = county
-    ? (m==='buy' ? 'Properties for sale in '+county : 'Rentals in '+county)
-    : (m==='buy' ? 'Residential & commercial properties across Kenya' : 'Monthly & long-term rentals across Kenya');
-  var path = '/for-'+(m==='buy'?'sale':'rent')+(county?'/'+slugifyCounty(county):'');
-  if(window.location.pathname!==path) window.history.pushState({id:'properties',mode:m,county:county}, '', path);
-  updatePageMeta('properties', {mode:m, county:county});
-  loadRealProperties(m, county);
+  showPropertiesAddress(m, county, place);
+  loadRealProperties(m, place ? null : county, place ? {place:place} : null);
 }
 
 // ── Nav "Properties" dropdown (Buy / Rent / Stays / Land) ──────────────────
@@ -380,10 +410,18 @@ document.addEventListener('click', function(e){
 // so the path has to be parsed and dispatched before anything else runs --
 // same reasoning, same boot-time pattern, as auth.js's reset-token capture
 // (which now runs even earlier, at that module's own import time).
+// The server sends each page's text with it for readers that can't run this
+// app (server/site-render.js). Once the app is running it shows the same
+// content itself.
+function clearPrerender(){
+  document.getElementById('prerender')?.remove();
+}
+
 (function bootstrapRouteFromUrl(){
   const route = pathToRoute(window.location.pathname);
-  if (route.id === 'home') return; // already the default state, nothing to do
+  if (route.id === 'home') { clearPrerender(); return; } // already the default state, nothing to do
   const dispatch = async () => {
+    clearPrerender();
     // SP()'s role-dashboard access check reads window.currentUser, which
     // restoreSession() only populates after an async /api/auth/me round trip.
     // Its own DOMContentLoaded listener is registered later in this file, so
@@ -402,9 +440,11 @@ document.addEventListener('click', function(e){
     } else if (route.id === 'properties') {
       setPropertyCountyFilter(route.county);
       SP('properties');
-      setTgl(route.mode || 'buy');
+      setTgl(route.mode || 'buy', route.place);
+    } else if (route.articleId) {
+      openArticleRoute(route.articleId);
     } else if (document.getElementById(route.id)) {
-      SP(route.id);
+      SP(route.id, null, route);
     }
   };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', dispatch);
@@ -414,12 +454,25 @@ document.addEventListener('click', function(e){
 // A shared listing link: open the listing over the page it belongs on. A
 // listing that's gone leaves the visitor on the home page with a short note.
 async function openListingRoute(listingId) {
+  const listingTitle = document.title;
   const opened = await openSharedListing(listingId, function(row) {
     if (row.type === 'stay') SP('stays');
     else if (row.type === 'land') SP('land');
     else { SP('properties'); setTgl(row.type === 'rent' ? 'rent' : 'buy'); }
   });
   if (!opened) window.history.replaceState({}, '', '/');
+  // The page under the listing set its own title; this address is the listing's.
+  else document.title = listingTitle;
+}
+
+// A guide's own address: the guide over the page that lists them all.
+function openArticleRoute(articleId) {
+  const title = document.title;
+  const path = window.location.pathname;
+  SP('blog');
+  window.history.replaceState({ id: 'blog' }, '', path);
+  openBlogArticle(articleId);
+  document.title = title;
 }
 
 // A shared agent link: their card over the agents page.
@@ -432,14 +485,33 @@ window.addEventListener('popstate', async function(){
   const route = pathToRoute(window.location.pathname);
   if (route.id === 'agent') { await openAgentRoute(route.agentId); return; }
   if (route.id === 'listing') { await openListingRoute(route.listingId); return; }
+  if (route.articleId) { openArticleRoute(route.articleId); return; }
   if (route.id === 'properties') {
     setPropertyCountyFilter(route.county);
     SP('properties');
-    setTgl(route.mode || 'buy');
+    setTgl(route.mode || 'buy', route.place);
   } else {
     if (route.id === 'messages' || route.id === 'my-tenancy') await restoreSession();
-    SP(route.id);
+    SP(route.id, null, route);
   }
+});
+
+// Links to public pages are real addresses, so they can be crawled, copied or
+// opened in a new tab. A plain click moves within the app instead of reloading.
+document.addEventListener('click', function(e){
+  if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+  const link = e.target.closest && e.target.closest('a[data-page-link], #page-guide a[href^="/"]');
+  if (!link) return;
+  const route = pathToRoute(link.getAttribute('href'));
+  if (!document.getElementById(route.id)) return;
+  e.preventDefault();
+  document.getElementById('nav-properties-menu')?.classList.remove('open');
+  document.getElementById('mm')?.classList.remove('op');
+  if (route.id === 'properties') {
+    setPropertyCountyFilter(route.county);
+    SP('properties');
+    setTgl(route.mode, route.place);
+  } else SP(route.id, null, route);
 });
 
 // Called from booking-payment.js/auth.js/services-marketplace.js/agent-crm.js

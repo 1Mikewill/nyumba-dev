@@ -35,7 +35,7 @@ const homeMarkup = () => stripComments(read('src/js/pages/home.js'));
 const appSrc = () => read('src/js/app.js');
 // The articles moved out of app.js into their own module, which now renders
 // the blog page and the homepage card too.
-const blogSrc = () => read('src/js/blog.js');
+const blogSrc = () => read('shared/articles.js') + read('src/js/blog.js');
 const articlesBlock = () => blogSrc().match(/var BLOG_ARTICLES = \{[\s\S]*?\n\};/)[0];
 
 describe('the fabricated Market Trends page is gone (WI-22)', () => {
@@ -122,7 +122,7 @@ describe('fabricated market-research articles are gone (WI-22)', () => {
   it('leaves no link pointing at a removed article', () => {
     // openBlogArticle() falls back to the blog page for an unknown id, so a
     // stale link fails quietly rather than loudly -- worth pinning.
-    for (const file of ['index.html', 'src/js/pages/home.js', 'src/js/app.js', 'src/js/blog.js']) {
+    for (const file of ['index.html', 'src/js/pages/home.js', 'src/js/app.js', 'src/js/blog.js', 'shared/articles.js', 'shared/site-pages.js']) {
       const src = stripComments(read(file));
       expect(src).not.toMatch(/openBlogArticle\(\s*['"]b1['"]/);
       expect(src).not.toMatch(/openBlogArticle\(\s*['"]b4['"]/);
@@ -159,7 +159,7 @@ describe('blog cards open the article they name (WI-22)', () => {
     const card = latestInsightCardHtml();
     const opens = [...card.matchAll(/openBlogArticle\('(b\d)'\)/g)].map(m => m[1]);
     expect(new Set(opens)).toEqual(new Set([FEATURED_ARTICLE_ID]));
-    const title = card.match(/blog-title-btn">([^<]+)</)[1];
+    const title = card.match(/blog-title-btn"[^<]*">([^<]+)</)[1];
     expect(title).toBe(BLOG_ARTICLES[FEATURED_ARTICLE_ID].title);
   });
 

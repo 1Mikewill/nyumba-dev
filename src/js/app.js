@@ -13,7 +13,7 @@ import './search.js'; // exposes window.doSearch/window.runGlobalSearch, the all
 // window.SP/window.setTgl/window.toggleNavPropertiesMenu/window.navGoProperties
 // itself and registers its own popstate listener + deferred bootstrap
 // dispatch; nothing here needs a named import from it.
-import './router.js';
+import { showPropertiesAddress } from './router.js';
 import { handleClaimInvite } from './tenant-invite.js';
 window.handleClaimInvite = handleClaimInvite;
 import { renderUserDashboardPage } from './pages/user-dashboard.js';
@@ -29,7 +29,7 @@ import { renderServicesPage } from './pages/services.js';
 // pageToPath/pathToRoute/ROLE_DASHBOARD_PAGES/applyListPropertyRoleGate moved
 // to router.js (WI-28) along with SP()/bootstrapRouteFromUrl()/popstate, the
 // only things here that used them.
-import { slugifyCounty, unslugifyCounty, PAGE_META, updatePageMeta, dashboardPageForRole, dashboardLabelForRole } from './routing.js';
+import { dashboardPageForRole, dashboardLabelForRole } from './routing.js';
 import { escapeHtml, safeAssetUrl, safeInteger, escapeInlineHandlerValue, cloudinarySized } from './rendering.js';
 import { REQUEST_LAYOUT, LAND_USES, STAY_CATEGORIES, STAY_DURATIONS, STAY_GUESTS, requestDetailChips } from '../../shared/request-options.js';
 import { getAIReply as buildAIReply } from './ai-assistant.js';
@@ -1086,7 +1086,9 @@ function realPropCard(row){
     +'<div class="pb">'
       +'<div class="pp">'+priceLabel+'</div>'
       +dealNoteHtml
-      +'<div class="pn">'+row.title+titleBadgeHtml+'</div>'
+      // A real link, so search engines find the listing and it can open in a
+      // new tab; a plain click opens the quick view through the card itself.
+      +'<div class="pn"><a href="/listing/'+row.id+'" onclick="if(event.metaKey||event.ctrlKey)event.stopPropagation();else event.preventDefault()">'+row.title+'</a>'+titleBadgeHtml+'</div>'
       +'<div class="plc">📍 '+loc+'</div>'
       +(specs ? '<div class="ps">'+specs+'</div>' : '')
       +facilitiesHtml
@@ -4275,9 +4277,7 @@ function setF(el){
     PROPERTY_TYPE_FILTER = PROP_FILTER_TYPES.indexOf(label)!==-1 ? label : null;
     PROPERTY_VERIFIED_FILTER = label === 'Verified ✓';
     PROPERTY_OFFPLAN_FILTER = label === 'Off-plan' && mode === 'buy';
-    var path = '/for-'+(mode==='buy'?'sale':'rent')+(PROPERTY_COUNTY_FILTER?'/'+slugifyCounty(PROPERTY_COUNTY_FILTER):'');
-    if(window.location.pathname!==path) window.history.pushState({id:'properties',mode:mode,county:PROPERTY_COUNTY_FILTER}, '', path);
-    updatePageMeta('properties', {mode:mode, county:PROPERTY_COUNTY_FILTER});
+    showPropertiesAddress(mode, PROPERTY_COUNTY_FILTER);
     loadRealProperties(mode, PROPERTY_COUNTY_FILTER, {property_type:PROPERTY_TYPE_FILTER, verified:PROPERTY_VERIFIED_FILTER, off_plan:PROPERTY_OFFPLAN_FILTER});
   }
 }
@@ -4328,9 +4328,7 @@ function applyAdv(){
   var beds = (bedsSel && bedsSel!=='Any') ? bedsSel.replace('+','') : null;
   var propType = (document.getElementById('adv-type')||{}).value || null;
   var offPlan = (document.getElementById('adv-offplan')||{}).checked || false;
-  var path = '/for-'+(mode==='buy'?'sale':'rent')+(PROPERTY_COUNTY_FILTER?'/'+slugifyCounty(PROPERTY_COUNTY_FILTER):'');
-  if(window.location.pathname!==path) window.history.pushState({id:'properties',mode:mode,county:PROPERTY_COUNTY_FILTER}, '', path);
-  updatePageMeta('properties', {mode:mode, county:PROPERTY_COUNTY_FILTER});
+  showPropertiesAddress(mode, PROPERTY_COUNTY_FILTER);
   T('Filters applied ✓');
   var w=document.getElementById('adv-wrap');
   if(w) w.style.display='none';
@@ -4356,9 +4354,7 @@ function clearAdv(){
   T('Filters cleared');
   PROPERTY_COUNTY_FILTER = null;
   var mode = document.getElementById('tg-buy').classList.contains('on') ? 'buy' : 'rent';
-  var path = '/for-'+(mode==='buy'?'sale':'rent');
-  if(window.location.pathname!==path) window.history.pushState({id:'properties',mode:mode,county:null}, '', path);
-  updatePageMeta('properties', {mode:mode, county:null});
+  showPropertiesAddress(mode, null);
   loadRealProperties(mode, null);
 }
 
