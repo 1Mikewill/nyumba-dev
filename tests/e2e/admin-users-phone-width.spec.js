@@ -24,7 +24,8 @@ test('the admin Users page never scrolls sideways on a phone, and the role butto
     await page.goto('/');
     await page.evaluate(token => localStorage.setItem('omari_token', token), login.token);
     await page.goto('/admin-dashboard');
-    await page.waitForFunction(() => typeof window.adminOpenSection === 'function');
+    // Opening a section before the dashboard has started puts it back on Overview.
+    await expect(page.locator('#admin-dashboard')).toHaveClass(/act/, { timeout: 15000 });
     await page.evaluate(() => window.adminOpenSection('users'));
     await expect(page.locator('.adu-chip').first()).toBeVisible({ timeout: 15000 });
     await expect(page.locator('.adu-row').first()).toBeVisible({ timeout: 15000 });
