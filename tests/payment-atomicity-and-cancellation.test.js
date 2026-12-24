@@ -53,7 +53,7 @@ function successCallback(checkoutId, receipt = 'REAL123') {
 }
 
 // A paid-stay setup: guest books an agent's stay listing for 5000.
-async function makePaidStaySetup({ checkIn = '2026-12-01', checkoutId = 'PEND_1' } = {}) {
+async function makePaidStaySetup({ checkIn = new Date(Date.now() + 60 * 86400000).toISOString().slice(0, 10), checkoutId = 'PEND_1' } = {}) {
   const { user: agent } = await makeAuthedUser({ role: 'agent' });
   const { user: guest, token: guestToken } = await makeAuthedUser({ role: 'buyer' });
   const [{ id: listingId }] = await db('listings').insert({

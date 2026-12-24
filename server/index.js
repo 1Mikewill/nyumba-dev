@@ -15,6 +15,7 @@ import { reportError } from './errors.js';
 import { releaseMaturedHolds } from './ledger.js';
 import { checkVideoLinks } from './videoTrust.js';
 import { chargeLandlordSubscriptions, reconcilePendingStk } from './routes/mpesa.js';
+import { expireUnpaidStays, completeFinishedStays } from './stayCancellation.js';
 import { sendAutomaticRentReminders } from './tenantMessaging.js';
 import { initSockets } from './sockets/index.js';
 import { isSensitivePath } from './security-paths.js';
@@ -348,6 +349,7 @@ async function start() {
   setInterval(() => {
     releaseMaturedHolds().catch(err => console.error('releaseMaturedHolds sweep failed:', err.message));
     chargeLandlordSubscriptions().catch(err => console.error('chargeLandlordSubscriptions sweep failed:', err.message));
+    completeFinishedStays().catch(err => console.error('completeFinishedStays sweep failed:', err.message));
     // Only for landlords who turned automatic rent reminders on; quiet
     // outside 08:00-20:00 Nairobi time (see server/tenantMessaging.js).
     sendAutomaticRentReminders().catch(err => console.error('sendAutomaticRentReminders sweep failed:', err.message));
@@ -361,7 +363,9 @@ async function start() {
   // Meta lead notifications a Graph or token problem left unfiled.
   // Payment prompts whose result never arrived or couldn't be confirmed yet.
   setInterval(() => {
-    reconcilePendingStk().catch(err => console.error('reconcilePendingStk sweep failed:', err.message));
+    // Payments first, so a stay paid at the last minute isn't released.
+    reconcilePendingStk().catch(err => console.error('reconcilePendingStk sweep failed:', err.message))
+      .then(() => expireUnpaidStays()).catch(err => console.error('expireUnpaidStays sweep failed:', err.message));
   }, 60 * 1000);
   setInterval(() => {
     retryFailedMetaEvents(db).catch(err => console.error('retryFailedMetaEvents sweep failed:', err.message));

@@ -11,7 +11,7 @@
 //
 // Covers: SP() (the page-switch orchestrator), the nav "Properties" dropdown
 // (toggleNavPropertiesMenu/navGoProperties + its outside-click listener),
-// the bootstrapRouteFromUrl() deep-link IIFE, the popstate handler, and
+// the bootstrapRouteFromUrl() deep-link IIFE, showPage()/showLayer() for Back (back-stack.js), and
 // setTgl() (the Properties page's Buy/Rent + county toggle -- not named in
 // the ticket title, but called directly by three of the four pieces above,
 // so splitting it into a separate file would just add a crossing back into
@@ -60,6 +60,7 @@ import { renderRentalManagementPage } from './pages/rental-management.js';
 import { openAgentPage } from './agent-profile.js';
 import { showPageGuide } from './page-guide.js';
 import { openBlogArticle } from './blog.js';
+import { setAddress, leavingPage, startBackStack, backStackReady, nextLayerHasAddress, viewChanged, isGoingBack, backTo } from './back-stack.js';
 import { sectionForPage, sectionPath, sectionText, slugify } from '../../shared/site-pages.js';
 
 // A dashboard's bell and its Messages item show counts as soon as it opens,
@@ -102,6 +103,8 @@ function SP(id,btn,at){
     if(!window.currentUser){ T('Sign in to view this page'); return SP('signin'); }
     if(window.currentUser.role !== requiredRole){ T("You don't have access to that page"); return SP('home'); }
   }
+  leavingPage();
+  leavePortals(id);
   document.querySelectorAll('.page').forEach(function(p){p.classList.remove('act');});
   var el=document.getElementById(id);if(el)el.classList.add('act');
   // Pause/reset any page video that isn't the one being navigated to, so a
@@ -125,7 +128,7 @@ function SP(id,btn,at){
     if(b.dataset.page === (id==='signin' ? 'my-account' : id)) b.setAttribute('aria-current','page');
     else b.removeAttribute('aria-current');
   });
-  window.scrollTo({top:0,behavior:'smooth'});
+  if(!isGoingBack()) window.scrollTo({top:0,behavior:'smooth'}); // Back returns to where the page was (back-stack.js)
   var ft=document.getElementById('ft');
   if(ft)ft.style.display=id==='home'?'block':'none';
   // Per-page render hooks — all in one place, no wrapper stacking
@@ -174,8 +177,7 @@ function SP(id,btn,at){
     var agentPortal = document.getElementById('agent-portal');
     if (agentPortal) agentPortal.classList.add('open');
     showDashboardHelp('agent');
-    document.body.classList.add('agent-mode');
-    window.lockBodyScroll();
+    enterPortal('agent-dashboard');
     // Every visit to the agent dashboard should reflect current data (a lead
     // added from another device, a commission just approved), not whatever
     // was cached the first time this session's dashboard loaded -- same fix
@@ -210,8 +212,7 @@ function SP(id,btn,at){
     var portal = document.getElementById('landlord-portal');
     if (portal) portal.classList.add('open');
     showDashboardHelp('landlord');
-    document.body.classList.add('landlord-mode');
-    window.lockBodyScroll();
+    enterPortal('landlord-dashboard');
   }
   // Now a full-screen sidebar-portal overlay, same as the landlord/agent/
   // provider/admin dashboards above -- moved onto the same shared shell for
@@ -231,8 +232,7 @@ function SP(id,btn,at){
     var hostPortal = document.getElementById('host-portal');
     if (hostPortal) hostPortal.classList.add('open');
     showDashboardHelp('host');
-    document.body.classList.add('host-mode');
-    window.lockBodyScroll();
+    enterPortal('host-dashboard');
   }
   if(id==='admin-dashboard') {
     var adRoot = document.getElementById('admin-dashboard');
@@ -243,8 +243,7 @@ function SP(id,btn,at){
     var adminPortal = document.getElementById('admin-portal');
     if (adminPortal) adminPortal.classList.add('open');
     refreshDashboardCounts();
-    document.body.classList.add('admin-mode');
-    window.lockBodyScroll();
+    enterPortal('admin-dashboard');
     startAdminLiveCounts();
     // renderAdminDashboardPage() only loads real data on its very first call
     // this session (its own dataset.rendered guard) -- every later visit
@@ -278,8 +277,7 @@ function SP(id,btn,at){
     if (providerPortal) providerPortal.classList.add('open');
     refreshDashboardCounts();
     showDashboardHelp('provider');
-    document.body.classList.add('provider-mode');
-    window.lockBodyScroll();
+    enterPortal('provider-dashboard');
     // renderProviderDashboardPage() only loads real data on its very first
     // call this session -- every later visit needs an explicit reload, same
     // fix shape as the Landlord Portal/Agent CRM/Admin force-reloads above.
@@ -353,7 +351,7 @@ function SP(id,btn,at){
   if(id!=='properties'){
     var key = sectionForPage(id);
     var path = key && at.slug ? sectionPath(key, at.slug) : pageToPath(id);
-    if(window.location.pathname!==path) window.history.pushState({id:id}, '', path);
+    setAddress(path);
     updatePageMeta(key || id, at);
     showPageGuide(key, at);
   }
@@ -373,7 +371,7 @@ export function showPropertiesAddress(m, county, place){
   setHeading('prop-title', key, at);
   document.getElementById('prop-sub').textContent = m==='buy' ? 'Homes and commercial property' : 'Monthly and long-term rentals';
   var path = sectionPath(key, at.slug);
-  if(window.location.pathname!==path) window.history.pushState({id:'properties',mode:m,county:county || null}, '', path);
+  setAddress(path);
   updatePageMeta(key, at);
   showPageGuide(key, at);
 }
@@ -419,9 +417,10 @@ function clearPrerender(){
 
 (function bootstrapRouteFromUrl(){
   const route = pathToRoute(window.location.pathname);
-  if (route.id === 'home') { clearPrerender(); return; } // already the default state, nothing to do
+  if (route.id === 'home') clearPrerender();
   const dispatch = async () => {
     clearPrerender();
+    if (route.id === 'home') return; // already the default state, nothing to do
     // SP()'s role-dashboard access check reads window.currentUser, which
     // restoreSession() only populates after an async /api/auth/me round trip.
     // Its own DOMContentLoaded listener is registered later in this file, so
@@ -447,22 +446,26 @@ function clearPrerender(){
       SP(route.id, null, route);
     }
   };
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', dispatch);
-  else setTimeout(dispatch, 0); // defer -- module scripts run before later const/let declarations in this same file are initialized
+  const boot = () => dispatch().catch(err => console.error('Failed to open the linked page:', err)).then(backStackReady);
+  startBackStack({ showPage, showLayer });
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+  else setTimeout(boot, 0); // defer -- module scripts run before later const/let declarations in this same file are initialized
 })();
 
 // A shared listing link: open the listing over the page it belongs on. A
 // listing that's gone leaves the visitor on the home page with a short note.
 async function openListingRoute(listingId) {
   const listingTitle = document.title;
+  const path = window.location.pathname;
   const opened = await openSharedListing(listingId, function(row) {
     if (row.type === 'stay') SP('stays');
     else if (row.type === 'land') SP('land');
     else { SP('properties'); setTgl(row.type === 'rent' ? 'rent' : 'buy'); }
   });
-  if (!opened) window.history.replaceState({}, '', '/');
-  // The page under the listing set its own title; this address is the listing's.
-  else document.title = listingTitle;
+  // The page under the listing set its own title and address; the listing gets
+  // its own back while it is open.
+  if (!opened) setAddress('/');
+  else { document.title = listingTitle; nextLayerHasAddress(path); }
 }
 
 // A guide's own address: the guide over the page that lists them all.
@@ -470,31 +473,63 @@ function openArticleRoute(articleId) {
   const title = document.title;
   const path = window.location.pathname;
   SP('blog');
-  window.history.replaceState({ id: 'blog' }, '', path);
+  nextLayerHasAddress(path);
   openBlogArticle(articleId);
   document.title = title;
 }
 
 // A shared agent link: their card over the agents page.
 async function openAgentRoute(agentId) {
+  const path = window.location.pathname;
   SP('agents');
-  await openAgentPage(agentId);
+  if (await openAgentPage(agentId)) nextLayerHasAddress(path);
 }
 
-window.addEventListener('popstate', async function(){
-  const route = pathToRoute(window.location.pathname);
-  if (route.id === 'agent') { await openAgentRoute(route.agentId); return; }
-  if (route.id === 'listing') { await openListingRoute(route.listingId); return; }
-  if (route.articleId) { openArticleRoute(route.articleId); return; }
+// Back and forward (back-stack.js): show the page an address belongs to...
+async function showPage(path) {
+  const route = pathToRoute(path);
   if (route.id === 'properties') {
     setPropertyCountyFilter(route.county);
     SP('properties');
     setTgl(route.mode || 'buy', route.place);
-  } else {
-    if (route.id === 'messages' || route.id === 'my-tenancy') await restoreSession();
-    SP(route.id, null, route);
+    return;
   }
-});
+  if (['messages', 'my-tenancy', 'my-account'].includes(route.id) || ROLE_DASHBOARD_PAGES[route.id]) await restoreSession();
+  if (document.getElementById(route.id)) SP(route.id, null, route);
+}
+
+// ...and the pop-up on top of it, when that has an address of its own.
+async function showLayer(path) {
+  const route = pathToRoute(path);
+  if (route.id === 'listing') await openSharedListing(route.listingId);
+  else if (route.id === 'agent') await openAgentPage(route.agentId);
+  else if (route.articleId) openBlogArticle(route.articleId);
+}
+
+// A dashboard is a full-screen layer over the site that locks the page behind
+// it. Whichever way someone leaves it, including Back, it has to come off.
+const PORTAL_MODES = {
+  'agent-dashboard': ['agent-portal', 'agent-mode'], 'landlord-dashboard': ['landlord-portal', 'landlord-mode'],
+  'host-dashboard': ['host-portal', 'host-mode'], 'admin-dashboard': ['admin-portal', 'admin-mode'],
+  'provider-dashboard': ['provider-portal', 'provider-mode'],
+};
+function leavePortals(nextPage) {
+  Object.keys(PORTAL_MODES).forEach(function(page) {
+    if (page === nextPage) return;
+    document.getElementById(PORTAL_MODES[page][0])?.classList.remove('open');
+    if (!document.body.classList.contains(PORTAL_MODES[page][1])) return;
+    document.body.classList.remove(PORTAL_MODES[page][1]);
+    if (typeof window.closePortalSidebar === 'function') window.closePortalSidebar();
+    window.unlockBodyScroll();
+  });
+}
+// Locks once per visit, however often the dashboard is opened again.
+function enterPortal(page) {
+  const mode = PORTAL_MODES[page][1];
+  if (document.body.classList.contains(mode)) return;
+  document.body.classList.add(mode);
+  window.lockBodyScroll();
+}
 
 // Links to public pages are real addresses, so they can be crawled, copied or
 // opened in a new tab. A plain click moves within the app instead of reloading.
@@ -519,6 +554,8 @@ document.addEventListener('click', function(e){
 // handlers directly -- same reasoning as every other leaf module's exposure
 // block in app.js.
 window.SP = SP;
+window.viewChanged = viewChanged;
+window.backTo = backTo;
 window.setTgl = setTgl;
 window.toggleNavPropertiesMenu = toggleNavPropertiesMenu;
 window.navGoProperties = navGoProperties;

@@ -17,6 +17,9 @@ export const HOLD_POLICY = {
   // the guest's own money, credited straight to them -- there is nothing to
   // wait for. See applyPaymentSuccess in server/routes/mpesa.js.
   booking_overpayment: 'immediate',
+  // What the host and OMARI keep when a guest cancels a paid stay late
+  // (server/stayCancellation.js). The cancellation is final, so no wait.
+  cancellation_fee:    'immediate',
   service_payment:     'job_completed',
   rent_payment:        'net_t_plus_1',
   landlord_subscription:'immediate',
@@ -45,6 +48,9 @@ export const HOLD_POLICY = {
   // POST /api/payouts -- by the time this posts, an admin has already
   // decided the money is owed, there is no further event to wait on.
   service_deposit_refund: 'immediate',
+  // A commitment deposit credited to the provider: the job was completed, or
+  // the client cancelled late or didn't turn up (server/serviceDeposits.js).
+  service_deposit_payout: 'immediate',
 };
 
 function reference(prefix) {

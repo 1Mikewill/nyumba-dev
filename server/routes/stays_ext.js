@@ -3,7 +3,7 @@ import { db } from '../db.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import {
   STAY_GUEST_SERVICE_FEE_RATE, AIRBNB_BENCHMARK_RATE,
-  commissionRateByBooking, totalCommission, bookingHostGross, bookingCommission,
+  commissionRateByBooking, totalCommission, bookingHostGross, countsAsHostIncome, bookingCommission,
 } from '../commissionRates.js';
 import {
   STAY_DEPOSIT_PERCENT_OPTIONS, MIN_STAY_DEPOSIT_PERCENT, bookingFeeSharePercent, isStayDepositPercent,
@@ -23,6 +23,7 @@ import { upsertStayListingMeta } from '../stayListingMeta.js';
 import { STAY_DESTINATIONS, whereInDestination } from '../stayDestinations.js';
 import { stayTierOrderSql } from '../../shared/stay-tiers.js';
 
+import { cancelBooking, notifyCancellation } from '../stayCancellation.js';
 const router = Router();
 
 // ── STAYS LISTINGS (EXTENDED) ──────────────────────────────────────────────
@@ -267,13 +268,13 @@ router.get('/kra-report', requireAuth, async (req, res) => {
     // declare. Scoping a tax report to currently-live listings would quietly
     // under-report it.
     const listingIds = await db('listings').where({ agent_id: req.user.id }).pluck('id');
-    const bookings = listingIds.length
+    const bookings = (listingIds.length
       ? await db('bookings')
         .whereIn('listing_id', listingIds)
         .where({ type: 'stay', payment_status: 'paid' })
         .whereBetween('check_in', [start, end])
         .orderBy('check_in', 'asc')
-      : [];
+      : []).filter(countsAsHostIncome);
 
     // Derived from what the ledger actually charged each booking, not a
     // hardcoded "avg 9%" that never matched the real 3% split. This figure
@@ -348,7 +349,7 @@ router.get('/host-dashboard', requireAuth, async (req, res) => {
       return res.json({ listings: [], stats: { gross_month: 0, gross_ytd: 0, bookings_month: 0, occupancy_pct: 0 } });
     }
 
-    const [monthBookings, ytdBookings] = await Promise.all([
+    const [monthBookings, ytdBookings] = (await Promise.all([
       db('bookings')
         .whereIn('listing_id', listingIds)
         .where('payment_status', 'paid')
@@ -357,7 +358,7 @@ router.get('/host-dashboard', requireAuth, async (req, res) => {
         .whereIn('listing_id', listingIds)
         .where('payment_status', 'paid')
         .where('check_in', '>=', yearStart.toISOString().split('T')[0]),
-    ]);
+    ])).map(rows => rows.filter(countsAsHostIncome));
 
     const gross_month = monthBookings.reduce((s, b) => s + bookingHostGross(b), 0);
     const gross_ytd   = ytdBookings.reduce((s, b) => s + bookingHostGross(b), 0);
@@ -372,7 +373,8 @@ router.get('/host-dashboard', requireAuth, async (req, res) => {
     const net_ytd   = gross_ytd - totalCommission(ytdBookings, ytdRates);
 
     // Nights booked this month / total nights available
-    const nights_booked = monthBookings.reduce((s, b) => {
+    const kept = monthBookings.filter(b => b.status !== 'cancelled');
+    const nights_booked = kept.reduce((s, b) => {
       if (!b.check_in || !b.check_out) return s;
       const diff = (new Date(b.check_out) - new Date(b.check_in)) / (1000 * 60 * 60 * 24);
       return s + Math.abs(diff);
@@ -389,7 +391,7 @@ router.get('/host-dashboard', requireAuth, async (req, res) => {
         gross_ytd:   Math.round(gross_ytd),
         net_month:   Math.round(net_month),
         net_ytd:     Math.round(net_ytd),
-        bookings_month: monthBookings.length,
+        bookings_month: kept.length,
         nights_booked:  Math.round(nights_booked),
         occupancy_pct,
       },
@@ -417,6 +419,7 @@ router.get('/host-dashboard/bookings', requireAuth, async (req, res) => {
           'b.subtotal_amount', 'b.service_fee_amount', 'b.commission_amount', 'b.deposit_percent',
           'b.upfront_amount', 'b.balance_amount', 'b.balance_status', 'b.balance_paid_at',
           'b.discount_amount', 'b.deal_summary',
+          'b.cancelled_by', 'b.cancel_reason', 'b.refund_amount', 'b.cancellation_host_amount',
           'l.title as listing_title', 'u.name as guest_name', 'u.phone as guest_phone')
       : [];
     res.json(bookings);
@@ -572,6 +575,31 @@ router.patch('/host-dashboard/bookings/:id/balance-received', requireAuth, async
     res.json({ id: bookingId, balance_status: 'paid_to_host' });
   } catch (err) {
     if (!err.status) reportError(err, { route: 'PATCH /api/stays/ext/host-dashboard/bookings/:id/balance-received', userId: req.user.id });
+    res.status(err.status || 500).json({ error: err.message });
+  }
+});
+
+// PATCH /api/stays/ext/host-dashboard/bookings/:id/cancel {reason} — the host
+// can't take the guest. The guest gets back everything they paid, OMARI's fee
+// included. Open until the check-in date; after that only OMARI can cancel.
+router.patch('/host-dashboard/bookings/:id/cancel', requireAuth, async (req, res) => {
+  try {
+    const bookingId = Number(req.params.id);
+    if (!Number.isInteger(bookingId) || bookingId <= 0) return res.status(400).json({ error: 'Invalid booking id' });
+    const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim().slice(0, 300) : '';
+    if (reason.length < 5) return res.status(400).json({ error: 'Tell the guest why you are cancelling' });
+    let result, send;
+    await db.transaction(async trx => {
+      const row = await trx('bookings as b').join('listings as l', 'b.listing_id', 'l.id')
+        .where('b.id', bookingId).forUpdate('b').first('b.*', 'l.agent_id as host_id');
+      if (!row || row.host_id !== req.user.id || row.type !== 'stay') throw Object.assign(new Error('Booking not found'), { status: 404 });
+      result = await cancelBooking(trx, row, { by: 'host', actorId: req.user.id, reason });
+      if (!result.already) send = await notifyCancellation(trx, row, { by: 'host', reason, ...result });
+    });
+    await send?.();
+    res.json({ message: 'Booking cancelled', refund_amount: result.refund });
+  } catch (err) {
+    if (!err.status) reportError(err, { route: 'PATCH /api/stays/ext/host-dashboard/bookings/:id/cancel', userId: req.user.id });
     res.status(err.status || 500).json({ error: err.message });
   }
 });

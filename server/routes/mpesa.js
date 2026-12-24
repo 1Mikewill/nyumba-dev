@@ -10,6 +10,8 @@ import { requireAuth } from '../middleware/auth.js';
 import { planForUser, periodFrom } from '../billing.js';
 import { paymentProvider, kcbConfigured, kcbStkPush, parseKcbCallback, kcbCallbackAllowed } from '../kcbBuni.js';
 import { confirmResult, queryStk } from '../mpesaVerify.js';
+import { reviveExpiredStay } from '../stayCancellation.js';
+import { isCommitmentDeposit } from '../serviceDeposits.js';
 
 const router = Router();
 
@@ -303,6 +305,25 @@ async function userOwnsSource(user, sourceTable, sourceId) {
   return false;
 }
 
+// Money that arrived for something no longer owed. It is credited to the
+// payer's own balance (withdrawable, and visible to admins), keyed on the
+// M-Pesa transaction so each stray payment is recorded once.
+async function creditStrayPayment(trx, existing, { userId, link, what, why }) {
+  const amount = Number(existing.amount);
+  await postLedgerTransaction(trx, {
+    type: 'booking_overpayment', sourceTable: 'mpesa_transactions', sourceId: existing.id, amount,
+    notes: `Payment for ${what} arrived after it was ${why}`,
+    entries: [
+      { ownerType: 'mpesa_suspense', ownerId: null, direction: 'debit', amount },
+      { ownerType: 'user', ownerId: userId, direction: 'credit', amount },
+    ],
+  });
+  return notifyUser(trx, {
+    userId, type: 'payment_held', link,
+    text: `We received KES ${amount.toLocaleString()} for ${what}, but it was ${why}. It's being held for you; contact OMARI support to get it back.`,
+  });
+}
+
 // Shared by /callback and /query -- only one of those two paths ever actually
 // runs for a given payment depending on environment (see /query's own
 // comment below), but both need to do the same thing on success: mark the
@@ -328,6 +349,17 @@ async function applyPaymentSuccess(trx, existing, receipt) {
   if (!sourceTable || !sourceId) return;
 
   if (sourceTable === 'bookings') {
+    const current = await trx('bookings').where({ id: sourceId }).forUpdate().first();
+    if (!current) return;
+    // Money for a booking that no longer wants it: already paid by another
+    // prompt, cancelled while this prompt was open, or released as unpaid and
+    // its dates since taken. It is the payer's own money.
+    if (current.payment_status === 'paid' || (current.status === 'cancelled' && !await reviveExpiredStay(trx, current))) {
+      return creditStrayPayment(trx, existing, {
+        userId: current.user_id, link: 'bookings', what: `booking ${current.reference}`,
+        why: current.status === 'cancelled' ? 'cancelled' : 'already paid',
+      });
+    }
     const [booking] = await trx('bookings').where({ id: sourceId })
       .update({ payment_status: 'paid', status: 'confirmed', mpesa_ref: receipt || null })
       .returning(['user_id', 'reference']);
@@ -378,6 +410,23 @@ async function applyPaymentSuccess(trx, existing, receipt) {
       text: `We received KES ${amount.toLocaleString()} for booking ${booking.reference}, but nothing was owed on it. It's being held for you; contact OMARI support to get it back.`,
     });
   } else if (sourceTable === 'service_bookings') {
+    const job = await trx('service_bookings').where({ id: sourceId }).forUpdate().first();
+    if (isCommitmentDeposit(job)) {
+      if (job.status !== 'deposit_due' || job.payment_status === 'paid') {
+        return creditStrayPayment(trx, existing, {
+          userId: job.customer_id, link: 'services', what: `service request ${job.reference}`,
+          why: job.payment_status === 'paid' ? 'already paid' : 'cancelled',
+        });
+      }
+      await trx('service_bookings').where({ id: sourceId })
+        .update({ payment_status: 'paid', status: 'accepted', mpesa_ref: receipt || null, updated_at: new Date() });
+      await postServicePaymentLedger(trx, sourceId, existing.amount);
+      const provider = await trx('service_providers').where({ id: job.provider_id }).first('user_id');
+      return notifyUser(trx, {
+        userId: provider?.user_id, type: 'service_range_accepted', link: 'provider-dashboard',
+        text: `The client accepted your range for the ${job.service_category} job and paid the KES ${Number(existing.amount).toLocaleString()} commitment deposit. Open the job for directions, see it, then enter the price you agree on.`,
+      });
+    }
     await trx('service_bookings').where({ id: sourceId })
       .update({ payment_status: 'paid', mpesa_ref: receipt || null, updated_at: new Date() });
     await postServicePaymentLedger(trx, sourceId, existing.amount);
@@ -411,7 +460,10 @@ async function applyPaymentSuccess(trx, existing, receipt) {
     // The period is worked out now, from what's covered at this moment, so a
     // payment made during the free period or a trial starts after it ends and
     // two payments always buy two periods.
-    const state = await planForUser(trx, { id: user.id, role: payment.plan === 'landlord' ? 'landlord' : 'agent' });
+    // The payment's own plan decides the trial it follows on from, whatever
+    // role the account has since moved to.
+    const role = { landlord: 'landlord', provider: 'provider' }[payment.plan] || 'agent';
+    const state = await planForUser(trx, { id: user.id, role });
     const period = periodFrom(state, payment.billing_interval);
     await trx('subscriptions').where({ user_id: payment.user_id }).update({
       plan: payment.plan, paid_through: period.end, billing_interval: payment.billing_interval, updated_at: new Date(),
@@ -428,7 +480,7 @@ async function applyPaymentSuccess(trx, existing, receipt) {
         { ownerType: 'platform', ownerId: null, direction: 'credit', amount },
       ],
     });
-    const name = payment.plan === 'landlord' ? 'Your landlord plan' : 'Agent Pro';
+    const name = { landlord: 'Your landlord plan', provider: 'Your provider plan' }[payment.plan] || 'Agent Pro';
     return notifyUser(trx, {
       userId: payment.user_id, type: 'plan_payment', link: 'my-dashboard',
       text: `Payment received — ${name} is paid up to ${period.end}.`,
@@ -516,7 +568,11 @@ router.post('/stk', requireAuth, async (req, res) => {
     // Since 2026-12-19 clients pay service providers directly; OMARI takes no
     // payment for a service job (shared/service-pricing.js). Callbacks for
     // payments started before then are still handled below.
-    if (source_table === 'service_bookings') {
+    // The one exception is a commitment deposit (server/serviceDeposits.js),
+    // checked on the record below.
+    const deposit = source_table === 'service_bookings'
+      ? isCommitmentDeposit(await db('service_bookings').where({ id: source_id }).first()) : false;
+    if (source_table === 'service_bookings' && !deposit) {
       return res.status(410).json({ error: 'Pay the provider directly. OMARI no longer takes payments for service jobs.', code: 'pay_provider_directly' });
     }
     const src = AMOUNT_SOURCES[source_table];
@@ -537,7 +593,7 @@ router.post('/stk', requireAuth, async (req, res) => {
       authorized = row.user_id === req.user.id;
     } else if (!authorized && source_table === 'service_bookings') {
       authorized = row.customer_id === req.user.id;
-      if (!authorized && row.provider_id) {
+      if (!authorized && row.provider_id && !deposit) {
         const provider = await db('service_providers').where({ id: row.provider_id }).first();
         authorized = provider?.user_id === req.user.id;
       }
@@ -586,6 +642,7 @@ router.post('/stk', requireAuth, async (req, res) => {
       return res.status(409).json({ error: 'Pay the deposit first' });
     }
     if (src.isPaid(row)) return res.status(409).json({ error: 'Already paid' });
+    if (deposit && row.status !== 'deposit_due') return res.status(409).json({ error: `No deposit is due on a ${row.status} request` });
     const rowAmount = typeof src.amountCol === 'function' ? src.amountCol(row) : row[src.amountCol];
     if (!rowAmount) return res.status(400).json({ error: 'Nothing due on this record' });
     // The stored record's amount is the only trustworthy figure -- never
@@ -863,9 +920,12 @@ router.post('/query', requireAuth, async (req, res) => {
         if (resolved) {
           sendPush = await applyPaymentSuccess(trx, txn, null);
         } else if (sourceTable === 'bookings') {
-          await trx('bookings').where({ id: sourceId }).update({ payment_status: 'unpaid', status: 'pending' });
+          // Never undo a booking another prompt already paid, or one since
+          // cancelled or released.
+          await trx('bookings').where({ id: sourceId }).whereNot({ payment_status: 'paid' }).whereNot({ status: 'cancelled' })
+            .update({ payment_status: 'unpaid', status: 'pending' });
         } else if (sourceTable === 'service_bookings') {
-          await trx('service_bookings').where({ id: sourceId }).update({ payment_status: 'unpaid' });
+          await trx('service_bookings').where({ id: sourceId }).whereNot({ payment_status: 'paid' }).update({ payment_status: 'unpaid' });
         } else if (sourceTable === 'rent_payments') {
           await trx('rent_payments').where({ id: sourceId }).update({ status: 'pending' });
         } else if (sourceTable === 'landlord_subscription_charges') {

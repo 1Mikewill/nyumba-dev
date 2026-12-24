@@ -24,6 +24,8 @@ import {
 import { planForUser } from '../billing.js';
 import { notifyUser } from '../notify.js';
 import { maintenanceForBooking, onRepairBooked, onBookingCompleted, onBookingCancelled } from '../maintenanceBookings.js';
+import { isCommitmentDeposit, serviceDepositsEnabled, settleCommitmentDeposit } from '../serviceDeposits.js';
+import { clientCancelRefundsDeposit, depositFreeCancelUntil } from '../../shared/service-deposit.js';
 
 const router = Router();
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -845,7 +847,7 @@ router.patch('/bookings/:id/status', requireAuth, async (req, res) => {
       return res.status(400).json({ error: 'final_amount must be a non-negative number' });
     }
 
-    let bookingId;
+    let bookingId, settled;
     await db.transaction(async trx => {
       // Lock the record for the entire authorization + transition decision so
       // concurrent requests cannot both complete a job and double-count it.
@@ -892,7 +894,8 @@ router.patch('/bookings/:id/status', requireAuth, async (req, res) => {
 
       const allowedTransitions = {
         pending: ['confirmed', 'cancelled'],
-        range_sent: ['cancelled'], // -> accepted only via /accept-range
+        range_sent: ['cancelled'], // -> accepted (or deposit_due) only via /accept-range
+        deposit_due: ['cancelled'], // -> accepted only when the deposit is paid (routes/mpesa.js)
         accepted: ['cancelled'],   // -> confirmed only via /agree, once both prices match
         quoted: ['cancelled'], // quoted -> confirmed only via /approve-quote
         confirmed: ['in_progress', 'cancelled'],
@@ -908,7 +911,7 @@ router.patch('/bookings/:id/status', requireAuth, async (req, res) => {
 
       // Customers may withdraw a not-yet-started request. Providers drive
       // fulfilment and may also decline/cancel; admins retain operational access.
-      const customerAction = status === 'cancelled' && ['pending', 'range_sent', 'accepted', 'quoted', 'confirmed'].includes(booking.status);
+      const customerAction = status === 'cancelled' && ['pending', 'range_sent', 'deposit_due', 'accepted', 'quoted', 'confirmed'].includes(booking.status);
       if (!isAdmin && !(isProvider || (isCustomer && customerAction))) {
         const err = new Error('Not authorized for this status transition');
         err.status = 403;
@@ -953,9 +956,24 @@ router.patch('/bookings/:id/status', requireAuth, async (req, res) => {
         await releaseEntriesForSource(trx, 'service_bookings', booking.id, 'service_payment');
         await onBookingCompleted(trx, { ...booking, ...update });
       }
-      if (status === 'cancelled') await onBookingCancelled(trx, booking);
+      if (status === 'cancelled') {
+        await onBookingCancelled(trx, booking);
+        // Whoever cancels decides where a paid commitment deposit goes
+        // (shared/service-deposit.js). An admin's cancellation refunds it.
+        const byClient = isCustomer && !isProvider && !isAdmin;
+        if (byClient && isCommitmentDeposit(booking) && booking.payment_status === 'paid'
+          && await trx('service_booking_disputes').where({ booking_id: booking.id, kind: 'provider_no_show', status: 'pending' }).first('id')) {
+          throw httpError(409, 'OMARI is reviewing your report that the provider didn\u2019t come. Your deposit is safe until that is decided.');
+        }
+        const late = byClient && !clientCancelRefundsDeposit(booking.scheduled_at);
+        settled = await settleCommitmentDeposit(trx, booking, {
+          toProvider: late ? booking.deposit_amount : 0, actorId: req.user.id,
+          why: late ? 'the client cancelled less than 24 hours before the visit' : `the ${byClient ? 'client' : isProvider ? 'provider' : 'OMARI team'} cancelled`,
+        });
+      }
       bookingId = booking.id;
     });
+    await settled?.();
     io?.to(`booking:${bookingId}`).emit('booking:status', { bookingId, status });
     res.json({ message: 'Status updated' });
   } catch (err) { reportError(err, { route: 'PATCH /api/services/market/bookings/:id/status', userId: req.user.id }); res.status(err.status || 500).json({ error: err.message }); }
@@ -979,7 +997,7 @@ router.patch('/bookings/:id/quote', requireAuth, async (req, res) => {
     if (!booking) return res.status(404).json({ error: 'Booking not found' });
     if (booking.service_item_id) return res.status(400).json({ error: 'This booking already has a fixed price -- no quote needed' });
     // Only requests made under the old deposit flow still use this route.
-    if (!(Number(booking.deposit_amount) > 0)) {
+    if (!(Number(booking.deposit_amount) > 0) || isCommitmentDeposit(booking)) {
       return res.status(409).json({ error: 'Send a cost range instead -- see PATCH /bookings/:id/range' });
     }
 
@@ -1066,6 +1084,9 @@ async function applyBookingConfirmation(trx, booking, { asProvider = false, asCu
 
   if (bothConfirmed) {
     if (booking.provider_id) await trx('service_providers').where({ id: booking.provider_id }).increment('jobs_completed', 1);
+    // A commitment deposit is part of the price, so it goes to the provider
+    // (never more than the price). The client pays them the rest directly.
+    await settleCommitmentDeposit(trx, booking, { toProvider: booking.final_amount ?? booking.deposit_amount, why: 'the job is done' });
     await releaseEntriesForSource(trx, 'service_bookings', booking.id, 'service_deposit');
     await releaseEntriesForSource(trx, 'service_bookings', booking.id, 'service_commission_trueup');
     await onBookingCompleted(trx, booking);
@@ -1080,10 +1101,13 @@ async function applyBookingConfirmation(trx, booking, { asProvider = false, asCu
 // ── Open requests: cost range, then a price both sides enter ──────────────
 // Owner's decision 2026-12-19 (shared/service-pricing.js). No deposit, no
 // visit fee, and no money through OMARI: the client pays the provider
-// directly. The flow:
+// directly. The exception, when SERVICE_DEPOSITS_ENABLED=true, is a small
+// commitment deposit the client pays to book the visit
+// (server/serviceDeposits.js). The flow:
 //   pending     -> the provider sends a range (PATCH /range)        -> range_sent
 //   range_sent  -> the client accepts it (PATCH /accept-range)      -> accepted
 //                  (the provider now visits; the job card has directions)
+//                  or, with deposits on, -> deposit_due until it is paid
 //   accepted    -> each side enters the agreed amount (PATCH /agree);
 //                  when the two match                              -> confirmed
 //   then in_progress and both sides confirming done, as before.
@@ -1137,6 +1161,16 @@ router.patch('/bookings/:id/accept-range', requireAuth, async (req, res) => {
       const { booking, provider } = await loadOpenBooking(trx, req.params.id);
       if (booking.customer_id !== req.user.id) throw httpError(403, 'Only the client who made this request can accept the range');
       if (booking.status !== 'range_sent') throw httpError(409, `Cannot accept a range on a ${booking.status} request`);
+      // With commitment deposits on, the visit is only agreed once the deposit
+      // is paid (applyPaymentSuccess in routes/mpesa.js tells the provider).
+      if (serviceDepositsEnabled()) {
+        const deposit = serviceDepositFor(SERVICE_CATEGORIES.find(c => c.id === booking.service_category));
+        await trx('service_bookings').where({ id: booking.id }).update({
+          status: 'deposit_due', deposit_amount: deposit, deposit_terms: 'commitment', updated_at: new Date(),
+        });
+        out = { bookingId: booking.id, deposit, freeUntil: depositFreeCancelUntil(booking.scheduled_at) };
+        return;
+      }
       await trx('service_bookings').where({ id: booking.id }).update({ status: 'accepted', updated_at: new Date() });
       const send = provider?.user_id ? await notifyUser(trx, {
         userId: provider.user_id, type: 'service_range_accepted', link: 'provider-dashboard',
@@ -1144,6 +1178,13 @@ router.patch('/bookings/:id/accept-range', requireAuth, async (req, res) => {
       }) : null;
       out = { bookingId: booking.id, send };
     });
+    if (out.deposit) {
+      io?.to(`booking:${out.bookingId}`).emit('booking:status', { bookingId: out.bookingId, status: 'deposit_due' });
+      return res.json({
+        message: 'Range accepted. Pay the deposit to book the visit.', status: 'deposit_due',
+        deposit_amount: out.deposit, deposit_refundable_until: out.freeUntil,
+      });
+    }
     await out.send?.();
     io?.to(`booking:${out.bookingId}`).emit('booking:status', { bookingId: out.bookingId, status: 'accepted' });
     res.json({ message: 'Range accepted', status: 'accepted' });
@@ -1275,8 +1316,8 @@ router.post('/bookings/:id/disputes', requireAuth, (req, res, next) => {
 }, async (req, res) => {
   try {
     const { kind, reason } = req.body;
-    if (!['deposit_refund', 'completion_dispute'].includes(kind)) {
-      return res.status(400).json({ error: "kind must be 'deposit_refund' or 'completion_dispute'" });
+    if (!['deposit_refund', 'completion_dispute', 'provider_no_show', 'client_no_show'].includes(kind)) {
+      return res.status(400).json({ error: "kind must be 'deposit_refund', 'completion_dispute', 'provider_no_show' or 'client_no_show'" });
     }
     const booking = await db('service_bookings').where({ id: req.params.id }).first();
     if (!booking) return res.status(404).json({ error: 'Booking not found' });
@@ -1284,7 +1325,20 @@ router.post('/bookings/:id/disputes', requireAuth, (req, res, next) => {
     const isCustomer = booking.customer_id === req.user.id;
     const isProvider = provider?.user_id === req.user.id;
 
-    if (kind === 'deposit_refund') {
+    if (kind === 'provider_no_show' || kind === 'client_no_show') {
+      if (kind === 'provider_no_show' ? !isCustomer : !isProvider) {
+        return res.status(403).json({ error: `Only the ${kind === 'provider_no_show' ? 'client' : 'provider'} on this job can report that` });
+      }
+      if (!isCommitmentDeposit(booking) || booking.payment_status !== 'paid' || booking.deposit_outcome) {
+        return res.status(409).json({ error: 'No commitment deposit is being held on this job' });
+      }
+      if (!['accepted', 'confirmed'].includes(booking.status)) return res.status(409).json({ error: `Cannot report a missed visit on a ${booking.status} job` });
+      if (booking.scheduled_at && new Date(booking.scheduled_at) > new Date()) return res.status(409).json({ error: 'The visit time hasn\u2019t passed yet' });
+      if (await db('service_booking_disputes').where({ booking_id: booking.id, kind, status: 'pending' }).first('id')) {
+        return res.status(409).json({ error: 'You already reported this. OMARI is reviewing it.' });
+      }
+    } else if (kind === 'deposit_refund') {
+      if (isCommitmentDeposit(booking)) return res.status(409).json({ error: 'Cancel the job, or report that the provider didn\u2019t come' });
       if (!isCustomer) return res.status(403).json({ error: 'Only the customer who made this request can ask for the deposit back' });
       if (['completed', 'cancelled'].includes(booking.status)) return res.status(409).json({ error: `Cannot request a refund on a ${booking.status} booking` });
     } else {
@@ -1360,7 +1414,11 @@ router.post('/bookings/:id/review-reply', requireAuth, async (req, res) => {
 
 // GET /api/services/market/categories — static list with price ranges
 router.get('/categories', async (_req, res) => {
-  res.json(SERVICE_CATEGORIES.map(c => ({ ...c, deposit_amount: serviceDepositFor(c) })));
+  res.json(SERVICE_CATEGORIES.map(c => ({
+    ...c, deposit_amount: serviceDepositFor(c),
+    // What a client pays today to book a visit, or null while deposits are off.
+    commitment_deposit: serviceDepositsEnabled() ? serviceDepositFor(c) : null,
+  })));
 });
 
 // GET /api/services/market/stats — marketplace stats

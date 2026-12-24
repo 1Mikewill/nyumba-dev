@@ -47,7 +47,7 @@ import {
   OBuy, startBuyBooking, ORent, startRentBooking, submitPropertyEnquiry,
   OS_stay, calcBookStay, startStayBooking,
   startStkPayment as bpStartStkPayment, retryStkQuery, resumeStkPayment, resumeBalancePayment,
-  openCancelModal, renderBookings, confirmCancelBooking, setBookingKindFilter,
+  openCancelModal, renderBookings, confirmCancelBooking, requestStayRefund, setBookingKindFilter,
   getActiveBooking, setActiveBooking,
 } from './booking-payment.js';
 
@@ -69,6 +69,7 @@ window.resumeBalancePayment = resumeBalancePayment;
 window.openCancelModal = openCancelModal;
 window.renderBookings = renderBookings;
 window.confirmCancelBooking = confirmCancelBooking;
+window.requestStayRefund = requestStayRefund;
 window.setBookingKindFilter = setBookingKindFilter;
 
 // Real-listings grid loading, quick-view modal, and photo gallery (WI-20
@@ -328,7 +329,7 @@ import {
   submitServiceRequest as _submitServiceRequest, payForServiceRequest, openJoinAsProvider,
   openEmergencyBooking as _openEmergencyBooking, assignProviderForProblem,
   svcBookingStatusBadge, loadMyServiceBookings, renderMyServiceBookings, serviceBookingCardHtml, paySvcBooking,
-  paySvcDeposit, approveSvcQuote, markSvcDone, requestSvcRefund, acceptSvcRange, agreeSvcPrice, openProviderReviews,
+  paySvcDeposit, reportSvcNoShow, approveSvcQuote, markSvcDone, requestSvcRefund, acceptSvcRange, agreeSvcPrice, openProviderReviews,
   cancelSvcBooking, reviewSvcBooking, initTrackMap, updateProviderMarker, getLiveSocket,
   openTracking, closeTracking, trackStatusLabel, applyTrackStatus, getTrackMapState,
   startProviderLocationSharing, stopProviderLocationSharing, contactProvider,
@@ -379,6 +380,7 @@ window.assignProviderForProblem = assignProviderForProblem;
 window.paySvcBooking = paySvcBooking;
 window.serviceBookingCardHtml = serviceBookingCardHtml;
 window.paySvcDeposit = paySvcDeposit;
+window.reportSvcNoShow = reportSvcNoShow;
 window.approveSvcQuote = approveSvcQuote;
 window.acceptSvcRange = acceptSvcRange;
 window.agreeSvcPrice = agreeSvcPrice;
@@ -492,7 +494,7 @@ initGoogleSignIn();
   const params = new URLSearchParams(window.location.search);
   const link = params.get('notif');
   if (!link) return;
-  window.history.replaceState({}, '', window.location.pathname);
+  window.history.replaceState(window.history.state, '', window.location.pathname);
   const openNotifTarget = async () => {
     if (typeof restoreSession === 'function') await restoreSession();
     navigateNotifLink(link);
@@ -4662,6 +4664,7 @@ function setStaysTab(tab) {
     const el = document.getElementById('stays-panel-' + p);
     if (el) el.style.display = p === tab ? '' : 'none';
   });
+  window.viewChanged?.();
   if (tab === 'destinations') renderDestinations();
   // Leaving Browse drops a destination filter, so coming back shows every
   // stay again rather than a stale, half-hidden filter.
@@ -4930,6 +4933,7 @@ function setSvcTab(tab) {
     if (el) el.style.display = p === tab ? '' : 'none';
   });
   if (tab === 'providers') loadProviders();
+  window.viewChanged?.();
 }
 
 // Init on first load — render pipeline if agent dashboard is visible

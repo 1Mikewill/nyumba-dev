@@ -226,6 +226,7 @@ export async function setCRMTab(tab, navEl) {
     const el = document.getElementById('crm-panel-' + p);
     if (el) el.style.display = p === tab ? '' : 'none';
   });
+  window.viewChanged?.();
   // Messages doesn't need the CRM's data, so it opens straight away.
   if (tab === 'messages') openPortalInbox('agp-msg-mount');
   // force:true -- every real tab switch should reflect current data (a newly

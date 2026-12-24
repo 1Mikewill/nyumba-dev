@@ -29,7 +29,7 @@ describe('tenant invitation page', () => {
       ok: true, json: async () => ({ email: 'tenant@example.com', landlord_name: '<script>', tenant_name: 'Jane' }),
     })));
     const page = await import('../src/js/tenant-invite.js');
-    expect(window.history.replaceState).toHaveBeenCalledWith({}, '', '/');
+    expect(window.history.replaceState).toHaveBeenCalledWith(undefined, '', '/');
     expect(page.hasClaimInviteToken()).toBe(true);
     await page.renderClaimInvitePage();
     expect(body.innerHTML).toContain('Sign in');

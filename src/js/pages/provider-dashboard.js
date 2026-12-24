@@ -1,3 +1,4 @@
+import { isCommitmentDeposit } from '../../../shared/service-deposit.js';
 import { navigate, unlockBodyScroll, closePortalSidebar, setAvatarVerifiedRing, CM, showLoadError, balanceLoadFailed } from '../ui-primitives.js';
 import { avatarHtml, safeAssetUrl, cloudinarySized } from '../rendering.js';
 import { VIDEO_CONSENT_TEXT, videoStatusText } from '../video-trust.js';
@@ -393,10 +394,15 @@ function pdDirectionsButton(b) {
 function pdJobActions(b) {
   const { id, status } = b;
   const isOpen = !b.service_item_id;
-  const legacyDeposit = isOpen && b.deposit_amount != null && Number(b.deposit_amount) > 0;
+  const commitment = isCommitmentDeposit(b);
+  const holding = commitment && b.payment_status === 'paid' && !b.deposit_outcome;
+  const legacyDeposit = isOpen && !commitment && b.deposit_amount != null && Number(b.deposit_amount) > 0;
   const decline = `<button class="btn bg" style="${PD_BTN}" onclick="pdUpdateBookingStatus(${id},'cancelled')">Decline</button>`;
   const cancel = `<button class="btn bg" style="${PD_BTN}" onclick="pdUpdateBookingStatus(${id},'cancelled')">Cancel</button>`;
   const directions = pdDirectionsButton(b);
+  const visitPassed = !b.scheduled_at || new Date(b.scheduled_at) < new Date();
+  const missed = holding && visitPassed ? `<button class="btn bg" style="${PD_BTN}" onclick="pdReportNoShow(${id})">Client wasn\u2019t there?</button>` : '';
+  const paidNote = holding ? ` The client paid a ${formatKes(b.deposit_amount)} deposit; it is added to your OMARI balance when the job is done, so collect that much less from them.` : '';
   if (status === 'pending') {
     if (legacyDeposit) {
       if (b.payment_status !== 'paid') return `<span style="${PD_WAIT}">Awaiting the customer's deposit</span>`;
@@ -409,6 +415,9 @@ function pdJobActions(b) {
     return `<span style="${PD_WAIT}">Range sent: ${escapeHtml(rangeText(b.range_min, b.range_max))}. Waiting on the client.</span>`
       + `<button class="btn bg" style="${PD_BTN}" onclick="pdSendRange(${id})">Change range</button>` + decline;
   }
+  if (status === 'deposit_due') {
+    return `<span style="${PD_WAIT}">Range accepted. Waiting on the client's deposit before you visit.</span>` + decline;
+  }
   if (status === 'accepted') {
     const mine = b.provider_agreed_amount != null ? Number(b.provider_agreed_amount) : null;
     const theirs = b.customer_agreed_amount != null ? Number(b.customer_agreed_amount) : null;
@@ -416,14 +425,15 @@ function pdJobActions(b) {
     if (mine != null && theirs != null && mine !== theirs) note = `You entered ${formatKes(mine)}, the client entered ${formatKes(theirs)}. Talk it over and enter the price you both agreed.`;
     else if (mine != null) note = `You entered ${formatKes(mine)}. Waiting on the client to enter theirs.`;
     else if (theirs != null) note = 'The client has entered the agreed price. Enter yours to confirm the job.';
-    return `<span style="${PD_WAIT}flex-basis:100%;">${escapeHtml(note)}</span>`
-      + `<button class="btn bp" style="${PD_BTN}" onclick="pdEnterAgreedPrice(${id})">Enter agreed price</button>` + directions + cancel;
+    return `<span style="${PD_WAIT}flex-basis:100%;">${escapeHtml(note + paidNote)}</span>`
+      + `<button class="btn bp" style="${PD_BTN}" onclick="pdEnterAgreedPrice(${id})">Enter agreed price</button>` + directions + cancel + missed;
   }
   if (status === 'quoted') {
     return `<span style="${PD_WAIT}">Waiting on the customer to approve your quote</span>`;
   }
   if (status === 'confirmed') {
-    return `<button class="btn bp" style="${PD_BTN}" onclick="pdUpdateBookingStatus(${id},'in_progress')">Start Job</button>` + directions + cancel;
+    return (paidNote ? `<span style="${PD_WAIT}flex-basis:100%;">${escapeHtml(paidNote.trim())}</span>` : '')
+      + `<button class="btn bp" style="${PD_BTN}" onclick="pdUpdateBookingStatus(${id},'in_progress')">Start Job</button>` + directions + cancel + missed;
   }
   if (status === 'in_progress') {
     if (isOpen) {
@@ -590,10 +600,16 @@ function pdDisputeCompletion(id) {
 }
 window.pdDisputeCompletion = pdDisputeCompletion;
 
-async function pdSubmitDispute(id, reason, files) {
+function pdReportNoShow(id) {
+  const reason = prompt('Tell OMARI what happened. If the client missed the visit, their deposit is added to your balance.');
+  if (reason !== null) pdSubmitDispute(id, reason, [], 'client_no_show');
+}
+window.pdReportNoShow = pdReportNoShow;
+
+async function pdSubmitDispute(id, reason, files, kind = 'completion_dispute') {
   try {
     const fd = new FormData();
-    fd.append('kind', 'completion_dispute');
+    fd.append('kind', kind);
     fd.append('reason', reason);
     Array.from(files || []).forEach(f => fd.append('evidence', f));
     const res = await fetch(`/api/services/market/bookings/${id}/disputes`, {
@@ -861,8 +877,8 @@ window.pdAddPortfolioVideo = pdAddPortfolioVideo;
 window.pdRemovePortfolioItem = pdRemovePortfolioItem;
 
 function pdStatusLabel(status) {
-  const labels = { pending: 'Pending', range_sent: 'Range sent', accepted: 'Visit agreed', quoted: 'Quoted', confirmed: 'Confirmed', in_progress: 'In Progress', completed: 'Completed', cancelled: 'Cancelled' };
-  const colors = { pending: '#C8A84B', range_sent: '#C8A84B', accepted: '#2A9D8F', quoted: '#C8A84B', confirmed: '#2A9D8F', in_progress: '#2563EB', completed: '#6B7280', cancelled: '#E63946' };
+  const labels = { pending: 'Pending', range_sent: 'Range sent', deposit_due: 'Awaiting deposit', accepted: 'Visit agreed', quoted: 'Quoted', confirmed: 'Confirmed', in_progress: 'In Progress', completed: 'Completed', cancelled: 'Cancelled' };
+  const colors = { pending: '#C8A84B', range_sent: '#C8A84B', deposit_due: '#C8A84B', accepted: '#2A9D8F', quoted: '#C8A84B', confirmed: '#2A9D8F', in_progress: '#2563EB', completed: '#6B7280', cancelled: '#E63946' };
   return `<span style="color:${colors[status] || '#666'};font-weight:700;">${escapeHtml(labels[status] || status)}</span>`;
 }
 
@@ -990,7 +1006,7 @@ export async function loadProviderDashboardData() {
     pdRenderSteps(provider);
     const bookings = bookingsRes.ok ? await bookingsRes.json() : [];
 
-    const upcoming = bookings.filter(b => ['pending', 'range_sent', 'accepted', 'quoted', 'confirmed', 'in_progress'].includes(b.status));
+    const upcoming = bookings.filter(b => ['pending', 'range_sent', 'deposit_due', 'accepted', 'quoted', 'confirmed', 'in_progress'].includes(b.status));
     const activeClients = new Set(bookings.map(b => b.customer_id)).size;
     _pdUpcomingCount = upcoming.length;
     pdRefreshTopbarIfOnDashboard();
@@ -1302,6 +1318,7 @@ function pdNav(navEl, viewId) {
   var ca = document.getElementById('pd-content-area');
   if (ca) ca.scrollTop = 0;
   if (viewId === 'pd-messages') openPortalInbox('pd-msg-mount');
+  window.viewChanged?.();
 }
 window.pdNav = pdNav;
 

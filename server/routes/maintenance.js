@@ -88,7 +88,7 @@ router.patch('/:id', requireAuth, async (req, res) => {
     const { status, assigned_to, cost, provider_id } = req.body;
     if (status === 'completed' || status === 'done') {
       const open = await db('service_bookings').where({ maintenance_id: row.id })
-        .whereIn('status', ['pending', 'range_sent', 'accepted', 'quoted', 'confirmed', 'in_progress']).first('id');
+        .whereIn('status', ['pending', 'range_sent', 'deposit_due', 'accepted', 'quoted', 'confirmed', 'in_progress']).first('id');
       if (open) return res.status(409).json({ error: 'A provider is booked for this repair. It is marked done when you and the provider both confirm the job done.' });
     }
     const update = { status, assigned_to, cost };
