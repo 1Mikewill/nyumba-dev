@@ -1062,7 +1062,7 @@ function realPropCard(row){
   var badgeClass = row.type==='rent' ? 'bbr' : row.type==='land' ? 'bbl' : row.type==='stay' ? 'bby' : 'bbs';
   var realActMap = {stay:{label:'Book', fn:'OS_stay'}, rent:{label:'Enquire', fn:'ORent'}, buy:{label:'Enquire', fn:'OBuy'}, land:{label:'Enquire', fn:'ORealLand'}};
   var realAction = realActMap[row.type];
-  var actionBtn = realAction ? '<button class="pcta" onclick="event.stopPropagation();'+realAction.fn+'('+row.id+')">'+realAction.label+'</button>' : '';
+  var actionBtn = realAction ? '<button class="pcta pcta-main" onclick="event.stopPropagation();'+realAction.fn+'('+row.id+')">'+realAction.label+'</button>' : '';
   // One badge beside the title. A stay shows its OMARI tier
   // (shared/stay-tiers.js): Verified means OMARI inspected it, so a stay
   // whose ownership papers alone were checked says "Owner verified" instead,
@@ -1156,7 +1156,7 @@ function buildingPropCard(group){
       +facilitiesLineHtml(first)
       +'<div class="pf">'
         +'<span></span>'
-        +'<button class="pcta" onclick="event.stopPropagation();showBuildingQuickView('+propertyId+')">View Unit Types</button>'
+        +'<button class="pcta pcta-main" onclick="event.stopPropagation();showBuildingQuickView('+propertyId+')">View Unit Types</button>'
       +'</div>'
     +'</div>'
   +'</div>';
@@ -1706,8 +1706,8 @@ aiBtn.className='ai-chat-fab';
 aiBtn.innerHTML='🤖';
 aiBtn.title='AI Property Assistant';
 aiBtn.setAttribute('aria-label','Ask OMARI, the property assistant');
-aiBtn.onmouseenter=function(){this.style.transform='scale(1.1)';this.style.background='#2a2a26';};
-aiBtn.onmouseleave=function(){this.style.transform='';this.style.background='var(--dark)';};
+aiBtn.onmouseenter=function(){this.style.transform='scale(1.1)';};
+aiBtn.onmouseleave=function(){this.style.transform='';};
 aiBtn.onclick=openAIChat;
 document.body.appendChild(aiBtn);
 
