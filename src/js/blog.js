@@ -195,7 +195,7 @@ export function shareBlogArticle(id) {
 export function captureArticleLinkFromUrl() {
   var id = articleIdFromSearch(window.location.search);
   if (!id) return;
-  window.history.replaceState({}, '', window.location.pathname);
+  window.history.replaceState(window.history.state, '', window.location.pathname);
   var open = function () {
     if (typeof window.SP === 'function') window.SP('blog');
     openBlogArticle(id);
