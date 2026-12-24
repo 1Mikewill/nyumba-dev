@@ -76,6 +76,16 @@ test('a host runs a deal and adds a video, and guests see both', async ({ page, 
     await expect(card.locator('.pdeal-note')).toContainText('Festive Week: KES 6,400 a night until');
     await expect(card.locator('.pvid')).toBeVisible();
 
+    // On a phone the whole offer shows, clear of everything else on the photo.
+    await guest.setViewportSize({ width: 375, height: 812 });
+    const offer = await card.locator('.pdeal').boundingBox();
+    expect(await card.locator('.pdeal').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    for (const other of ['.pfv', '.pbdg', '.pvid', '.plbl', '.pgal']) {
+      const box = await card.locator(other).boundingBox();
+      expect(box.y + box.height <= offer.y || box.y >= offer.y + offer.height, `offer is clear of ${other}`).toBe(true);
+    }
+    await guest.setViewportSize({ width: 1280, height: 720 });
+
     // The quick view: the deal and the video link.
     await card.locator('.pvid').click();
     await expect(guest.locator('#rv-deal')).toContainText('Festive Week', { timeout: 10000 });

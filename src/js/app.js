@@ -4,6 +4,7 @@ import { avatarHtml, photoTileHtml } from './rendering.js';
 import { listingWhatsAppText } from '../../shared/lead-sources.js';
 import './account-panel.js'; // exposes window.openAccountPanel and saveAccountProfile for the dashboard avatars
 import { tourButtonHtml, offerTour } from './property-tour.js';
+import { cardContactHtml } from './card-contact.js';
 import { agentStandingHtml } from './agent-profile.js';
 import './pages/my-account.js';
 import './search.js'; // exposes window.doSearch/window.runGlobalSearch, the all-of-OMARI search
@@ -1098,8 +1099,10 @@ function realPropCard(row){
       +'<div class="pf">'
         +(row.agent_name ? '<div class="pag"><div class="agn">'+row.agent_name+'</div></div>' : '<span></span>')
         +'<div class="pf-btns">'
-          +(agentId !== null ? '<button class="pcta" onclick="event.stopPropagation();startListingConversation('+row.id+')">'+(row.type === 'stay' ? 'Message Host' : 'Message')+'</button>' : '')
-          +(waDigits ? '<a class="wa-btn" href="https://wa.me/'+waDigits+'?text='+encodeURIComponent(listingWhatsAppText(row))+'" target="_blank" rel="noopener" onclick="event.stopPropagation()">WhatsApp</a>' : '')
+          +cardContactHtml([
+            (agentId !== null ? '<button class="pcta" onclick="event.stopPropagation();startListingConversation('+row.id+')">'+(row.type === 'stay' ? 'Message Host' : 'Message')+'</button>' : ''),
+            (waDigits ? '<a class="wa-btn" href="https://wa.me/'+waDigits+'?text='+encodeURIComponent(listingWhatsAppText(row))+'" target="_blank" rel="noopener" onclick="event.stopPropagation()">WhatsApp</a>' : ''),
+          ])
           +actionBtn
           +'<button class="pcta" onclick="event.stopPropagation();showRealListingQuickView('+row.id+')">View</button>'
         +'</div>'

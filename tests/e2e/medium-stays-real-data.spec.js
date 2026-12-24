@@ -46,8 +46,10 @@ test.describe('Monthly Stays tab — real data, not a mock array', () => {
 
     // Real WhatsApp link, not the old fake toast -- a real href, not an
     // onclick="T(...)" stub.
-    const waLink = card.locator('.wa-btn');
+    await card.getByRole('button', { name: 'Contact' }).click();
+    const waLink = page.locator('.pcontact-menu .wa-btn');
     await expect(waLink).toHaveAttribute('href', /^https:\/\/wa\.me\//);
+    await page.keyboard.press('Escape');
 
     // Tapping the card opens the real quick-view modal for this exact listing.
     await card.locator('.pn').click();
