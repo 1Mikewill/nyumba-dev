@@ -118,7 +118,7 @@ let RESET_TOKEN = null;
   const token = params.get('reset_token');
   if (!token) return;
   RESET_TOKEN = token;
-  window.history.replaceState({}, '', window.location.pathname);
+  window.history.replaceState(window.history.state, '', window.location.pathname);
   const openResetPage = () => navigate('reset-password');
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', openResetPage);
   else setTimeout(openResetPage, 0);

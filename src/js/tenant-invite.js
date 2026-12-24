@@ -20,7 +20,7 @@ let CLAIM_TOKEN = null;
   const token = params.get('claim_invite');
   if (!token) return;
   CLAIM_TOKEN = token;
-  window.history.replaceState({}, '', window.location.pathname);
+  window.history.replaceState(window.history.state, '', window.location.pathname);
   const open = () => navigate('claim-invite');
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', open);
   else setTimeout(open, 0);

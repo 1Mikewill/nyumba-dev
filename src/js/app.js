@@ -494,7 +494,7 @@ initGoogleSignIn();
   const params = new URLSearchParams(window.location.search);
   const link = params.get('notif');
   if (!link) return;
-  window.history.replaceState({}, '', window.location.pathname);
+  window.history.replaceState(window.history.state, '', window.location.pathname);
   const openNotifTarget = async () => {
     if (typeof restoreSession === 'function') await restoreSession();
     navigateNotifLink(link);
@@ -4664,6 +4664,7 @@ function setStaysTab(tab) {
     const el = document.getElementById('stays-panel-' + p);
     if (el) el.style.display = p === tab ? '' : 'none';
   });
+  window.viewChanged?.();
   if (tab === 'destinations') renderDestinations();
   // Leaving Browse drops a destination filter, so coming back shows every
   // stay again rather than a stale, half-hidden filter.
@@ -4932,6 +4933,7 @@ function setSvcTab(tab) {
     if (el) el.style.display = p === tab ? '' : 'none';
   });
   if (tab === 'providers') loadProviders();
+  window.viewChanged?.();
 }
 
 // Init on first load — render pipeline if agent dashboard is visible

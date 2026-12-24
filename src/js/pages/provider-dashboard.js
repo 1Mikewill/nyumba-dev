@@ -1318,6 +1318,7 @@ function pdNav(navEl, viewId) {
   var ca = document.getElementById('pd-content-area');
   if (ca) ca.scrollTop = 0;
   if (viewId === 'pd-messages') openPortalInbox('pd-msg-mount');
+  window.viewChanged?.();
 }
 window.pdNav = pdNav;
 

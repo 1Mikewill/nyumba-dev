@@ -170,7 +170,7 @@ export function handleMetaReturn() {
   const kind = params.get('meta');
   if (!kind || !RETURN_MESSAGES[kind]) return false;
   T(RETURN_MESSAGES[kind](params));
-  try { window.history.replaceState(null, '', window.location.pathname); } catch { /* ignore */ }
+  try { window.history.replaceState(window.history.state, '', window.location.pathname); } catch { /* ignore */ }
   return true;
 }
 

@@ -808,6 +808,7 @@ export function ldpNav(navEl, viewId) {
   // Update topbar title/subtitle (shared with the initial render -- see ldpApplyTopbar)
   ldpApplyTopbar(viewId);
   if (viewId === 'ldp-messages-v') ldpRefreshOpenConversation();
+  window.viewChanged?.();
   // Scroll to top
   var ca = document.getElementById('ldp-content-area');
   if (ca) ca.scrollTop = 0;

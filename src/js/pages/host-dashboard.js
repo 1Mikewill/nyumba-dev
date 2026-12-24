@@ -499,6 +499,7 @@ function hdNav(navEl, viewId) {
   if (viewId === 'hd-pricing') loadAndRenderHostInspections();
   if (viewId === 'hd-promote') loadAndRenderHostPromote();
   if (viewId === 'hd-messages') openPortalInbox('hd-msg-mount');
+  window.viewChanged?.();
 
   const titles = {
     'hd-dashboard': ['Host Dashboard', hdDashboardSubtitle()],

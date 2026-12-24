@@ -78,6 +78,7 @@ function adminSetSection(section, el) {
     portal.classList.toggle('adu-on', section === 'users'); // the phone top bar goes dark on the Users page
     var target = document.getElementById('ad-section-' + section);
     if (target) target.classList.add('active');
+    window.viewChanged?.();
   }
   var titles = {
     // This topbar subtitle used to repeat the Overview section's own
