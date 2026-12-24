@@ -39,7 +39,7 @@ export async function loadAdminServiceDisputes(status) {
 }
 export function adminServiceDisputesPage(direction) { ADMIN_SERVICE_DISPUTES_OFFSET = Math.max(0, ADMIN_SERVICE_DISPUTES_OFFSET + direction * ADMIN_SERVICE_DISPUTES_LIMIT); loadAdminServiceDisputes(); }
 
-const DISPUTE_KIND_LABELS = { deposit_refund: 'Deposit refund', completion_dispute: 'Completion dispute' };
+const DISPUTE_KIND_LABELS = { deposit_refund: 'Deposit refund', completion_dispute: 'Completion dispute', provider_no_show: 'Provider didn\u2019t come', client_no_show: 'Client missed the visit' };
 
 export function renderAdminServiceDisputes() {
   const el = document.getElementById('ad-service-disputes');

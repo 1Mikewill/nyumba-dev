@@ -696,6 +696,11 @@ export async function loadAndRenderHostBookings() {
           var action = summary.canMarkBalanceReceived && Number.isSafeInteger(id)
             ? '<button type="button" class="ldp-card-act hd-mark-balance" data-booking-id="' + id + '" onclick="hdMarkBalanceReceived(' + id + ')">Mark balance received</button>'
             : '';
+          // Up to the day before check-in; the server checks this again.
+          var starts = b.check_in ? new Date(b.check_in) : null;
+          if (!['cancelled', 'completed'].includes(b.status) && starts && starts > new Date() && Number.isSafeInteger(id)) {
+            action += '<button type="button" class="ldp-card-act hd-cancel-booking" onclick="hdCancelBooking(' + id + ')">Cancel booking</button>';
+          }
           return '<tr data-booking-id="' + (Number.isSafeInteger(id) ? id : '') + '"><td>' + escapeHtml(b.guest_name || 'Guest') + '<div style="font-size:11px;color:var(--stone);">' + escapeHtml(b.listing_title) + '</div></td>'
             + '<td>' + dates + (b.guests ? ' · ' + Number(b.guests) + ' guest' + (b.guests === 1 ? '' : 's') : '') + '</td>'
             + '<td>' + kes(b.total_amount) + summary.lines.map(function(line) { return '<div class="hd-bk-line">' + escapeHtml(line) + '</div>'; }).join('') + '</td>'
@@ -937,6 +942,24 @@ export async function hdMarkBalanceReceived(bookingId) {
   }
 }
 window.hdMarkBalanceReceived = hdMarkBalanceReceived;
+
+// The host can't take this guest. The guest gets everything back.
+export async function hdCancelBooking(bookingId) {
+  const reason = prompt('Cancel this booking? The guest gets back everything they paid through OMARI, and you earn nothing from it.\n\nTell the guest why:');
+  if (reason === null) return;
+  try {
+    const res = await fetch('/api/stays/ext/host-dashboard/bookings/' + encodeURIComponent(bookingId) + '/cancel', {
+      method: 'PATCH', headers: { ...hdAuthHeaders(), 'Content-Type': 'application/json' }, body: JSON.stringify({ reason }),
+    });
+    const data = await res.json().catch(() => ({}));
+    T(res.ok ? 'Booking cancelled. The guest has been told.' : (data.error || 'Unable to cancel this booking'));
+    loadAndRenderHostBookings();
+  } catch (err) {
+    console.error('Failed to cancel booking:', err);
+    T('Unable to reach the server — check your connection');
+  }
+}
+window.hdCancelBooking = hdCancelBooking;
 
 // ── Deals & Videos ────────────────────────────────────────────────────────
 // Seasonal deals (/api/stays/ext/host-dashboard/deals) and video links

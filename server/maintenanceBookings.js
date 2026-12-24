@@ -8,7 +8,7 @@ import { logLandlordActivity } from './landlordActivity.js';
 // the request. When the job completes, its price becomes the request's cost,
 // which the Income Statement already counts as a maintenance expense.
 
-const OPEN_BOOKING = ['pending', 'range_sent', 'accepted', 'quoted', 'confirmed', 'in_progress'];
+const OPEN_BOOKING = ['pending', 'range_sent', 'deposit_due', 'accepted', 'quoted', 'confirmed', 'in_progress'];
 
 function httpError(status, message) {
   return Object.assign(new Error(message), { status });

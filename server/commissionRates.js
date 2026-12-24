@@ -65,16 +65,25 @@ export async function commissionRateByBooking(dbOrTrx, bookings) {
 // guest service fee, which is OMARI's and not the host's rental income. A
 // booking made before that had no separate fee: the ledger credited the host
 // a share of the whole total, so the whole total is what they earned from.
+// A cancelled booking earned only what the host kept of it (the policy in
+// shared/stay-cancellation.js), already net of commission.
 export function bookingHostGross(b) {
+  if (b.status === 'cancelled') return Number(b.cancellation_host_amount || 0);
   return b.subtotal_amount != null ? Number(b.subtotal_amount) : Number(b.total_amount || 0);
 }
 
 // OMARI's commission on one booking: the amount frozen on the booking when
 // it was priced, or, for an older booking, its total at its own real rate.
 export function bookingCommission(b, rates) {
+  if (b.status === 'cancelled') return 0;
   if (b.commission_amount != null) return Number(b.commission_amount);
   const rate = rates?.get(b.id) ?? DEFAULT_STAY_COMMISSION_RATE;
   return Number(b.total_amount || 0) * rate;
+}
+
+// Cancelled bookings the host kept nothing from aren't income at all.
+export function countsAsHostIncome(b) {
+  return b.status !== 'cancelled' || Number(b.cancellation_host_amount) > 0;
 }
 
 // Total commission across `bookings`, charged per booking at its own real

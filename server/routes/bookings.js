@@ -2,7 +2,6 @@ import { Router } from 'express';
 import { db } from '../db.js';
 import { requireAuth } from '../middleware/auth.js';
 import { createLeadForAgent } from '../leads.js';
-import { reverseLedgerTransaction } from '../ledger.js';
 import { reportError } from '../errors.js';
 import { notifyUser } from '../notify.js';
 import { shouldNotify } from '../notificationPreferences.js';
@@ -11,6 +10,8 @@ import { stayPriceBreakdown, stayLodging } from '../../shared/stay-pricing.js';
 import { isYmd, addDays } from '../../shared/plans.js';
 import { dealsForListing } from '../stayExtras.js';
 import { hostDepositPercent } from '../stayPayments.js';
+import { UNPAID_STAY_HOLD_MINUTES } from '../../shared/stay-cancellation.js';
+import { cancelBooking, cancellationQuote, notifyCancellation } from '../stayCancellation.js';
 
 const router = Router();
 
@@ -34,7 +35,24 @@ router.get('/', requireAuth, async (req, res) => {
       .orderBy('b.created_at', 'desc')
       .select('b.*', 'l.title as listing_title', 'l.county as listing_county',
         'l.town as listing_town', 'l.cover_photo as listing_cover_photo');
-    res.json(rows);
+    // What cancelling would refund right now, and where an owed refund stands.
+    const cancelledIds = rows.filter(r => r.status === 'cancelled' && r.payment_status === 'paid').map(r => r.id);
+    const refunds = cancelledIds.length
+      ? await db('payout_requests').where({ kind: 'refund' }).whereIn('booking_id', cancelledIds).orderBy('id', 'asc').select('booking_id', 'status')
+      : [];
+    const refundStatus = new Map(refunds.map(r => [r.booking_id, r.status]));
+    const refundsOn = process.env.REFUNDS_ENABLED === 'true';
+    res.json(rows.map(r => {
+      const sent = refundStatus.get(r.id);
+      const owed = r.status === 'cancelled' && Number(r.refund_amount) > 0;
+      const open = !sent || ['failed', 'rejected'].includes(sent);
+      return {
+        ...r,
+        cancellation: cancellationQuote(r),
+        refund_status: owed ? (open ? 'due' : sent) : null,
+        can_request_refund: owed && open && refundsOn,
+      };
+    }));
   } catch (err) { reportError(err, { route: 'GET /api/bookings', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
@@ -187,6 +205,7 @@ router.post('/', requireAuth, async (req, res) => {
         upfront_amount: price.deposit,
         balance_amount: price.balance,
         balance_status: price.balance > 0 ? 'due' : 'none',
+        hold_expires_at: new Date(Date.now() + UNPAID_STAY_HOLD_MINUTES * 60 * 1000),
       });
     } else if (type === 'land') {
       // Land has no separate deposit/agency-fee concept the way rent does --
@@ -278,6 +297,7 @@ router.post('/', requireAuth, async (req, res) => {
       deposit_percent: created.deposit_percent ?? null,
       discount_amount: num(created.discount_amount),
       deal_summary: created.deal_summary ?? null,
+      hold_expires_at: created.hold_expires_at ?? null,
     });
   } catch (err) {
     reportError(err, { route: 'POST /api/bookings', userId: req.user.id });
@@ -305,57 +325,27 @@ router.post('/', requireAuth, async (req, res) => {
 // The reversal unwinds the collection: the agent's held credit goes away and
 // mpesa_suspense returns to where it stood before the booking was paid.
 //
-// NOTE: it deliberately does not *send* the guest's money back, and it does
-// not by itself record that the platform owes it -- after the reversal every
-// account is square again while the cash is still sitting at Safaricom. The
-// guest's claim and the actual M-Pesa B2C refund are raised explicitly by
-// POST /api/payouts/refunds (see the long comment there), which is gated by
-// REFUNDS_ENABLED and runs through the same approval threshold as an agent
-// withdrawal. Cancelling is therefore still not, on its own, a refund.
+// How much of a stay's money goes back depends on when it is cancelled
+// (shared/stay-cancellation.js); other bookings are unwound in full.
+//
+// NOTE: it deliberately does not *send* the guest's money back. The refund
+// owed is recorded on the booking and sent by POST /api/payouts/refunds
+// (gated by REFUNDS_ENABLED) or by an admin by hand (POST
+// /api/admin/bookings/:id/refund-sent).
 router.patch('/:id/cancel', requireAuth, async (req, res) => {
   try {
-    let reversed = false;
+    let result, send;
     await db.transaction(async trx => {
       // Locked for the whole decision so two concurrent cancels can't both
       // see 'paid' and post two reversals against the same transaction.
       const row = await trx('bookings').where({ id: req.params.id, user_id: req.user.id }).forUpdate().first();
       if (!row) { const e = new Error('Booking not found'); e.status = 404; throw e; }
-      if (row.status === 'completed') { const e = new Error('Cannot cancel completed booking'); e.status = 400; throw e; }
-      if (row.status === 'cancelled') return; // already cancelled -- idempotent no-op, never a second reversal
-
-      await trx('bookings').where({ id: row.id }).update({ status: 'cancelled', updated_at: new Date() });
-
-      if (row.payment_status === 'paid') {
-        const txn = await trx('ledger_transactions')
-          .where({ source_table: 'bookings', source_id: row.id, type: 'booking_payment', status: 'posted' })
-          .first();
-        if (txn) {
-          await reverseLedgerTransaction(trx, txn.id, {
-            createdBy: req.user.id,
-            notes: `Booking ${row.reference} cancelled by guest`,
-          });
-          reversed = true;
-        }
-      }
-
-      // A balance the guest already paid in the app is OMARI-held money too,
-      // posted under its own source (see postBookingBalanceLedger in
-      // server/routes/mpesa.js), so it has to be unwound the same way. A
-      // balance paid to the host in person never touched the ledger, so
-      // there is nothing to reverse for it here.
-      const balanceTxn = await trx('ledger_transactions')
-        .where({ source_table: 'booking_balances', source_id: row.id, type: 'booking_balance', status: 'posted' })
-        .first();
-      if (balanceTxn) {
-        await reverseLedgerTransaction(trx, balanceTxn.id, {
-          createdBy: req.user.id,
-          notes: `Booking ${row.reference} cancelled by guest (balance)`,
-        });
-        reversed = true;
-      }
+      result = await cancelBooking(trx, row, { by: 'guest', actorId: req.user.id });
+      if (!result.already && row.type === 'stay') send = await notifyCancellation(trx, row, { by: 'guest', ...result });
     });
-    res.json({ message: 'Booking cancelled', ledger_reversed: reversed });
-  } catch (err) { reportError(err, { route: 'PATCH /api/bookings/:id/cancel', userId: req.user.id }); res.status(err.status || 500).json({ error: err.message }); }
+    await send?.();
+    res.json({ message: 'Booking cancelled', ledger_reversed: result.reversed, refund_amount: result.refund });
+  } catch (err) { if (!err.status) reportError(err, { route: 'PATCH /api/bookings/:id/cancel', userId: req.user.id }); res.status(err.status || 500).json({ error: err.message }); }
 });
 
 export default router;

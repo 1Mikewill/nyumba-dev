@@ -1,4 +1,4 @@
-// ── Admin dashboard — Bookings (read-only oversight) ────────────────────────
+// ── Admin dashboard — Bookings (oversight, cancelling, hand-sent refunds) ────────────────────────
 // Extracted from src/js/pages/admin-dashboard.js (WI-33). See admin-ui.js's
 // header comment for the extraction rationale shared by every admin-*.js
 // section module.
@@ -42,6 +42,46 @@ export async function loadAdminBookings() {
   renderAdminBookings();
 }
 
+const refundDue = b => b.status === 'cancelled' && b.payment_status === 'paid' && Number(b.refund_amount) > 0 && !b.refund_status;
+
+function refundNote(b) {
+  if (b.status !== 'cancelled' || !(Number(b.refund_amount) > 0)) return '';
+  const label = b.refund_status === 'completed' ? 'Refunded' : b.refund_status ? 'Refund ' + b.refund_status.replace('_', ' ') : 'Refund due';
+  const color = refundDue(b) ? '#E63946' : 'var(--stone)';
+  return `<div style="font-size:11px;font-weight:600;color:${color};">${escapeHtml(label)}: ${fmtKES(b.refund_amount)}${refundDue(b) && b.user_phone ? ' to ' + escapeHtml(b.user_phone) : ''}</div>`;
+}
+
+function bookingButtons(b) {
+  const id = Number(b.id);
+  if (refundDue(b)) return `<button class="btn bp" style="font-size:12px;" onclick="adminRecordRefund(${id})">Record refund sent</button>`;
+  if (b.type === 'stay' && !['cancelled', 'completed'].includes(b.status)) return `<button class="btn bg" style="font-size:12px;" onclick="adminCancelBooking(${id})">Cancel</button>`;
+  return '—';
+}
+
+async function adminBookingAction(path, method, body) {
+  const say = message => { if (typeof window.T === 'function') window.T(message); };
+  try {
+    const res = await fetch(`/api/admin/bookings/${path}`, { method, headers: adAuthHeaders(), body: JSON.stringify(body) });
+    const data = await res.json().catch(() => ({}));
+    say(res.ok ? data.message : (data.error || 'Unable to update this booking'));
+    await loadAdminBookings();
+  } catch (err) {
+    console.error(err);
+    say('Unable to reach the server — check your connection');
+  }
+}
+
+export function adminCancelBooking(id) {
+  const reason = window.prompt('Cancel this stay? The guest is owed back everything they paid through OMARI. They will see this reason:', '');
+  if (reason !== null) return adminBookingAction(`${id}/cancel`, 'PATCH', { reason });
+}
+
+// Records money already sent from OMARI's own M-Pesa. It sends nothing.
+export function adminRecordRefund(id) {
+  const mpesa_ref = window.prompt('This only records a refund you have already sent by M-Pesa. Enter its M-Pesa code:', '');
+  if (mpesa_ref !== null) return adminBookingAction(`${id}/refund-sent`, 'POST', { mpesa_ref });
+}
+
 export function renderAdminBookings() {
   const el = document.getElementById('ad-bookings');
   const pageInfo = document.getElementById('ad-bookings-page-info');
@@ -71,17 +111,18 @@ export function renderAdminBookings() {
 
   const payColor = { paid: '#2A9D8F', unpaid: '#C8A84B' };
   const tableHtml = renderAdminTable({
-    headers: ['Reference', 'Type / Status', 'Listing', 'Buyer', 'Date', 'Amount', 'Payment'],
+    headers: ['Reference', 'Type / Status', 'Listing', 'Buyer', 'Date', 'Amount', 'Payment', 'Actions'],
     offset: ADMIN_BOOKINGS_OFFSET,
     emptyMessage: 'No bookings match this search/filter.',
     rows: ADMIN_BOOKINGS.map(b => [
       `<strong>${escapeHtml(b.reference)}</strong>${b.mpesa_ref ? '<div style="font-size:11px;color:var(--stone);">M-Pesa ' + escapeHtml(b.mpesa_ref) + '</div>' : ''}`,
-      `${escapeHtml(b.type)}<div style="font-size:11px;color:var(--stone);text-transform:capitalize;">${escapeHtml(b.status)}</div>`,
+      `${escapeHtml(b.type)}<div style="font-size:11px;color:var(--stone);text-transform:capitalize;">${escapeHtml(b.status)}${b.cancelled_by ? ' (' + escapeHtml(b.cancelled_by) + ')' : ''}</div>`,
       escapeHtml(b.listing_title || 'Listing removed'),
       `${escapeHtml(b.user_name || 'Unknown')}<div style="font-size:11px;color:var(--stone);">${escapeHtml(b.user_email || '—')}</div>`,
       new Date(b.created_at).toLocaleDateString('en-KE', { year: 'numeric', month: 'short', day: 'numeric' }),
       `<strong>${fmtKES(b.total_amount)}</strong>`,
-      `<span style="font-weight:600;color:${payColor[b.payment_status] || 'var(--stone)'};text-transform:capitalize;">${escapeHtml(b.payment_status)}</span>`,
+      `<span style="font-weight:600;color:${payColor[b.payment_status] || 'var(--stone)'};text-transform:capitalize;">${escapeHtml(b.payment_status)}</span>${refundNote(b)}`,
+      bookingButtons(b),
     ]),
   });
 

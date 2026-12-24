@@ -37,7 +37,7 @@ import { loadAdminPayouts, adminPayoutsPage, adminApprovePayout, adminRejectPayo
 import { loadAdminLedgerAccounts, adminRunLedgerReconcile } from '../admin-ledger.js';
 import { loadAdminProviders, adminProvidersSearch, adminProvidersFilterVerified, adminProvidersPage, adminToggleProviderVerified, loadAdminProviderVerifications, adminProviderVerificationsPage, adminSetProviderVerificationStatus, adminRejectProviderVerification, adminSetProviderVerificationTab, adminDownloadProviderVerificationFile, adminOpenProviderVerificationFile } from '../admin-providers.js';
 import { loadAdminServiceDisputes, adminServiceDisputesPage, adminSetServiceDisputeStatus, adminRejectServiceDispute, adminSetServiceDisputeTab, adminDownloadServiceDisputeEvidence } from '../admin-service-disputes.js';
-import { loadAdminBookings, adminBookingsSearch, adminBookingsFilterStatus, adminBookingsFilterPayment, adminBookingsPage } from '../admin-bookings.js';
+import { loadAdminBookings, adminBookingsSearch, adminBookingsFilterStatus, adminBookingsFilterPayment, adminBookingsPage, adminCancelBooking, adminRecordRefund } from '../admin-bookings.js';
 import { loadAdminMpesa, adminMpesaSearch, adminMpesaFilterStatus, adminMpesaPage } from '../admin-mpesa.js';
 import { loadAdminPaybill, adminVerifyPaybillAccount, adminVerifyPaybillReceipt, adminRejectPaybillReceipt, adminAssignPaybillReceipt, adminVerifyBankAccount } from '../admin-paybill.js';
 import { loadAdminAudit, adminAuditFilterAction, adminAuditPage } from '../admin-audit.js';
@@ -194,6 +194,8 @@ window.adminBookingsSearch = adminBookingsSearch;
 window.adminBookingsFilterStatus = adminBookingsFilterStatus;
 window.adminBookingsFilterPayment = adminBookingsFilterPayment;
 window.adminBookingsPage = adminBookingsPage;
+window.adminCancelBooking = adminCancelBooking;
+window.adminRecordRefund = adminRecordRefund;
 window.adminMpesaSearch = adminMpesaSearch;
 window.adminMpesaFilterStatus = adminMpesaFilterStatus;
 window.adminMpesaPage = adminMpesaPage;
@@ -563,7 +565,7 @@ export function renderAdminDashboardPage() {
 
         <div style="margin:32px 0 16px;border-top:1px solid var(--bdr);padding-top:24px;">
           <div class="st" style="margin-bottom:4px;font-size:16px;">Service Booking <span>Disputes</span></div>
-          <div class="ssub">A customer's deposit-refund request after rejecting a quote, or a provider's proof on a job the customer won't confirm. Approving a refund reverses the deposit and credits the customer's own balance; approving a completion dispute confirms the job on the customer's behalf.</div>
+          <div class="ssub">A customer's deposit-refund request after rejecting a quote, or a provider's proof on a job the customer won't confirm. Approving a refund reverses the deposit and credits the customer's own balance; approving a completion dispute confirms the job on the customer's behalf. Approving a missed-visit report ends the job and gives the commitment deposit to whoever was let down.</div>
         </div>
         <div style="display:flex;gap:8px;margin-bottom:20px;">
           <div class="ad-service-dispute-tab ad-tab-active" style="cursor:pointer;padding:8px 16px;border-radius:8px;background:var(--sur2);font-size:13px;font-weight:600;" onclick="adminSetServiceDisputeTab('pending', this)">Pending</div>
@@ -581,7 +583,7 @@ export function renderAdminDashboardPage() {
       <div id="ad-section-bookings" class="ldp-view">
         <div style="margin-bottom:24px;">
           <div class="st" style="margin-bottom:4px;">Booking <span>Oversight</span></div>
-          <div class="ssub">Read-only view across every user's bookings — status changes/payment overrides aren't done here.</div>
+          <div class="ssub">Every user's bookings. Cancel a stay or record a refund you sent by hand; payment status can't be changed here.</div>
         </div>
         <div style="display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap;">
           <input class="fi" style="flex:1;min-width:200px;" type="text" placeholder="Search reference, buyer, or listing…" oninput="adminBookingsSearch(this.value)">

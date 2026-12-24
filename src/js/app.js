@@ -47,7 +47,7 @@ import {
   OBuy, startBuyBooking, ORent, startRentBooking, submitPropertyEnquiry,
   OS_stay, calcBookStay, startStayBooking,
   startStkPayment as bpStartStkPayment, retryStkQuery, resumeStkPayment, resumeBalancePayment,
-  openCancelModal, renderBookings, confirmCancelBooking, setBookingKindFilter,
+  openCancelModal, renderBookings, confirmCancelBooking, requestStayRefund, setBookingKindFilter,
   getActiveBooking, setActiveBooking,
 } from './booking-payment.js';
 
@@ -69,6 +69,7 @@ window.resumeBalancePayment = resumeBalancePayment;
 window.openCancelModal = openCancelModal;
 window.renderBookings = renderBookings;
 window.confirmCancelBooking = confirmCancelBooking;
+window.requestStayRefund = requestStayRefund;
 window.setBookingKindFilter = setBookingKindFilter;
 
 // Real-listings grid loading, quick-view modal, and photo gallery (WI-20
@@ -328,7 +329,7 @@ import {
   submitServiceRequest as _submitServiceRequest, payForServiceRequest, openJoinAsProvider,
   openEmergencyBooking as _openEmergencyBooking, assignProviderForProblem,
   svcBookingStatusBadge, loadMyServiceBookings, renderMyServiceBookings, serviceBookingCardHtml, paySvcBooking,
-  paySvcDeposit, approveSvcQuote, markSvcDone, requestSvcRefund, acceptSvcRange, agreeSvcPrice, openProviderReviews,
+  paySvcDeposit, reportSvcNoShow, approveSvcQuote, markSvcDone, requestSvcRefund, acceptSvcRange, agreeSvcPrice, openProviderReviews,
   cancelSvcBooking, reviewSvcBooking, initTrackMap, updateProviderMarker, getLiveSocket,
   openTracking, closeTracking, trackStatusLabel, applyTrackStatus, getTrackMapState,
   startProviderLocationSharing, stopProviderLocationSharing, contactProvider,
@@ -379,6 +380,7 @@ window.assignProviderForProblem = assignProviderForProblem;
 window.paySvcBooking = paySvcBooking;
 window.serviceBookingCardHtml = serviceBookingCardHtml;
 window.paySvcDeposit = paySvcDeposit;
+window.reportSvcNoShow = reportSvcNoShow;
 window.approveSvcQuote = approveSvcQuote;
 window.acceptSvcRange = acceptSvcRange;
 window.agreeSvcPrice = agreeSvcPrice;

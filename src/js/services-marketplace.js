@@ -215,6 +215,7 @@
 // sees the previous person's search text or category filter still applied
 // the moment they open Services.
 
+import { clientCancelRefundsDeposit, depositFreeCancelUntil, isCommitmentDeposit } from '../../shared/service-deposit.js';
 import { avatarHtml, photoTileHtml, safeAssetUrl, cloudinarySized } from './rendering.js';
 import {
   T, OM2, CM, navigate, normalizeKenyanPhone,
@@ -703,6 +704,32 @@ export function bookProviderForRepair(p) {
 }
 window.bookProviderForRepair = bookProviderForRepair;
 
+// Whether open requests ask for a commitment deposit today. The server decides
+// (SERVICE_DEPOSITS_ENABLED); this only keeps the wording honest.
+let _commitmentDeposits = false;
+export async function loadCommitmentDeposits() {
+  try {
+    const res = await fetch('/api/services/market/categories');
+    if (!res.ok) return;
+    const amounts = (await res.json()).map(c => Number(c.commitment_deposit)).filter(n => n > 0);
+    _commitmentDeposits = amounts.length > 0;
+    const note = document.getElementById('svcrq-deposit-note');
+    if (!note) return;
+    const [low, high] = [Math.min(...amounts), Math.max(...amounts)];
+    note.textContent = _commitmentDeposits
+      ? `If you accept the provider's cost range, you pay a ${formatKes(low)}${high > low ? ' to ' + formatKes(high) : ''} deposit to book the visit. It comes off the price; you pay the provider the rest directly.`
+      : 'No deposit and no visit fee. You pay the provider directly once you agree the price.';
+  } catch (err) { console.error('Failed to load deposit terms:', err); }
+}
+
+const depositRuleText = scheduledAt => {
+  const until = depositFreeCancelUntil(scheduledAt);
+  const refundable = !until ? 'You get it back if you cancel before work starts'
+    : until > new Date() ? `You get it back if you cancel by ${until.toLocaleString('en-KE', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}`
+      : 'The visit is less than 24 hours away, so you don\u2019t get it back if you cancel';
+  return refundable + '. You always get it back if the provider cancels or doesn\u2019t come.';
+};
+
 export function bookProvider(p) {
   if (!p) return;
   _rqMaintenance = null;
@@ -733,6 +760,7 @@ export function bookProvider(p) {
   // skill dropdown; one with none keeps today's exact flow, fully backward
   // compatible.
   loadServiceItemPickerForProvider(p.id);
+  loadCommitmentDeposits();
 
   document.getElementById('svcrq-description').value = '';
   document.getElementById('svcrq-location').value = '';
@@ -853,7 +881,7 @@ export async function submitServiceRequest() {
     const forRepair = _rqMaintenance;
     document.getElementById('svcrq-result-msg').textContent = (data.quoted_amount
       ? `${name} has been notified. Price: ${formatKes(data.quoted_amount)}${emergency ? ', emergency 30% included' : ''}. Pay ${name} directly once they confirm.`
-      : `${name} has been notified and will send you a cost range. After the visit you both enter the price you agreed. Pay ${name} directly; there's no deposit or visit fee.`)
+      : `${name} has been notified and will send you a cost range. After the visit you both enter the price you agreed. ${_commitmentDeposits ? `When you accept the range you pay a small deposit to book the visit, and it comes off the price. Pay ${name} the rest directly.` : `Pay ${name} directly; there's no deposit or visit fee.`}`)
       + (forRepair ? ` Follow the job under My Bookings or on the repair in your Maintenance list. When you both confirm it done, its price is recorded as a maintenance expense.` : '');
     if (forRepair) { _assigningMaintenance = null; _rqMaintenance = null; }
   } catch (err) {
@@ -1043,8 +1071,8 @@ export function assignProviderForProblem(maintenanceId, problemText, extra) {
 // ever recorded the separate category quick-book flow's fake payments.
 // ══════════════════════════════════════════════════════════════
 export function svcBookingStatusBadge(status) {
-  var colors = { pending: '#C8A84B', range_sent: '#C8A84B', accepted: '#2A9D8F', quoted: '#C8A84B', confirmed: '#2563EB', in_progress: '#2563EB', completed: '#2A9D8F', cancelled: '#8B8880' };
-  var labels = { pending: 'Pending', range_sent: 'Range Ready', accepted: 'Visit Agreed', quoted: 'Quote Ready', confirmed: 'Confirmed', in_progress: 'In Progress', completed: 'Completed', cancelled: 'Cancelled' };
+  var colors = { pending: '#C8A84B', range_sent: '#C8A84B', deposit_due: '#C8A84B', accepted: '#2A9D8F', quoted: '#C8A84B', confirmed: '#2563EB', in_progress: '#2563EB', completed: '#2A9D8F', cancelled: '#8B8880' };
+  var labels = { pending: 'Pending', range_sent: 'Range Ready', deposit_due: 'Deposit Due', accepted: 'Visit Agreed', quoted: 'Quote Ready', confirmed: 'Confirmed', in_progress: 'In Progress', completed: 'Completed', cancelled: 'Cancelled' };
   return '<span style="font-size:11px;background:' + colors[status] + '1F;color:' + colors[status] + ';padding:3px 10px;border-radius:10px;font-weight:600;">' + (labels[status] || status) + '</span>';
 }
 
@@ -1055,7 +1083,9 @@ export async function loadMyServiceBookings() {
   try {
     var res = await fetch('/api/services/market/bookings', { headers: { Authorization: 'Bearer ' + localStorage.getItem('omari_token') } });
     if (!res.ok) throw new Error('Service bookings request failed (' + res.status + ')');
-    renderMyServiceBookings(await res.json());
+    const rows = await res.json();
+    await loadCommitmentDeposits();
+    renderMyServiceBookings(rows);
   } catch (err) {
     console.error('Failed to load service bookings:', err);
     el.innerHTML = '<div style="text-align:center;padding:40px;color:var(--stone);">Unable to load your bookings — check your connection.</div>';
@@ -1087,7 +1117,12 @@ export function serviceBookingCardHtml(b) {
     // Bookings made before 2026-12-19 took a deposit through OMARI (WI-46)
     // and keep that flow: quote approval and the deposit refund request.
     // Everything newer is paid to the provider directly.
-    var legacyDeposit = isOpen && Number(b.deposit_amount) > 0;
+    // A commitment deposit (shared/service-deposit.js) is separate from both:
+    // it books the visit and comes off the price paid to the provider.
+    var commitment = isCommitmentDeposit(b);
+    var deposit = commitment ? Number(b.deposit_amount) : 0;
+    var holding = commitment && b.payment_status === 'paid' && !b.deposit_outcome;
+    var legacyDeposit = isOpen && !commitment && Number(b.deposit_amount) > 0;
     var amount = b.final_amount != null ? Number(b.final_amount)
       : legacyDeposit ? (b.quoted_amount ? Number(b.quoted_amount) + Number(b.deposit_amount || 0) : null)
       : (!isOpen && b.quoted_amount ? Number(b.quoted_amount) : null);
@@ -1099,7 +1134,10 @@ export function serviceBookingCardHtml(b) {
     var canApproveQuote = legacyDeposit && b.status === 'quoted';
     var canMarkDone = isOpen && b.status === 'in_progress' && !b.customer_confirmed_at;
     var canRequestRefund = legacyDeposit && b.payment_status === 'paid' && ['pending', 'quoted', 'confirmed', 'in_progress'].includes(b.status);
-    var canCancel = ['pending', 'range_sent', 'accepted', 'quoted', 'confirmed'].includes(b.status) && !canRequestRefund;
+    var canPayDeposit = commitment && b.status === 'deposit_due';
+    var visitPassed = !dt || dt < new Date();
+    var canReportNoShow = holding && visitPassed && ['accepted', 'confirmed'].includes(b.status);
+    var canCancel = ['pending', 'range_sent', 'deposit_due', 'accepted', 'quoted', 'confirmed'].includes(b.status) && !canRequestRefund;
     var canReview = b.status === 'completed' && b.rating == null;
     var canTrack = ['accepted', 'confirmed', 'in_progress'].includes(b.status);
     var amountLabel = amount != null ? formatKes(amount)
@@ -1107,8 +1145,10 @@ export function serviceBookingCardHtml(b) {
       : (legacyDeposit ? 'Deposit: ' + formatKes(b.deposit_amount) : 'Awaiting range');
 
     var note = '';
-    if (canAcceptRange) {
-      note = 'The provider expects ' + range + (b.emergency ? ', plus 30% for an emergency' : '') + '. Accept to arrange the visit. There is no visit fee.'
+    if (canPayDeposit) {
+      note = 'Pay a ' + formatKes(deposit) + ' deposit to book the visit. It comes off the price. ' + depositRuleText(b.scheduled_at);
+    } else if (canAcceptRange) {
+      note = 'The provider expects ' + range + (b.emergency ? ', plus 30% for an emergency' : '') + '. ' + (_commitmentDeposits ? 'Accept, then pay a small deposit to book the visit. It comes off the price.' : 'Accept to arrange the visit. There is no visit fee.')
         + (b.range_note ? ' Note: ' + b.range_note : '');
     } else if (canAgree) {
       if (mine != null && theirs != null && mine !== theirs) note = 'You entered ' + formatKes(mine) + ', the provider entered ' + formatKes(theirs) + '. Talk it over and enter the price you both agreed.';
@@ -1116,17 +1156,24 @@ export function serviceBookingCardHtml(b) {
       else if (theirs != null) note = 'The provider has entered the agreed price. Enter yours to confirm the job.';
       else note = 'After the provider sees the job, agree the price and both enter it here.';
     } else if (!legacyDeposit && amount != null && ['confirmed', 'in_progress', 'completed'].includes(b.status)) {
-      note = 'Pay the provider directly' + (b.emergency ? ' (emergency 30% included)' : '') + '. OMARI doesn\u2019t hold service payments.';
+      note = deposit && b.payment_status === 'paid'
+        ? 'Pay the provider ' + formatKes(Math.max(0, amount - deposit)) + ' directly' + (b.emergency ? ' (emergency 30% included)' : '') + '. Your ' + formatKes(deposit) + ' deposit covers the rest.'
+        : 'Pay the provider directly' + (b.emergency ? ' (emergency 30% included)' : '') + '. OMARI doesn\u2019t hold service payments.';
     }
+
+    if (b.status === 'cancelled' && b.deposit_outcome) note = b.deposit_outcome === 'refunded' ? 'Your ' + formatKes(deposit) + ' deposit was returned to your OMARI balance.' : 'Your deposit went to the provider for the visit.';
+    var onCancel = holding ? 'cancelSvcBooking(' + Number(b.id) + ',' + deposit + ',\'' + escapeHtml(b.scheduled_at || '') + '\')' : 'cancelSvcBooking(' + Number(b.id) + ')';
 
     var btn = function (cls, onclick, label) { return '<button class="btn ' + cls + '" style="font-size:11.5px;" onclick="' + onclick + '">' + label + '</button>'; };
     var actions = ''
       + (canTrack ? btn('bp', 'openTracking(' + Number(b.id) + ')', '📍 Track Provider') : '')
+      + (canPayDeposit ? btn('bp', 'paySvcDeposit(' + Number(b.id) + ',' + deposit + ',\'service visit\')', 'Pay ' + formatKes(deposit) + ' deposit') : '')
       + (canAcceptRange ? btn('bp', 'acceptSvcRange(' + Number(b.id) + ')', 'Accept range') : '')
       + (canAgree ? btn('bp', 'agreeSvcPrice(' + Number(b.id) + ')', 'Enter agreed price') : '')
       + (canApproveQuote ? btn('bp', 'approveSvcQuote(' + Number(b.id) + ',' + Number(b.quoted_amount) + ',' + Number(b.deposit_amount || 0) + ')', 'Approve Quote') : '')
       + (canMarkDone ? btn('bp', 'markSvcDone(' + Number(b.id) + ')', 'Mark Done') : '')
-      + (canCancel ? btn('bg', 'cancelSvcBooking(' + Number(b.id) + ')', canAcceptRange ? 'Decline' : 'Cancel') : '')
+      + (canCancel ? btn('bg', onCancel, canAcceptRange ? 'Decline' : 'Cancel') : '')
+      + (canReportNoShow ? btn('bg', 'reportSvcNoShow(' + Number(b.id) + ')', 'Provider didn\u2019t come?') : '')
       + (canRequestRefund ? btn('bg', 'requestSvcRefund(' + Number(b.id) + ')', 'Request Refund') : '')
       + (canReview ? btn('bg', 'reviewSvcBooking(' + Number(b.id) + ')', 'Leave a Review') : '');
     return '<div class="svc-booking-card" data-booking-id="' + Number(b.id) + '" style="background:var(--sur);border:1px solid var(--bdr);border-radius:12px;padding:14px;margin-bottom:10px;">'
@@ -1134,7 +1181,7 @@ export function serviceBookingCardHtml(b) {
         + '<div><div style="font-size:13px;font-weight:600;">' + escapeHtml((b.service_category||'').charAt(0).toUpperCase() + (b.service_category||'').slice(1)) + (b.description ? ' — ' + escapeHtml(b.description) : '') + '</div>'
         + '<div style="font-size:12px;color:var(--stone);margin-top:2px;">' + escapeHtml(b.location || '') + ' · ' + when + (b.emergency ? ' · <span style="color:#E63946;font-weight:600;">Emergency</span>' : '') + '</div></div>'
         + '<div style="text-align:right;">' + svcBookingStatusBadge(b.status) + '<div style="font-size:13px;font-weight:700;margin-top:4px;">' + amountLabel + '</div>'
-        + (legacyDeposit && b.payment_status === 'paid' ? '<div style="font-size:10.5px;color:#2A9D8F;font-weight:600;">✓ Deposit Paid</div>' : '') + '</div>'
+        + ((legacyDeposit || commitment) && b.payment_status === 'paid' ? '<div style="font-size:10.5px;color:#2A9D8F;font-weight:600;">✓ Deposit Paid</div>' : '') + '</div>'
       + '</div>'
       + (note ? '<div class="svc-booking-note" style="font-size:12px;color:var(--stone);margin-top:8px;">' + escapeHtml(note) + '</div>' : '')
       + (b.rating != null ? '<div style="font-size:12px;margin-top:8px;">Your review: <span style="color:#C8A84B;">' + '★'.repeat(Number(b.rating)) + '</span>' + (b.review ? ' ' + escapeHtml(b.review) : '') + (b.review_reply ? '<div style="color:var(--stone);margin-top:3px;">Provider\u2019s reply: ' + escapeHtml(b.review_reply) + '</div>' : '') + '</div>' : '')
@@ -1159,8 +1206,8 @@ export function paySvcBooking(id, quotedAmount, category) {
   });
 }
 
-// WI-46: a flat, category-based deposit -- not job payment, just the
-// anti-no-show filter that unlocks a real provider quote. The server
+// The commitment deposit that books a provider's visit
+// (shared/service-deposit.js). The server
 // charges deposit_amount regardless of what's sent here (AMOUNT_SOURCES in
 // mpesa.js resolves it from the row itself), so this amount is only ever
 // what the customer sees on the button.
@@ -1169,7 +1216,7 @@ export function paySvcDeposit(id, depositAmount, category) {
   if (!phone) return;
   startStkPayment({
     sourceTable: 'service_bookings', sourceId: id, phone: phone.trim(), amount: depositAmount,
-    description: 'Deposit — ' + category, successMessage: 'Deposit paid! The provider can now see the job and send a quote.',
+    description: 'Deposit — ' + category, successMessage: 'Deposit paid! The visit is booked and the provider has been told.',
     onSuccess: refreshMyServiceBookings,
   });
 }
@@ -1188,7 +1235,7 @@ async function svcBookingPatch(id, path, body, okMessage) {
 }
 
 export function acceptSvcRange(id) {
-  svcBookingPatch(id, 'accept-range', null, 'Range accepted. The provider will come and see the job.');
+  svcBookingPatch(id, 'accept-range', null, _commitmentDeposits ? null : 'Range accepted. The provider will come and see the job.');
 }
 
 export function agreeSvcPrice(id) {
@@ -1233,6 +1280,24 @@ export function requestSvcRefund(id) {
   input.click();
 }
 
+// The visit time passed and nobody came. An admin decides; if they agree, the
+// deposit comes back and the job ends.
+export async function reportSvcNoShow(id) {
+  var reason = prompt('Tell OMARI what happened. If the provider didn\u2019t come, your deposit is returned.');
+  if (reason === null) return;
+  try {
+    var fd = new FormData();
+    fd.append('kind', 'provider_no_show');
+    fd.append('reason', reason);
+    var res = await fetch('/api/services/market/bookings/' + Number(id) + '/disputes', {
+      method: 'POST', headers: { Authorization: 'Bearer ' + localStorage.getItem('omari_token') }, body: fd,
+    });
+    var data = await res.json();
+    T(res.ok ? 'Reported. OMARI will review it.' : (data.error || 'Unable to send the report'));
+    refreshMyServiceBookings();
+  } catch (err) { console.error(err); T('Unable to reach the server. Check your connection.'); }
+}
+
 async function submitSvcRefundRequest(id, reason, files) {
   try {
     var fd = new FormData();
@@ -1249,8 +1314,12 @@ async function submitSvcRefundRequest(id, reason, files) {
   } catch (err) { console.error(err); T('Unable to reach the server — check your connection'); }
 }
 
-export async function cancelSvcBooking(id) {
-  if (!confirm('Cancel this service request?')) return;
+// deposit and scheduledAt are passed only when a paid deposit is at stake.
+export async function cancelSvcBooking(id, deposit, scheduledAt) {
+  var stake = !deposit ? ''
+    : clientCancelRefundsDeposit(scheduledAt) ? ' Your ' + formatKes(deposit) + ' deposit goes back to your OMARI balance.'
+      : ' The visit is less than 24 hours away, so your ' + formatKes(deposit) + ' deposit goes to the provider.';
+  if (!confirm('Cancel this service request?' + stake)) return;
   try {
     var res = await fetch('/api/services/market/bookings/' + id + '/status', {
       method: 'PATCH', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + localStorage.getItem('omari_token') },

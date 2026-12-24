@@ -337,12 +337,14 @@ describe('paying a stay booked with a deposit', () => {
     expect(cancel.status).toBe(200);
     expect(cancel.body.ledger_reversed).toBe(true);
     expect(await balances('user', ctx.host.user.id)).toEqual({ available: 0, pending: 0 });
-    expect(await balances('platform')).toEqual({ available: 0, pending: 0 });
+    // 30 days ahead: everything back except OMARI's 640 service fee
+    // (shared/stay-cancellation.js).
+    expect(await balances('platform')).toEqual({ available: 640, pending: 0 });
 
     const refund = await request(app).post('/api/payouts/refunds').set('Authorization', `Bearer ${ctx.guest.token}`).send({ booking_id: ctx.bookingId });
     expect(refund.status).toBe(201);
     const row = await db('payout_requests').where({ id: refund.body.id }).first();
-    expect(Number(row.amount)).toBe(16640);
+    expect(Number(row.amount)).toBe(16000);
 
     // A released balance must never mature for a cancelled booking.
     await db('bookings').where({ id: ctx.bookingId }).update({ check_in: '2020-01-01' });
