@@ -1343,6 +1343,7 @@ export function ldpRepairJobStatus(item) {
   switch (b.status) {
     case 'pending': return { open: true, text: 'Booked. Waiting on ' + who + ' to send a cost range.', action: 'View booking' };
     case 'range_sent': return { open: true, text: who + ' expects ' + kes(b.range_min) + ' to ' + kes(b.range_max) + (b.emergency ? ' plus 30% emergency' : '') + '. Accept the range to arrange the visit.', action: 'Accept range' };
+    case 'deposit_due': return { open: true, text: 'Range accepted. Pay the deposit to book the visit by ' + who + '.', action: 'Pay deposit' };
     case 'accepted':
       if (b.customer_agreed_amount != null && b.provider_agreed_amount != null && Number(b.customer_agreed_amount) !== Number(b.provider_agreed_amount))
         return { open: true, text: 'You entered ' + kes(b.customer_agreed_amount) + ', ' + who + ' entered ' + kes(b.provider_agreed_amount) + '. Agree one price.', action: 'Enter agreed price' };

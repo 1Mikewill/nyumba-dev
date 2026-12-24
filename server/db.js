@@ -174,6 +174,24 @@ export async function initDB() {
     });
   }
 
+  // Cancellation (shared/stay-cancellation.js): who ended the booking, what is
+  // owed back, and what the host kept. hold_expires_at is when an unpaid stay
+  // gives its dates up; unpaid stays from before this existed get a day, so
+  // nothing disappears the moment this goes live.
+  if (await has('bookings') && !await db.schema.hasColumn('bookings', 'cancelled_by')) {
+    await db.schema.alterTable('bookings', t => {
+      t.timestamp('hold_expires_at');
+      t.string('cancelled_by', 16); // guest | host | admin | expired
+      t.timestamp('cancelled_at');
+      t.string('cancel_reason', 500);
+      t.decimal('refund_amount', 14, 2);
+      t.decimal('cancellation_host_amount', 14, 2);
+      t.timestamp('completed_at');
+    });
+    await db.raw(`UPDATE bookings SET hold_expires_at = now() + interval '24 hours'
+      WHERE type = 'stay' AND status = 'pending' AND payment_status = 'unpaid'`);
+  }
+
   // What seasonal deals took off a stay (shared/stay-pricing.js), frozen on
   // the booking with the deals' names, so the guest's receipt and the host's
   // bookings list can say where the discount came from even after the deal
@@ -949,6 +967,17 @@ export async function initExtendedDB() {
   // (which keeps moving forward afterward) can't provide on its own.
   if (await has('service_bookings') && !await db.schema.hasColumn('service_bookings', 'confirmed_at')) {
     await db.schema.alterTable('service_bookings', t => { t.timestamp('confirmed_at'); });
+  }
+
+  // The commitment deposit (server/serviceDeposits.js). deposit_terms is
+  // 'commitment' on requests that use it; null with a deposit_amount means the
+  // older deposit-and-quote flow above.
+  if (await has('service_bookings') && !await db.schema.hasColumn('service_bookings', 'deposit_terms')) {
+    await db.schema.alterTable('service_bookings', t => {
+      t.string('deposit_terms', 16);
+      t.string('deposit_outcome', 16); // to_provider | refunded | split
+      t.timestamp('deposit_settled_at');
+    });
   }
 
   // One table, one admin queue, for both "customer wants the deposit back

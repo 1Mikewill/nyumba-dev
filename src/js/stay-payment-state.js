@@ -75,7 +75,7 @@ export function hostStayPaymentSummary(row) {
   const earnings = row?.subtotal_amount != null && row?.commission_amount != null
     ? Number(row.subtotal_amount) - Number(row.commission_amount) : null;
   let pill;
-  if (s.stage === 'cancelled') pill = { cls: 'low', label: 'Cancelled' };
+  if (s.stage === 'cancelled') pill = { cls: 'low', label: row.cancelled_by === 'expired' ? 'Not Paid in Time' : 'Cancelled' };
   else if (s.stage === 'payment_due' || s.stage === 'deposit_due') pill = { cls: 'mid', label: 'Pending Payment' };
   else if (s.stage === 'balance_due') pill = { cls: 'mid', label: s.feesOnly ? 'Booking Fee Paid' : 'Deposit Paid' };
   else pill = { cls: 'high', label: s.hasDeposit ? 'Paid in Full' : 'Paid' };
@@ -89,6 +89,10 @@ export function hostStayPaymentSummary(row) {
     else if (s.balancePaidHow === 'host') lines.push('Balance paid to you');
   }
   if (Number(row?.discount_amount) > 0) lines.push((row.deal_summary || 'Deal') + ': guest saved ' + kes(row.discount_amount));
+  if (s.stage === 'cancelled' && s.depositPaid && row.cancelled_by) {
+    lines.push('Cancelled by ' + ({ guest: 'the guest', host: 'you' }[row.cancelled_by] || 'OMARI'));
+    lines.push(Number(row.cancellation_host_amount) > 0 ? 'You keep ' + kes(row.cancellation_host_amount) : 'Refunded to the guest');
+  }
   if (earnings !== null && s.stage !== 'cancelled') lines.push('You earn ' + kes(earnings));
   return { pill, lines, canMarkBalanceReceived: s.stage === 'balance_due', state: s };
 }

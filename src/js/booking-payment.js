@@ -55,6 +55,7 @@
 // reassigned (only mutated in place), so window's copy and app.js's module
 // binding are always the same live object.
 
+import { STAY_CANCELLATION_SUMMARY, UNPAID_STAY_HOLD_MINUTES } from '../../shared/stay-cancellation.js';
 import { OM2, CM, T, navigate, crmAuthHeaders, showLoadError } from './ui-primitives.js';
 import { escapeHtml } from './rendering.js';
 import { facilityThumbHtml, FACILITY_UNIT_LABEL } from './facility-photos.js';
@@ -259,6 +260,8 @@ export function OS_stay(id){
   document.getElementById('bks-out').value=td2.toISOString().split('T')[0];
   document.getElementById('bks-guests').value=2;
   document.getElementById('bks-ph').value='';
+  var policy=document.getElementById('bks-cancel-policy');
+  if(policy) policy.textContent='Pay within '+UNPAID_STAY_HOLD_MINUTES+' minutes to keep these dates. '+STAY_CANCELLATION_SUMMARY;
   Promise.all([loadStayFacilities(id), loadStayBookingTerms(id)]).then(calcBookStay);
   calcBookStay();
   OM2('m-book-stay');
@@ -541,10 +544,18 @@ export async function resumeBalancePayment(bookingId, onSuccess){
 var BOOKING_STATUS_PILL = {pending:'spp', confirmed:'spc', completed:'spk', cancelled:'spx'};
 var BOOKING_STATUS_LABEL = {pending:'Pending', confirmed:'Confirmed', completed:'Completed', cancelled:'Cancelled'};
 
+// The money line on a cancelled stay: what is owed back and whether it was sent.
+function refundField(row){
+  if(row.status!=='cancelled' || row.payment_status!=='paid' || row.refund_amount==null) return [];
+  if(!(Number(row.refund_amount)>0)) return [['Refund', 'None']];
+  var how={due:'to be sent', processing:'on its way', pending_approval:'being approved', completed:'sent'}[row.refund_status]||'to be sent';
+  return [['Refund', kes(row.refund_amount)+' '+how]];
+}
+
 function bookingFields(row){
   var loc = (row.listing_town||row.listing_county||'');
   if(row.type==='stay'){
-    var money=guestStayMoneyFields(row);
+    var money=guestStayMoneyFields(row).concat(refundField(row));
     var day=function(d, withYear){ return d ? new Date(d).toLocaleDateString('en-KE', withYear ? {day:'numeric',month:'short',year:'numeric'} : {day:'numeric',month:'short'}) : '—'; };
     // A deposit booking needs two money fields (deposit and balance), so the
     // dates share one field to keep the card to a single row.
@@ -590,7 +601,8 @@ function bookingActions(row){
   } else if(row.type==='rent' && row.payment_status!=='paid' && row.status!=='cancelled'){
     btns += '<button class="btn bp" onclick="resumeStkPayment('+id+')">Pay via M-Pesa</button>';
   }
-  if(row.status!=='cancelled' && row.status!=='completed'){
+  if(row.can_request_refund) btns += '<button class="btn bp" onclick="requestStayRefund('+id+')">Get Refund via M-Pesa</button>';
+  if(row.status!=='cancelled' && row.status!=='completed' && (!row.cancellation || row.cancellation.can_cancel)){
     var label=(row.listing_title||'this booking').replace(/'/g,"\\'");
     btns += '<button class="btn bda" onclick="openCancelModal('+row.id+',\''+label+'\')">Cancel</button>';
   }
@@ -599,9 +611,31 @@ function bookingActions(row){
 
 let _cancelBookingId = null;
 
+// What cancelling now means for the guest's money, from the server's own
+// figures (cancellationQuote in server/stayCancellation.js). Exported for tests.
+export function cancellationText(q){
+  if(!q || !(q.paid>0)) return 'You haven\u2019t paid for this booking, so there is nothing to refund.';
+  var fee=q.service_fee>0 ? ' OMARI\u2019s '+kes(q.service_fee)+' service fee is not refunded.' : '';
+  var direct=q.paid_to_host>0 ? ' Ask your host about the '+kes(q.paid_to_host)+' you paid them directly.' : '';
+  if(!(q.refund>0)) return 'Check-in is less than 48 hours away, so you won\u2019t get a refund.'+direct;
+  return 'You paid '+kes(q.paid)+' and will get '+kes(q.refund)+' back'+(q.percent===100 ? '.' : ', half of the stay price you paid.')+fee
+    +' Refunds are sent within 14 working days.'+direct;
+}
+
+export async function requestStayRefund(id){
+  try{
+    var res=await fetch('/api/payouts/refunds',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+localStorage.getItem('omari_token')},body:JSON.stringify({booking_id:id})});
+    var data=await res.json();
+    T(res.ok ? (data.status==='pending_approval' ? 'Refund requested. OMARI will approve it shortly.' : 'Your refund is on its way to your M-Pesa.') : (data.error||'Unable to request the refund'));
+    renderBookings();
+  } catch(err){ T('Unable to request the refund — check your connection'); }
+}
+
 export function openCancelModal(id, label){
   _cancelBookingId=id;
   var el=document.getElementById('cx-n'); if(el) el.textContent=label;
+  var row=(_lastBookings||[]).find(function(r){ return r.kind!=='service' && Number(r.id)===Number(id); });
+  var note=document.getElementById('cx-refund'); if(note) note.textContent=cancellationText(row && row.cancellation);
   OM2('m-cancel');
 }
 
@@ -627,7 +661,7 @@ export function mergeUserBookings(propertyRows, serviceRows){
 
 function propertyBookingCardHtml(row){
   var pill=BOOKING_STATUS_PILL[row.status]||'spp';
-  var label=BOOKING_STATUS_LABEL[row.status]||row.status;
+  var label=row.cancelled_by==='expired' ? 'Expired' : (BOOKING_STATUS_LABEL[row.status]||row.status);
   var fields=bookingFields(row);
   return '<div class="bkc" data-booking-kind="'+bookingKindOf(row)+'">'
     +'<div class="bkt"><div><div class="bk-kind">'+BOOKING_KIND_LABEL[row.type]+'</div><div class="bkid">'+escapeHtml(row.reference||'')+'</div></div><div class="sp '+pill+'">'+escapeHtml(label||'')+'</div></div>'
@@ -701,7 +735,7 @@ export async function confirmCancelBooking(){
     var data=await res.json();
     CM('m-cancel');
     if(!res.ok){ T(data.error||'Unable to cancel booking'); return; }
-    T('Booking cancelled');
+    T(Number(data.refund_amount)>0 ? 'Booking cancelled. '+kes(data.refund_amount)+' is owed back to you.' : 'Booking cancelled');
     renderBookings();
   } catch(err){ CM('m-cancel'); T('Unable to cancel — check your connection'); }
 }

@@ -9,6 +9,7 @@ import { postLedgerTransaction, reverseLedgerTransaction } from '../../ledger.js
 import { applyBookingConfirmation } from '../services_market.js';
 import { reportError } from '../../errors.js';
 import { onBookingCancelled } from '../../maintenanceBookings.js';
+import { settleCommitmentDeposit } from '../../serviceDeposits.js';
 
 const router = Router();
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -47,6 +48,8 @@ router.get('/service-disputes', async (req, res) => {
 //                            behalf (the provider's proof is accepted),
 //                            which completes the booking the same way a real
 //                            customer confirmation would.
+//   provider_no_show     -> commitment deposit back to the client, cancelled.
+//   client_no_show       -> commitment deposit to the provider, cancelled.
 // Rejecting just records the decision -- the booking is left exactly as it was.
 router.patch('/service-disputes/:id/status', async (req, res) => {
   try {
@@ -58,7 +61,7 @@ router.patch('/service-disputes/:id/status', async (req, res) => {
     if (!dispute) return res.status(404).json({ error: 'Dispute not found' });
     if (dispute.status !== 'pending') return res.status(409).json({ error: `This dispute was already ${dispute.status}` });
 
-    let sendPush;
+    let sendPush, settled;
     await db.transaction(async trx => {
       const booking = await trx('service_bookings').where({ id: dispute.booking_id }).forUpdate().first();
       if (!booking) { const err = new Error('The booking behind this dispute no longer exists'); err.status = 409; throw err; }
@@ -84,6 +87,19 @@ router.patch('/service-disputes/:id/status', async (req, res) => {
         await onBookingCancelled(trx, booking);
       } else if (status === 'approved' && dispute.kind === 'completion_dispute') {
         await applyBookingConfirmation(trx, booking, { asCustomer: true });
+      } else if (status === 'approved') {
+        // provider_no_show / client_no_show: whoever was let down gets the
+        // commitment deposit, and the job ends.
+        if (booking.deposit_outcome || !['accepted', 'confirmed'].includes(booking.status)) {
+          const err = new Error('This job has already moved on or its deposit is settled. Reject this report instead.'); err.status = 409; throw err;
+        }
+        const clientMissed = dispute.kind === 'client_no_show';
+        settled = await settleCommitmentDeposit(trx, booking, {
+          toProvider: clientMissed ? booking.deposit_amount : 0, actorId: req.user.id,
+          why: `the ${clientMissed ? 'client' : 'provider'} missed the visit`,
+        });
+        await trx('service_bookings').where({ id: booking.id }).update({ status: 'cancelled', updated_at: new Date() });
+        await onBookingCancelled(trx, booking);
       }
 
       await trx('service_booking_disputes').where({ id: dispute.id }).update({
@@ -93,10 +109,11 @@ router.patch('/service-disputes/:id/status', async (req, res) => {
 
       sendPush = await notifyUser(trx, {
         userId: dispute.raised_by, type: 'service_dispute_status', link: 'services',
-        text: `Your ${dispute.kind === 'deposit_refund' ? 'refund request' : 'completion dispute'} was marked ${status}.`,
+        text: `Your ${{ deposit_refund: 'refund request', completion_dispute: 'completion dispute' }[dispute.kind] || 'missed-visit report'} was marked ${status}.`,
       });
     });
     await sendPush?.();
+    await settled?.();
     res.json({ message: `Dispute marked ${status}` });
   } catch (err) { reportError(err, { route: 'PATCH /api/admin/service-disputes/:id/status', userId: req.user.id }); res.status(err.status || 500).json({ error: err.message }); }
 });

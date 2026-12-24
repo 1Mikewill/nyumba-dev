@@ -36,6 +36,10 @@ beforeEach(async () => { await truncateAll(); mpesaB2C.initiateB2C.mockReset(); 
   ResponseCode: '0', ResponseDescription: 'Accept the service request successfully.',
 }); });
 
+// Well outside the 7-day line, so cancelling refunds in full
+// (shared/stay-cancellation.js). Relative, so it never slips into the past.
+const FAR_CHECK_IN = new Date(Date.now() + 60 * 86400000).toISOString().slice(0, 10);
+
 let seq = 0;
 
 function successCallback(checkoutId, receipt = 'REAL123') {
@@ -68,7 +72,7 @@ async function makeCancelledPaidBooking({ amount = 5000, guestPhone = '072233344
   }).returning('id');
   const [{ id: bookingId }] = await db('bookings').insert({
     reference: `NYM-RF-${seq}`, user_id: guest.id, listing_id: listingId, type: 'stay',
-    total_amount: amount, status: 'pending', payment_status: 'unpaid', check_in: '2026-12-01',
+    total_amount: amount, status: 'pending', payment_status: 'unpaid', check_in: FAR_CHECK_IN,
   }).returning('id');
   await db('mpesa_transactions').insert({
     checkout_request_id: checkoutId, merchant_request_id: `m-${seq}`, phone: '254700000000',
@@ -367,7 +371,7 @@ describe('WI-20 -- what may not be refunded', () => {
     }).returning('id');
     const [{ id: bookingId }] = await db('bookings').insert({
       reference: `NYM-LIVE-${seq}`, user_id: guest.id, listing_id: listingId, type: 'stay',
-      total_amount: 5000, status: 'confirmed', payment_status: 'paid', check_in: '2026-12-01',
+      total_amount: 5000, status: 'confirmed', payment_status: 'paid', check_in: FAR_CHECK_IN,
     }).returning('id');
 
     const res = await requestRefund(token, { booking_id: bookingId });
@@ -385,7 +389,7 @@ describe('WI-20 -- what may not be refunded', () => {
     }).returning('id');
     const [{ id: bookingId }] = await db('bookings').insert({
       reference: `NYM-UNPAID-${seq}`, user_id: guest.id, listing_id: listingId, type: 'stay',
-      total_amount: 5000, status: 'cancelled', payment_status: 'unpaid', check_in: '2026-12-01',
+      total_amount: 5000, status: 'cancelled', payment_status: 'unpaid', check_in: FAR_CHECK_IN,
     }).returning('id');
 
     const res = await requestRefund(token, { booking_id: bookingId });
