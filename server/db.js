@@ -1,3 +1,4 @@
+import { parseAcres } from '../shared/plot-size.js';
 import knex from 'knex';
 import { normalizeSkills } from '../shared/service-skills.js';
 import crypto from 'crypto';
@@ -1151,6 +1152,42 @@ export async function initExtendedDB() {
   // nothing ever filled in, kept off listings to avoid a third "verified".
   if (await has('listings') && !await db.schema.hasColumn('listings', 'stay_tier')) {
     await db.schema.alterTable('listings', t => { t.string('stay_tier').notNullable().defaultTo('listed'); });
+  }
+
+  // Property tour (shared/property-tour.js): the lister's photos in walking
+  // order, [{ stop, label, url }]. Optional, so empty for most listings.
+  if (await has('listings') && !await db.schema.hasColumn('listings', 'tour_photos')) {
+    await db.schema.alterTable('listings', t => { t.json('tour_photos').defaultTo('[]'); });
+  }
+  // How many guests a stay sleeps. Null until the host says.
+  if (await has('listings') && !await db.schema.hasColumn('listings', 'max_guests')) {
+    await db.schema.alterTable('listings', t => { t.integer('max_guests'); });
+  }
+  // A plot's size in acres, read from the size text (shared/plot-size.js), so
+  // land can be filtered by size. Filled for existing land once, when the
+  // column is added.
+  if (await has('listings') && !await db.schema.hasColumn('listings', 'acres')) {
+    await db.schema.alterTable('listings', t => { t.decimal('acres', 12, 4); });
+    const land = await db('listings').where({ type: 'land' }).whereNotNull('size').select('id', 'size');
+    for (const row of land) {
+      const acres = parseAcres(row.size);
+      if (acres !== null) await db('listings').where({ id: row.id }).update({ acres });
+    }
+  }
+
+  // Star ratings clients give an agent: one per client per agent, and only
+  // after the two have messaged each other on OMARI (server/routes/agents.js).
+  // agents.rating holds the average and review_count how many there are.
+  if (!await has('agent_ratings')) await db.schema.createTable('agent_ratings', t => {
+    t.increments('id');
+    t.integer('agent_id').notNullable().references('id').inTable('agents').onDelete('CASCADE');
+    t.integer('user_id').notNullable().references('id').inTable('users').onDelete('CASCADE');
+    t.integer('stars').notNullable();
+    t.timestamps(true, true);
+    t.unique(['agent_id', 'user_id']);
+  });
+  if (await has('agents') && !await db.schema.hasColumn('agents', 'review_count')) {
+    await db.schema.alterTable('agents', t => { t.integer('review_count').notNullable().defaultTo(0); });
   }
 
   // Landlord repair bookings (server/maintenanceBookings.js): a service job

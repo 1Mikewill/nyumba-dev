@@ -524,6 +524,13 @@ export function filterProvidersBySkill(skill) {
   PROV_FILTERS.skill = skill;
   loadProviders();
 }
+// /services/plumbing and the like: the Providers tab, on that trade.
+window.showProvidersForSkill = function (skill) {
+  const select = document.getElementById('prov-skill-filter');
+  if (select) select.value = skill;
+  PROV_FILTERS.skill = skill;
+  setSvcTab('providers');
+};
 export function filterProvidersByLocation(location) {
   PROV_FILTERS.location = location;
   loadProviders();

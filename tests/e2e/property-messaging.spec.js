@@ -59,7 +59,9 @@ test.describe('Property listing in-app messaging', () => {
       await page.goto('/for-sale');
       const card = page.locator(`#g-props .pc[data-pid="${listingId}"]`);
       await expect(card).toContainText('E2E Messaging Apartment');
-      await card.getByRole('button', { name: 'Message' }).click();
+      await card.locator('.pn').click();
+      await page.locator('#m-real-view').getByRole('button', { name: 'Message', exact: true }).click();
+      await expect(page.locator('#m-real-view')).toBeHidden();
       await expect(page.locator('#messages')).toHaveClass(/act/);
       await expect(page.locator('#msg-header')).toContainText('E2E Message Agent');
       await expect(page.locator('#msg-header')).toContainText('E2E Messaging Apartment');

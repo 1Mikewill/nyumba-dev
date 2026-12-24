@@ -1,21 +1,10 @@
 import { describe, it, expect } from 'vitest';
-import { slugifyCounty, unslugifyCounty, pageToPath, pathToRoute, personaEntryAction, ROLE_DASHBOARD_PAGES, homeRolesVisible } from '../src/js/routing.js';
+import { pageToPath, pathToRoute, personaEntryAction, ROLE_DASHBOARD_PAGES, homeRolesVisible } from '../src/js/routing.js';
+import { slugify, countyFromSlug } from '../shared/site-pages.js';
 
-describe('slugifyCounty / unslugifyCounty', () => {
-  it('slugifies a multi-word county name', () => {
-    expect(slugifyCounty('Uasin Gishu')).toBe('uasin-gishu');
-  });
-
-  it('strips punctuation and collapses separators', () => {
-    expect(slugifyCounty("Murang'a")).toBe('murang-a');
-  });
-
-  it('round-trips a simple county name through slugify/unslugify', () => {
-    expect(unslugifyCounty(slugifyCounty('Nairobi'))).toBe('Nairobi');
-  });
-
-  it('unslugifies a hyphenated slug back to title case', () => {
-    expect(unslugifyCounty('trans-nzoia')).toBe('Trans Nzoia');
+describe('county addresses', () => {
+  it('turn every county into an address and back into its exact name', () => {
+    for (const c of ['Uasin Gishu', "Murang'a", 'Trans-Nzoia', 'Nairobi']) expect(countyFromSlug(slugify(c))).toBe(c);
   });
 });
 
@@ -41,6 +30,14 @@ describe('pathToRoute', () => {
 
   it('parses /for-rent with a county slug, unslugifying it', () => {
     expect(pathToRoute('/for-rent/uasin-gishu')).toEqual({ id: 'properties', mode: 'rent', county: 'Uasin Gishu' });
+  });
+
+  it('reads a town, a trade and a guide from the address', () => {
+    expect(pathToRoute('/for-rent/kitengela')).toEqual({ id: 'properties', mode: 'rent', county: null, place: 'Kitengela' });
+    expect(pathToRoute('/stays/ol-kalou')).toEqual({ id: 'stays', place: 'Ol Kalou', slug: 'ol-kalou' });
+    expect(pathToRoute('/land/murang-a')).toEqual({ id: 'land', county: "Murang'a", slug: 'murang-a' });
+    expect(pathToRoute('/services/plumbing')).toMatchObject({ id: 'services', skill: { value: 'plumbing' } });
+    expect(pathToRoute('/blog/kmrc-home-loans')).toEqual({ id: 'blog', articleId: 'b3' });
   });
 
   it('tolerates a trailing slash', () => {

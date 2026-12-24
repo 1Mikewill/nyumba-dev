@@ -74,6 +74,7 @@ import {
   resetSessionScopedCaches, loadSavedListingIdsCache, refreshSavedHeartIcons,
   resetSavedListingIds, updateProfileDisplay, apiErrorText,
 } from './ui-primitives.js';
+import { resumeAgentRating } from './agent-profile.js';
 import { escapeHtml } from './rendering.js';
 import { skillOptionsHtml } from './service-skills.js';
 import { dashboardPageForRole, personaEntryAction, homeRolesVisible, savedSessionToken } from './routing.js';
@@ -304,7 +305,7 @@ async function persistAuthSession(data, successMessage){
   updateProfileDisplay();
   if(successMessage){ T(successMessage); }
   if (pendingClaimInviteToken()) navigate('claim-invite');
-  else redirectToRoleDashboard();
+  else if (!resumeAgentRating()) redirectToRoleDashboard();
   return true;
 }
 

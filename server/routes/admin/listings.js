@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { db } from '../../db.js';
 import { sendMail } from '../../mailer.js';
 import { renderEmailHtml, escapeHtml } from '../../emailTemplates.js';
-import { slugifyCounty } from '../../seo.js';
+import { slugify } from '../../../shared/site-pages.js';
 import { notifyUser } from '../../notify.js';
 import { featuringStatusByUser } from '../../featuring.js';
 import { createLeadForAgent } from '../../leads.js';
@@ -43,7 +43,7 @@ async function notifyMatchingRequests(listing, siteOrigin) {
   if (!requests.length) return;
 
   const modePath = listing.type === 'rent' ? 'for-rent' : 'for-sale';
-  const countyPath = listing.county ? `/${slugifyCounty(listing.county)}` : '';
+  const countyPath = listing.county ? `/${slugify(listing.county)}` : '';
   const listingsUrl = `${siteOrigin}/${modePath}${countyPath}`;
 
   for (const request of requests) {

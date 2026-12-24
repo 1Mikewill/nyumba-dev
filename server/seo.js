@@ -1,60 +1,9 @@
-// Server-side SEO: meta/OG/JSON-LD tag injection for list pages, plus
-// sitemap.xml/robots.txt. Deliberately scoped to pages that already have
-// real, crawlable URLs (home + the static PAGE_META pages + /for-sale and
-// /for-rent, county-filtered or not) -- individual listing detail pages
-// aren't a routable concept in the frontend yet (see docs/ROADMAP.md).
-//
-// The route-matching and title/description logic here is a hand-kept mirror
-// of pathToRoute() (src/js/routing.js) and updatePageMeta()/PAGE_META
-// (src/js/app.js) so a server-rendered crawler and a client-rendered browser
-// never disagree about a given URL's title. If those change, update here too.
+// Writes a page's title, description, link preview tags and structured data
+// into the app's HTML, plus sitemap.xml and robots.txt. What each address
+// says is decided in server/site-render.js and shared/site-pages.js.
 
-import { KENYA_COUNTIES } from './data/counties.js';
+import { agentSalesText } from '../shared/agent-links.js';
 import { sharePhotoUrls, sizedPhotoUrl, listingCheckLine, previewStampTransform, isVerifiedListing } from '../shared/share-photos.js';
-
-export function slugifyCounty(name) {
-  return name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
-}
-export function unslugifyCounty(slug) {
-  return slug.split('-').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
-}
-
-const PAGE_META = {
-  stays:    { title: 'BnB & Stays - OMARI',      desc: 'Short-term BnB and stay rentals across Kenya.' },
-  land:     { title: 'Land & Plots - OMARI',     desc: 'Land and plots for sale across Kenya.' },
-  agents:   { title: 'Find an Agent - OMARI',    desc: 'Verified real estate agents across Kenya.' },
-  market:   { title: 'Market Trends - OMARI',    desc: 'Kenya property market trends and price data.' },
-  services: { title: 'Home Services - OMARI',    desc: 'Trusted home service providers across Kenya.' },
-};
-
-const DEFAULT_META = {
-  title: 'OMARI - Kenya Real Estate',
-  desc: "Kenya's premier real estate platform — buy, rent, stay, or invest across Kenya.",
-};
-
-// Matches the list-page URL shapes this pass covers. Anything else falls
-// through to the default meta (same as the client's updatePageMeta fallback).
-const PROPERTIES_RE = /^\/for-(sale|rent)(?:\/([a-z0-9-]+))?\/?$/;
-
-export function metaForPath(pathname) {
-  if (pathname === '/' || pathname === '') {
-    return { ...DEFAULT_META, url: pathname };
-  }
-  const m = pathname.match(PROPERTIES_RE);
-  if (m) {
-    const mode = m[1] === 'rent' ? 'rent' : 'buy';
-    const county = m[2] ? unslugifyCounty(m[2]) : null;
-    const modeLabel = mode === 'rent' ? 'Rent' : 'Buy';
-    const title = (county ? `${modeLabel} Properties in ${county}` : `${modeLabel} Properties`) + ' - OMARI';
-    const desc = county
-      ? `Properties to ${mode} in ${county}, Kenya.`
-      : 'Browse properties for sale and rent across Kenya.';
-    return { title, desc, url: pathname };
-  }
-  const id = pathname.replace(/^\/|\/$/g, '');
-  if (PAGE_META[id]) return { ...PAGE_META[id], url: pathname };
-  return { ...DEFAULT_META, url: pathname };
-}
 
 // Link preview tags for one shared listing (/listing/<id> or a stay's
 // /stay/<slug>-<id> direct booking link). WhatsApp, Facebook and X read these
@@ -90,6 +39,23 @@ export function listingMeta(row, pathname) {
   };
 }
 
+// Link preview tags for a shared agent card (/agent/<id>).
+export function agentMeta(agent, pathname) {
+  const place = agent.location || 'Kenya';
+  const n = Number(agent.review_count) || 0;
+  const facts = [
+    `Verified agent in ${place}`,
+    n > 0 ? `Rated ${agent.rating} out of 5 by ${n} client${n === 1 ? '' : 's'}` : '',
+    Number(agent.total_sales) > 0 ? agentSalesText(agent.total_sales) : '',
+  ].filter(Boolean);
+  return {
+    title: `${agent.name}, agent - OMARI`,
+    desc: `${facts.join('. ')}. See their card and message them on OMARI.`,
+    url: pathname,
+    images: agent.avatar_url ? [agent.avatar_url] : [],
+  };
+}
+
 function escapeHtml(s) {
   return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
@@ -103,15 +69,17 @@ function escapeJsonForScriptTag(json) {
 // Injects <title>/description + OG/Twitter tags + JSON-LD into a cached copy
 // of index.html's raw markup. Pure string function -- no I/O -- so it's easy
 // to unit test and reuse for every request without re-reading the file.
-export function injectMeta(html, meta, siteOrigin) {
+export function injectMeta(html, meta, siteOrigin, body = '') {
   const fullUrl = siteOrigin + meta.url;
   const safeTitle = escapeHtml(meta.title);
+  // A listing's preview card and its search result want different titles.
+  const safePageTitle = escapeHtml(meta.pageTitle || meta.title);
   const safeDesc = escapeHtml(meta.desc);
 
   // Replacements are functions so that $&, $' or $` in a listing's own words
   // stay as typed instead of pasting parts of the page into the tag.
   let out = html
-    .replace(/<title>.*?<\/title>/, () => `<title>${safeTitle}</title>`)
+    .replace(/<title>.*?<\/title>/, () => `<title>${safePageTitle}</title>`)
     .replace(
       /<meta name="description" id="meta-description" content="[^"]*">/,
       () => `<meta name="description" id="meta-description" content="${safeDesc}">`
@@ -120,7 +88,7 @@ export function injectMeta(html, meta, siteOrigin) {
   // Images may be relative (/uploads/...) in local setups; preview apps need
   // absolute URLs, so those are made absolute against this site.
   const images = (meta.images || []).map(u => (/^https?:\/\//i.test(u) ? u : siteOrigin + u));
-  const jsonLd = {
+  const jsonLd = meta.jsonLd || {
     '@context': 'https://schema.org',
     '@type': meta.type === 'listing' ? 'WebPage' : 'CollectionPage',
     name: meta.title,
@@ -133,35 +101,37 @@ export function injectMeta(html, meta, siteOrigin) {
     `<meta property="og:title" content="${safeTitle}">`,
     `<meta property="og:description" content="${safeDesc}">`,
     `<meta property="og:url" content="${escapeHtml(fullUrl)}">`,
-    `<meta property="og:type" content="website">`,
-    `<meta property="og:site_name" content="OMARI">`,
+    `<meta property="og:type" content="${meta.ogType || 'website'}">`,
+    `<meta property="og:site_name" content="OMARI Platform">`,
+    `<meta property="og:locale" content="en_KE">`,
     ...images.map(u => `<meta property="og:image" content="${escapeHtml(u)}">`),
     `<meta name="twitter:card" content="${images.length ? 'summary_large_image' : 'summary'}">`,
     `<meta name="twitter:title" content="${safeTitle}">`,
     `<meta name="twitter:description" content="${safeDesc}">`,
     ...(images.length ? [`<meta name="twitter:image" content="${escapeHtml(images[0])}">`] : []),
-    `<link rel="canonical" href="${fullUrl}">`,
+    // A page kept out of search has no preferred address to name.
+    meta.robots ? `<meta name="robots" content="${meta.robots}">` : `<link rel="canonical" href="${escapeHtml(fullUrl)}">`,
     `<script type="application/ld+json">${escapeJsonForScriptTag(JSON.stringify(jsonLd))}</script>`,
   ].join('\n  ');
 
   out = out.replace('</head>', () => `  ${extraTags}\n</head>`);
+  if (body) out = out.replace('<div id="prerender"></div>', () => `<div id="prerender"><main>${body}</main></div>`);
   return out;
 }
 
-const STATIC_PAGES = ['/', '/stays', '/land', '/agents', '/market', '/services'];
-
-export function buildSitemapXml(siteOrigin) {
-  const urls = [...STATIC_PAGES, '/for-sale', '/for-rent'];
-  for (const county of KENYA_COUNTIES) {
-    const slug = slugifyCounty(county);
-    urls.push(`/for-sale/${slug}`, `/for-rent/${slug}`);
-  }
-  const body = urls
-    .map(u => `  <url><loc>${escapeHtml(siteOrigin + u)}</loc></url>`)
-    .join('\n');
+// entries: [{ loc, lastmod }] from sitemapEntries() (server/site-render.js).
+export function buildSitemapXml(siteOrigin, entries) {
+  const body = entries.map(({ loc, lastmod }) => {
+    const date = lastmod && !Number.isNaN(new Date(lastmod).getTime()) ? `<lastmod>${new Date(lastmod).toISOString().slice(0, 10)}</lastmod>` : '';
+    return `  <url><loc>${escapeHtml(siteOrigin + loc)}</loc>${date}</url>`;
+  }).join('\n');
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${body}\n</urlset>\n`;
 }
 
+// Everyone is welcome, search engines and AI assistants alike (Googlebot,
+// Bingbot, OAI-SearchBot, PerplexityBot and the rest all follow this group).
+// Private pages are kept out with a noindex tag instead of a block here: a
+// blocked page can still be listed, just without a description.
 export function buildRobotsTxt(siteOrigin) {
   return `User-agent: *\nAllow: /\nSitemap: ${siteOrigin}/sitemap.xml\n`;
 }

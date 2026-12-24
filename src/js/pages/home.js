@@ -1,10 +1,8 @@
-// Public homepage — hero, category grid, trust strip, home services teaser,
-// featured/stays/agents strips (populated separately by renderAll()'s
-// loadListingsGrid/renderHomeAgents calls into #g-home/#g-home-stays/
-// #g-home-agents below), blog preview, diaspora banner,
-// extra-features fan, and closing CTA. Extracted verbatim from index.html's
-// static #home markup so home follows the same shape as every dashboard
-// page: an empty shell in index.html, populated by its own render function.
+// Public homepage — hero with the search panel, listings, stays, more ways to
+// search, home services, agents, latest insight, diaspora banner and role
+// cards. An empty shell in index.html, populated here. The search panel and
+// the listings row belong to home-search.js; the stays and agents rows are
+// filled by renderAll() (app.js).
 //
 // Must run before the #g-home/#g-home-stays/#g-home-agents grids are
 // populated (renderAll() calls this first, see app.js) since those grid
@@ -20,17 +18,6 @@
 // removed straight back into the page source. Kept here instead, where
 // they inform maintainers without being served to anyone.
 // ─────────────────────────────────────────────────────────────
-//
-// WI-22: "3,200+" and "47" were hardcoded. Both now come from
-// GET /api/platform/stats via loadPlatformStats() and read "—" until it
-// answers. The other two tiles are claims about how the platform works,
-// not counts, so they stand as they are.
-//
-// WI-22: the four per-category counts (1,240 / 980 / 340 / 640) were
-// invented. They now carry data-platform-stat attributes that
-// loadPlatformStats() fills from the real per-type live-listing counts,
-// and read "—" until then.
-// "Q1 2026 index" is gone — OMARI publishes no market index.
 //
 // WI-22: opened a single article (b6) rather than the blog, and its
 //           subtitle promised "market news" that no longer exists now the two
@@ -106,6 +93,7 @@ import { skillsByCategory } from '../service-skills.js';
 import { initHomeCardPhotos } from '../home-card-photos.js';
 import { latestInsightCardHtml } from '../blog.js';
 import { homeRolesVisible, savedSessionToken } from '../routing.js';
+import { homeSearchMarkup, initHomeSearch } from '../home-search.js';
 
 export function renderHomePage() {
   const root = document.getElementById('home');
@@ -115,97 +103,52 @@ export function renderHomePage() {
   <div class="hero">
     <div class="hbg">KE</div>
     <div class="hi">
-      <div class="htag">Kenya's First Real Estate Marketplace</div>
-      <h1>Find your <em>perfect</em><br>home in Kenya</h1>
-      <p class="hsub">From Nairobi's vibrant estates to Mombasa's coastal villas - buy, rent, stay or invest across Kenya with confidence.</p>
+      <h1>Find your <em>perfect</em> <br>home in Kenya</h1>
+      <p class="hsub">OMARI is one marketplace and agency to buy, rent, stay and invest in Kenyan property.</p>
       <div class="hseason" id="hseason-banner" style="display:none;">🎄 Festive stays now open for December — Book early</div>
       <div class="hbtns">
-        <button class="btn bgo" onclick="SP('properties');setTgl('buy')">Browse Properties →</button>
-        <button class="btn bgo" onclick="SP('stays')">🌴 BnB & Stays</button>
-        <button class="btn bgo" onclick="SP('agents')">Find an Agent</button>
         <!-- Default assumes signed-out (safe guess before restoreSession's
              async check resolves) -- updateNavAuthButton() (auth.js) corrects
              this the moment real auth state is known, the same established
              mechanism nav-account-btn already uses. Not a one-time check
              here: this template only ever runs once at boot, so a plain
              condition would go stale the instant someone signs in/out
-             without a full page reload -- exactly the bug already fixed
-             once for a different duplicate dashboard shortcut (see app.js's
-             own comment on the removed mobile menu dashboard link). -->
+             without a full page reload. -->
         <button class="btn hero-dash-btn" id="hero-dashboard-btn" onclick="SP('signin')">Sign In</button>
+        <button class="btn bgo" id="hero-stays-btn" onclick="SP('stays')">BnB &amp; Stays</button>
       </div>
-      <div class="hsc">
-        <!-- Search scope, not navigation: these only decide which listing
-             types the search box below looks through (doSearch() reads
-             HERO_MODE). Built as one segmented switch, visually part of the
-             search, after the old separate tabs were read as a broken copy
-             of the hero buttons above them. "All" is selected by default and
-             means exactly that -- HERO_MODE null, an unscoped search -- so
-             the switch always shows the scope that's really in effect. -->
-        <div class="hstabs" role="group" aria-label="Search in">
-          <button type="button" class="hstab on" aria-pressed="true" onclick="heroSetMode(this,null)">All</button>
-          <button type="button" class="hstab" aria-pressed="false" onclick="heroSetMode(this,'buy')">🏠 Buy</button>
-          <button type="button" class="hstab" aria-pressed="false" onclick="heroSetMode(this,'rent')">🔑 Rent</button>
-          <button type="button" class="hstab" aria-pressed="false" onclick="heroSetMode(this,'stays')">🌴 Stays</button>
-          <button type="button" class="hstab" aria-pressed="false" onclick="heroSetMode(this,'land')">📐 Land</button>
-        </div>
-        <div class="hcounty">
-          <span class="hcounty-label"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 22s7-7.2 7-12.6A7 7 0 0 0 5 9.4C5 14.8 12 22 12 22Z"/><circle cx="12" cy="9.4" r="2.4"/></svg>Popular counties</span>
-          <div class="hcounty-chips" id="hcounty-chips">
-            <button type="button" class="hcounty-chip" onclick="browseLocation('Nairobi')">Nairobi</button>
-            <button type="button" class="hcounty-chip" onclick="browseLocation('Mombasa')">Mombasa</button>
-            <button type="button" class="hcounty-chip" onclick="browseLocation('Kiambu')">Kiambu</button>
-            <button type="button" class="hcounty-chip" onclick="browseLocation('Nakuru')">Nakuru</button>
-            <button type="button" class="hcounty-chip" onclick="browseLocation('Kisumu')">Kisumu</button>
-            <button type="button" class="hcounty-chip" onclick="browseLocation('Kajiado')">Kajiado</button>
-            <button type="button" class="hcounty-chip" onclick="browseLocation('Uasin Gishu')">Uasin Gishu</button>
-            <button type="button" class="hcounty-chip" onclick="browseLocation('Kilifi')">Kilifi</button>
-            <button type="button" class="hcounty-chip hcounty-more" id="hcounty-more-chip" onclick="expandHeroCountySearch()">+ More ▾</button>
-          </div>
-          <!-- Hidden until "+ More" is tapped, then county-typeahead.js
-               progressively enhances this select into the same searchable
-               combo already used for Add Property / List Property /
-               Advanced Filters -- the interaction logic is genuinely shared,
-               though the 47-county option list itself is still hand-kept in
-               sync across all four of these selects, same as the other three
-               always were. -->
-          <div class="hcounty-search-wrap" id="hcounty-search-wrap">
-            <select class="hcounty-select-input" id="hcounty-select"><option value="" disabled selected>Search counties…</option><option>Baringo</option><option>Bomet</option><option>Bungoma</option><option>Busia</option><option>Elgeyo-Marakwet</option><option>Embu</option><option>Garissa</option><option>Homa Bay</option><option>Isiolo</option><option>Kajiado</option><option>Kakamega</option><option>Kericho</option><option>Kiambu</option><option>Kilifi</option><option>Kirinyaga</option><option>Kisii</option><option>Kisumu</option><option>Kitui</option><option>Kwale</option><option>Laikipia</option><option>Lamu</option><option>Machakos</option><option>Makueni</option><option>Mandera</option><option>Marsabit</option><option>Meru</option><option>Migori</option><option>Mombasa</option><option>Murang'a</option><option>Nairobi</option><option>Nakuru</option><option>Nandi</option><option>Narok</option><option>Nyamira</option><option>Nyandarua</option><option>Nyeri</option><option>Samburu</option><option>Siaya</option><option>Taita-Taveta</option><option>Tana River</option><option>Tharaka-Nithi</option><option>Trans-Nzoia</option><option>Turkana</option><option>Uasin Gishu</option><option>Vihiga</option><option>Wajir</option><option>West Pokot</option></select>
-          </div>
-        </div>
-        <div class="sbar">
-          <svg width="15" height="15" fill="none" stroke="#8A8070" stroke-width="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg>
-          <input type="text" placeholder="Search by location, property type…" id="hs">
-          <div class="sdv"></div>
-          <select class="ssel" id="hs-beds" aria-label="Bedrooms"><option value="">Any Beds</option><option value="1">1+ Beds</option><option value="2">2+ Beds</option><option value="3">3+ Beds</option><option value="4">4+ Beds</option><option value="5">5+ Beds</option></select>
-          <div class="sdv"></div>
-          <select class="ssel" id="hs-price" aria-label="Price range"><option>Any Price</option><option>Under 5M</option><option>5M–20M</option><option>20M–50M</option><option>50M+</option></select>
-          <button class="btn bp" style="white-space:nowrap;font-size:12.5px;" onclick="doSearch()">Search</button>
-        </div>
-      </div>
-      <div class="hsts">
-        <div data-hero-stat="listings_total" data-hero-fallback-value="New Listings" data-hero-fallback-label="Added Every Week" data-hero-real-label="Properties Listed"><div class="hsv">—</div><div class="hsl">Properties Listed</div></div>
-        <div data-hero-stat="verified_agents" data-hero-fallback-value="Growing" data-hero-fallback-label="Community of Hosts &amp; Guests" data-hero-real-label="Agents"><div class="hsv">—</div><div class="hsl">Agents</div></div>
-        <div><div class="hsv">Verified Stays</div><div class="hsl">Across All 47 Counties</div></div>
-        <div><div class="hsv">Secure M-Pesa</div><div class="hsl">Verified Hosts • 24/7 Support</div></div>
-      </div>
+${homeSearchMarkup()}
     </div>
   </div>
-  <div class="sec">
-    <div class="shdr"><div><div class="st">Browse by <span>category</span></div><div class="ssub">Everything you need in one platform</div></div></div>
-    <div class="cg">
-      <div class="cc cc-photo" data-card-photos="buy" onclick="SP('properties');setTgl('buy')"><img class="cc-photo-img" data-stock-src="/category-buy.jpg" alt="" loading="lazy"><div class="cc-photo-body"><div class="cn">Buy Property</div><div class="cct"><span data-platform-stat="buy">—</span> listings</div></div></div>
-      <div class="cc cc-photo" data-card-photos="rent" onclick="SP('properties');setTgl('rent')"><img class="cc-photo-img" data-stock-src="/category-rent.jpg" alt="" loading="lazy"><div class="cc-photo-body"><div class="cn">Rent Property</div><div class="cct"><span data-platform-stat="rent">—</span> listings</div></div></div>
-      <div class="cc cc-photo" data-card-photos="stay" onclick="SP('stays')"><img class="cc-photo-img" data-stock-src="/category-stay.jpg" alt="" loading="lazy"><div class="cc-photo-body"><div class="cn">BnB &amp; Stays</div><div class="cct"><span data-platform-stat="stay">—</span> listings</div></div></div>
-      <div class="cc cc-photo" data-card-photos="land" onclick="SP('land')"><img class="cc-photo-img" data-stock-src="/category-land.jpg" alt="" loading="lazy"><div class="cc-photo-body"><div class="cn">Land &amp; Plots</div><div class="cct"><span data-platform-stat="land">—</span> listings</div></div></div>
-      <div class="cc cc-photo" onclick="SP('map-search')"><img class="cc-photo-img cc-photo-contain cc-photo-dark" src="/map-search-card.jpg" alt="OMARI Map Search showing listing prices across Kenya" loading="lazy"><div class="cc-photo-body"><div class="cn">Map Search</div><div class="cct">Search by location</div></div></div>
-      <div class="cc cc-photo" onclick="SP('requests')"><img class="cc-photo-img cc-photo-contain cc-photo-dark" src="/property-requests-card.jpg" alt="OMARI Property Requests form" loading="lazy"><div class="cc-photo-body"><div class="cn">Property Requests</div><div class="cct">Tell agents what you need</div></div></div>
-      <div class="cc cc-photo" onclick="SP('list-property')"><img class="cc-photo-img cc-photo-contain cc-photo-dark" src="/list-property-card.jpg" alt="The Add a Property form" loading="lazy"><div class="cc-photo-body"><div class="cn">List a Property</div><div class="cct">Free listings for agents</div></div></div>
-      <div class="cc cc-photo" onclick="SP('blog')"><img class="cc-photo-img" src="/category-blog.jpg" alt="" loading="lazy"><div class="cc-photo-body"><div class="cn">Real Estate Blog</div><div class="cct">Buying &amp; investment guides</div></div></div>
+  <div class="sec home-sec">
+    <section id="home-results" aria-labelledby="g-home-title">
+      <div class="shdr"><div><h2 class="st" id="g-home-title">Featured <span>listings</span></h2><div class="ssub" id="g-home-sub">Handpicked by OMARI: homes for sale and rent, stays, land and commercial space</div></div><button class="btn bg" id="g-home-link">View all →</button></div>
+      <div class="pg swipe" id="g-home"></div>
+      <div class="swipe-nav" id="g-home-nav" hidden></div>
+    </section>
+
+    <section id="home-stays">
+      <div class="shdr"><div><h2 class="st">BnB &amp; <span>Stays</span></h2><div class="ssub">Short-term rentals - book by the night</div></div><button class="btn bg" onclick="SP('stays')">View all →</button></div>
+      <div class="pg swipe" id="g-home-stays"></div>
+    </section>
+
+    <!-- Recently Viewed strip (populated by JS) -->
+    <div id="rv-section" class="rv-section" style="display:none;">
+      <div class="shdr" style="margin-bottom:14px;"><div><div class="st" style="font-size:22px;">Recently <span>Viewed</span></div></div><button class="btn bg" style="font-size:12px;" onclick="clearRecentlyViewed()">Clear</button></div>
+      <div class="rv-strip" id="rv-strip"></div>
     </div>
 
-    <div class="shdr" style="margin-top:38px; margin-bottom:16px;"><div><div class="st">Our <span>Home Services</span></div><div class="ssub">Trusted service providers for every property need.</div></div><button class="btn bg" onclick="SP('services')">Browse services →</button></div>
-    <div class="cg">
+    <section>
+      <div class="shdr"><h2 class="st">More ways to <span>search</span></h2></div>
+      <div class="cg cg-two">
+        <button type="button" class="cc cc-photo" onclick="SP('map-search')"><img class="cc-photo-img cc-photo-contain cc-photo-dark" src="/map-search-card.jpg" alt="OMARI Map Search showing listing prices across Kenya" loading="lazy"><span class="cc-photo-body"><span class="cn">Map Search</span><span class="cct">Search by location</span></span></button>
+        <button type="button" class="cc cc-photo" onclick="SP('requests')"><img class="cc-photo-img cc-photo-contain cc-photo-dark" src="/property-requests-card.jpg" alt="OMARI Property Requests form" loading="lazy"><span class="cc-photo-body"><span class="cn">Property Requests</span><span class="cct">Tell agents what you need</span></span></button>
+      </div>
+    </section>
+
+    <section>
+    <div class="shdr"><div><h2 class="st">Our <span>Home Services</span></h2><div class="ssub">Trusted service providers for every property need.</div></div><button class="btn bg" onclick="SP('services')">Browse services →</button></div>
+    <div class="cg swipe swipe-two" id="home-services">
       ${(() => {
         const blurbs = {
           'Repairs & Installations': 'Plumbing, electrical, carpentry &amp; more',
@@ -231,31 +174,25 @@ export function renderHomePage() {
         return skillsByCategory().map(g => `<div class="cc cc-photo" data-service-category="${g.category.replace(/&/g, '&amp;')}" onclick="openServicesCategory('${g.category}')"><img class="cc-photo-img" data-stock-src="${stockPhotos[g.category] || ''}" alt="" loading="lazy"><div class="cc-photo-body"><div class="cn">${g.category}</div><div class="cct">${blurbs[g.category] || ''}</div></div></div>`).join('');
       })()}
     </div>
+    </section>
 
-    <!-- Recently Viewed strip (populated by JS) -->
-    <div id="rv-section" class="rv-section" style="display:none;margin-bottom:32px;">
-      <div class="shdr" style="margin-bottom:14px;"><div><div class="st" style="font-size:22px;">Recently <span>Viewed</span></div></div><button class="btn bg" style="font-size:12px;" onclick="clearRecentlyViewed()">Clear</button></div>
-      <div class="rv-strip" id="rv-strip"></div>
-    </div>
-    <div class="shdr"><div><div class="st">Featured <span>listings</span></div><div class="ssub" id="g-home-sub">Handpicked by OMARI: homes for sale and rent, stays, land and commercial space</div></div><button class="btn bg" onclick="SP('properties');setTgl('buy')">View all →</button></div>
-    <div class="pg" id="g-home"></div>
-    <div class="shdr" style="margin-top:48px;"><div><div class="st">BnB &amp; <span>Stays</span></div><div class="ssub">Short-term rentals - book by the night</div></div><button class="btn bg" onclick="SP('stays')">View all →</button></div>
-    <div class="pg" id="g-home-stays"></div>
-    <div class="shdr" style="margin-top:48px;"><div><div class="st">Featured <span>Agents</span></div><div class="ssub">EARB-licensed agents, verified by OMARI</div></div><button class="btn bg" onclick="SP('agents')">All agents →</button></div>
-    <div class="agd" id="g-home-agents"></div>
+    <section>
+      <div class="shdr"><div><h2 class="st">Featured <span>Agents</span></h2><div class="ssub">EARB-licensed agents, verified by OMARI</div></div><button class="btn bg" onclick="SP('agents')">All agents →</button></div>
+      <div class="agd swipe" id="g-home-agents"></div>
+    </section>
 
 
     <!-- BLOG PREVIEW on home -->
-    <div class="shdr" style="margin-top:48px;"><div><div class="st">Latest <span>Insights</span></div><div class="ssub">Practical guides to buying, financing and verifying property</div></div><button class="btn bg" onclick="SP('blog')">All articles →</button></div>
+    <div class="shdr"><div><h2 class="st">Latest <span>Insights</span></h2><div class="ssub">Practical guides to buying, financing and verifying property</div></div><button class="btn bg" onclick="SP('blog')">All articles →</button></div>
     <div class="home-insight" id="home-latest-insight">${latestInsightCardHtml()}</div>
 
     <!-- DIASPORA BANNER on home -->
-    <div class="diaspora-banner diaspora-banner--split" style="margin-top:48px;">
+    <div class="diaspora-banner diaspora-banner--split">
       <div class="diaspora-top">
         <div class="diaspora-flags">🇬🇧🇺🇸🇦🇪🇨🇦</div>
         <div class="diaspora-body" style="flex:1;">
           <h2>Investing from the diaspora?</h2>
-          <p>Buying from abroad is built in: virtual viewings, USD/GBP pricing, SWIFT payments, and digital title deed verification - all in one place.</p>
+          <p>See prices in US dollars or British pounds, message agents on OMARI, and read our guide to buying safely from abroad.</p>
         </div>
         <div style="flex-shrink:0;"><button class="btn bgo txt-min" onclick="openBlogArticle('b6')">Learn More →</button></div>
       </div>
@@ -266,8 +203,8 @@ export function renderHomePage() {
          updateNavAuthButton() (auth.js), which runs on every sign-in, sign-out
          and session restore, so it changes without a page reload. -->
     <section id="home-roles" aria-label="Who OMARI is for"${homeRolesVisible(window.currentUser, savedSessionToken()) ? '' : ' hidden'}>
-    <div class="shdr" style="margin-top:48px;"><div><div class="st">Who <span>OMARI</span> is for</div><div class="ssub">Whatever brings you here, there's a dedicated space built for it</div></div></div>
-    <div class="pcg">
+    <div class="shdr"><div><h2 class="st">Who <span>OMARI</span> is for</h2><div class="ssub">Whatever brings you here, there's a dedicated space built for it</div></div></div>
+    <div class="pcg swipe">
       <div class="pcard" style="background-image:url('/persona-buyer.jpg');">
         <div class="ci">🏠</div>
         <div class="cn">Buyer &amp; Renter</div>
@@ -329,7 +266,8 @@ export function renderHomePage() {
   const seasonEl = document.getElementById('hseason-banner');
   if (seasonEl && new Date().getMonth() === 11) seasonEl.style.display = '';
 
-  // Real listing/provider photos on the category and service cards -- see
+  // Real provider photos on the service cards -- see
   // home-card-photos.js. Fetches nothing until the cards are near the viewport.
   initHomeCardPhotos();
+  initHomeSearch();
 }

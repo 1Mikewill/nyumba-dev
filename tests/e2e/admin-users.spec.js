@@ -32,6 +32,8 @@ test('contact details stay hidden until Show, and looking is logged', async ({ p
     await page.goto('/');
     await page.evaluate(token => localStorage.setItem('omari_token', token), admin.token);
     await page.goto('/admin-dashboard');
+    // Opening a section before the dashboard has started puts it back on Overview.
+    await expect(page.locator('#admin-dashboard')).toHaveClass(/act/, { timeout: 15000 });
     await page.evaluate(() => window.adminOpenSection('users'));
 
     await page.locator('#adu-search').fill(`Faith Seen ${stamp}`);
@@ -83,6 +85,8 @@ test('on a phone, a tap opens the details sheet from the bottom and it closes ag
     await page.goto('/');
     await page.evaluate(token => localStorage.setItem('omari_token', token), admin.token);
     await page.goto('/admin-dashboard');
+    // Opening a section before the dashboard has started puts it back on Overview.
+    await expect(page.locator('#admin-dashboard')).toHaveClass(/act/, { timeout: 15000 });
     await page.evaluate(() => window.adminOpenSection('users'));
 
     await page.locator('#adu-search').fill(`Phone Person ${stamp}`);
@@ -116,6 +120,8 @@ test('an admin who is not the owner cannot see Invite admin or the admin role', 
     await page.goto('/');
     await page.evaluate(token => localStorage.setItem('omari_token', token), admin.token);
     await page.goto('/admin-dashboard');
+    // Opening a section before the dashboard has started puts it back on Overview.
+    await expect(page.locator('#admin-dashboard')).toHaveClass(/act/, { timeout: 15000 });
     await page.evaluate(() => window.adminOpenSection('users'));
     await page.locator('#adu-search').fill(`Role Person ${stamp}`);
     await page.locator('.adu-tr', { hasText: `Role Person ${stamp}` }).click();
@@ -149,6 +155,8 @@ test('profile photos show where there is one, and initials where there is not or
     await page.goto('/');
     await page.evaluate(token => localStorage.setItem('omari_token', token), admin.token);
     await page.goto('/admin-dashboard');
+    // Opening a section before the dashboard has started puts it back on Overview.
+    await expect(page.locator('#admin-dashboard')).toHaveClass(/act/, { timeout: 15000 });
     await page.evaluate(() => window.adminOpenSection('users'));
     await page.locator('#adu-search').fill(`Pic `);
     const row = n => page.locator('.adu-tr', { hasText: `${n} ${stamp}` });

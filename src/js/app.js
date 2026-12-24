@@ -3,14 +3,17 @@ import { opsColumnsHtml, opsNotesHtml } from './ops-board.js';
 import { avatarHtml, photoTileHtml } from './rendering.js';
 import { listingWhatsAppText } from '../../shared/lead-sources.js';
 import './account-panel.js'; // exposes window.openAccountPanel and saveAccountProfile for the dashboard avatars
-import './search.js'; // exposes window.doSearch/window.runGlobalSearch for the hero search bar
+import { tourButtonHtml, offerTour } from './property-tour.js';
+import { agentStandingHtml } from './agent-profile.js';
+import './pages/my-account.js';
+import './search.js'; // exposes window.doSearch/window.runGlobalSearch, the all-of-OMARI search
 // Page router (WI-28, the eighth and last Phase 4 split): SP, the nav
 // Properties dropdown, URL bootstrap, popstate, and setTgl. A side-effect
 // import, same as search.js/account-panel.js above -- router.js assigns
 // window.SP/window.setTgl/window.toggleNavPropertiesMenu/window.navGoProperties
 // itself and registers its own popstate listener + deferred bootstrap
 // dispatch; nothing here needs a named import from it.
-import './router.js';
+import { showPropertiesAddress } from './router.js';
 import { handleClaimInvite } from './tenant-invite.js';
 window.handleClaimInvite = handleClaimInvite;
 import { renderUserDashboardPage } from './pages/user-dashboard.js';
@@ -26,7 +29,7 @@ import { renderServicesPage } from './pages/services.js';
 // pageToPath/pathToRoute/ROLE_DASHBOARD_PAGES/applyListPropertyRoleGate moved
 // to router.js (WI-28) along with SP()/bootstrapRouteFromUrl()/popstate, the
 // only things here that used them.
-import { slugifyCounty, unslugifyCounty, PAGE_META, updatePageMeta, dashboardPageForRole, dashboardLabelForRole } from './routing.js';
+import { dashboardPageForRole, dashboardLabelForRole } from './routing.js';
 import { escapeHtml, safeAssetUrl, safeInteger, escapeInlineHandlerValue, cloudinarySized } from './rendering.js';
 import { REQUEST_LAYOUT, LAND_USES, STAY_CATEGORIES, STAY_DURATIONS, STAY_GUESTS, requestDetailChips } from '../../shared/request-options.js';
 import { getAIReply as buildAIReply } from './ai-assistant.js';
@@ -505,7 +508,7 @@ captureArticleLinkFromUrl();
 // Active county filter for the Properties (Buy/Rent) page -- read by setTgl()
 // when building both the URL and the real /api/listings query. Reassigned
 // (not just mutated), and read/written from both this file (setF/
-// browseLocation/applyAdv/clearAdv, further down) and router.js (setTgl/
+// applyAdv/clearAdv, further down) and router.js (setTgl/
 // bootstrapRouteFromUrl/popstate) -- same cross-module shared-state shape as
 // PLATFORM_STATS, so it gets the same getter/setter-function crossing
 // (ui-primitives.js's getPropertyCountyFilter/setPropertyCountyFilter) rather
@@ -741,8 +744,7 @@ function renderAll(){
   loadPlatformStats();
 }
 
-// WI-22. Fills the homepage hero tiles, the browse-by-category counts and the
-// About page's "By the numbers" cards from GET /api/platform/stats.
+// WI-22. Fills the About page's "By the numbers" cards from GET /api/platform/stats.
 //
 // All of these were previously hardcoded marketing figures that no code
 // produced -- "3,200+ Properties Listed", "820+ Verified agents", per-category
@@ -760,17 +762,6 @@ function renderAll(){
 // the moment it's built, without refetching.
 let PLATFORM_STATS = null;
 
-// Below this, the homepage hero's own tiles (data-hero-stat, below) show
-// true-but-general marketing copy instead of the exact figure -- a thin
-// real number isn't swapped for a fabricated one, just not led with, the
-// same honesty principle as the dash-not-a-wrong-number rule above. The
-// About page's identical figures (data-platform-stat) always show the
-// exact count regardless -- a dedicated "by the numbers" page is the right
-// place for the real figure even when it's modest; a homepage hero making
-// a first impression is not, which is why these are two separate
-// attributes rather than one shared threshold.
-const HERO_STAT_MIN_SHOWABLE = 100;
-
 function applyPlatformStats(){
   if(!PLATFORM_STATS) return;
   var byType = PLATFORM_STATS.listings_by_type || {};
@@ -786,15 +777,6 @@ function applyPlatformStats(){
   document.querySelectorAll('[data-platform-stat]').forEach(function(el){
     var v = values[el.dataset.platformStat];
     if (v != null) el.textContent = Number(v).toLocaleString();
-  });
-  document.querySelectorAll('[data-hero-stat]').forEach(function(wrap){
-    var v = values[wrap.dataset.heroStat];
-    if (v == null) return;
-    var valueEl = wrap.querySelector('.hsv'), labelEl = wrap.querySelector('.hsl');
-    if (!valueEl || !labelEl) return;
-    var showReal = Number(v) >= HERO_STAT_MIN_SHOWABLE;
-    valueEl.textContent = showReal ? Number(v).toLocaleString() : wrap.dataset.heroFallbackValue;
-    labelEl.textContent = showReal ? wrap.dataset.heroRealLabel : wrap.dataset.heroFallbackLabel;
   });
 }
 
@@ -829,16 +811,6 @@ function renderAgentCard(agent, compact){
   const name = escapeHtml(rawName);
   const title = escapeHtml(agent.title || agent.tx || agent.agency_name || 'Real Estate Agent');
   const location = escapeHtml(agent.location || agent.loc || 'Kenya');
-  // WI-22: this used to fall back to '4.8' when an agent had no rating. The
-  // agents.rating column defaults to 0, so `agent.rating || '4.8'` gave every
-  // newly-verified real agent a fabricated 4.8-star score on their public
-  // card. A real agent with no ratings yet now shows no star block at all --
-  // "unrated" is a true and perfectly readable state, and inventing a flattering
-  // score misleads the buyer who is choosing between agents on exactly that number.
-  const ratingNum = Number(agent.rating != null ? agent.rating : agent.r);
-  const rating = Number.isFinite(ratingNum) && ratingNum > 0 ? escapeHtml(String(ratingNum)) : null;
-  const sales = agent.sales || agent.listings_count || '—';
-  const experience = agent.years_experience || agent.exp || 'Verified';
   let specialties = Array.isArray(agent.specialties)
     ? agent.specialties
     : (typeof agent.specialties === 'string' ? (() => { try { return JSON.parse(agent.specialties); } catch { return []; } })() : []);
@@ -854,26 +826,18 @@ function renderAgentCard(agent, compact){
   // beside it, then the stats row and actions. The phone number is
   // deliberately still never printed (see above).
   //
-  // "Tour" starts an in-app conversation asking this agent for a viewing
-  // tour, prefilled and ready to send. (A card-level Tour button used to sit
-  // here and was removed because an agent card has no single property to
-  // tour; asking the agent which properties they can show is the honest
-  // version of that button.)
+  // No Tour button: a tour belongs to a property, not to an agent.
   const contactBtn = `onclick="OAgent(${JSON.stringify(agent).replace(/\"/g,'&quot;')})"`;
-  const agentUserId = Number(agent.user_id || agent.agent_user_id);
-  const tourDraft = `Hi ${rawName}, I'd like to book a viewing tour. Which properties can you show me?`;
-  const tourBtn = Number.isSafeInteger(agentUserId) && agentUserId > 0
-    ? `<button class="btn bg" onclick="event.stopPropagation();startAgentConversation(${agentUserId},${escapeInlineHandlerValue(rawName)},${escapeInlineHandlerValue(tourDraft)})">🏠 Tour</button>`
+  const shareBtn = Number(agent.id) > 0
+    ? `<button class="btn bg" aria-label="Share ${name}’s card" onclick="event.stopPropagation();openAgentShare(${Number(agent.id)},${escapeInlineHandlerValue(rawName)})">Share</button>`
     : '';
-  const shareBtn = `<button class="btn bg" onclick="event.stopPropagation();openShareModal(${escapeInlineHandlerValue(rawName)})">📤 Share</button>`;
   const tags = !compact && specialties.length ? `<div class="agtgs">${specialties.slice(0,4).map(t=>`<span class="atg">${t}</span>`).join('')}</div>` : '';
   return `<div class="agc pro-card">`
     + `<div class="pro-head"><div class="pro-tile pro-tile-agent">${photoTileHtml(rawName, agent.avatar_url)}</div>`
-    + `<div class="pro-info">${agent.is_featured ? '<span class="agent-featured-badge" style="display:inline-block;font-size:10.5px;font-weight:700;color:#6A5212;background:#F3EAD0;border-radius:999px;padding:2px 8px;margin-bottom:4px;">Featured agent</span>' : ''}<div class="pro-name pro-name-agent">${name}</div><div class="pro-sub">${title} · ${location}</div>${photoReport}</div></div>`
-    + `<div class="pro-stats"><span><strong>${sales}</strong> Sales</span>${rating ? `<span><strong>⭐ ${rating}</strong></span>` : `<span>Not yet rated</span>`}<span><strong>${experience}</strong></span></div>`
+    + `<div class="pro-info">${agent.is_featured ? '<span class="agent-featured-badge" style="display:inline-block;font-size:10.5px;font-weight:700;color:#6A5212;background:#F3EAD0;border-radius:999px;padding:2px 8px;margin-bottom:4px;">Featured agent</span>' : ''}<div class="pro-name pro-name-agent">${name}</div><div class="pro-sub">${compact ? location : `${title} · ${location}`}</div>${agent.verified ? '<div class="pro-verified">✓ Verified</div>' : ''}${photoReport}</div></div>`
+    + agentStandingHtml(agent)
     + tags
-    + `<button class="btn bp pro-cta" ${contactBtn}>Contact Agent</button>`
-    + `<div class="pro-actions">${tourBtn}${shareBtn}</div>`
+    + `<div class="pro-actions"><button class="btn bp" ${contactBtn}>Contact Agent</button>${shareBtn}</div>`
     + `</div>`;
 }
 // Reused by the global search results page (search.js) for its Agents
@@ -1109,33 +1073,32 @@ function realPropCard(row){
   return '<div class="pc'+(stayTier === 'select' ? ' pc-select' : '')+'" data-pid="'+row.id+'" onclick="showRealListingQuickView('+row.id+')">'
     +'<div class="pi" style="position:relative;background:var(--sur2);display:flex;align-items:center;justify-content:center;font-size:32px;overflow:hidden;">'
       +(row.cover_photo ? '<img src="'+cardPhoto(row.cover_photo)+'" loading="lazy" style="width:100%;height:100%;object-fit:cover;" alt="">' : '🏠')
-      +'<div class="plbl">'+(row.town||row.area||row.county||'')+'</div>'
-      +'<div class="pbdg '+badgeClass+'">'+badgeText+'</div>'
-      +(deal ? '<div class="pdeal">'+escapeHtml(deal.ribbon)+'</div>' : '')
-      +(hasVideo ? '<div class="pvid" onclick="event.stopPropagation();showRealListingQuickView('+row.id+')" title="Watch the host\'s video">▶ Video</div>' : '')
+      // One badge: the offer when there is one, otherwise what kind of listing it is.
+      +(deal ? '<div class="pdeal">'+escapeHtml(deal.ribbon)+'</div>' : '<div class="pbdg '+badgeClass+'">'+badgeText+'</div>')
+      +'<div class="pmedia">'+tourButtonHtml(row)
+        +(hasVideo ? '<div class="pvid" onclick="event.stopPropagation();showRealListingQuickView('+row.id+')" title="Watch the host\'s video">▶ Video</div>' : '')
+      +'</div>'
       +'<div class="pfv'+(SAVED_LISTING_IDS.has(row.id)?' pfv-on':'')+'" id="rfv-'+row.id+'" onclick="event.stopPropagation();toggleSavedListing('+row.id+')">'+(SAVED_LISTING_IDS.has(row.id)?'♥':'♡')+'</div>'
       +'<div class="pgal">'
-        +'<div class="pgal-btn" onclick="event.stopPropagation();openRealPropertyGallery('+row.id+',0)" title="Photo Tour">🏠</div>'
         +'<div class="pgal-btn" onclick="event.stopPropagation();openShareModal('+row.id+')" title="Share">📤</div>'
       +'</div>'
     +'</div>'
     +'<div class="pb">'
-      +'<span class="listing-src src-agent" style="margin-bottom:5px;">👤 Agent</span>'
-      +'<div class="pn">'+row.title+titleBadgeHtml+'</div>'
-      +'<div class="plc">📍 '+loc+'</div>'
       +'<div class="pp">'+priceLabel+'</div>'
       +dealNoteHtml
+      // A real link, so search engines find the listing and it can open in a
+      // new tab; a plain click opens the quick view through the card itself.
+      +'<div class="pn"><a href="/listing/'+row.id+'" onclick="if(event.metaKey||event.ctrlKey)event.stopPropagation();else event.preventDefault()">'+row.title+'</a>'+titleBadgeHtml+'</div>'
+      +'<div class="plc">📍 '+loc+'</div>'
+      +(specs ? '<div class="ps">'+specs+'</div>' : '')
       +facilitiesHtml
       +stayRatesHtml
-      +'<div class="ps">'+specs+'</div>'
-      +'<div class="pf">'
-        +(row.agent_name ? '<div class="pag"><div class="agn">'+row.agent_name+'</div></div>' : '<span></span>')
-        +'<div style="display:flex;gap:5px;align-items:center;">'
-          +(agentId !== null ? '<button class="pcta" onclick="event.stopPropagation();startListingConversation('+row.id+')">'+(row.type === 'stay' ? 'Message Host' : 'Message')+'</button>' : '')
-          +(waDigits ? '<a class="wa-btn" href="https://wa.me/'+waDigits+'?text='+encodeURIComponent(listingWhatsAppText(row))+'" target="_blank" rel="noopener" onclick="event.stopPropagation()">WhatsApp</a>' : '')
-          +actionBtn
-          +'<button class="pcta" onclick="event.stopPropagation();showRealListingQuickView('+row.id+')">View</button>'
-        +'</div>'
+      +(row.agent_name ? '<div class="agn">'+row.agent_name+'</div>' : '')
+      // Two actions. WhatsApp when the lister has a number, otherwise a
+      // message on OMARI; the quick view (tap the card) always has both.
+      +'<div class="pf">'+actionBtn
+        +(waDigits ? '<a class="wa-btn" href="https://wa.me/'+waDigits+'?text='+encodeURIComponent(listingWhatsAppText(row))+'" target="_blank" rel="noopener" onclick="event.stopPropagation()">WhatsApp</a>'
+          : agentId !== null ? '<button class="pcta pcta-alt" onclick="event.stopPropagation();startListingConversation('+row.id+')">'+(row.type === 'stay' ? 'Message Host' : 'Message')+'</button>' : '')
       +'</div>'
     +'</div>'
   +'</div>';
@@ -1172,20 +1135,17 @@ function buildingPropCard(group){
   return '<div class="pc" data-pid="building-'+propertyId+'" onclick="showBuildingQuickView('+propertyId+')">'
     +'<div class="pi" style="position:relative;background:var(--sur2);display:flex;align-items:center;justify-content:center;font-size:32px;overflow:hidden;">'
       +(coverPhoto ? '<img src="'+cardPhoto(coverPhoto)+'" loading="lazy" style="width:100%;height:100%;object-fit:cover;" alt="">' : '🏢')
-      +'<div class="plbl">'+escapeHtml(first.town||first.area||first.county||'')+'</div>'
       +'<div class="pbdg '+badgeClass+'">'+badgeText+'</div>'
       +'<div style="position:absolute;bottom:10px;right:10px;background:rgba(15,15,13,.7);color:#fff;font-size:11px;padding:4px 10px;border-radius:20px;">🏢 '+group.units.length+' unit type'+(group.units.length===1?'':'s')+'</div>'
     +'</div>'
     +'<div class="pb">'
-      +'<span class="listing-src src-agent" style="margin-bottom:5px;">👤 Agent</span>'
+      +'<div class="pp">'+priceLabel+'</div>'
       +'<div class="pn">'+title+'</div>'
       +'<div class="plc">📍 '+loc+'</div>'
-      +'<div class="pp">'+priceLabel+'</div>'
       // Facilities belong to the building, so every room type carries the
       // same list; the first one's is the building's (server/stayExtras.js).
       +facilitiesLineHtml(first)
       +'<div class="pf">'
-        +'<span></span>'
         +'<button class="pcta" onclick="event.stopPropagation();showBuildingQuickView('+propertyId+')">View Unit Types</button>'
       +'</div>'
     +'</div>'
@@ -1486,13 +1446,10 @@ function OAgent(agent){
   const name = escapeHtml(rawName);
   const title = escapeHtml(ag.title || ag.tx || ag.agency_name || 'Real Estate Agent');
   const location = escapeHtml(ag.location || ag.loc || '');
-  const rating = ag.rating || ag.r || '—';
-  const sales = ag.sales || ag.listings_count || '—';
-  const experience = ag.years_experience || ag.exp || 'Verified';
   // Never shown as text in this modal either -- only used below to build the
   // real wa.me link, same strict rule as renderAgentCard().
   document.getElementById('ag-t').textContent='Contact '+rawName;
-  document.getElementById('ag-inf').innerHTML=`<div style="width:48px;height:48px;border-radius:50%;background:var(--dark);display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:700;color:#fff;overflow:hidden;flex-shrink:0;">${avatarHtml(rawName, ag.avatar_url)}</div><div><div style="font-weight:600;font-size:15px;">${name}</div><div style="font-size:12px;color:var(--stone);">${title}${location ? ' · '+location : ''}</div><div style="font-size:11px;color:var(--stone);margin-top:1px;">⭐ ${rating} · ${sales} sales · ${experience}</div></div>`;
+  document.getElementById('ag-inf').innerHTML=`<div style="width:48px;height:48px;border-radius:50%;background:var(--dark);display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:700;color:#fff;overflow:hidden;flex-shrink:0;">${avatarHtml(rawName, ag.avatar_url)}</div><div><div style="font-weight:600;font-size:15px;">${name}</div><div style="font-size:12px;color:var(--stone);">${title}${location ? ' · '+location : ''}</div>${agentStandingHtml(ag)}</div>`;
 
   // Real contact actions only -- a demo/placeholder agent with no real
   // user_id or phone correctly loses both buttons rather than showing a
@@ -1738,6 +1695,7 @@ const aiBtn=document.createElement('button');
 aiBtn.className='ai-chat-fab';
 aiBtn.innerHTML='🤖';
 aiBtn.title='AI Property Assistant';
+aiBtn.setAttribute('aria-label','Ask OMARI, the property assistant');
 aiBtn.onmouseenter=function(){this.style.transform='scale(1.1)';this.style.background='#2a2a26';};
 aiBtn.onmouseleave=function(){this.style.transform='';this.style.background='var(--dark)';};
 aiBtn.onclick=openAIChat;
@@ -3336,7 +3294,7 @@ window.openLandlordListPropertyModal = function(propertyId, title, county, town)
 };
 
 function abAddUnitType(){
-  AB_UNIT_TYPES.push({ id: AB_NEXT_ID++, unit_type:'', price:'', bedrooms:'', bathrooms:'1', size:'', features:'', deposit:'', unit_count:'', zoning:'', off_plan:false, cleaning_fee:'', weekly_rate:'', monthly_rate:'', photos:[] });
+  AB_UNIT_TYPES.push({ id: AB_NEXT_ID++, unit_type:'', price:'', bedrooms:'', bathrooms:'1', size:'', features:'', deposit:'', unit_count:'', zoning:'', off_plan:false, max_guests:'', cleaning_fee:'', weekly_rate:'', monthly_rate:'', photos:[] });
   abRenderUnitTypes();
   abStayDetailsChanged();
 }
@@ -3559,7 +3517,7 @@ function abRenderUnitTypes(){
     el.innerHTML = AB_UNIT_TYPES.map(function(u){
       return '<div class="ab-card">'
         +input(u, 'price', 'Asking Price (KES)', 'e.g. 2500000', ' type="number"')
-        +input(u, 'size', 'Plot Size (acres)', 'e.g. 0.125')
+        +input(u, 'size', 'Plot Size (acres)', 'e.g. 0.125, or 50x100 ft')
         // Exactly the Land & Plots page's own filter pills (filterLand()).
         +'<div class="fg"><label class="fl">Land Use / Zoning</label><select class="fs" onchange="abUpdateUnitType('+u.id+',\'zoning\',this.value)">'
           +'<option value=""'+(!u.zoning?' selected':'')+'>Select land use</option>'
@@ -3592,7 +3550,10 @@ function abRenderUnitTypes(){
               +input(u, 'monthly_rate', 'Monthly Rate (KES, optional)', 'e.g. 150000', ' type="number"')
             +'</div>'
           : '')
-        +input(u, 'cleaning_fee', 'Cleaning Fee per Stay (KES, optional)', 'e.g. 1500', ' type="number"')
+        +'<div class="fr">'
+          +input(u, 'max_guests', 'Sleeps how many guests?', 'e.g. 4', ' type="number" min="1" max="500"')
+          +input(u, 'cleaning_fee', 'Cleaning Fee per Stay (KES, optional)', 'e.g. 1500', ' type="number"')
+        +'</div>'
         +input(u, 'features', 'Guest Amenities / Features (comma-separated)', 'e.g. Wi-Fi, Breakfast, Pool, Parking')
         +photoField(u, 'Stay Photos (up to 10)')
       +'</div>';
@@ -3695,6 +3656,7 @@ async function submitBuilding(){
     if(propertyType && type!=='land') body.property_type = propertyType;
     if(type==='stay'){
       body.nightly_rate = parseFloat(unit.price);
+      if(unit.max_guests) body.max_guests = parseInt(unit.max_guests,10);
       if(unit.cleaning_fee) body.cleaning_fee = parseFloat(unit.cleaning_fee);
       if(stayVibe) body.stay_vibe = stayVibe;
       if(stayGuest) body.target_guest = stayGuest;
@@ -3744,6 +3706,7 @@ async function submitBuilding(){
       T(singlePhotoError
         ? submittedWhat+' submitted for review, but its photos did not upload ('+singlePhotoError+'). It was saved without them.'
         : submittedWhat+' submitted for review — you\'ll be notified once it\'s approved ✓');
+      offerTour(listingData.id);
     } else {
       var propertyId;
       if(addingToExisting){
@@ -4314,9 +4277,7 @@ function setF(el){
     PROPERTY_TYPE_FILTER = PROP_FILTER_TYPES.indexOf(label)!==-1 ? label : null;
     PROPERTY_VERIFIED_FILTER = label === 'Verified ✓';
     PROPERTY_OFFPLAN_FILTER = label === 'Off-plan' && mode === 'buy';
-    var path = '/for-'+(mode==='buy'?'sale':'rent')+(PROPERTY_COUNTY_FILTER?'/'+slugifyCounty(PROPERTY_COUNTY_FILTER):'');
-    if(window.location.pathname!==path) window.history.pushState({id:'properties',mode:mode,county:PROPERTY_COUNTY_FILTER}, '', path);
-    updatePageMeta('properties', {mode:mode, county:PROPERTY_COUNTY_FILTER});
+    showPropertiesAddress(mode, PROPERTY_COUNTY_FILTER);
     loadRealProperties(mode, PROPERTY_COUNTY_FILTER, {property_type:PROPERTY_TYPE_FILTER, verified:PROPERTY_VERIFIED_FILTER, off_plan:PROPERTY_OFFPLAN_FILTER});
   }
 }
@@ -4350,134 +4311,6 @@ function filterAgents(el){
 }
 window.filterAgents = filterAgents;
 
-// ── Browse by county directory (all 47 Kenya counties) ─────────────────────
-const COUNTY_DIRECTORY = [
-  { county:'Baringo', towns:['Kabarnet','Eldama Ravine'] },
-  { county:'Bomet', towns:['Bomet Town','Sotik'] },
-  { county:'Bungoma', towns:['Bungoma Town','Webuye'] },
-  { county:'Busia', towns:['Busia Town','Malaba'] },
-  { county:'Elgeyo-Marakwet', towns:['Iten','Kapsowar'] },
-  { county:'Embu', towns:['Embu Town','Runyenjes'] },
-  { county:'Garissa', towns:['Garissa Town','Dadaab'] },
-  { county:'Homa Bay', towns:['Homa Bay Town','Mbita'] },
-  { county:'Isiolo', towns:['Isiolo Town'] },
-  { county:'Kajiado', towns:['Kitengela','Ongata Rongai','Ngong','Kajiado Town'] },
-  { county:'Kakamega', towns:['Kakamega Town','Mumias'] },
-  { county:'Kericho', towns:['Kericho Town','Litein'] },
-  { county:'Kiambu', towns:['Thika','Ruiru','Kikuyu','Juja','Kiambu Town','Limuru'] },
-  { county:'Kilifi', towns:['Kilifi Town','Malindi','Watamu','Mtwapa'] },
-  { county:'Kirinyaga', towns:['Kerugoya','Kutus','Sagana'] },
-  { county:'Kisii', towns:['Kisii Town','Ogembo'] },
-  { county:'Kisumu', towns:['Kisumu Town','Ahero','Maseno'] },
-  { county:'Kitui', towns:['Kitui Town','Mwingi'] },
-  { county:'Kwale', towns:['Ukunda','Diani','Msambweni'] },
-  { county:'Laikipia', towns:['Nanyuki','Rumuruti','Nyahururu'] },
-  { county:'Lamu', towns:['Lamu Town','Mpeketoni','Witu'] },
-  { county:'Machakos', towns:['Machakos Town','Athi River','Syokimau'] },
-  { county:'Makueni', towns:['Wote','Emali'] },
-  { county:'Mandera', towns:['Mandera Town'] },
-  { county:'Marsabit', towns:['Marsabit Town','Moyale'] },
-  { county:'Meru', towns:['Meru Town','Nkubu','Maua'] },
-  { county:'Migori', towns:['Migori Town','Awendo','Rongo'] },
-  { county:'Mombasa', towns:['Mombasa Island','Nyali','Bamburi','Likoni'] },
-  { county:"Murang'a", towns:["Murang'a Town",'Kenol','Kangema'] },
-  { county:'Nairobi', towns:['Westlands','Karen','Kilimani','Kileleshwa','Lang\'ata','Embakasi'] },
-  { county:'Nakuru', towns:['Nakuru Town','Naivasha','Molo','Gilgil'] },
-  { county:'Nandi', towns:['Kapsabet'] },
-  { county:'Narok', towns:['Narok Town','Kilgoris'] },
-  { county:'Nyamira', towns:['Nyamira Town','Keroka'] },
-  { county:'Nyandarua', towns:['Ol Kalou'] },
-  { county:'Nyeri', towns:['Nyeri Town','Karatina','Othaya'] },
-  { county:'Samburu', towns:['Maralal'] },
-  { county:'Siaya', towns:['Siaya Town','Bondo','Ugunja'] },
-  { county:'Taita-Taveta', towns:['Voi','Taveta','Wundanyi'] },
-  { county:'Tana River', towns:['Hola','Garsen'] },
-  { county:'Tharaka-Nithi', towns:['Chuka','Marimanti'] },
-  { county:'Trans-Nzoia', towns:['Kitale'] },
-  { county:'Turkana', towns:['Lodwar'] },
-  { county:'Uasin Gishu', towns:['Eldoret'] },
-  { county:'Vihiga', towns:['Mbale','Vihiga Town'] },
-  { county:'Wajir', towns:['Wajir Town'] },
-  { county:'West Pokot', towns:['Kapenguria'] },
-];
-
-// Resolves a click from the county directory (a county heading or one of its
-// towns) to the county that actually filters listings -- the backend filters
-// by county, not town, so a town click browses its parent county's listings.
-function browseLocation(name){
-  var isCounty = COUNTY_DIRECTORY.some(function(c){ return c.county === name; });
-  var county = name;
-  if(!isCounty){
-    var parent = COUNTY_DIRECTORY.find(function(c){ return c.towns.indexOf(name) !== -1; });
-    county = parent ? parent.county : null;
-  }
-  PROPERTY_COUNTY_FILTER = county;
-  window.SP('properties'); window.setTgl('buy'); // both now live in router.js (WI-28)
-  T(county ? 'Showing properties in '+(isCounty ? county : name+', '+county) : 'Showing all properties — couldn\'t match "'+name+'" to a county');
-}
-
-window.browseLocation=browseLocation;
-
-// Swaps the hero's "+ More" chip for the real county search input in place
-// -- same compact row, no second floating panel competing with the search
-// bar directly below it for attention.
-function expandHeroCountySearch(){
-  var chip = document.getElementById('hcounty-more-chip');
-  var wrap = document.getElementById('hcounty-search-wrap');
-  if(chip) chip.style.display = 'none';
-  if(wrap){
-    wrap.classList.add('show');
-    var inp = wrap.querySelector('[data-ta-input]');
-    if(inp) inp.focus();
-  }
-}
-window.expandHeroCountySearch = expandHeroCountySearch;
-
-// Hero search tabs (Buy / Rent / Stays / Land) -- reassigned, so reached by
-// search.js through a getter rather than a snapshot it could go stale
-// against, same shape as PROPERTY_COUNTY_FILTER above.
-//
-// Defaults to null, NOT 'buy' -- a real regression this caught
-// (tests/e2e/global-search.spec.js): 'buy' matched the Buy tab's default
-// *visual* ".on" styling in home.js's markup, but visual default state is
-// not the same as the user having actually chosen Buy. With a 'buy' default,
-// every general search (nobody touched the tabs) silently got filtered to
-// buy-only and the Stays section went empty, breaking the existing, already-
-// tested "one search shows all four categories" behavior. null means
-// unscoped until heroSetMode() is actually called by a real click.
-let HERO_MODE = null;
-// The search box's hint follows the scope, so the switch visibly does
-// something even before anything is typed.
-var HERO_SEARCH_HINTS = {
-  all:   'Search by location, property type…',
-  buy:   'Search homes for sale by area, town or county…',
-  rent:  'Search rentals by area, town or county…',
-  stays: 'Search stays and BnBs by area or town…',
-  land:  'Search land and plots by county or town…',
-};
-function heroSetMode(el, mode){
-  HERO_MODE = mode || null;
-  document.querySelectorAll('.hstab').forEach(function(t){
-    var on = t === el;
-    t.classList.toggle('on', on);
-    t.setAttribute('aria-pressed', on ? 'true' : 'false');
-  });
-  var input = document.getElementById('hs');
-  if(!input) return;
-  input.placeholder = HERO_SEARCH_HINTS[HERO_MODE || 'all'];
-  // Something already typed: show results for the new scope straight away
-  // instead of waiting for another press of Search.
-  if(input.value.trim() && typeof window.doSearch === 'function') window.doSearch();
-}
-function getHeroMode(){ return HERO_MODE; }
-window.getHeroMode = getHeroMode;
-
-// Hero search bar submit -- real implementation now lives in search.js
-// (runGlobalSearch()/doSearch()), imported below and already window-exposed
-// from that file. doSearch() reads HERO_MODE (via getHeroMode() above) and
-// filters the Properties/Stays sections by it -- see search.js's own header
-// comment on why Agents/Providers stay unaffected either way.
-
 // Advanced filters panel toggle
 function toggleAdv(){
   var w=document.getElementById('adv-wrap');
@@ -4495,9 +4328,7 @@ function applyAdv(){
   var beds = (bedsSel && bedsSel!=='Any') ? bedsSel.replace('+','') : null;
   var propType = (document.getElementById('adv-type')||{}).value || null;
   var offPlan = (document.getElementById('adv-offplan')||{}).checked || false;
-  var path = '/for-'+(mode==='buy'?'sale':'rent')+(PROPERTY_COUNTY_FILTER?'/'+slugifyCounty(PROPERTY_COUNTY_FILTER):'');
-  if(window.location.pathname!==path) window.history.pushState({id:'properties',mode:mode,county:PROPERTY_COUNTY_FILTER}, '', path);
-  updatePageMeta('properties', {mode:mode, county:PROPERTY_COUNTY_FILTER});
+  showPropertiesAddress(mode, PROPERTY_COUNTY_FILTER);
   T('Filters applied ✓');
   var w=document.getElementById('adv-wrap');
   if(w) w.style.display='none';
@@ -4523,9 +4354,7 @@ function clearAdv(){
   T('Filters cleared');
   PROPERTY_COUNTY_FILTER = null;
   var mode = document.getElementById('tg-buy').classList.contains('on') ? 'buy' : 'rent';
-  var path = '/for-'+(mode==='buy'?'sale':'rent');
-  if(window.location.pathname!==path) window.history.pushState({id:'properties',mode:mode,county:null}, '', path);
-  updatePageMeta('properties', {mode:mode, county:null});
+  showPropertiesAddress(mode, null);
   loadRealProperties(mode, null);
 }
 
@@ -4705,7 +4534,6 @@ window.OLand=OLand;
 window.OAgent=OAgent;
 window.T=T;
 window.setF=setF;
-window.heroSetMode=heroSetMode;
 window.toggleAdv=toggleAdv;
 window.selectDay=selectDay;
 window.selectSlot=selectSlot;
@@ -4798,46 +4626,6 @@ window.showMapInfoWindow=showMapInfoWindow;
 window.mapSearch=function() { mapSearchPlace(); };
 
 renderAll();
-// The home hero's "+ More" county search -- unlike adv-loc/lp-county/
-// ab-county above, #hcounty-select only exists once renderHomePage() (called
-// from inside renderAll(), just above) has actually run, so this has to come
-// after renderAll() rather than sitting in that same static-markup group.
-// Also add every town from COUNTY_DIRECTORY as its own searchable option --
-// the old footer directory let people click straight to a town, and
-// browseLocation() already resolves a town name to its parent county with
-// no changes needed, so this just gives the typeahead more to search.
-(function(){
-  var hcSel = document.getElementById('hcounty-select');
-  if(hcSel){
-    COUNTY_DIRECTORY.forEach(function(c){
-      c.towns.forEach(function(t){
-        var opt = document.createElement('option');
-        opt.textContent = t;
-        hcSel.appendChild(opt);
-      });
-    });
-  }
-})();
-initCountyTypeahead('hcounty-select');
-(function(){
-  var hcSel = document.getElementById('hcounty-select');
-  if(hcSel) hcSel.addEventListener('change', function(){
-    if(!this.value) return;
-    browseLocation(this.value);
-    // Reset the hero back to its default chip-row state -- otherwise the
-    // search box keeps showing the picked county/town and "+ More" stays
-    // hidden after navigating away, which reads as a stuck filter on a
-    // page that has none. Re-dispatching 'change' re-enters this same
-    // handler once, but with the placeholder's empty value, so the guard
-    // above stops it there instead of looping.
-    this.selectedIndex = 0;
-    this.dispatchEvent(new Event('change', { bubbles: true }));
-    var wrap = document.getElementById('hcounty-search-wrap');
-    var chip = document.getElementById('hcounty-more-chip');
-    if(wrap) wrap.classList.remove('show');
-    if(chip) chip.style.display = '';
-  });
-})();
 calcMortg();
 updateAccSaved();
 loadSavedListingIdsCache().then(refreshSavedHeartIcons);

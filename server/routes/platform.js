@@ -1,3 +1,4 @@
+import { publicPlaces } from '../site-render.js';
 import { Router } from 'express';
 import { db } from '../db.js';
 import { reportError } from '../errors.js';
@@ -122,6 +123,17 @@ function interleavePhotos(sources, max) {
 function photosOf(row) {
   return [row.cover_photo, ...asArray(row.photos)].filter(Boolean);
 }
+
+// GET /api/platform/places -- places and trades with something listed, for the
+// "Browse by place" links under each public page (src/js/page-guide.js).
+router.get('/places', async (_req, res) => {
+  try {
+    res.json(await publicPlaces(db));
+  } catch (err) {
+    reportError(err, { route: 'GET /api/platform/places' });
+    res.status(500).json({ error: 'Could not load places' });
+  }
+});
 
 router.get('/card-photos', async (req, res) => {
   try {
