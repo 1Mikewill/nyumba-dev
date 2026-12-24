@@ -120,3 +120,35 @@ test('My dashboard and BnB & Stays sit between the tagline and the search, and s
   await expect(page.locator('#stays')).toHaveClass(/act/);
   await expect(page).toHaveURL(/\/stays$/);
 });
+
+test('the whole box folds away, says what is being searched, and stays folded next time', async ({ page }) => {
+  await page.goto('/');
+  const fold = page.locator('#hs-fold');
+  await expect(fold).toHaveAttribute('aria-expanded', 'true');
+  await tab(page, 'Rent').click();
+  await pick(page, 'Bedrooms', '2 or more');
+  await page.fill('#hs', TOWN);
+  await fold.click();
+  await expect(page.locator('#hs-body')).toBeHidden();
+  await expect(page.locator('#hs-panel')).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+  await expect(page.locator('#hs-summary')).toHaveText(`Rent, ${TOWN}, 2 or more`);
+
+  await page.reload();
+  await expect(fold).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.locator('#hs-body')).toBeHidden();
+  await fold.click();
+  await expect(page.locator('#hs-go')).toBeVisible();
+});
+
+test('on a computer the location, fields and button share one line', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/');
+  const y = async sel => (await page.locator(sel).first().boundingBox()).y;
+  for (const name of ['Buy', 'Rent', 'Stays', 'Land']) {
+    await tab(page, name).click();
+    const line = await y('.hsp-place');
+    expect(await y('.hsf')).toBe(line);
+    expect(await y('#hs-go')).toBe(line);
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+});

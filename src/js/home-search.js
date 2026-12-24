@@ -81,7 +81,27 @@ function drawRowHead() {
   $('home-stays').hidden = results && state.tab === 'stays';
 }
 
-function draw() { drawTabs(); drawFields(); drawPlaces(); drawRowHead(); }
+// The whole box folds to one line, which names what is being searched.
+function drawFold() {
+  $('hs-fold').setAttribute('aria-expanded', String(!state.folded));
+  $('hs-fold-word').textContent = state.folded ? 'Show' : 'Hide';
+  $('hs-body').hidden = state.folded;
+  $('hs-panel').classList.toggle('folded', state.folded);
+  $('hs-summary').textContent = state.folded
+    ? [HOME_FORMS[state.tab].tab, state.place.trim(), ...HOME_FORMS[state.tab].fields.map(f => state.picks[f.key])].filter(Boolean).join(', ') : '';
+}
+
+function fold(folded) {
+  Object.assign(state, { folded, open: null });
+  try { localStorage.setItem('omari_home_filter', folded ? 'folded' : 'open'); } catch { /* private browsing: just not remembered */ }
+  draw();
+}
+
+function savedFold() {
+  try { return localStorage.getItem('omari_home_filter') === 'folded'; } catch { return false; }
+}
+
+function draw() { drawFold(); drawTabs(); drawFields(); drawPlaces(); drawRowHead(); }
 
 function drawResults(data) {
   const grid = $('g-home');
@@ -161,6 +181,8 @@ function showResults() {
 export function homeSearchMarkup() {
   return `
       <div class="hsp" id="hs-panel">
+        <button type="button" class="hsp-fold" id="hs-fold" aria-expanded="true" aria-controls="hs-body"><span>Search and filters<small id="hs-summary"></small></span><b><span id="hs-fold-word">Hide</span>${CHEVRON}</b></button>
+        <div class="hsp-body" id="hs-body">
         <div class="hstabs" id="hs-tabs" role="group" aria-label="What are you looking for?">
           ${Object.entries(HOME_FORMS).map(([key, f], i) => `<button type="button" class="hstab${i ? '' : ' on'}" data-mode="${key}" aria-pressed="${!i}">${f.tab}</button>`).join('')}
         </div>
@@ -181,17 +203,19 @@ export function homeSearchMarkup() {
         <div class="hsp-box" id="hs-options" role="group" aria-label="Choose one" hidden></div>
         <div class="hsp-note" id="hs-note" role="status" hidden></div>
         <button type="button" class="hsp-go" id="hs-go">${searchLabel('buy', null)}</button>
+        </div>
       </div>`;
 }
 
 export function initHomeSearch() {
   const panel = $('hs-panel');
   if (!panel) return;
-  state = { tab: 'buy', picks: {}, place: '', open: null, mode: 'featured', total: null };
+  state = { tab: 'buy', picks: {}, place: '', open: null, mode: 'featured', total: null, folded: savedFold() };
   draw();
 
   panel.addEventListener('click', e => {
     const hit = sel => e.target.closest(sel);
+    if (hit('#hs-fold')) return fold(!state.folded);
     const tab = hit('.hstab');
     if (tab) return change({ tab: tab.dataset.mode, picks: {}, open: null });
     const field = hit('[data-field]');

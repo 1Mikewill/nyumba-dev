@@ -829,15 +829,16 @@ function renderAgentCard(agent, compact){
   // No Tour button: a tour belongs to a property, not to an agent.
   const contactBtn = `onclick="OAgent(${JSON.stringify(agent).replace(/\"/g,'&quot;')})"`;
   const shareBtn = Number(agent.id) > 0
-    ? `<button class="btn bg" aria-label="Share ${name}’s card" onclick="event.stopPropagation();openAgentShare(${Number(agent.id)},${escapeInlineHandlerValue(rawName)})">Share</button>`
+    ? `<button class="btn bg" aria-label="Share ${name}’s card" onclick="event.stopPropagation();openAgentShare(${Number(agent.id)},${escapeInlineHandlerValue(rawName)})">📤 Share</button>`
     : '';
   const tags = !compact && specialties.length ? `<div class="agtgs">${specialties.slice(0,4).map(t=>`<span class="atg">${t}</span>`).join('')}</div>` : '';
   return `<div class="agc pro-card">`
     + `<div class="pro-head"><div class="pro-tile pro-tile-agent">${photoTileHtml(rawName, agent.avatar_url)}</div>`
-    + `<div class="pro-info">${agent.is_featured ? '<span class="agent-featured-badge" style="display:inline-block;font-size:10.5px;font-weight:700;color:#6A5212;background:#F3EAD0;border-radius:999px;padding:2px 8px;margin-bottom:4px;">Featured agent</span>' : ''}<div class="pro-name pro-name-agent">${name}</div><div class="pro-sub">${compact ? location : `${title} · ${location}`}</div>${agent.verified ? '<div class="pro-verified">✓ Verified</div>' : ''}${photoReport}</div></div>`
+    + `<div class="pro-info">${agent.is_featured ? '<span class="agent-featured-badge" style="display:inline-block;font-size:10.5px;font-weight:700;color:#6A5212;background:#F3EAD0;border-radius:999px;padding:2px 8px;margin-bottom:4px;">Featured agent</span>' : ''}<div class="pro-name pro-name-agent">${name}</div><div class="pro-sub">${title} · ${location}</div>${agent.verified ? '<div class="pro-verified">✓ Verified</div>' : ''}${photoReport}</div></div>`
     + agentStandingHtml(agent)
     + tags
-    + `<div class="pro-actions"><button class="btn bp" ${contactBtn}>Contact Agent</button>${shareBtn}</div>`
+    + `<button class="btn bp pro-cta" ${contactBtn}>Contact Agent</button>`
+    + (shareBtn ? `<div class="pro-actions">${shareBtn}</div>` : '')
     + `</div>`;
 }
 // Reused by the global search results page (search.js) for its Agents
@@ -1073,32 +1074,35 @@ function realPropCard(row){
   return '<div class="pc'+(stayTier === 'select' ? ' pc-select' : '')+'" data-pid="'+row.id+'" onclick="showRealListingQuickView('+row.id+')">'
     +'<div class="pi" style="position:relative;background:var(--sur2);display:flex;align-items:center;justify-content:center;font-size:32px;overflow:hidden;">'
       +(row.cover_photo ? '<img src="'+cardPhoto(row.cover_photo)+'" loading="lazy" style="width:100%;height:100%;object-fit:cover;" alt="">' : '🏠')
-      // One badge: the offer when there is one, otherwise what kind of listing it is.
-      +(deal ? '<div class="pdeal">'+escapeHtml(deal.ribbon)+'</div>' : '<div class="pbdg '+badgeClass+'">'+badgeText+'</div>')
-      +'<div class="pmedia">'+tourButtonHtml(row)
-        +(hasVideo ? '<div class="pvid" onclick="event.stopPropagation();showRealListingQuickView('+row.id+')" title="Watch the host\'s video">▶ Video</div>' : '')
-      +'</div>'
+      +'<div class="plbl">'+(row.town||row.area||row.county||'')+'</div>'
+      +'<div class="pbdg '+badgeClass+'">'+badgeText+'</div>'
+      +(deal ? '<div class="pdeal">'+escapeHtml(deal.ribbon)+'</div>' : '')
+      +(hasVideo ? '<div class="pvid" onclick="event.stopPropagation();showRealListingQuickView('+row.id+')" title="Watch the host\'s video">▶ Video</div>' : '')
       +'<div class="pfv'+(SAVED_LISTING_IDS.has(row.id)?' pfv-on':'')+'" id="rfv-'+row.id+'" onclick="event.stopPropagation();toggleSavedListing('+row.id+')">'+(SAVED_LISTING_IDS.has(row.id)?'♥':'♡')+'</div>'
       +'<div class="pgal">'
+        +(tourButtonHtml(row) || '<div class="pgal-btn" onclick="event.stopPropagation();openRealPropertyGallery('+row.id+',0)" title="Photos">🏠</div>')
         +'<div class="pgal-btn" onclick="event.stopPropagation();openShareModal('+row.id+')" title="Share">📤</div>'
       +'</div>'
     +'</div>'
     +'<div class="pb">'
-      +'<div class="pp">'+priceLabel+'</div>'
-      +dealNoteHtml
+      +'<span class="listing-src src-agent" style="margin-bottom:5px;">👤 Agent</span>'
       // A real link, so search engines find the listing and it can open in a
       // new tab; a plain click opens the quick view through the card itself.
       +'<div class="pn"><a href="/listing/'+row.id+'" onclick="if(event.metaKey||event.ctrlKey)event.stopPropagation();else event.preventDefault()">'+row.title+'</a>'+titleBadgeHtml+'</div>'
       +'<div class="plc">📍 '+loc+'</div>'
-      +(specs ? '<div class="ps">'+specs+'</div>' : '')
+      +'<div class="pp">'+priceLabel+'</div>'
+      +dealNoteHtml
       +facilitiesHtml
       +stayRatesHtml
-      +(row.agent_name ? '<div class="agn">'+row.agent_name+'</div>' : '')
-      // Two actions. WhatsApp when the lister has a number, otherwise a
-      // message on OMARI; the quick view (tap the card) always has both.
-      +'<div class="pf">'+actionBtn
-        +(waDigits ? '<a class="wa-btn" href="https://wa.me/'+waDigits+'?text='+encodeURIComponent(listingWhatsAppText(row))+'" target="_blank" rel="noopener" onclick="event.stopPropagation()">WhatsApp</a>'
-          : agentId !== null ? '<button class="pcta pcta-alt" onclick="event.stopPropagation();startListingConversation('+row.id+')">'+(row.type === 'stay' ? 'Message Host' : 'Message')+'</button>' : '')
+      +'<div class="ps">'+specs+'</div>'
+      +'<div class="pf">'
+        +(row.agent_name ? '<div class="pag"><div class="agn">'+row.agent_name+'</div></div>' : '<span></span>')
+        +'<div class="pf-btns">'
+          +(agentId !== null ? '<button class="pcta" onclick="event.stopPropagation();startListingConversation('+row.id+')">'+(row.type === 'stay' ? 'Message Host' : 'Message')+'</button>' : '')
+          +(waDigits ? '<a class="wa-btn" href="https://wa.me/'+waDigits+'?text='+encodeURIComponent(listingWhatsAppText(row))+'" target="_blank" rel="noopener" onclick="event.stopPropagation()">WhatsApp</a>' : '')
+          +actionBtn
+          +'<button class="pcta" onclick="event.stopPropagation();showRealListingQuickView('+row.id+')">View</button>'
+        +'</div>'
       +'</div>'
     +'</div>'
   +'</div>';
@@ -1135,17 +1139,20 @@ function buildingPropCard(group){
   return '<div class="pc" data-pid="building-'+propertyId+'" onclick="showBuildingQuickView('+propertyId+')">'
     +'<div class="pi" style="position:relative;background:var(--sur2);display:flex;align-items:center;justify-content:center;font-size:32px;overflow:hidden;">'
       +(coverPhoto ? '<img src="'+cardPhoto(coverPhoto)+'" loading="lazy" style="width:100%;height:100%;object-fit:cover;" alt="">' : '🏢')
+      +'<div class="plbl">'+escapeHtml(first.town||first.area||first.county||'')+'</div>'
       +'<div class="pbdg '+badgeClass+'">'+badgeText+'</div>'
       +'<div style="position:absolute;bottom:10px;right:10px;background:rgba(15,15,13,.7);color:#fff;font-size:11px;padding:4px 10px;border-radius:20px;">🏢 '+group.units.length+' unit type'+(group.units.length===1?'':'s')+'</div>'
     +'</div>'
     +'<div class="pb">'
-      +'<div class="pp">'+priceLabel+'</div>'
+      +'<span class="listing-src src-agent" style="margin-bottom:5px;">👤 Agent</span>'
       +'<div class="pn">'+title+'</div>'
       +'<div class="plc">📍 '+loc+'</div>'
+      +'<div class="pp">'+priceLabel+'</div>'
       // Facilities belong to the building, so every room type carries the
       // same list; the first one's is the building's (server/stayExtras.js).
       +facilitiesLineHtml(first)
       +'<div class="pf">'
+        +'<span></span>'
         +'<button class="pcta" onclick="event.stopPropagation();showBuildingQuickView('+propertyId+')">View Unit Types</button>'
       +'</div>'
     +'</div>'
