@@ -188,7 +188,7 @@ test.describe('agent cards', () => {
       await expect(card.locator('.pro-tile img')).toHaveAttribute('src', '/persona-agent.jpg');
       await expect(card).not.toContainText('0700222333');
 
-      await expect(card.getByRole('button')).toHaveText(['Report photo', 'Contact Agent', 'Share']);
+      await expect(card.getByRole('button')).toHaveText(['Report photo', 'Contact Agent', '📤 Share']);
       await card.getByRole('button', { name: 'Contact Agent' }).click();
       await page.locator('#ag-msg-btn').click();
       await expect(page.locator('#messages')).toHaveClass(/act/, { timeout: 10000 });
