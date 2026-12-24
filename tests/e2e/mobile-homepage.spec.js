@@ -144,16 +144,17 @@ test('the bottom bar moves between pages, shows unread messages and hides behind
   await page.goto('/');
   const bar = page.locator('#bnav');
   await expect(bar.getByRole('button')).toHaveText(['Home', 'Map', 'Saved', 'Messages', 'Account']);
-  await expect(page.locator('.ai-chat-fab')).toBeHidden();
+  // The assistant floats just above the bar.
+  const ask = page.getByRole('button', { name: /^Ask OMARI/ });
+  const askBox = await ask.boundingBox();
+  expect(askBox.y + askBox.height).toBeLessThan((await bar.boundingBox()).y);
   await bar.getByRole('button', { name: 'Saved' }).click();
   await expect(page.locator('#wishlist')).toHaveClass(/act/);
   await expect(bar.locator('[aria-current]')).toHaveText('Saved');
   await bar.getByRole('button', { name: 'Account' }).click();
   await expect(page.locator('#signin')).toHaveClass(/act/);
 
-  // Ask OMARI moved to the menu.
-  await page.getByRole('button', { name: 'Menu', exact: true }).click();
-  await page.locator('#mm').getByRole('button', { name: /Ask OMARI/ }).click();
+  await ask.click();
   await expect(page.locator('#m-ai')).toBeVisible();
 
   const agent = await register(request, 'agent', 'Bar Agent');
@@ -165,6 +166,9 @@ test('the bottom bar moves between pages, shows unread messages and hides behind
   await page.getByRole('button', { name: /My dashboard/ }).click();
   await expect(page.locator('#agent-dashboard')).toHaveClass(/act/);
   await expect(bar).toBeHidden();
+  // It floats over the dashboard too, and opens there.
+  await ask.click();
+  await expect(page.locator('#m-ai')).toBeVisible();
 });
 
 test('Account shows only the tools for that person', async ({ page, request }) => {
