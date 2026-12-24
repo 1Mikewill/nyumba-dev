@@ -56,9 +56,34 @@ test('listings swipe with a count and arrows, and the page itself never scrolls 
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
 
   // The original card, with buttons big enough to tap.
-  const buttons = page.locator('#g-home .pc').first().locator('.pf-btns > *');
-  await expect(buttons).toHaveText(['Message', 'WhatsApp', 'Enquire', 'View']);
-  for (const b of await buttons.all()) expect((await b.boundingBox()).height).toBeGreaterThanOrEqual(44);
+  const buttons = page.locator('#g-home .pc').first().locator('.pf-btns > :not(template)');
+  await expect(buttons).toHaveText(['Contact ▾', 'Enquire', 'View']);
+  const boxes = await Promise.all((await buttons.all()).map(b => b.boundingBox()));
+  for (const b of boxes) expect(b.height).toBeGreaterThanOrEqual(44);
+  expect(new Set(boxes.map(b => Math.round(b.y))).size).toBe(1); // one row of buttons
+  const card = await page.locator('#g-home .pc').first().boundingBox();
+  expect(card.width).toBeGreaterThan(330); // broad: nearly the full 390px
+
+  // Contact opens both ways to reach the lister, on screen, and closes again.
+  const contact = buttons.first();
+  const menu = page.locator('.pcontact-menu');
+  await contact.click();
+  await expect(menu.locator('> *')).toHaveText(['Message', 'WhatsApp']);
+  await expect(menu.getByRole('link', { name: 'WhatsApp' })).toHaveAttribute('href', /^https:\/\/wa\.me\/254700222444\?text=/);
+  const box = await menu.boundingBox();
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(390);
+  expect(box.y + box.height).toBeLessThanOrEqual((await page.locator('#bnav').boundingBox()).y);
+  await expect(page.locator('#m-real-view')).toBeHidden(); // the listing didn't open behind it
+  await page.keyboard.press('Escape');
+  await expect(menu).toHaveCount(0);
+  await expect(contact).toBeFocused();
+  await contact.click();
+  await page.locator('#g-home-title').click();
+  await expect(menu).toHaveCount(0);
+  await contact.click();
+  await page.locator('#g-home').evaluate(el => { el.scrollLeft = el.scrollWidth; }); // swiped away
+  await expect(menu).toHaveCount(0);
 });
 
 test('a listing with a tour opens it stop by stop; one without shows its photo and no tour button', async ({ page, request }) => {

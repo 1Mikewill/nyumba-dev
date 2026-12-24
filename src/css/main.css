@@ -3101,7 +3101,10 @@ button.hsf:last-child:nth-child(odd){grid-column:1/-1;}
 /* Listing cards: the property tour button, for listings that have one */
 .pc .pn a{color:inherit;text-decoration:none;}
 .pf-btns{display:flex;gap:5px;align-items:center;}
-.pc .wa-btn{text-decoration:none;}
+.pf-btns .pcta{gap:5px;white-space:nowrap;}
+.pc .wa-btn,.pcontact-menu .wa-btn{text-decoration:none;}
+.pcontact-menu{position:fixed;z-index:330;display:flex;flex-direction:column;gap:6px;min-width:170px;padding:8px;border:1px solid var(--bdr);border-radius:12px;background:var(--sur);box-shadow:var(--shm);}
+.pcontact-menu .pcta,.pcontact-menu .wa-btn{display:flex;align-items:center;justify-content:center;min-height:44px;padding:0 14px;border-radius:8px;font-size:14px;}
 .wa-solid{background:#25D366;color:#0F0F0C;}
 .ptour{display:flex;align-items:center;gap:5px;height:28px;padding:0 10px;border:0;border-radius:14px;background:#14120E;color:#fff;font:700 11px 'DM Sans',sans-serif;white-space:nowrap;cursor:pointer;}
 
@@ -3271,20 +3274,21 @@ a.cur-opt,a.fln{display:block;text-decoration:none;}
   .home-sec .swipe{display:flex;gap:12px;overflow-x:auto;margin:0 -16px;padding:0 16px 4px;scroll-padding:0 16px;scroll-snap-type:x mandatory;scrollbar-width:none;}
   .home-sec .swipe::-webkit-scrollbar{display:none;}
   .home-sec .swipe > *{flex:none;scroll-snap-align:start;}
-  .home-sec .swipe > .pc,.home-sec .swipe > .agc{width:min(316px,84vw);}
+  .home-sec .swipe > .pc{width:calc(100vw - 40px);max-width:420px;}
+  .home-sec .swipe > .agc{width:min(316px,84vw);}
   .home-sec .swipe > .pcard{width:min(280px,76vw);}
   .home-sec .swipe > :not(.pc):not(.agc):not(.cc):not(.pcard){width:100%;}
   .home-sec .cc-photo{padding:0;}
   .home-sec .swipe > .pc:hover,.home-sec .swipe > .agc:hover{transform:none;}
-  .home-sec #g-home-stays > .pc{width:min(270px,76vw);}
-  .home-sec .pc .pi{height:176px;}
   .home-sec .pc .pn{font-size:16px;}
-  .pc .pfv,.pc .pgal-btn{width:40px;height:40px;}
-  .pc .ptour{height:40px;padding:0 14px;border-radius:20px;font-size:13px;}
-  .pc .pf{flex-direction:column;align-items:stretch;gap:8px;}
-  .pc .pf-btns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;}
-  .pc .pcta,.pc .wa-btn{display:flex;align-items:center;justify-content:center;min-height:44px;}
-  .pc .pf-btns > :last-child:nth-child(odd){grid-column:1/-1;}
+  .pc .pi{min-height:144px;}
+  .pc .pfv,.pc .pgal-btn{width:36px;height:36px;}
+  /* An offer gets its own line under the heart and type, so none of it is cut off. */
+  .pc .pdeal{top:52px;left:10px;max-width:calc(100% - 20px);white-space:normal;border-radius:14px;}
+  .pc .ptour{height:36px;padding:0 12px;border-radius:18px;font-size:13px;}
+  .pc .pf{flex-direction:column;align-items:stretch;gap:6px;}
+  .pc .pf-btns{gap:6px;}
+  .pc .pcta,.pc .wa-btn{flex:1 1 auto;display:flex;align-items:center;justify-content:center;min-height:44px;padding:0 6px;line-height:1.2;}
   .home-sec .swipe-two{display:grid;grid-auto-flow:column;grid-template-columns:none;grid-template-rows:repeat(2,auto);grid-auto-columns:160px;}
   .home-sec .cg-two{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;}
   .home-sec .cg-two .cc-photo-img{height:118px;object-fit:cover;}
