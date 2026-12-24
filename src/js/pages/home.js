@@ -183,8 +183,10 @@ ${homeSearchMarkup()}
 
 
     <!-- BLOG PREVIEW on home -->
+    <section>
     <div class="shdr"><div><h2 class="st">Latest <span>Insights</span></h2><div class="ssub">Practical guides to buying, financing and verifying property</div></div><button class="btn bg" onclick="SP('blog')">All articles →</button></div>
     <div class="home-insight" id="home-latest-insight">${latestInsightCardHtml()}</div>
+    </section>
 
     <!-- DIASPORA BANNER on home -->
     <div class="diaspora-banner diaspora-banner--split">

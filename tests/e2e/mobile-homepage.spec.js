@@ -55,10 +55,10 @@ test('listings swipe with a count and arrows, and the page itself never scrolls 
   await expect(count).toHaveText('3 of 3');
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
 
-  // Price first, one badge, two actions.
-  const card = page.locator('#g-home .pc').first();
-  await expect(card.locator('.pbdg, .pdeal')).toHaveCount(1);
-  await expect(card.locator('.pf > *')).toHaveText(['Enquire', 'WhatsApp']);
+  // The original card, with buttons big enough to tap.
+  const buttons = page.locator('#g-home .pc').first().locator('.pf-btns > *');
+  await expect(buttons).toHaveText(['Message', 'WhatsApp', 'Enquire', 'View']);
+  for (const b of await buttons.all()) expect((await b.boundingBox()).height).toBeGreaterThanOrEqual(44);
 });
 
 test('a listing with a tour opens it stop by stop; one without shows its photo and no tour button', async ({ page, request }) => {
