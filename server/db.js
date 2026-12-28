@@ -804,6 +804,18 @@ export async function initExtendedDB() {
     });
   }
 
+  // Where the provider works from and how far they travel, for "near me"
+  // searches (shared/near-me.js). Not the live job position above, and never
+  // sent to customers. The position is rounded to about 1 km before saving.
+  if (await has('service_providers') && !await db.schema.hasColumn('service_providers', 'base_lat')) {
+    await db.schema.alterTable('service_providers', t => {
+      t.string('base_area', 80);
+      t.decimal('base_lat', 10, 7);
+      t.decimal('base_lng', 10, 7);
+      t.integer('service_radius_km').notNullable().defaultTo(10);
+    });
+  }
+
   // A provider's optional starting price, in the unit they really charge in
   // (per visit, per job, per hour or per day). Replaces hourly_rate as the
   // figure shown to customers: most jobs are quoted after the provider sees

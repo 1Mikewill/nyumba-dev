@@ -322,6 +322,7 @@ window.runCMAReport = runCMAReport;
 // progress/live-tracking state was handled, and how the shared getLiveSocket()
 // connection (also used by this file's own Ops Board code further down) was
 // kept a single connection rather than split into two.
+import './near-me.js'; // sets the window.* functions its buttons call
 import {
   renderProviders, filterProviders, filterProvidersBySkill, filterProvidersByLocation, filterTopPros, filterSvcs,
   selectSvcCategory, openServicesCategory,

@@ -12,6 +12,8 @@ import { reportError } from '../errors.js';
 import { csvRow, sendCsv } from '../csv.js';
 import { normalizeProviderStartingPrice, PROVIDER_PRICE_UNITS } from '../../shared/provider-pricing.js';
 import { SKILL_CATEGORIES, SKILL_OPTIONS, normalizeSkill, normalizeSkills, skillsInCategory } from '../../shared/service-skills.js';
+import { DEFAULT_RADIUS_KM, WIDEN_KM, parsePoint } from '../../shared/near-me.js';
+import { readProviderBase } from '../providerLocation.js';
 import { sniffImageType } from './avatars.js';
 import {
   identityUpload, checkIdentityFiles, saveIdentityFiles, removeIdentityFiles,
@@ -198,13 +200,72 @@ function whereHasSkill(query, values) {
   );
 }
 
+// Everything a visitor may see about a provider. The table also holds their
+// live job position, where they work from and how far they travel, which must
+// never leave the server: add a column here only if it is meant to be public.
+const PUBLIC_PROVIDER_COLUMNS = [
+  'id', 'user_id', 'name', 'phone', 'skills', 'location', 'rating', 'review_count', 'jobs_completed',
+  'verified', 'top_pro', 'subscription_tier', 'hourly_rate', 'starting_price', 'price_unit',
+  'years_experience', 'bio', 'available', 'created_at',
+];
+
+// Verified providers with what their card needs, before any filter or order.
+function publicProviders() {
+  return db('service_providers as sp')
+    .leftJoin('users as u', 'sp.user_id', 'u.id')
+    .where({ 'sp.verified': true })
+    .select(PUBLIC_PROVIDER_COLUMNS.map(c => `sp.${c}`))
+    .select('u.email', 'u.avatar_url', // email is needed for the real contact links (WhatsApp/SMS/Email use sp.phone directly)
+      db.raw('EXISTS (SELECT 1 FROM service_bookings sb WHERE sb.provider_id = sp.id AND sb.status = ANY(?)) AS busy', [ACTIVE_JOB_STATUSES]),
+      // Portfolio counts for the card's "work photos / videos" button
+      // (routes/provider-portfolio.js). Only verified providers are listed
+      // here, the same ones whose portfolios are public.
+      db.raw("(SELECT count(*) FROM provider_portfolio pp WHERE pp.provider_id = sp.id AND pp.kind = 'photo')::int AS portfolio_photos"),
+      db.raw("(SELECT count(*) FROM provider_portfolio pp WHERE pp.provider_id = sp.id AND pp.kind = 'video_link')::int AS portfolio_videos"));
+}
+
+function badCategory(category) {
+  return category && !SKILL_CATEGORIES.includes(category) ? `category must be one of: ${SKILL_CATEGORIES.join(', ')}` : null;
+}
+
+function filterProviders(query, { skill, category, q, top_pro }) {
+  if (top_pro) query = query.where('sp.rating', '>=', TOP_PRO_MIN_RATING).andWhere('sp.jobs_completed', '>=', TOP_PRO_MIN_JOBS);
+  if (q) query = query.whereLike('sp.name', `%${q}%`);
+  // sp.skills is a json column -- Postgres has no LIKE operator for json, so
+  // match against its text representation instead (a real, live 500 this
+  // fixed: whereLike() only ever worked under this project's earlier SQLite
+  // mode, where a json column silently degrades to text).
+  // A skill or a whole category matches a provider whose skills list holds
+  // that exact skill (shared/service-skills.js) -- by its value or, for
+  // skills saved before sign-up used the pickers, its label in any case.
+  // It used to be a substring match on the list's JSON text, and the
+  // Book tab's category chips didn't filter at all.
+  if (skill) query = whereHasSkill(query, [normalizeSkill(skill)]);
+  if (category) query = whereHasSkill(query, skillsInCategory(category));
+  return query;
+}
+
+// The provider's live fixed-price services, for the card: how many and the
+// cheapest, so a customer can see there's a set price to book at.
+async function providerCards(rows) {
+  const ids = rows.map(r => r.id);
+  const services = ids.length
+    ? await db('provider_services').whereIn('provider_id', ids).where({ status: 'live' })
+      .groupBy('provider_id').select('provider_id').count('id as n').min('price as from_price')
+    : [];
+  return rows.map(r => {
+    const svc = services.find(x => x.provider_id === r.id);
+    return withPriceHint({ ...r, services_count: svc ? Number(svc.n) : 0, services_from: svc ? Number(svc.from_price) : null });
+  });
+}
+
 // GET /api/services/market/providers
 router.get('/providers', async (req, res) => {
   try {
-    const { skill, location, q, top_pro, limit = 30 } = req.query;
-    let query = db('service_providers as sp')
-      .leftJoin('users as u', 'sp.user_id', 'u.id')
-      .where({ 'sp.verified': true })
+    const { location, limit = 30 } = req.query;
+    const invalid = badCategory(req.query.category);
+    if (invalid) return res.status(400).json({ error: invalid });
+    let query = filterProviders(publicProviders(), req.query)
       // Bookable providers first, then providers on a job, then providers who
       // switched themselves off. Within each, created_at is a tiebreaker
       // (WI-59): with no secondary sort, a tie at rating 0 -- which every
@@ -218,45 +279,38 @@ router.get('/providers', async (req, res) => {
       // zero-rated providers happen to already exist.
       // A provider with no reviews yet counts as 5.0 (shared/service-pricing.js).
       .orderByRaw('sp.available DESC, busy ASC, (CASE WHEN coalesce(sp.review_count, 0) = 0 THEN 5.0 ELSE sp.rating END) DESC, sp.created_at DESC')
-      .limit(Number(limit))
-      .select('sp.*', 'u.email', 'u.avatar_url', // email is needed for the real contact links (WhatsApp/SMS/Email use sp.phone directly)
-        db.raw('EXISTS (SELECT 1 FROM service_bookings sb WHERE sb.provider_id = sp.id AND sb.status = ANY(?)) AS busy', [ACTIVE_JOB_STATUSES]),
-        // Portfolio counts for the card's "work photos / videos" button
-        // (routes/provider-portfolio.js). Only verified providers are listed
-        // here, the same ones whose portfolios are public.
-        db.raw("(SELECT count(*) FROM provider_portfolio pp WHERE pp.provider_id = sp.id AND pp.kind = 'photo')::int AS portfolio_photos"),
-        db.raw("(SELECT count(*) FROM provider_portfolio pp WHERE pp.provider_id = sp.id AND pp.kind = 'video_link')::int AS portfolio_videos"));
+      .limit(Number(limit));
     if (location) query = query.where('sp.location', location);
-    if (top_pro)  query = query.where('sp.rating', '>=', TOP_PRO_MIN_RATING).andWhere('sp.jobs_completed', '>=', TOP_PRO_MIN_JOBS);
-    if (q) query = query.whereLike('sp.name', `%${q}%`);
-    // sp.skills is a json column -- Postgres has no LIKE operator for json, so
-    // match against its text representation instead (a real, live 500 this
-    // fixed: whereLike() only ever worked under this project's earlier SQLite
-    // mode, where a json column silently degrades to text).
-    // A skill or a whole category matches a provider whose skills list holds
-    // that exact skill (shared/service-skills.js) -- by its value or, for
-    // skills saved before sign-up used the pickers, its label in any case.
-    // It used to be a substring match on the list's JSON text, and the
-    // Book tab's category chips didn't filter at all.
-    const { category } = req.query;
-    if (skill) query = whereHasSkill(query, [normalizeSkill(skill)]);
-    if (category) {
-      if (!SKILL_CATEGORIES.includes(category)) return res.status(400).json({ error: `category must be one of: ${SKILL_CATEGORIES.join(', ')}` });
-      query = whereHasSkill(query, skillsInCategory(category));
-    }
-    const rows = await query;
-    // The provider's live fixed-price services, for the card: how many and
-    // the cheapest, so a customer can see there's a set price to book at.
-    const ids = rows.map(r => r.id);
-    const services = ids.length
-      ? await db('provider_services').whereIn('provider_id', ids).where({ status: 'live' })
-        .groupBy('provider_id').select('provider_id').count('id as n').min('price as from_price')
-      : [];
-    res.json(rows.map(r => {
-      const svc = services.find(x => x.provider_id === r.id);
-      return withPriceHint({ ...r, services_count: svc ? Number(svc.n) : 0, services_from: svc ? Number(svc.from_price) : null });
-    }));
+    res.json(await providerCards(await query));
   } catch (err) { reportError(err, { route: 'GET /api/services/market/providers', userId: req.user?.id }); res.status(500).json({ error: err.message }); }
+});
+
+// GET /api/services/market/providers/near?lat=&lng= (plus skill, category, q, top_pro)
+// Providers taking jobs who cover that spot, nearest first (anyone on a job
+// comes after those who are free). When nobody covers it, the closest ones
+// within WIDEN_KM come back with widened: true so the app can say so.
+// distance_km is a whole number between two rounded positions.
+router.get('/providers/near', async (req, res) => {
+  try {
+    const at = parsePoint(req.query.lat, req.query.lng);
+    if (!at) return res.status(400).json({ error: 'Choose a place in Kenya' });
+    const invalid = badCategory(req.query.category);
+    if (invalid) return res.status(400).json({ error: invalid });
+    const km = `(6371 * acos(least(1, greatest(-1,
+      sin(radians(?::float8)) * sin(radians(sp.base_lat::float8))
+      + cos(radians(?::float8)) * cos(radians(sp.base_lat::float8)) * cos(radians(sp.base_lng::float8) - radians(?::float8))))))`;
+    const from = [at.lat, at.lat, at.lng];
+    const nearest = (within, args, most) => filterProviders(publicProviders(), req.query)
+      .where('sp.available', true).whereNotNull('sp.base_lat').whereNotNull('sp.base_lng')
+      .select(db.raw(`round(${km})::int AS distance_km`, from))
+      .whereRaw(`${km} <= ${within}`, [...from, ...args])
+      .orderByRaw(`busy ASC, ${km} ASC, sp.rating DESC, sp.id ASC`, from)
+      .limit(most);
+    let rows = await nearest('coalesce(sp.service_radius_km, ?)', [DEFAULT_RADIUS_KM], 30);
+    const widened = rows.length === 0;
+    if (widened) rows = await nearest('?', [WIDEN_KM], 10);
+    res.json({ widened, providers: await providerCards(rows) });
+  } catch (err) { reportError(err, { route: 'GET /api/services/market/providers/near' }); res.status(500).json({ error: err.message }); }
 });
 
 // GET /api/services/market/providers/me — caller's own provider profile.
@@ -307,7 +361,7 @@ router.get('/providers/me', requireAuth, async (req, res) => {
 // GET /api/services/market/providers/:id
 router.get('/providers/:id', async (req, res) => {
   try {
-    const provider = await db('service_providers').where({ id: req.params.id }).first();
+    const provider = await db('service_providers').where({ id: req.params.id }).first(PUBLIC_PROVIDER_COLUMNS);
     if (!provider) return res.status(404).json({ error: 'Provider not found' });
     // Public reviews (2026-12-19): every rated job admin hasn't hidden, with
     // the reviewer's first name only and the provider's reply.
@@ -348,13 +402,15 @@ router.post('/providers', requireAuth, async (req, res) => {
     if (experience.error) return res.status(400).json({ error: experience.error });
     const existing = await db('service_providers').where({ user_id: req.user.id }).first();
     if (existing) return res.status(409).json({ error: 'Already registered as provider' });
+    const base = await readProviderBase(req.body, { county: location });
+    if (base.error) return res.status(400).json({ error: base.error });
     const [{ id }] = await db('service_providers').insert({
       user_id: req.user.id, name, phone,
       skills: JSON.stringify(normalizeSkills(skills)),
       location, bio, starting_price: pricing.starting_price, price_unit: pricing.price_unit,
-      years_experience: experience.value,
+      years_experience: experience.value, ...base.update,
     }).returning('id');
-    res.status(201).json({ id, message: 'Provider profile created — pending verification' });
+    res.status(201).json({ id, message: 'Provider profile created — pending verification', on_map: base.update.base_lat != null });
   } catch (err) { reportError(err, { route: 'POST /api/services/market/providers', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
@@ -398,8 +454,12 @@ router.put('/providers/:id', requireAuth, async (req, res) => {
       if (!skills.length) return res.status(400).json({ error: 'Pick at least one service you offer' });
       update.skills = JSON.stringify(skills);
     }
-    await db('service_providers').where({ id: req.params.id }).update(update);
-    res.json({ message: 'Profile updated' });
+    const base = await readProviderBase(req.body, { county: update.location ?? provider.location, existing: provider });
+    if (base.error) return res.status(400).json({ error: base.error });
+    Object.assign(update, base.update);
+    if (Object.keys(update).length) await db('service_providers').where({ id: req.params.id }).update(update);
+    const saved = { ...provider, ...update };
+    res.json({ message: 'Profile updated', on_map: saved.base_lat != null });
   } catch (err) { reportError(err, { route: 'PUT /api/services/market/providers/:id', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 

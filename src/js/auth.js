@@ -77,6 +77,7 @@ import {
 import { resumeAgentRating } from './agent-profile.js';
 import { escapeHtml } from './rendering.js';
 import { skillOptionsHtml } from './service-skills.js';
+import { renderProviderArea, readProviderArea } from './provider-area.js';
 import { dashboardPageForRole, personaEntryAction, homeRolesVisible, savedSessionToken } from './routing.js';
 import { openAccountPanel } from './account-panel.js';
 import { pendingClaimInviteToken } from './tenant-invite.js';
@@ -549,6 +550,7 @@ function fillSignupSkillPickers(){
     var sel=document.getElementById('su-skill-'+n);
     if(sel && !sel.options.length) sel.innerHTML=skillOptionsHtml();
   });
+  if(!document.getElementById('su-area')) renderProviderArea('su');
 }
 export function suSkillChanged(n){
   var sel=document.getElementById('su-skill-'+n);
@@ -639,6 +641,7 @@ export async function handleSignUp(){
       // Optional -- blank means the provider quotes after seeing the job.
       if(startPrice){ body.starting_price=Number(startPrice); body.price_unit=priceUnit; }
       body.location=location;
+      Object.assign(body, readProviderArea('su'));
     }
     if(role==='agent' && agentCounty){
       body.location=agentCounty;

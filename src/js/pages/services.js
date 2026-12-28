@@ -55,6 +55,7 @@ export function renderServicesPage() {
     </div>
     <button class="btn bgo" style="font-size:12px;" onclick="openJoinAsProvider()">Join as Provider →</button>
   </div>
+  <button type="button" class="btn bgo near-open" onclick="openNearMe()">📍 Find a service provider near me</button>
 
   <!-- Trust bar -->
   <div style="display:flex;gap:16px;flex-wrap:wrap;margin-bottom:24px;">
@@ -133,6 +134,7 @@ export function renderServicesPage() {
         <input type="checkbox" id="top-pro-only" onchange="filterTopPros(this.checked)"> Top Pro only
       </label>
     </div>
+    <div class="near-bar" id="prov-near-bar" role="status" hidden></div>
     <div id="g-provs" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:16px;"></div>
   </div>
 

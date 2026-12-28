@@ -3307,3 +3307,23 @@ a.cur-opt,a.fln{display:block;text-decoration:none;}
   .ft-list{flex-direction:column;align-items:stretch;}
   .tour-prompt{bottom:calc(80px + env(safe-area-inset-bottom));}
 }
+
+/* "Find a service provider near me" (near-me.js, provider-area.js). */
+.near-open,.near-wide{color:#14120E;}
+.near-open{min-height:48px;justify-content:center;font-size:15px;margin-bottom:22px;}
+.near-wide{width:100%;min-height:48px;justify-content:center;font-size:14px;}
+.near-or{text-align:center;color:var(--stone);font-size:13px;margin:14px 0 8px;}
+.near-row{display:flex;gap:8px;}
+.near-row .fi{flex:1;min-width:0;}
+.near-row .btn{min-height:44px;}
+.near-note{font-size:13px;color:var(--text);line-height:1.45;}
+.near-bar{display:flex;align-items:center;flex-wrap:wrap;gap:8px;background:var(--sur2);border:1px solid var(--bdr);border-radius:12px;padding:12px 14px;margin-bottom:16px;}
+.near-bar[hidden]{display:none;}
+.near-bar > div{flex:1 1 220px;font-size:14px;}
+.near-bar span{display:block;font-size:13px;color:var(--stone);margin-top:3px;line-height:1.4;}
+.near-bar .btn{min-height:40px;font-size:13px;}
+.area-gps{margin-top:8px;min-height:44px;font-size:13px;}
+.area-status:not(:empty){font-size:13px;color:var(--text);margin-top:8px;line-height:1.45;}
+.area-remove{background:none;border:0;padding:4px;color:var(--gm);font:600 13px 'DM Sans',sans-serif;text-decoration:underline;cursor:pointer;}
+.area-hint{font-size:12px;color:var(--stone);margin-top:6px;line-height:1.4;}
+@media(max-width:640px){.near-open{width:100%;}}

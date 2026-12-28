@@ -9,6 +9,7 @@ import { sendMail } from '../mailer.js';
 import { renderEmailHtml, escapeHtml } from '../emailTemplates.js';
 import { isValidKenyanPhone } from '../phone.js';
 import { normalizeProviderStartingPrice } from '../../shared/provider-pricing.js';
+import { readProviderBase } from '../providerLocation.js';
 import { normalizeSkills } from '../../shared/service-skills.js';
 import {
   EmailDomainVerificationUnavailableError,
@@ -179,7 +180,10 @@ router.post('/register', async (req, res) => {
           available: true,
           jobs_completed: 0,
           rating: 0,
-          subscription_tier: 'free'
+          subscription_tier: 'free',
+          // Never a reason to refuse a sign-up: anything unusable is left
+          // out, and the dashboard asks for it.
+          ...((await readProviderBase(req.body, { county: location })).update || {}),
         });
       } catch (e) {
         console.error('Failed to create service provider record:', e.message || e);
@@ -433,7 +437,10 @@ router.post('/google/complete', async (req, res) => {
           available: true,
           jobs_completed: 0,
           rating: 0,
-          subscription_tier: 'free'
+          subscription_tier: 'free',
+          // Never a reason to refuse a sign-up: anything unusable is left
+          // out, and the dashboard asks for it.
+          ...((await readProviderBase(req.body, { county: location })).update || {}),
         });
       } catch (e) {
         console.error('Failed to create service provider record:', e.message || e);
