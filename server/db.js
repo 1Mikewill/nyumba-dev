@@ -534,6 +534,39 @@ export async function initDB() {
     t.index(['user_id', 'read']);
   });
 
+  // Whether someone agreed to OMARI news by email, and to messages on
+  // WhatsApp. Off until they say yes (the Privacy Policy's promise);
+  // news_choice_at is when they last chose.
+  if (!await db.schema.hasColumn('users', 'news_email')) {
+    await db.schema.alterTable('users', t => {
+      t.boolean('news_email').notNullable().defaultTo(false);
+      t.boolean('news_whatsapp').notNullable().defaultTo(false);
+      t.timestamp('news_choice_at');
+    });
+  }
+  // Messages an admin sends to many users, and one row per person and channel
+  // (server/broadcasts.js). status: sending | done | stopped, and for a
+  // delivery pending | sending | sent | logged | failed | skipped | cancelled.
+  if (!await has('admin_broadcasts')) await db.schema.createTable('admin_broadcasts', t => {
+    t.increments('id'); t.integer('admin_id').notNullable();
+    t.string('kind', 16).notNullable(); t.string('title', 100).notNullable(); t.text('body').notNullable();
+    t.jsonb('channels').notNullable(); t.jsonb('roles').notNullable();
+    t.string('status', 16).notNullable().defaultTo('sending');
+    t.string('request_key', 64).notNullable().unique();
+    t.timestamp('email_paused_until'); t.timestamp('whatsapp_paused_until');
+    t.timestamp('finished_at'); t.timestamps(true, true);
+  });
+  if (!await has('admin_broadcast_deliveries')) await db.schema.createTable('admin_broadcast_deliveries', t => {
+    t.increments('id');
+    t.integer('broadcast_id').notNullable().references('id').inTable('admin_broadcasts').onDelete('CASCADE');
+    t.integer('user_id').notNullable(); t.string('channel', 16).notNullable();
+    t.string('status', 16).notNullable().defaultTo('pending');
+    t.integer('tries').notNullable().defaultTo(0); t.string('error', 200);
+    t.timestamps(true, true);
+    t.unique(['broadcast_id', 'user_id', 'channel']);
+    t.index(['channel', 'status', 'updated_at']);
+  });
+
   // One row per subscribed browser/device (a user can have several) -- the
   // three fields the Push API's PushSubscription object always carries.
   // notifyUser() (server/notify.js) sends a real push to every row here for
@@ -801,6 +834,27 @@ export async function initExtendedDB() {
       t.decimal('current_lat', 10, 7);
       t.decimal('current_lng', 10, 7);
       t.timestamp('last_location_update');
+    });
+  }
+
+  // Which job that position was shared for (server/jobPosition.js). Positions
+  // saved before this column can't be tied to a job, so they are erased; a job
+  // in progress sends a new one within seconds.
+  if (await has('service_providers') && !await db.schema.hasColumn('service_providers', 'location_booking_id')) {
+    await db.schema.alterTable('service_providers', t => { t.integer('location_booking_id'); });
+    await db('service_providers').whereNotNull('current_lat')
+      .update({ current_lat: null, current_lng: null, last_location_update: null });
+  }
+
+  // Where the provider works from and how far they travel, for "near me"
+  // searches (shared/near-me.js). Not the live job position above, and never
+  // sent to customers. The position is rounded to about 1 km before saving.
+  if (await has('service_providers') && !await db.schema.hasColumn('service_providers', 'base_lat')) {
+    await db.schema.alterTable('service_providers', t => {
+      t.string('base_area', 80);
+      t.decimal('base_lat', 10, 7);
+      t.decimal('base_lng', 10, 7);
+      t.integer('service_radius_km').notNullable().defaultTo(10);
     });
   }
 

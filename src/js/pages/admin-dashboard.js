@@ -41,6 +41,7 @@ import { loadAdminBookings, adminBookingsSearch, adminBookingsFilterStatus, admi
 import { loadAdminMpesa, adminMpesaSearch, adminMpesaFilterStatus, adminMpesaPage } from '../admin-mpesa.js';
 import { loadAdminPaybill, adminVerifyPaybillAccount, adminVerifyPaybillReceipt, adminRejectPaybillReceipt, adminAssignPaybillReceipt, adminVerifyBankAccount } from '../admin-paybill.js';
 import { loadAdminAudit, adminAuditFilterAction, adminAuditPage } from '../admin-audit.js';
+import { loadAdminBroadcasts } from '../admin-broadcasts.js';
 import { loadAdminBilling, adminSaveFreeUntil } from '../admin-billing.js';
 import { loadAdminUsers, adminUsersEntered, adminUsersSearch, adminUsersFilterRole, adminUsersFilterSuspended, adminUsersPage, adminToggleUserSuspend, adminToggleLandlordSubscription, adminChangeUserRole, adminUserOpen, adminUserClose, adminUserMenu, adminUserReveal, adminUserReview, adminToggleInvite, adminInviteAdmin, adminExportUsers } from '../admin-users.js';
 
@@ -105,6 +106,7 @@ function adminSetSection(section, el) {
     payouts: ['Payouts', 'Approve or reject payout requests above the auto-approval threshold.'],
     ledger: ['Ledger', 'Real double-entry account balances, reconciled against posted transactions.'],
     users: ['Users', 'Search, manage roles, and suspend/reactivate any account.'],
+    broadcasts: ['Message Users', 'Send one message to everyone, or to some kinds of user.'],
     audit: ['Audit Log', 'Every moderation action taken through this dashboard, and which admin took it.'],
     ops: ['Ops Board', "Internal tracker for OMARI's own build — visible to admins only."],
     billing: ['Pricing & Free Period', 'When OMARI starts charging, and who is paying for a plan.'],
@@ -116,6 +118,7 @@ function adminSetSection(section, el) {
   }
   var ca = document.getElementById('ad-content-area');
   if (ca) ca.scrollTop = 0;
+  if (section === 'broadcasts') loadAdminBroadcasts();
   if (section === 'avatars') loadAdminAvatarReports();
   if (section === 'videos') loadAdminVideoReports();
   if (section === 'service-reviews') loadAdminServiceReviews();
@@ -356,6 +359,9 @@ export function renderAdminDashboardPage() {
             <div class="ldp-nav-group-items">
               <div class="ldp-nav-item" onclick="adminSetSection('users', this)">
                 <span class="ldp-nav-icon">👥</span> Users
+              </div>
+              <div class="ldp-nav-item" onclick="adminSetSection('broadcasts', this)">
+                <span class="ldp-nav-icon">📣</span> Message Users
               </div>
               <div class="ldp-nav-item" onclick="adminSetSection('audit', this)">
                 <span class="ldp-nav-icon">🧾</span> Audit Log
@@ -718,7 +724,6 @@ export function renderAdminDashboardPage() {
           <aside class="adu-panel" id="adu-panel" aria-label="Selected user"></aside>
         </div>
       </div>
-      </div>
 
       <div id="ad-section-paybill" class="ldp-view">
         <div style="margin-bottom:24px;">
@@ -737,6 +742,8 @@ export function renderAdminDashboardPage() {
         <div id="ad-paybill-quarantine"></div>
       </div>
 
+      <div id="ad-section-broadcasts" class="ldp-view"><div id="ad-broadcasts"></div></div>
+
       <div id="ad-section-audit" class="ldp-view">
         <div style="margin-bottom:24px;">
           <div class="st" style="margin-bottom:4px;">Audit <span>Log</span></div>
@@ -753,6 +760,8 @@ export function renderAdminDashboardPage() {
             <option value="user.contact_view">User contact details viewed</option>
             <option value="user.export">Users exported to CSV</option>
             <option value="user.invite_admin">Admin access given</option>
+            <option value="broadcast.send">Message sent to users</option>
+            <option value="broadcast.stop">Message to users stopped</option>
           </select>
         </div>
         <div id="ad-audit"></div>

@@ -7,6 +7,7 @@ import { SKILL_OPTIONS as PROVIDER_SKILL_OPTIONS, skillsByCategory } from '../se
 import { downloadCsv } from '../download.js';
 import { directionsUrl, rangeText, formatKes, EMERGENCY_SURCHARGE_RATE, parseYearsExperience, ratingText } from '../../../shared/service-pricing.js';
 import { portalBellHtml, portalInboxViewHtml, openPortalInbox } from '../portal-inbox.js';
+import { renderProviderArea, readProviderArea } from '../provider-area.js';
 import { fetchPlan, planCardHtml, planStripHtml, startPlanPayment } from '../plan-billing.js';
 
 function pdAuthHeaders() {
@@ -151,6 +152,7 @@ async function openProviderProfileModal() {
         + ' · ' + (p.jobs_completed || 0) + ' jobs completed'
         + ' · ' + ratingText(p);
       document.getElementById('pp-location').value = p.location || '';
+      renderProviderArea('pp', p);
       document.getElementById('pp-start-price').value = Number(p.starting_price) > 0 ? Math.round(Number(p.starting_price)) : '';
       document.getElementById('pp-price-unit').value = p.price_unit || 'job';
       document.getElementById('pp-bio').value = p.bio || '';
@@ -165,6 +167,7 @@ async function openProviderProfileModal() {
       document.getElementById('pp-name').value = (window.currentUser && window.currentUser.name) || '';
       document.getElementById('pp-phone').value = '';
       document.getElementById('pp-location').value = '';
+      renderProviderArea('pp');
       document.getElementById('pp-start-price').value = '';
       document.getElementById('pp-price-unit').value = 'job';
       document.getElementById('pp-bio').value = '';
@@ -331,6 +334,7 @@ async function submitProviderProfile() {
   const experience = parseYearsExperience(expStr);
   if (experience.error) { window.T(experience.error); return; }
   const years_experience = experience.value;
+  const area = readProviderArea('pp');
 
   const btn = document.getElementById('pp-submit-btn');
   btn.disabled = true; btn.textContent = 'Saving…';
@@ -339,7 +343,7 @@ async function submitProviderProfile() {
     if (_ppProviderId) {
       res = await fetch('/api/services/market/providers/' + _ppProviderId, {
         method: 'PUT', headers: pdAuthHeaders(),
-        body: JSON.stringify({ skills, location, starting_price, price_unit, bio, available, years_experience }),
+        body: JSON.stringify({ skills, location, ...area, starting_price, price_unit, bio, available, years_experience }),
       });
     } else {
       const name = document.getElementById('pp-name').value.trim();
@@ -347,12 +351,14 @@ async function submitProviderProfile() {
       if (!name || !phone) { window.T('Name and phone are required'); btn.disabled = false; btn.textContent = 'Save Profile'; return; }
       res = await fetch('/api/services/market/providers', {
         method: 'POST', headers: pdAuthHeaders(),
-        body: JSON.stringify({ name, phone, skills, location, starting_price, price_unit, bio, years_experience }),
+        body: JSON.stringify({ name, phone, skills, location, ...area, starting_price, price_unit, bio, years_experience }),
       });
     }
     const data = await res.json();
     if (!res.ok) { window.T(data.error || 'Unable to save profile'); btn.disabled = false; btn.textContent = 'Save Profile'; return; }
-    window.T(_ppProviderId ? 'Profile updated' : 'Profile created — pending admin verification');
+    window.T(area.base_area && !data.on_map
+      ? 'Profile saved, but we couldn’t find “' + area.base_area + '” on the map. Try a bigger estate or town, or use your current location.'
+      : _ppProviderId ? 'Profile updated' : 'Profile created — pending admin verification');
     window.CM('m-provider-profile');
     loadProviderDashboardData();
   } catch (err) {
@@ -903,6 +909,7 @@ async function pdRenderSteps(provider) {
   const hasPhoto = !!(window.currentUser && window.currentUser.avatar_url);
   const steps = [
     { done: (provider.skills || []).length > 0 && !!provider.location && !!provider.bio, label: 'Complete your profile (services, area and a short bio)', action: 'openProviderProfileModal()', cta: 'Edit profile' },
+    { done: provider.base_lat != null, label: 'Set where you work from, so customers nearby can find you', action: 'openProviderProfileModal()', cta: 'Set location' },
     { done: hasPhoto, label: 'Add a profile photo', action: 'openAccountPanel()', cta: 'Add photo' },
     { done: !!(verification && verification.identity && verification.identity.status !== 'rejected'), label: verification && verification.identity && verification.identity.status === 'rejected' ? 'Upload a new ID (the last one wasn\u2019t accepted)' : 'Upload your national ID or passport', action: "pdNav(null,'pd-availability')", cta: 'Upload ID' },
     { done: !!(verification && verification.trade && verification.trade.status !== 'rejected'), label: verification && verification.trade && verification.trade.status === 'rejected' ? 'Upload a new trade permit or certificate (the last one wasn\u2019t accepted)' : 'Upload a trade permit, or a certificate from an accredited institution', action: "pdNav(null,'pd-availability')", cta: 'Upload' },

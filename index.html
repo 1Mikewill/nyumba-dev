@@ -416,7 +416,7 @@
       </div>
     </div>
     <div class="fr">
-      <div class="fg"><label class="fl">Location</label><input class="fi" id="pp-location" placeholder="e.g. Kilimani"></div>
+      <div class="fg"><label class="fl">Location (shown on your card)</label><input class="fi" id="pp-location" placeholder="e.g. Kilimani"></div>
       <div class="fg"><label class="fl">Starting Price (KES) <span style="font-weight:400;color:var(--stone);">(optional)</span></label>
         <div style="display:flex;gap:8px;">
           <input class="fi" type="number" min="0" inputmode="numeric" id="pp-start-price" placeholder="e.g. 1500" style="flex:1;min-width:0;">
@@ -424,6 +424,8 @@
         </div>
       </div>
     </div>
+    <!-- Filled by provider-area.js -->
+    <div id="pp-area-fields"></div>
     <div class="fg"><label class="fl" for="pp-experience">Years of experience</label><input class="fi" type="number" min="0" max="60" step="1" inputmode="numeric" id="pp-experience" placeholder="e.g. 5" style="max-width:160px;"></div>
     <div class="fg"><label class="fl">Bio</label><textarea class="ft" id="pp-bio" style="min-height:70px;" placeholder="Tell customers about your experience…"></textarea></div>
     <label style="display:flex;align-items:center;gap:8px;font-size:13px;color:var(--dark);margin-bottom:16px;cursor:pointer;"><input type="checkbox" id="pp-available"> Available for new jobs right now</label>
@@ -917,6 +919,8 @@
       <div style="font-size:11.5px;color:var(--stone);margin-top:5px;">Leave blank if you quote after seeing the job.</div>
     </div>
     <div class="fg provider-only" style="display:none;"><label class="fl">Service Location</label><select class="fi" id="su-location"><option value="" disabled selected>Select county</option><option>Baringo</option><option>Bomet</option><option>Bungoma</option><option>Busia</option><option>Elgeyo-Marakwet</option><option>Embu</option><option>Garissa</option><option>Homa Bay</option><option>Isiolo</option><option>Kajiado</option><option>Kakamega</option><option>Kericho</option><option>Kiambu</option><option>Kilifi</option><option>Kirinyaga</option><option>Kisii</option><option>Kisumu</option><option>Kitui</option><option>Kwale</option><option>Laikipia</option><option>Lamu</option><option>Machakos</option><option>Makueni</option><option>Mandera</option><option>Marsabit</option><option>Meru</option><option>Migori</option><option>Mombasa</option><option>Murang'a</option><option>Nairobi</option><option>Nakuru</option><option>Nandi</option><option>Narok</option><option>Nyamira</option><option>Nyandarua</option><option>Nyeri</option><option>Samburu</option><option>Siaya</option><option>Taita-Taveta</option><option>Tana River</option><option>Tharaka-Nithi</option><option>Trans-Nzoia</option><option>Turkana</option><option>Uasin Gishu</option><option>Vihiga</option><option>Wajir</option><option>West Pokot</option></select></div>
+    <!-- Filled by provider-area.js -->
+    <div class="provider-only" id="su-area-fields" style="display:none;"></div>
     <!-- Agents and service providers can add their profile photo right here;
          handleSignUp() uploads it straight after the account is created. It
          replaces their initials on their public card once they're verified. -->
@@ -934,6 +938,7 @@
     </div>
     <div class="fg" id="su-password-group"><label class="fl">Password</label><div class="pw-wrap"><input class="fi" id="su-password" type="password" placeholder="••••••••" oninput="updatePasswordStrengthHint('su-password','su-password-hint')"><button type="button" class="pw-eye" onclick="togglePasswordVisibility('su-password',this)" aria-label="Show password">👁</button></div><div style="font-size:11px;color:var(--stone);margin-top:4px;">At least 8 characters, with letters and numbers.</div><div id="su-password-hint"></div></div>
     <label style="display:flex;align-items:flex-start;gap:8px;font-size:12.5px;color:var(--dark);margin-bottom:16px;cursor:pointer;"><input type="checkbox" id="su-terms-accept" style="margin-top:2px;"> I agree to the <a href="#" style="color:var(--gm);font-weight:600;" onclick="openTermsOfService();return false;">Terms of Service</a> and <a href="#" style="color:var(--gm);font-weight:600;" onclick="openPrivacyPolicy();return false;">Privacy Policy</a></label>
+    <label style="display:flex;align-items:flex-start;gap:8px;font-size:12.5px;color:var(--dark);margin-bottom:16px;cursor:pointer;"><input type="checkbox" id="su-news-accept" style="margin-top:2px;"> Send me OMARI news and offers by email and WhatsApp (optional)</label>
     <button class="btn bp" style="width:100%;justify-content:center;margin-bottom:10px;" onclick="handleSignUp()">Create Account</button>
     <p style="text-align:center;font-size:12.5px;color:var(--stone);">Already have an account? <a href="#" style="color:var(--gm);font-weight:600;" onclick="SP('signin')">Sign in</a></p>
   </div></div>

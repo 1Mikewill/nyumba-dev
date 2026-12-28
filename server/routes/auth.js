@@ -9,6 +9,7 @@ import { sendMail } from '../mailer.js';
 import { renderEmailHtml, escapeHtml } from '../emailTemplates.js';
 import { isValidKenyanPhone } from '../phone.js';
 import { normalizeProviderStartingPrice } from '../../shared/provider-pricing.js';
+import { readProviderBase } from '../providerLocation.js';
 import { normalizeSkills } from '../../shared/service-skills.js';
 import {
   EmailDomainVerificationUnavailableError,
@@ -92,6 +93,11 @@ function sendWelcomeEmail(user) {
     .catch(err => reportError(err, { route: 'welcome email', userId: user.id }));
 }
 
+// The optional "send me news" box on the sign-up form.
+function newsChoice(body) {
+  return body.news_accepted === true ? { news_email: true, news_whatsapp: true, news_choice_at: new Date() } : {};
+}
+
 router.post('/register', async (req, res) => {
   try {
     const { name, email, phone, password, role = 'buyer', license_number, agency_name, skills, location, terms_accepted } = req.body;
@@ -150,7 +156,7 @@ router.post('/register', async (req, res) => {
     }
 
     const hash = await bcrypt.hash(password, 12);
-    const [{ id }] = await db('users').insert({ name, email, phone, password_hash: hash, role, terms_accepted_at: new Date() }).returning('id');
+    const [{ id }] = await db('users').insert({ name, email, phone, password_hash: hash, role, terms_accepted_at: new Date(), ...newsChoice(req.body) }).returning('id');
 
     if (role === 'agent') {
       try {
@@ -179,7 +185,10 @@ router.post('/register', async (req, res) => {
           available: true,
           jobs_completed: 0,
           rating: 0,
-          subscription_tier: 'free'
+          subscription_tier: 'free',
+          // Never a reason to refuse a sign-up: anything unusable is left
+          // out, and the dashboard asks for it.
+          ...((await readProviderBase(req.body, { county: location })).update || {}),
         });
       } catch (e) {
         console.error('Failed to create service provider record:', e.message || e);
@@ -406,7 +415,7 @@ router.post('/google/complete', async (req, res) => {
     const placeholderHash = await bcrypt.hash(crypto.randomBytes(32).toString('hex'), 12);
     const [{ id }] = await db('users').insert({
       name, email, phone: phone || null, password_hash: placeholderHash, role,
-      provider: 'google', terms_accepted_at: new Date(),
+      provider: 'google', terms_accepted_at: new Date(), ...newsChoice(req.body),
     }).returning('id');
 
     if (role === 'agent') {
@@ -433,7 +442,10 @@ router.post('/google/complete', async (req, res) => {
           available: true,
           jobs_completed: 0,
           rating: 0,
-          subscription_tier: 'free'
+          subscription_tier: 'free',
+          // Never a reason to refuse a sign-up: anything unusable is left
+          // out, and the dashboard asks for it.
+          ...((await readProviderBase(req.body, { county: location })).update || {}),
         });
       } catch (e) {
         console.error('Failed to create service provider record:', e.message || e);
@@ -456,7 +468,7 @@ router.post('/google/complete', async (req, res) => {
 router.get('/me', requireAuth, async (req, res) => {
   try {
     const user = await db('users').where({ id: req.user.id })
-      .select('id','name','email','phone','role','verified','avatar_url','created_at').first();
+      .select('id','name','email','phone','role','verified','avatar_url','created_at','news_email','news_whatsapp').first();
     res.json(user);
   } catch (err) {
     reportError(err, { route: 'GET /api/auth/me', userId: req.user?.id });
@@ -469,11 +481,14 @@ router.put('/me', requireAuth, async (req, res) => {
     const allowed = ['name', 'phone'];
     const update = {};
     allowed.forEach(k => { if (req.body[k] !== undefined) update[k] = req.body[k]; });
+    const choices = ['news_email', 'news_whatsapp'].filter(k => typeof req.body[k] === 'boolean');
+    choices.forEach(k => { update[k] = req.body[k]; });
+    if (choices.length) update.news_choice_at = new Date();
     if (Object.keys(update).length === 0) return res.status(400).json({ error: 'Nothing to update' });
     update.updated_at = new Date();
     await db('users').where({ id: req.user.id }).update(update);
     const user = await db('users').where({ id: req.user.id })
-      .select('id', 'name', 'email', 'phone', 'role', 'verified', 'avatar_url', 'created_at').first();
+      .select('id', 'name', 'email', 'phone', 'role', 'verified', 'avatar_url', 'created_at', 'news_email', 'news_whatsapp').first();
     res.json(user);
   } catch (err) { reportError(err, { route: 'PUT /api/auth/me', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });

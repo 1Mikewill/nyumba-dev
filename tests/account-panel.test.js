@@ -85,7 +85,9 @@ describe('account panel saves only what the server confirms', () => {
     expect(panel).not.toMatch(/Notification preferences saved/);
   });
 
-  it('marks notification preferences as coming soon rather than editable', () => {
-    expect(panel).toMatch(/Notification preferences are coming soon\./);
+  it('puts a news choice back to what the server has when saving fails', () => {
+    const save = panel.slice(panel.indexOf('export async function saveNewsChoice'));
+    expect(save.indexOf('if (!res.ok) throw')).toBeLessThan(save.indexOf("T('Saved')"));
+    expect(save).toMatch(/box\.checked = !!window\.currentUser\?\.\[key\]/);
   });
 });

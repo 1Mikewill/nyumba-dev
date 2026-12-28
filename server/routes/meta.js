@@ -16,7 +16,7 @@
 
 import { Router } from 'express';
 import jwt from 'jsonwebtoken';
-import { createHmac, timingSafeEqual } from 'crypto';
+import { createHash, createHmac, randomBytes, timingSafeEqual } from 'crypto';
 import { db } from '../db.js';
 import { requireAgentPro } from '../billing.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
@@ -119,11 +119,31 @@ function backToCrm(res, params) {
   res.redirect(302, `${siteBase()}/agent-dashboard?${q}`);
 }
 
+// Ties a connection to the browser that started it. The state in the link says
+// which agent the Pages go to, so without this an agent could send their own
+// link to someone else and receive that person's leads. The browser keeps a
+// random key in a cookie nothing else can read; the state holds only its hash.
+// The callback must be on the same host as the app for the cookie to come back.
+const CONNECT_COOKIE = 'omari_meta_connect';
+const connectCookieOptions = () => ({
+  httpOnly: true, sameSite: 'lax', secure: siteBase().startsWith('https:'), path: '/api/meta/connect',
+});
+const hashKey = key => createHash('sha256').update(key).digest('hex');
+function startedInThisBrowser(req, expected) {
+  const entry = String(req.headers.cookie || '').split(';').map(c => c.trim()).find(c => c.startsWith(CONNECT_COOKIE + '='));
+  if (!entry || typeof expected !== 'string') return false;
+  const a = Buffer.from(hashKey(entry.slice(CONNECT_COOKIE.length + 1))), b = Buffer.from(expected);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
 router.get('/connect/start', requireAuth, requireRole('agent'), agentPro, (req, res) => {
   if (!metaConnectConfigured()) {
     return res.status(503).json({ error: 'Connecting Facebook isn’t set up on OMARI yet. Please try again later.' });
   }
-  const state = jwt.sign({ id: req.user.id, purpose: 'meta_connect' }, process.env.JWT_SECRET, { expiresIn: '15m' });
+  const key = randomBytes(32).toString('base64url');
+  res.cookie(CONNECT_COOKIE, key, { ...connectCookieOptions(), maxAge: 15 * 60 * 1000 });
+  res.set('Cache-Control', 'no-store');
+  const state = jwt.sign({ id: req.user.id, purpose: 'meta_connect', browser: hashKey(key) }, process.env.JWT_SECRET, { expiresIn: '15m' });
   const url = new URL(`https://www.facebook.com/${META_GRAPH_VERSION}/dialog/oauth`);
   url.searchParams.set('client_id', META_APP_ID);
   url.searchParams.set('redirect_uri', redirectUri());
@@ -136,9 +156,11 @@ router.get('/connect/start', requireAuth, requireRole('agent'), agentPro, (req, 
 
 router.get('/connect/callback', async (req, res) => {
   let agentId;
+  res.clearCookie(CONNECT_COOKIE, connectCookieOptions()); // one use
   try {
-    const payload = jwt.verify(String(req.query.state || ''), process.env.JWT_SECRET);
+    const payload = jwt.verify(String(req.query.state || ''), process.env.JWT_SECRET, { algorithms: ['HS256'] });
     if (payload.purpose !== 'meta_connect') throw new Error('wrong purpose');
+    if (!startedInThisBrowser(req, payload.browser)) throw new Error('started in another browser');
     agentId = payload.id;
   } catch {
     return backToCrm(res, { meta: 'error', reason: 'expired' });

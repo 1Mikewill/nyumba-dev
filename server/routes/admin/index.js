@@ -23,6 +23,7 @@ import inspectionsRoutes from './inspections.js';
 import agentIdsRoutes from './agent-ids.js';
 import videoReportsRoutes from './video-reports.js';
 import serviceReviewsRoutes from './service-reviews.js';
+import broadcastsRoutes from './broadcasts.js';
 import { setAdminDecisionSocketIO } from './realtime.js';
 
 // The entire admin surface used to live in one 930-line server/routes/admin.js
@@ -63,5 +64,6 @@ router.use(serviceDisputesRoutes);
 router.use(billingRoutes);
 router.use(videoReportsRoutes);
 router.use(serviceReviewsRoutes);
+router.use(broadcastsRoutes);
 
 export default router;
