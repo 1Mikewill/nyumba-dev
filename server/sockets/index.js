@@ -1,17 +1,17 @@
 import { Server } from 'socket.io';
-import jwt from 'jsonwebtoken';
 import { db } from '../db.js';
+import { verifySessionToken } from '../middleware/auth.js';
 import { saveJobPosition, SHARING_STATUSES } from '../jobPosition.js';
 
 // Same revocation check requireAuth uses for HTTP requests (middleware/auth.js)
 // -- a socket connection is long-lived, so a token that got revoked (password
 // reset, suspension) after the socket opened would otherwise keep working
 // until the browser tab closes.
-async function authenticateSocket(socket, next) {
+export async function authenticateSocket(socket, next) {
   try {
     const token = socket.handshake.auth?.token;
     if (!token) return next(new Error('No token provided'));
-    const payload = jwt.verify(token, process.env.JWT_SECRET, { algorithms: ['HS256'] });
+    const payload = verifySessionToken(token);
     const user = await db('users').where({ id: payload.id }).select('token_version', 'suspended').first();
     if (!user || (payload.token_version || 0) !== (user.token_version || 0)) {
       return next(new Error('Invalid or expired token'));
