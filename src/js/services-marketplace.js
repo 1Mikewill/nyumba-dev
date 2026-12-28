@@ -230,6 +230,7 @@ import { skillsByCategory, skillLabel } from './service-skills.js';
 import { ensureGoogleMapsLoaded } from './maps-loader.js';
 import { startProviderConversation } from './messages.js';
 import { providerPriceText } from '../../shared/provider-pricing.js';
+import { distanceText } from '../../shared/near-me.js';
 import {
   ratingText, experienceText, rangeText, formatKes, EMERGENCY_SURCHARGE_RATE, REVIEW_MAX_LENGTH, REVIEW_REPLY_MAX_LENGTH,
 } from '../../shared/service-pricing.js';
@@ -243,7 +244,9 @@ import {
 // clobbering the others, then re-queries the real backend -- this directory
 // used to filter a static MOCK_PROVIDERS array client-side; GET
 // /api/services/market/providers already supports all of these server-side.
-let PROV_FILTERS = { q: '', skill: '', location: '', top_pro: false };
+// `near` ({lat, lng, label}) is set by a "near me" search (near-me.js) and
+// swaps the directory for the closest providers, with the same other filters.
+let PROV_FILTERS = { q: '', skill: '', location: '', top_pro: false, near: null };
 
 // The "Book a Service" tab's category-chip filter. See this file's header
 // comment for why the old early-in-app.js declaration workaround (needed to
@@ -277,17 +280,64 @@ export async function loadProviders() {
     if (PROV_FILTERS.skill) qs.set('skill', PROV_FILTERS.skill);
     if (PROV_FILTERS.location) qs.set('location', PROV_FILTERS.location);
     if (PROV_FILTERS.top_pro) qs.set('top_pro', 'true');
-    const res = await fetch('/api/services/market/providers?' + qs.toString());
+    const near = PROV_FILTERS.near;
+    if (near) { qs.set('lat', near.lat); qs.set('lng', near.lng); }
+    renderNearBar();
+    const res = await fetch('/api/services/market/providers' + (near ? '/near?' : '?') + qs.toString());
     // A server error goes to the catch below, not "No providers match yet".
     if (!res.ok) throw new Error('Providers request failed (' + res.status + ')');
-    const providers = await res.json();
+    const answer = await res.json();
     if (seq !== _providersReqSeq) return; // a newer call already superseded this one
+    const providers = near ? answer.providers : answer;
+    renderNearBar(near && { widened: answer.widened, count: providers.length });
     renderProviders(providers, 'g-provs');
   } catch (err) {
     console.error('Failed to load providers:', err);
     if (seq !== _providersReqSeq) return;
     el.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:40px;color:var(--stone);">Unable to load providers — check your connection.</div>';
   }
+}
+
+// What a "near me" search is showing, above the grid. `result` is left out
+// while the search is running.
+function renderNearBar(result) {
+  const bar = document.getElementById('prov-near-bar');
+  if (!bar) return;
+  const near = PROV_FILTERS.near;
+  bar.hidden = !near;
+  if (!near) { bar.innerHTML = ''; return; }
+  const what = PROV_FILTERS.skill ? skillLabel(PROV_FILTERS.skill) + ' providers' : 'Providers';
+  const where = 'near ' + near.label;
+  let text = '';
+  if (result && !result.count) text = 'We have none within 50 km yet. See everyone instead, or try another place.';
+  else if (result && result.widened) text = 'Nobody covers this spot yet. These are the closest. Ask if they can travel to you before you book.';
+  else if (result) text = 'Nearest first. Distances are approximate.';
+  bar.innerHTML = `<div><b>📍 ${escapeHtml(what)} ${escapeHtml(where)}</b><span>${text}</span></div>
+    <button type="button" class="btn bg" onclick="openNearMe()">Change</button>
+    <button type="button" class="btn bg" onclick="clearProvidersNear()">See everyone</button>`;
+}
+
+export function nearSearchSkill() { return PROV_FILTERS.near ? PROV_FILTERS.skill : ''; }
+
+// Opens the Providers tab on the providers closest to `near`.
+export function showProvidersNear(near, skill) {
+  PROV_FILTERS = { q: '', skill, location: '', top_pro: false, near };
+  const set = (id, value) => { const el = document.getElementById(id); if (el) el.value = value; };
+  set('prov-search', ''); set('prov-skill-filter', skill); set('prov-location-filter', '');
+  const topPro = document.getElementById('top-pro-only');
+  if (topPro) topPro.checked = false;
+  const open = document.getElementById('services')?.classList.contains('act')
+    && document.getElementById('svc-panel-providers')?.style.display !== 'none';
+  // Already looking at the list: just reload it. Switching tabs would drop the
+  // repair a landlord is picking a provider for (see setSvcTab).
+  if (open) { loadProviders(); return; }
+  navigate('services');
+  setTimeout(() => setSvcTab('providers'), 80); // after the page picks its own first tab (router.js)
+}
+
+export function clearProvidersNear() {
+  PROV_FILTERS.near = null;
+  loadProviders();
 }
 
 // Formerly the "Providers" tab's fake mock counterpart (SVCS/PROVS, the P0
@@ -369,6 +419,7 @@ export function renderProviders(providers, targetId) {
           <div class="pro-meta">${Number(raw.review_count) > 0 && Number.isSafeInteger(providerId)
             ? `<button type="button" class="pro-reviews-link" onclick="openProviderReviews(${providerId})">${escapeHtml(ratingText(raw))}</button>`
             : escapeHtml(ratingText(raw))} · ${Number(raw.jobs_completed) || 0} jobs</div>
+          ${distanceText(raw.distance_km) ? `<div class="pro-meta pro-distance">📍 ${distanceText(raw.distance_km)}</div>` : ''}
           ${experienceText(raw.years_experience) ? `<div class="pro-meta">🛠 ${escapeHtml(experienceText(raw.years_experience))}</div>` : ''}
           ${workButton}
           ${p.top_pro ? '<div class="pro-badge">TOP PRO</div>' : ''}
@@ -517,6 +568,7 @@ window.openProviderReviews = openProviderReviews;
 // and stop) was replaced 2026-12-21 by bookProviderForRepair() above, which
 // books the provider through the full request flow.
 
+window.clearProvidersNear = clearProvidersNear;
 export function filterProviders(q) {
   PROV_FILTERS.q = q;
   loadProviders();
@@ -530,10 +582,12 @@ window.showProvidersForSkill = function (skill) {
   const select = document.getElementById('prov-skill-filter');
   if (select) select.value = skill;
   PROV_FILTERS.skill = skill;
+  PROV_FILTERS.near = null;
   setSvcTab('providers');
 };
 export function filterProvidersByLocation(location) {
   PROV_FILTERS.location = location;
+  PROV_FILTERS.near = null; // a county and "near me" are two answers to the same question
   loadProviders();
 }
 export function filterTopPros(checked) {
@@ -928,7 +982,7 @@ export function openEmergencyBooking(category) {
   // see its own comment), so it must run BEFORE the flag is set here, not
   // after. Setting it first and switching tabs second cleared the flag
   // before the customer ever reached the booking form, silently skipping the
-  // 50% surge on every emergency booking.
+  // surcharge on every emergency booking.
   T(`Showing available ${labels[category] || category} providers now. Pick one to send an emergency request (30% extra applies).`);
   setSvcTab('providers');
   setPendingEmergencyBooking(true);
@@ -1559,6 +1613,13 @@ export function applyTrackStatus(data) {
     var live = ['confirmed', 'in_progress'].indexOf(data.status) !== -1;
     el.innerHTML = (live ? '<span class="live-dot"></span>' : '') + trackStatusLabel(data.status);
   }
+  // The job is over: where the provider is now is no longer the client's business.
+  if (data.status === 'completed' || data.status === 'cancelled') {
+    if (_trackProviderMarker) { _trackProviderMarker.setMap(null); _trackProviderMarker = null; }
+    if (_trackDirRenderer) _trackDirRenderer.setMap(null);
+    var eta = document.getElementById('tpc-eta');
+    if (eta) eta.innerHTML = '';
+  }
   if (data.provider) {
     var card = document.getElementById('track-provider-card');
     card.innerHTML = '<div class="tpc-av" style="overflow:hidden;">' + avatarHtml(data.provider.name || '?', data.provider.avatar_url) + '</div>'
@@ -1598,7 +1659,7 @@ export function stopProviderLocationSharing() {
 // so app.js's own resetSessionScopedCaches() resets it directly, right next
 // to the call to this function.
 export function resetServicesMarketplaceCaches(){
-  PROV_FILTERS = { q: '', skill: '', top_pro: false };
+  PROV_FILTERS = { q: '', skill: '', location: '', top_pro: false, near: null };
   SVC_BOOK_FILTERS = { skill: '', category: '' };
   _rqProvider = null;
   _rqBookingId = null;

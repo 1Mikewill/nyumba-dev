@@ -18,6 +18,8 @@ import { chargeLandlordSubscriptions, reconcilePendingStk } from './routes/mpesa
 import { expireUnpaidStays, completeFinishedStays } from './stayCancellation.js';
 import { sendAutomaticRentReminders } from './tenantMessaging.js';
 import { initSockets } from './sockets/index.js';
+import newsRoutes from './routes/news.js';
+import { sendQueuedBroadcasts } from './broadcasts.js';
 import { isSensitivePath } from './security-paths.js';
 
 import authRoutes        from './routes/auth.js';
@@ -238,6 +240,7 @@ app.use('/api/platform', platformRoutes);
 app.use('/api/billing', billingRoutes);
 app.use('/api/meta', metaRoutes);
 app.use('/api/whatsapp', whatsappRoutes);
+app.use('/api/news', newsRoutes);
 
 // ── Health check ─────────────────────────────────────────────
 // Used to just return "ok" unconditionally -- Render's own load balancer
@@ -370,6 +373,10 @@ async function start() {
   setInterval(() => {
     retryFailedMetaEvents(db).catch(err => console.error('retryFailedMetaEvents sweep failed:', err.message));
   }, 5 * 60 * 1000);
+  // Admin messages to many users, a few at a time (server/broadcasts.js).
+  setInterval(() => {
+    sendQueuedBroadcasts().catch(err => console.error('sendQueuedBroadcasts sweep failed:', err.message));
+  }, 20 * 1000);
   // CRM progress reported back to Meta (off unless META_CAPI_* is set).
   setInterval(() => {
     processCapiQueue(db).catch(err => console.error('processCapiQueue sweep failed:', err.message));

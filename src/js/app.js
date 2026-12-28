@@ -322,6 +322,7 @@ window.runCMAReport = runCMAReport;
 // progress/live-tracking state was handled, and how the shared getLiveSocket()
 // connection (also used by this file's own Ops Board code further down) was
 // kept a single connection rather than split into two.
+import './near-me.js'; // sets the window.* functions its buttons call
 import {
   renderProviders, filterProviders, filterProvidersBySkill, filterProvidersByLocation, filterTopPros, filterSvcs,
   selectSvcCategory, openServicesCategory,
@@ -1561,7 +1562,7 @@ function resetSessionScopedCaches(){
   // across a sign-out/sign-in, so a user who opened the Emergency tab,
   // picked a category, then signed out without completing a booking could
   // leave the next signed-in user's very next "Book Now" silently
-  // pre-flagged as an emergency (50% surge charged on a normal booking).
+  // pre-flagged as an emergency (30% extra charged on a normal booking).
   _pendingEmergencyBooking = false;
   // Code-review fix (WI-24): resetServicesMarketplaceCaches() now correctly
   // disconnects/nulls the shared live socket on sign-out (it never did
@@ -2851,6 +2852,7 @@ var NOTIFS = [];
 var NOTIFS_LOAD_FAILED = false;
 
 var NOTIF_ICONS = {
+  announcement:                {ic:'ni-alert', icon:'📣'},
   alert_match:                 {ic:'ni-alert', icon:'🔔'},
   message:                     {ic:'ni-msg',   icon:'💬'},
   booking_confirmed:           {ic:'ni-book',  icon:'📅'},

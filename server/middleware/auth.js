@@ -1,6 +1,16 @@
 import jwt from 'jsonwebtoken';
 import { db } from '../db.js';
 
+// The one place a sign-in token is read. Tokens made for a single job (the
+// Facebook connect state in routes/meta.js, a half-finished Google sign-up)
+// are signed with the same secret but carry a `purpose`, and travel in links,
+// so they are never accepted as a sign-in. Throws if it isn't one.
+export function verifySessionToken(token) {
+  const payload = jwt.verify(token, process.env.JWT_SECRET, { algorithms: ['HS256'] });
+  if (payload.purpose !== undefined) throw new Error('Not a sign-in token');
+  return payload;
+}
+
 // Real revocation for an otherwise-stateless JWT: every token embeds the
 // token_version its user had at sign time. Bumping users.token_version (e.g.
 // on password reset) instantly invalidates every token issued before that
@@ -14,7 +24,7 @@ export async function requireAuth(req, res, next) {
     return res.status(401).json({ error: 'No token provided' });
   }
   try {
-    const payload = jwt.verify(header.slice(7), process.env.JWT_SECRET, { algorithms: ['HS256'] });
+    const payload = verifySessionToken(header.slice(7));
     const user = await db('users').where({ id: payload.id }).select('token_version', 'suspended').first();
     if (!user || (payload.token_version || 0) !== (user.token_version || 0)) {
       return res.status(401).json({ error: 'Invalid or expired token' });
@@ -38,7 +48,7 @@ export function optionalUserId(req) {
   const header = req.headers.authorization;
   if (!header || !header.startsWith('Bearer ')) return null;
   try {
-    const payload = jwt.verify(header.slice(7), process.env.JWT_SECRET, { algorithms: ['HS256'] });
+    const payload = verifySessionToken(header.slice(7));
     return Number.isInteger(payload?.id) ? payload.id : null;
   } catch {
     return null;

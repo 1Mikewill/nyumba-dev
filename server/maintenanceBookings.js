@@ -1,4 +1,5 @@
 import { logLandlordActivity } from './landlordActivity.js';
+import { forgetJobPosition } from './jobPosition.js';
 
 // Landlord repair bookings (owner's request 2026-12-21). A landlord's "Find
 // Provider" on a maintenance request used to just stamp a provider on the
@@ -47,7 +48,9 @@ export function bookingCost(booking) {
   return Number.isFinite(n) && n > 0 ? n : null;
 }
 
+// Every way a service job ends runs one of these two, repair or not.
 export async function onBookingCompleted(conn, booking) {
+  await forgetJobPosition(conn, booking.id);
   if (!booking.maintenance_id) return;
   const fresh = await conn('service_bookings').where({ id: booking.id }).first();
   const maintenance = await conn('maintenance').where({ id: booking.maintenance_id }).first();
@@ -66,6 +69,7 @@ export async function onBookingCompleted(conn, booking) {
 }
 
 export async function onBookingCancelled(conn, booking) {
+  await forgetJobPosition(conn, booking.id);
   if (!booking.maintenance_id) return;
   const maintenance = await conn('maintenance').where({ id: booking.maintenance_id }).first();
   if (!maintenance || ['completed', 'done'].includes(maintenance.status)) return;

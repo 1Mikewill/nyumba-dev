@@ -148,6 +148,7 @@ ${homeSearchMarkup()}
 
     <section>
     <div class="shdr"><div><h2 class="st">Our <span>Home Services</span></h2><div class="ssub">Trusted service providers for every property need.</div></div><button class="btn bg" onclick="SP('services')">Browse services →</button></div>
+    <button type="button" class="btn bgo near-open" onclick="openNearMe()">📍 Find a service provider near me</button>
     <div class="cg swipe swipe-two" id="home-services">
       ${(() => {
         const blurbs = {

@@ -77,14 +77,14 @@ function wrapSmtpError(err) {
   return Number.isInteger(err?.responseCode) ? new EmailSendError(err) : err;
 }
 
-export async function sendMail({ to, subject, text, html, attachments, replyTo, logDevContent = true }) {
+export async function sendMail({ to, subject, text, html, attachments, replyTo, headers, logDevContent = true }) {
   if (!transporter) {
     if (logDevContent) console.log(`\n📧 [DEV EMAIL — SMTP not configured] To: ${to}\nSubject: ${subject}\n${text}\n`);
     return { devMode: true };
   }
   const message = {
     from: process.env.SMTP_USER,
-    to, subject, text, html, replyTo,
+    to, subject, text, html, replyTo, headers,
     attachments: [
       ...(html ? [{ filename: 'omari-logo.png', path: LOGO_PATH, cid: LOGO_CID }] : []),
       ...(attachments || []),
