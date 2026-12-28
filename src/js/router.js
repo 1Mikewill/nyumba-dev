@@ -34,7 +34,7 @@
 // getter/setter-function shape already used for PLATFORM_STATS.
 import {
   pathToRoute, pageToPath, updatePageMeta,
-  ROLE_DASHBOARD_PAGES, applyListPropertyRoleGate, dashboardPageForRole,
+  ROLE_DASHBOARD_PAGES, applyListPropertyRoleGate, dashboardPageForRole, savedSessionToken,
 } from './routing.js';
 import { restoreSession, hasResetToken } from './auth.js';
 import { hasClaimInviteToken, renderClaimInvitePage } from './tenant-invite.js';
@@ -70,6 +70,12 @@ function refreshDashboardCounts(){
   refreshMessageBadge();
 }
 
+// Pages whose answer depends on who is signed in, sign-in and sign-up included.
+const SESSION_PAGES = ['signin', 'signup', 'account', 'my-account', 'messages', 'my-tenancy', 'property-enquiries'];
+const needsSession = id => SESSION_PAGES.includes(id) || !!ROLE_DASHBOARD_PAGES[id];
+let sessionChecked = false; // the saved session's first check has finished
+let latestNav = 0;
+
 // Called from booking-payment.js and every other leaf module via
 // window.SP(...)/navigate(...), not an ES import -- see ui-primitives.js's
 // navigate() header comment for why.
@@ -77,6 +83,18 @@ function refreshDashboardCounts(){
 // {slug, place}) or, for services, one trade ({slug, skill}).
 function SP(id,btn,at){
   at = at && at.slug ? at : {};
+  // A saved token whose check hasn't come back yet is not a guest. Deciding now
+  // would leave a signed-in person on the sign-in form, so wait for the answer,
+  // unless they open something else in the meantime.
+  const nav = ++latestNav;
+  if(needsSession(id) && !window.currentUser && !sessionChecked && savedSessionToken()){
+    T('Signing you back in…');
+    Promise.resolve(window.sessionRestorePromise).catch(function(){}).then(function(){
+      sessionChecked = true;
+      if(nav === latestNav) SP(id, btn, at);
+    });
+    return;
+  }
   // The old account page is gone. Account lands on the signed-in user's dashboard, and guests go to sign-in.
   if(id==='account') id = window.currentUser ? dashboardPageForRole(window.currentUser.role) : 'signin';
   if(id==='my-account' && !window.currentUser) id = 'signin';
@@ -429,7 +447,7 @@ function clearPrerender(){
     // race, not because they actually lack access. ROLE_DASHBOARD_PAGES is a
     // `var` defined later in the file but already assigned by the time this
     // async callback actually runs (same reasoning as the comment below).
-    if ((typeof ROLE_DASHBOARD_PAGES !== 'undefined' && ROLE_DASHBOARD_PAGES[route.id]) || route.id === 'messages' || route.id === 'my-tenancy' || route.id === 'my-account' || route.id === 'agent') {
+    if (needsSession(route.id) || route.id === 'agent') {
       await restoreSession(); // imported from auth.js -- a live binding, always safely callable here
     }
     if (route.id === 'listing') {
@@ -494,7 +512,7 @@ async function showPage(path) {
     setTgl(route.mode || 'buy', route.place);
     return;
   }
-  if (['messages', 'my-tenancy', 'my-account'].includes(route.id) || ROLE_DASHBOARD_PAGES[route.id]) await restoreSession();
+  if (needsSession(route.id)) await restoreSession();
   if (document.getElementById(route.id)) SP(route.id, null, route);
 }
 
