@@ -635,7 +635,7 @@ export async function handleSignUp(){
   if(!termsAccepted){ T('Please accept the Terms of Service and Privacy Policy'); return; }
   if(role==='provider' && !skills.length){ T('Pick at least one service you offer'); return; }
   try {
-    var body={ name, email, phone, role, license_number:license, agency_name:agency, password, terms_accepted:true };
+    var body={ name, email, phone, role, license_number:license, agency_name:agency, password, terms_accepted:true, news_accepted:!!document.getElementById('su-news-accept')?.checked };
     if(role==='provider'){
       body.skills=skills;
       // Optional -- blank means the provider quotes after seeing the job.

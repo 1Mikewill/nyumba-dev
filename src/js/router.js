@@ -272,7 +272,7 @@ function SP(id,btn,at){
     // reloads instead of reusing a stale cache from before this visit.
     if (adAlreadyRendered && typeof window.adminSetSection === 'function') {
       var adOnceSections = ['listings','licences','verifications','providers','bookings','mpesa','ledger','audit','users'];
-      var adAllSections = adOnceSections.concat('overview','commissions','payouts');
+      var adAllSections = adOnceSections.concat('overview','commissions','payouts','broadcasts');
       var activeSection = adAllSections.find(function(s) {
         var el = document.getElementById('ad-section-' + s);
         return el && el.classList.contains('active');

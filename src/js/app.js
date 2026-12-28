@@ -2852,6 +2852,7 @@ var NOTIFS = [];
 var NOTIFS_LOAD_FAILED = false;
 
 var NOTIF_ICONS = {
+  announcement:                {ic:'ni-alert', icon:'📣'},
   alert_match:                 {ic:'ni-alert', icon:'🔔'},
   message:                     {ic:'ni-msg',   icon:'💬'},
   booking_confirmed:           {ic:'ni-book',  icon:'📅'},

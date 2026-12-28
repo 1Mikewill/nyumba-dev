@@ -3,9 +3,8 @@
 // dashboard header. It replaces the old standalone account page in index.html.
 //
 // Only what the server stores is editable: name and phone, through PUT
-// /api/auth/me. Email is shown read-only. Notification preferences have no
-// endpoint for buyers and agents yet, so they are marked "coming soon" rather
-// than shown as saved. Push notifications and sign-out are the existing,
+// /api/auth/me, and whether they want messages from OMARI (the same endpoint,
+// saved as soon as a box is ticked). Email is shown read-only. Push notifications and sign-out are the existing,
 // working controls.
 //
 // Profile photos: verified agents and verified service providers can upload one
@@ -68,7 +67,12 @@ function ensurePanel() {
             <button type="button" class="btn bp push-toggle-btn" style="font-size:12px;padding:7px 14px;" onclick="togglePushNotifications()">Enable</button>
           </div>
         </div>
-        <div style="margin-top:18px;font-size:13px;color:var(--stone);">Notification preferences are coming soon.</div>
+        <div style="margin-top:22px;border-top:1px solid var(--bdr);padding-top:16px;">
+          <div style="font-weight:600;font-size:13.5px;color:var(--dark);margin-bottom:4px;">Messages from OMARI</div>
+          <label class="acct-choice"><input type="checkbox" id="acct-news_email" onchange="saveNewsChoice(this,'news_email')"> News and offers by email</label>
+          <label class="acct-choice"><input type="checkbox" id="acct-news_whatsapp" onchange="saveNewsChoice(this,'news_whatsapp')"> Messages on WhatsApp</label>
+          <div style="font-size:12px;color:var(--stone);line-height:1.5;">You always get emails and notifications about your own account.</div>
+        </div>
         <button class="btn bg" style="margin-top:18px;justify-content:center;width:100%;" onclick="CM('m-account');openDashboardForUser()">⊞ Go to Dashboard</button>
         <button class="btn bg" style="margin-top:10px;justify-content:center;width:100%;" onclick="handleSignOut()">Sign Out</button>
       </div>
@@ -92,6 +96,7 @@ function fillPanel() {
   document.getElementById('acct-name').value = name;
   document.getElementById('acct-phone').value = u.phone || '';
   document.getElementById('acct-email').value = u.email || '';
+  for (const key of ['news_email', 'news_whatsapp']) document.getElementById('acct-' + key).checked = !!u[key];
   document.getElementById('acct-photo-block').style.display = PHOTO_ROLES.includes(u.role) ? '' : 'none';
   document.getElementById('acct-photo-remove').style.display = u.avatar_url ? '' : 'none';
 }
@@ -138,6 +143,24 @@ export async function saveAccountProfile() {
   }
 }
 window.saveAccountProfile = saveAccountProfile;
+
+// Ticked or not, the box always ends up showing what the server has.
+export async function saveNewsChoice(box, key) {
+  box.disabled = true;
+  try {
+    const res = await fetch('/api/auth/me', { method: 'PUT', headers: crmAuthHeaders(), body: JSON.stringify({ [key]: box.checked }) });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error);
+    window.currentUser = { ...window.currentUser, news_email: data.news_email, news_whatsapp: data.news_whatsapp };
+    T('Saved');
+  } catch (err) {
+    console.error(err);
+    T('Unable to save. Check your connection and try again.');
+  }
+  box.checked = !!window.currentUser?.[key];
+  box.disabled = false;
+}
+window.saveNewsChoice = saveNewsChoice;
 
 export async function uploadProfilePhoto(file) {
   if (!file) return;

@@ -534,6 +534,39 @@ export async function initDB() {
     t.index(['user_id', 'read']);
   });
 
+  // Whether someone agreed to OMARI news by email, and to messages on
+  // WhatsApp. Off until they say yes (the Privacy Policy's promise);
+  // news_choice_at is when they last chose.
+  if (!await db.schema.hasColumn('users', 'news_email')) {
+    await db.schema.alterTable('users', t => {
+      t.boolean('news_email').notNullable().defaultTo(false);
+      t.boolean('news_whatsapp').notNullable().defaultTo(false);
+      t.timestamp('news_choice_at');
+    });
+  }
+  // Messages an admin sends to many users, and one row per person and channel
+  // (server/broadcasts.js). status: sending | done | stopped, and for a
+  // delivery pending | sending | sent | logged | failed | skipped | cancelled.
+  if (!await has('admin_broadcasts')) await db.schema.createTable('admin_broadcasts', t => {
+    t.increments('id'); t.integer('admin_id').notNullable();
+    t.string('kind', 16).notNullable(); t.string('title', 100).notNullable(); t.text('body').notNullable();
+    t.jsonb('channels').notNullable(); t.jsonb('roles').notNullable();
+    t.string('status', 16).notNullable().defaultTo('sending');
+    t.string('request_key', 64).notNullable().unique();
+    t.timestamp('email_paused_until'); t.timestamp('whatsapp_paused_until');
+    t.timestamp('finished_at'); t.timestamps(true, true);
+  });
+  if (!await has('admin_broadcast_deliveries')) await db.schema.createTable('admin_broadcast_deliveries', t => {
+    t.increments('id');
+    t.integer('broadcast_id').notNullable().references('id').inTable('admin_broadcasts').onDelete('CASCADE');
+    t.integer('user_id').notNullable(); t.string('channel', 16).notNullable();
+    t.string('status', 16).notNullable().defaultTo('pending');
+    t.integer('tries').notNullable().defaultTo(0); t.string('error', 200);
+    t.timestamps(true, true);
+    t.unique(['broadcast_id', 'user_id', 'channel']);
+    t.index(['channel', 'status', 'updated_at']);
+  });
+
   // One row per subscribed browser/device (a user can have several) -- the
   // three fields the Push API's PushSubscription object always carries.
   // notifyUser() (server/notify.js) sends a real push to every row here for
