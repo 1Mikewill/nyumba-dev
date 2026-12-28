@@ -1,6 +1,7 @@
 // A token made for one job (connecting Facebook, finishing a Google sign-up)
 // carries a `purpose` and travels in links. It must never work as a sign-in.
 import { describe, it, expect, beforeAll, beforeEach, afterAll } from 'vitest';
+import { createHash } from 'node:crypto';
 import jwt from 'jsonwebtoken';
 import request from 'supertest';
 import { app } from './helpers/app.js';
@@ -51,8 +52,10 @@ describe('a purpose-limited token', () => {
 
   it('still does its own job: Facebook returns are recognised, a sign-in token is not', async () => {
     const { user, token } = await makeAuthedUser({ role: 'agent' });
-    const back = state => request(app).get('/api/meta/connect/callback').query({ state, error: 'access_denied' });
-    expect((await back(purposeToken(user))).headers.location).toContain('meta=cancelled');
+    const key = 'browser-key';
+    const back = state => request(app).get('/api/meta/connect/callback').set('Cookie', `omari_meta_connect=${key}`).query({ state, error: 'access_denied' });
+    const browser = createHash('sha256').update(key).digest('hex');
+    expect((await back(purposeToken(user, { browser }))).headers.location).toContain('meta=cancelled');
     expect((await back(token)).headers.location).toContain('reason=expired');
   });
 });

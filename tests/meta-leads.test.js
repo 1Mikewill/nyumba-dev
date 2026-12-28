@@ -264,7 +264,7 @@ describe('connecting a Facebook Page', () => {
       'me/accounts': { data: [{ id: '9001', name: 'Jane Muthoni Realty', access_token: 'PAGE-TOKEN-XYZ' }] },
       'POST 9001/subscribed_apps': { success: true },
     });
-    const res = await request(app).get('/api/meta/connect/callback').query({ code: 'abc', state });
+    const res = await request(app).get('/api/meta/connect/callback').set('Cookie', start.headers['set-cookie'][0].split(';')[0]).query({ code: 'abc', state });
     expect(res.status).toBe(302);
     expect(res.headers.location).toMatch(/\/agent-dashboard\?meta=connected&pages=1$/);
 
@@ -281,6 +281,27 @@ describe('connecting a Facebook Page', () => {
   it('a forged or expired state never connects anything', async () => {
     const res = await request(app).get('/api/meta/connect/callback').query({ code: 'abc', state: 'forged' });
     expect(res.headers.location).toMatch(/meta=error&reason=expired/);
+    expect(await db('agent_meta_connections').count('* as n').first()).toEqual({ n: '0' });
+  });
+
+  it('refuses a link that was started in another browser, so nobody can collect someone else\'s leads', async () => {
+    const begin = async () => {
+      const agent = await makeAuthedUser({ role: 'agent' });
+      const res = await request(app).get('/api/meta/connect/start').set('Authorization', `Bearer ${agent.token}`);
+      return { cookie: res.headers['set-cookie'][0], state: new URL(res.body.url).searchParams.get('state') };
+    };
+    const attacker = await begin(), victim = await begin();
+    expect(attacker.cookie).toMatch(/HttpOnly/i);
+    expect(attacker.cookie).toMatch(/SameSite=Lax/i);
+    // The link itself must not carry the key.
+    expect(Buffer.from(attacker.state.split('.')[1], 'base64url').toString()).not.toContain(attacker.cookie.split(';')[0].split('=')[1]);
+    const calls = fakeGraph({});
+    for (const cookie of [null, victim.cookie.split(';')[0], 'omari_meta_connect=', 'omari_meta_connect=guess']) {
+      const req = request(app).get('/api/meta/connect/callback').query({ code: 'abc', state: attacker.state });
+      if (cookie) req.set('Cookie', cookie);
+      expect((await req).headers.location).toMatch(/meta=error&reason=expired/);
+    }
+    expect(calls).toHaveLength(0);
     expect(await db('agent_meta_connections').count('* as n').first()).toEqual({ n: '0' });
   });
 
