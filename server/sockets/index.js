@@ -1,6 +1,7 @@
 import { Server } from 'socket.io';
 import jwt from 'jsonwebtoken';
 import { db } from '../db.js';
+import { saveJobPosition, SHARING_STATUSES } from '../jobPosition.js';
 
 // Same revocation check requireAuth uses for HTTP requests (middleware/auth.js)
 // -- a socket connection is long-lived, so a token that got revoked (password
@@ -86,15 +87,14 @@ export function initSockets(httpServer) {
         if (!booking || booking.provider_id !== provider.id) {
           return ack?.({ ok: false, error: 'Not your booking' });
         }
-        // 'accepted': the provider is on the way to see an open request's job.
-        if (!['accepted', 'confirmed', 'in_progress'].includes(booking.status)) {
+        if (!SHARING_STATUSES.includes(booking.status)) {
           return ack?.({ ok: false, error: `Cannot update location while status is ${booking.status}` });
         }
 
         const now = new Date();
-        await db('service_providers').where({ id: provider.id }).update({
-          current_lat: lat, current_lng: lng, last_location_update: now,
-        });
+        if (!(await saveJobPosition(provider.id, booking.id, lat, lng, now))) {
+          return ack?.({ ok: false, error: 'This job has ended' });
+        }
 
         io.to(`booking:${bookingId}`).emit('provider:location', { bookingId: Number(bookingId), lat, lng, at: now });
         ack?.({ ok: true });

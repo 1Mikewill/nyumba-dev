@@ -804,6 +804,15 @@ export async function initExtendedDB() {
     });
   }
 
+  // Which job that position was shared for (server/jobPosition.js). Positions
+  // saved before this column can't be tied to a job, so they are erased; a job
+  // in progress sends a new one within seconds.
+  if (await has('service_providers') && !await db.schema.hasColumn('service_providers', 'location_booking_id')) {
+    await db.schema.alterTable('service_providers', t => { t.integer('location_booking_id'); });
+    await db('service_providers').whereNotNull('current_lat')
+      .update({ current_lat: null, current_lng: null, last_location_update: null });
+  }
+
   // Where the provider works from and how far they travel, for "near me"
   // searches (shared/near-me.js). Not the live job position above, and never
   // sent to customers. The position is rounded to about 1 km before saving.

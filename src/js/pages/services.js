@@ -13,6 +13,7 @@
 // which is unaffected by this extraction since it already worked that way.
 
 import { skillsByCategory } from '../service-skills.js';
+import { EMERGENCY_SURCHARGE_RATE } from '../../../shared/service-pricing.js';
 
 // Providers tab's location filter -- matches sp.location exactly (GET
 // /api/services/market/providers already supports this param; it just had
@@ -154,7 +155,7 @@ export function renderServicesPage() {
   <div id="svc-panel-emergency" style="display:none;">
     <div style="background:linear-gradient(135deg,#E63946,#c1121f);color:#fff;border-radius:14px;padding:20px;margin-bottom:24px;">
       <div style="font-size:16px;font-weight:700;margin-bottom:4px;">🚨 Emergency Service</div>
-      <div style="font-size:13px;opacity:.9;">Same-day or within 2 hours. 50% surge applies. Available 24/7.</div>
+      <div style="font-size:13px;opacity:.9;">Same-day or within 2 hours. ${Math.round(EMERGENCY_SURCHARGE_RATE * 100)}% extra applies. Available 24/7.</div>
     </div>
     <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:14px;margin-bottom:28px;">
       <button class="btn" style="background:#E63946;color:#fff;border:none;padding:20px;border-radius:12px;font-size:14px;font-weight:700;cursor:pointer;flex-direction:column;align-items:center;gap:8px;" onclick="openEmergencyBooking('plumbing')">

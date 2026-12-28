@@ -1562,7 +1562,7 @@ function resetSessionScopedCaches(){
   // across a sign-out/sign-in, so a user who opened the Emergency tab,
   // picked a category, then signed out without completing a booking could
   // leave the next signed-in user's very next "Book Now" silently
-  // pre-flagged as an emergency (50% surge charged on a normal booking).
+  // pre-flagged as an emergency (30% extra charged on a normal booking).
   _pendingEmergencyBooking = false;
   // Code-review fix (WI-24): resetServicesMarketplaceCaches() now correctly
   // disconnects/nulls the shared live socket on sign-out (it never did

@@ -982,7 +982,7 @@ export function openEmergencyBooking(category) {
   // see its own comment), so it must run BEFORE the flag is set here, not
   // after. Setting it first and switching tabs second cleared the flag
   // before the customer ever reached the booking form, silently skipping the
-  // 50% surge on every emergency booking.
+  // surcharge on every emergency booking.
   T(`Showing available ${labels[category] || category} providers now. Pick one to send an emergency request (30% extra applies).`);
   setSvcTab('providers');
   setPendingEmergencyBooking(true);
@@ -1612,6 +1612,13 @@ export function applyTrackStatus(data) {
   if (el) {
     var live = ['confirmed', 'in_progress'].indexOf(data.status) !== -1;
     el.innerHTML = (live ? '<span class="live-dot"></span>' : '') + trackStatusLabel(data.status);
+  }
+  // The job is over: where the provider is now is no longer the client's business.
+  if (data.status === 'completed' || data.status === 'cancelled') {
+    if (_trackProviderMarker) { _trackProviderMarker.setMap(null); _trackProviderMarker = null; }
+    if (_trackDirRenderer) _trackDirRenderer.setMap(null);
+    var eta = document.getElementById('tpc-eta');
+    if (eta) eta.innerHTML = '';
   }
   if (data.provider) {
     var card = document.getElementById('track-provider-card');

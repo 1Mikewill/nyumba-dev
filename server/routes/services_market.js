@@ -13,6 +13,7 @@ import { csvRow, sendCsv } from '../csv.js';
 import { normalizeProviderStartingPrice, PROVIDER_PRICE_UNITS } from '../../shared/provider-pricing.js';
 import { SKILL_CATEGORIES, SKILL_OPTIONS, normalizeSkill, normalizeSkills, skillsInCategory } from '../../shared/service-skills.js';
 import { DEFAULT_RADIUS_KM, WIDEN_KM, parsePoint } from '../../shared/near-me.js';
+import { jobPosition } from '../jobPosition.js';
 import { readProviderBase } from '../providerLocation.js';
 import { sniffImageType } from './avatars.js';
 import {
@@ -778,8 +779,7 @@ router.get('/bookings/:id', requireAuth, async (req, res) => {
       provider: provider ? {
         id: provider.id, name: provider.name, phone: provider.phone, rating: provider.rating, review_count: provider.review_count,
         avatar_url: providerAvatarUrl,
-        current_lat: provider.current_lat, current_lng: provider.current_lng,
-        last_location_update: provider.last_location_update,
+        ...jobPosition(provider, booking),
       } : null,
       service_item: serviceItem,
     });
