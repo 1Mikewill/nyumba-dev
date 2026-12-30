@@ -67,6 +67,14 @@ test('an admin messages hosts, and a host reads it', async ({ page, browser, req
     await expect(helperPage.locator('#bc-send')).toHaveCount(0);
     await expect(helperPage.locator('#bc-title')).toHaveCount(0);
     await expect(helperPage.locator('#ad-broadcasts')).not.toContainText(/owner/i);
+
+    // If the owner signs in on this same page without a reload, the form appears;
+    // when the helper signs back in, it goes away again.
+    await helperPage.evaluate(t => { localStorage.setItem('omari_token', t); return window.loadAdminBroadcasts(); }, login.token);
+    await expect(helperPage.locator('#bc-title')).toHaveCount(1);
+    await helperPage.evaluate(t => { localStorage.setItem('omari_token', t); return window.loadAdminBroadcasts(); }, helperLogin.token);
+    await expect(helperPage.locator('#bc-title')).toHaveCount(0);
+    await expect(helperPage.locator('#bc-send')).toHaveCount(0);
     await other.close();
   } finally {
     await db('admin_broadcasts').where({ title }).delete();

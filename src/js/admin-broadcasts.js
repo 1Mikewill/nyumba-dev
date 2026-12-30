@@ -38,7 +38,8 @@ export async function loadAdminBroadcasts() {
     if (adminIsAuthError(res.status)) { adminShowAuthRequired('ad-broadcasts'); return; }
     if (!res.ok) throw new Error(data.error || 'failed');
     setup = data;
-    if (!$('bc-history')) { requestKey = newKey(); drawForm(el); }
+    // Redraw when a different admin has signed in on the same page: the form must match who is looking.
+    if (!$('bc-history') || !!$('bc-title') !== !!setup.is_owner) { requestKey = newKey(); drawForm(el); }
     drawHistory(data.broadcasts);
     if (setup.is_owner) await adminBroadcastChanged();
   } catch (err) {
