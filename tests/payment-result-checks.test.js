@@ -207,6 +207,25 @@ describe('the payment pop-up checking an old failed attempt for rent or a landlo
     expect((await db('landlord_subscription_charges').where({ id }).first()).status).toBe('failed');
   });
 
+  it('still records rent when an attempt marked failed is later confirmed paid by Safaricom', async () => {
+    safaricomSays = PAID;
+    const { token, id } = await rent('pending');
+    await attempt('ws_CO_late_rent', 'rent_payments', id, 'failed');
+    await ask(token, 'ws_CO_late_rent');
+    expect(await txnStatus('ws_CO_late_rent')).toBe('success');
+    expect((await db('rent_payments').where({ id }).first()).status).toBe('paid');
+    expect(await db('ledger_transactions').where({ source_table: 'rent_payments', source_id: id, type: 'rent_payment' })).toHaveLength(1);
+  });
+
+  it('still records a landlord charge when an attempt marked failed is later confirmed paid', async () => {
+    safaricomSays = PAID;
+    const { token, id } = await charge('failed');
+    await attempt('ws_CO_late_charge', 'landlord_subscription_charges', id, 'failed');
+    await ask(token, 'ws_CO_late_charge');
+    expect(await txnStatus('ws_CO_late_charge')).toBe('success');
+    expect((await db('landlord_subscription_charges').where({ id }).first()).status).toBe('paid');
+  });
+
   it('does not process an attempt already marked failed a second time', async () => {
     safaricomSays = CANCELLED;
     const { token, id } = await rent('pending');
