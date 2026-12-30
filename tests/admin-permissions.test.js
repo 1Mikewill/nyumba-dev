@@ -537,3 +537,34 @@ describe('no new "any admin may do this" shortcut', () => {
     expect(found).toEqual(reviewed.sort());
   });
 });
+
+describe('taking a switch away', () => {
+  it('removes someone from the ops and job live rooms at once, and leaves their other rooms', async () => {
+    const { useSocketServer, dropAdminRooms } = await import('../server/sockets/index.js');
+    const left = [];
+    const socket = { rooms: new Set(['user:9', 'ops', 'booking:3']), leave: room => left.push(room) };
+    useSocketServer({ in: name => ({ fetchSockets: async () => (name === 'user:9' ? [socket] : []) }) });
+    try {
+      await dropAdminRooms(9);
+      expect(left.sort()).toEqual(['booking:3', 'ops']);
+      await dropAdminRooms(10); // nobody connected: nothing happens, nothing breaks
+      useSocketServer(null);
+      await dropAdminRooms(9); // no server running yet (start-up): nothing happens
+    } finally { useSocketServer(null); }
+  });
+
+  it('does it when the owner changes an admin’s permissions or role', async () => {
+    const { useSocketServer } = await import('../server/sockets/index.js');
+    const asked = [];
+    useSocketServer({ in: name => ({ fetchSockets: async () => { asked.push(name); return []; } }) });
+    try {
+      const owner = await makeOwner();
+      const helper = await adminWith(['ops.use']);
+      await send('patch', `/users/${helper.user.id}/permissions`, owner, { permissions: [] });
+      expect(asked).toContain(`user:${helper.user.id}`);
+      asked.length = 0;
+      await send('patch', `/users/${helper.user.id}/role`, owner, { role: 'buyer' });
+      expect(asked).toContain(`user:${helper.user.id}`);
+    } finally { useSocketServer(null); }
+  });
+});

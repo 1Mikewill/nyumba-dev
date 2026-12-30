@@ -5,6 +5,7 @@ import { reportError } from '../../errors.js';
 import { csvRow, sendCsv } from '../../csv.js';
 import { sendMail } from '../../mailer.js';
 import { isOwner, isOwnerUser } from '../../owner.js';
+import { dropAdminRooms } from '../../sockets/index.js';
 import { maskEmail, maskPhone } from '../../mask.js';
 import { cleanPermissions } from '../../../shared/permissions.js';
 
@@ -217,6 +218,7 @@ router.patch('/users/:id/role', async (req, res) => {
     const change = { role, token_version: db.raw('token_version + 1') };
     if (permissions !== undefined) change.admin_permissions = permissions;
     await db('users').where({ id: req.params.id }).update(change);
+    if (user.role === 'admin') await dropAdminRooms(user.id);
     await logAdminAction(db, req.user.id, 'user.role', 'user', user.id, { from: user.role, to: role });
     res.json({ message: `Role changed to ${role}` });
   } catch (err) { reportError(err, { route: 'PATCH /api/admin/users/:id/role', userId: req.user.id }); res.status(500).json({ error: err.message }); }
@@ -234,6 +236,7 @@ router.patch('/users/:id/permissions', async (req, res) => {
     if (user.role !== 'admin') return res.status(409).json({ error: 'Only an admin has permissions to choose' });
     const permissions = cleanPermissions(req.body.permissions);
     await db('users').where({ id: user.id }).update({ admin_permissions: JSON.stringify(permissions) });
+    await dropAdminRooms(user.id);
     await logAdminAction(db, req.user.id, 'user.permissions', 'user', user.id, { from: cleanPermissions(user.admin_permissions), to: permissions });
     res.json({ permissions });
   } catch (err) { reportError(err, { route: 'PATCH /api/admin/users/:id/permissions', userId: req.user.id }); res.status(500).json({ error: 'Could not save what they may do' }); }

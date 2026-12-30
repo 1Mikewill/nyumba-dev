@@ -41,6 +41,24 @@ export async function userCanJoinBooking(user, bookingId) {
   return !!(provider && provider.user_id === user.id);
 }
 
+// The running socket server, so a change to someone's permissions can take effect
+// on a connection that is already open (a room, once joined, would otherwise last
+// until they disconnect).
+let socketServer = null;
+export function useSocketServer(io) { socketServer = io; }
+
+// Takes someone out of the ops room and every live job room. Used when an admin's
+// permissions or role change: whatever they may still watch, they join again, and
+// that join is checked fresh.
+export async function dropAdminRooms(userId) {
+  if (!socketServer || !userId) return;
+  for (const socket of await socketServer.in(`user:${userId}`).fetchSockets()) {
+    for (const room of [...socket.rooms]) {
+      if (room === 'ops' || room.startsWith('booking:')) socket.leave(room);
+    }
+  }
+}
+
 // The ops board room: an admin with the ops switch (or the owner), checked now, not from sign-in time.
 export async function userCanJoinOps(user) {
   return user.role === 'admin' && can({ access: await accessFor(user.id) }, 'ops.use');
@@ -51,6 +69,7 @@ export function initSockets(httpServer) {
     cors: { origin: process.env.NODE_ENV === 'production' ? process.env.ALLOWED_ORIGIN : '*' },
   });
 
+  useSocketServer(io);
   io.use(authenticateSocket);
 
   io.on('connection', socket => {
