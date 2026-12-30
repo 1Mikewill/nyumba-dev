@@ -11,6 +11,7 @@ import {
 import { notifyUser } from '../../notify.js';
 import { sendMail } from '../../mailer.js';
 import { isValidKenyanPhone } from '../../phone.js';
+import { isOwner } from '../../owner.js';
 
 const router = Router();
 const fail = (res, err, req, route) => { reportError(err, { route, userId: req.user.id }); res.status(500).json({ error: 'Something went wrong. Please try again.' }); };
@@ -24,6 +25,7 @@ router.get('/broadcasts', async (req, res) => {
     const counts = await db('admin_broadcast_deliveries').whereIn('broadcast_id', rows.map(r => r.id))
       .groupBy('broadcast_id', 'channel', 'status').select('broadcast_id', 'channel', 'status').count('id as n');
     res.json({
+      is_owner: await isOwner(req.user.id),
       email: { ready: emailReady(), per_day: emailsPerDay() },
       whatsapp: { ready: whatsappReady(), per_day: whatsappsPerDay() },
       broadcasts: rows.map(row => {
@@ -68,6 +70,9 @@ router.post('/broadcasts/test', async (req, res) => {
 // POST /api/admin/broadcasts {kind, roles, channels, title, body, request_key}
 router.post('/broadcasts', async (req, res) => {
   try {
+    // Sending to many people can't be taken back, so only the owner may. This
+    // is checked first, before anything is counted or saved.
+    if (!(await isOwner(req.user.id))) return res.status(403).json({ error: 'Only the OMARI owner can send messages to users' });
     const { message, error } = checkBroadcast(req.body);
     const problem = error || unavailableChannel(message.channels);
     if (problem) return res.status(400).json({ error: problem });

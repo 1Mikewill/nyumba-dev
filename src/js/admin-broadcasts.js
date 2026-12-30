@@ -38,19 +38,21 @@ export async function loadAdminBroadcasts() {
     if (adminIsAuthError(res.status)) { adminShowAuthRequired('ad-broadcasts'); return; }
     if (!res.ok) throw new Error(data.error || 'failed');
     setup = data;
-    if (!$('bc-title')) { requestKey = newKey(); drawForm(el); }
+    if (!$('bc-history')) { requestKey = newKey(); drawForm(el); }
     drawHistory(data.broadcasts);
-    await adminBroadcastChanged();
+    if (setup.is_owner) await adminBroadcastChanged();
   } catch (err) {
     console.error('Failed to load messages:', err);
-    if (!$('bc-title')) showLoadError(el, 'messages', loadAdminBroadcasts);
+    if (!$('bc-history')) showLoadError(el, 'messages', loadAdminBroadcasts);
   }
 }
 
 const option = (type, name, value, label, hint = '', on = false, off = false) => `<label class="bc-option${off ? ' bc-off' : ''}"><input type="${type}" name="${name}" value="${value}"${on ? ' checked' : ''}${off ? ' disabled' : ''} onchange="adminBroadcastChanged()"><span><b>${label}</b>${hint ? `<small${name === 'bc-channel' ? ` id="bc-reach-${value}"` : ''}>${hint}</small>` : ''}</span></label>`;
 
+// Only the owner sees the form. Other admins see the history (and can stop a
+// message that is going out); the server refuses a send from anyone else.
 function drawForm(el) {
-  el.innerHTML = `
+  const form = !setup.is_owner ? '' : `
     <div class="hd-card bc-card">
       <div class="bc-group" role="group" aria-labelledby="bc-l1"><div class="fl" id="bc-l1">What kind of message is it?</div>
         ${option('radio', 'bc-kind', 'notice', 'Service notice', 'About their account or how OMARI works. Can go to everyone.', true)}
@@ -65,9 +67,11 @@ function drawForm(el) {
       <div class="fg"><label class="fl" for="bc-body">Message</label><textarea class="ft" id="bc-body" maxlength="${BODY_MAX}" rows="7" placeholder="Write it as you want people to read it."></textarea></div>
       <div class="bc-actions"><button type="button" class="btn bg" id="bc-test" onclick="adminBroadcastTest()">Send a test to me</button><button type="button" class="btn bp" id="bc-send" onclick="adminBroadcastReview()">Review and send</button></div>
       <div id="bc-review" class="bc-review" role="alert" hidden></div>
-    </div>
+    </div>`;
+  el.innerHTML = `${form}
     <h3 class="bc-heading">Sent messages</h3>
     <div id="bc-history"></div>`;
+  if (!setup.is_owner) return;
   $('bc-title').addEventListener('input', hideReview);
   $('bc-body').addEventListener('input', hideReview);
 }

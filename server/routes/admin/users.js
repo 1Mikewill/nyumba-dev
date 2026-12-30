@@ -4,21 +4,12 @@ import { computeListSummary, logAdminAction } from './helpers.js';
 import { reportError } from '../../errors.js';
 import { csvRow, sendCsv } from '../../csv.js';
 import { sendMail } from '../../mailer.js';
+import { isOwner } from '../../owner.js';
 
 const router = Router();
 
 const USER_ROLES = ['buyer', 'agent', 'landlord', 'provider', 'host', 'admin'];
 
-// Only the owner may hand out, take away or freeze admin access. The owner is
-// the admin whose account email matches OWNER_EMAIL, a server setting that
-// nothing inside the website can change. With no setting, nobody is the owner
-// (fail closed), so no one can grant admin until it is set.
-export async function isOwner(userId) {
-  const owner = String(process.env.OWNER_EMAIL || '').trim().toLowerCase();
-  if (!owner) return false;
-  const me = await db('users').where({ id: userId }).first('email', 'role');
-  return !!me && me.role === 'admin' && String(me.email || '').trim().toLowerCase() === owner;
-}
 const OWNER_ONLY = 'Only the OMARI owner can give, change or suspend admin access';
 
 // The Users screen shows contact details hidden until an admin presses Show

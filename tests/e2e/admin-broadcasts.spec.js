@@ -11,15 +11,22 @@ test('an admin messages hosts, and a host reads it', async ({ page, browser, req
   test.setTimeout(90000);
   const db = knex({ client: 'pg', connection: process.env.DATABASE_URL });
   const stamp = Date.now(), title = `Sunday maintenance ${stamp}`;
-  const join = async (name, role) => (await request.post('/api/auth/register', { data: { name, email: `bc_${role}_${stamp}@example.com`, password: 'Omari9!Falcon2', terms_accepted: true, phone: '0700555111', role } })).json();
+  // Only the owner (the account matching OWNER_EMAIL, which playwright.config.js
+  // sets to this address) may send to many people.
+  const ownerEmail = 'owner-playwright@example.com';
+  await db('users').where({ email: ownerEmail }).delete();
+  const join = async (name, role, email = `bc_${role}_${stamp}@example.com`) => (await request.post('/api/auth/register', { data: { name, email, password: 'Omari9!Falcon2', terms_accepted: true, phone: '0700555111', role } })).json();
   const host = await join('Hosted Person', 'host');
-  const boss = await join('Boss Person', 'buyer');
-  await db('users').where({ id: boss.user.id }).update({ role: 'admin' });
+  const boss = await join('Boss Person', 'buyer', ownerEmail);
+  const helper = await join('Helper Admin', 'buyer', `bc_helper_${stamp}@example.com`);
+  await db('users').whereIn('id', [boss.user.id, helper.user.id]).update({ role: 'admin' });
   const login = await (await request.post('/api/auth/login', { data: { email: boss.user.email, password: 'Omari9!Falcon2' } })).json();
+  const helperLogin = await (await request.post('/api/auth/login', { data: { email: helper.user.email, password: 'Omari9!Falcon2' } })).json();
   try {
     await page.addInitScript(t => localStorage.setItem('omari_token', t), login.token);
     await page.goto('/admin-dashboard');
     await expect(page.locator('#admin-portal')).toHaveClass(/open/, { timeout: 15000 });
+    await expect(page.locator('#admin-dashboard')).toHaveClass(/act/, { timeout: 15000 });
     await page.evaluate(() => window.adminOpenSection('broadcasts'));
     await expect(page.locator('#bc-reach-app')).toContainText(/\d+ (person|people)/, { timeout: 10000 });
     await expect(page.locator('input[value="whatsapp"]')).toBeDisabled();
@@ -47,10 +54,25 @@ test('an admin messages hosts, and a host reads it', async ({ page, browser, req
     await theirs.locator('#acct-news_email').check();
     await expect.poll(async () => (await db('users').where({ id: host.user.id }).first()).news_email).toBe(true);
     await context.close();
+
+    // Another admin sees the history but no form, and nothing says why.
+    const other = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const helperPage = await other.newPage();
+    await helperPage.addInitScript(t => localStorage.setItem('omari_token', t), helperLogin.token);
+    await helperPage.goto('/admin-dashboard');
+    await expect(helperPage.locator('#admin-portal')).toHaveClass(/open/, { timeout: 15000 });
+    await expect(helperPage.locator('#admin-dashboard')).toHaveClass(/act/, { timeout: 15000 });
+    await helperPage.evaluate(() => window.adminOpenSection('broadcasts'));
+    await expect(helperPage.locator('#bc-history')).toContainText(title, { timeout: 10000 });
+    await expect(helperPage.locator('#bc-send')).toHaveCount(0);
+    await expect(helperPage.locator('#bc-title')).toHaveCount(0);
+    await expect(helperPage.locator('#ad-broadcasts')).not.toContainText(/owner/i);
+    await other.close();
   } finally {
     await db('admin_broadcasts').where({ title }).delete();
     await db('notifications').where({ user_id: host.user.id }).delete();
-    await db('users').whereIn('id', [host.user.id, boss.user.id]).delete();
+    await db('admin_audit_log').whereIn('admin_id', [boss.user.id, helper.user.id]).delete();
+    await db('users').whereIn('id', [host.user.id, boss.user.id, helper.user.id]).delete();
     await db.destroy();
   }
 });

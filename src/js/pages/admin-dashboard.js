@@ -106,7 +106,7 @@ function adminSetSection(section, el) {
     payouts: ['Payouts', 'Approve or reject payout requests above the auto-approval threshold.'],
     ledger: ['Ledger', 'Real double-entry account balances, reconciled against posted transactions.'],
     users: ['Users', 'Search, manage roles, and suspend/reactivate any account.'],
-    broadcasts: ['Message Users', 'Send one message to everyone, or to some kinds of user.'],
+    broadcasts: ['Message Users', 'Messages sent to users, and how they are going.'],
     audit: ['Audit Log', 'Every moderation action taken through this dashboard, and which admin took it.'],
     ops: ['Ops Board', "Internal tracker for OMARI's own build — visible to admins only."],
     billing: ['Pricing & Free Period', 'When OMARI starts charging, and who is paying for a plan.'],

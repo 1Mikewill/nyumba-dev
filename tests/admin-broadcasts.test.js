@@ -16,8 +16,12 @@ beforeEach(async () => {
   await truncateAll();
   sendMail.mockReset(); sendMail.mockResolvedValue({ messageId: 'x' });
   admin = await makeAuthedUser({ role: 'admin', name: 'Ada Admin' });
+  process.env.OWNER_EMAIL = admin.user.email; // this admin is the owner, unless a test says otherwise
 });
-afterEach(() => { for (const k of Object.keys(process.env)) if (k.startsWith('BROADCAST_')) delete process.env[k]; });
+afterEach(() => {
+  delete process.env.OWNER_EMAIL;
+  for (const k of Object.keys(process.env)) if (k.startsWith('BROADCAST_')) delete process.env[k];
+});
 afterAll(() => db.destroy());
 
 const API = '/api/admin/broadcasts';
@@ -35,6 +39,56 @@ describe('who may send', () => {
     for (const path of ['', '/count', '/test', '/1/stop']) expect((await post(path, message(), agent)).status).toBe(403);
     expect((await request(app).get(API)).status).toBe(401);
     expect(await db('admin_broadcasts')).toHaveLength(0);
+  });
+});
+
+describe('only the owner may send to many people', () => {
+  const rows = async () => ({ sent: await db('admin_broadcasts'), deliveries: await db('admin_broadcast_deliveries') });
+
+  it('lets the owner send', async () => {
+    await person();
+    expect((await post('', message({ channels: ['app'] }))).status).toBe(201);
+  });
+
+  it('refuses another admin, and writes nothing', async () => {
+    await person();
+    const other = await makeAuthedUser({ role: 'admin', name: 'Other Admin' });
+    const res = await post('', message({ channels: ['app'] }), other);
+    expect(res.status).toBe(403);
+    expect(res.body.error).toMatch(/Only the OMARI owner/);
+    const { sent, deliveries } = await rows();
+    expect(sent).toHaveLength(0);
+    expect(deliveries).toHaveLength(0);
+    expect(await db('admin_audit_log').where({ action: 'broadcast.send' })).toHaveLength(0);
+  });
+
+  it('refuses everyone, even the would-be owner, when OWNER_EMAIL is empty', async () => {
+    delete process.env.OWNER_EMAIL;
+    await person();
+    expect((await post('', message({ channels: ['app'] }))).status).toBe(403);
+    expect((await rows()).sent).toHaveLength(0);
+  });
+
+  it('refuses a send that is invalid before saying anything about the message, so nothing is learned', async () => {
+    const other = await makeAuthedUser({ role: 'admin', name: 'Other Admin' });
+    expect((await post('', { kind: 'bogus' }, other)).status).toBe(403);
+  });
+
+  it('lets another admin see history and counts, send themself a test, and stop a message', async () => {
+    const a = await person(), b = await person();
+    const other = await makeAuthedUser({ role: 'admin', name: 'Other Admin' });
+    const sent = await post('', message({ channels: ['app'] }));
+    expect(sent.status).toBe(201);
+    const history = await request(app).get(API).set('Authorization', `Bearer ${other.token}`);
+    expect(history.status).toBe(200);
+    expect(history.body.is_owner).toBe(false);
+    expect(history.body.broadcasts).toHaveLength(1);
+    expect((await request(app).get(API).set('Authorization', `Bearer ${admin.token}`)).body.is_owner).toBe(true);
+    expect((await post('/count', { kind: 'notice', roles: ['buyer'] }, other)).status).toBe(200);
+    expect((await post('/test', { kind: 'notice', roles: ['buyer'], channels: ['app'], title: 'Test', body: 'Only me' }, other)).status).toBe(200);
+    expect(await db('notifications').where({ user_id: other.user.id })).toHaveLength(1);
+    expect(await db('notifications').whereIn('user_id', [a.user.id, b.user.id])).toHaveLength(0);
+    expect((await post(`/${sent.body.id}/stop`, {}, other)).status).toBe(200);
   });
 });
 
