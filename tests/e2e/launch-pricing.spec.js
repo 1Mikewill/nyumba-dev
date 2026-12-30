@@ -24,10 +24,14 @@ async function register(request, role, stamp, extra = {}) {
   }).then(r => r.json());
 }
 
+// Changing the free period is the owner's alone, so this admin is the owner:
+// the account the test server was started with (OWNER_EMAIL in playwright.config.js).
+const OWNER_EMAIL = 'owner-playwright@example.com';
 async function makeAdmin(request, db, stamp) {
   const reg = await register(request, 'buyer', `admin_${stamp}`);
-  await db('users').where({ id: reg.user.id }).update({ role: 'admin', admin_permissions: JSON.stringify(ALL_ADMIN_PERMISSIONS) });
-  const login = await request.post('/api/auth/login', { data: { email: `plan_buyer_admin_${stamp}@example.com`, password: 'Omari9!Falcon2' } }).then(r => r.json());
+  await db('users').where({ email: OWNER_EMAIL }).delete();
+  await db('users').where({ id: reg.user.id }).update({ role: 'admin', email: OWNER_EMAIL, admin_permissions: JSON.stringify(ALL_ADMIN_PERMISSIONS) });
+  const login = await request.post('/api/auth/login', { data: { email: OWNER_EMAIL, password: 'Omari9!Falcon2' } }).then(r => r.json());
   return { ...reg, token: login.token };
 }
 
@@ -41,6 +45,8 @@ test.describe('launch pricing', () => {
     // The free period is platform-wide: leave none behind for other specs.
     const db = knex({ client: 'pg', connection: process.env.DATABASE_URL });
     await db('platform_settings').where({ key: 'free_until' }).delete();
+    await db('admin_audit_log').whereIn('admin_id', await db('users').where({ email: OWNER_EMAIL }).pluck('id')).delete();
+    await db('users').where({ email: OWNER_EMAIL }).delete();
     await db.destroy();
   });
 
