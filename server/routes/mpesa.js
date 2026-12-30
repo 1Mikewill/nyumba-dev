@@ -904,9 +904,12 @@ router.post('/query', requireAuth, async (req, res) => {
     // third-party network I/O while holding a pool connection and row locks.
     let sendPush;
     await db.transaction(async trx => {
-      const claimed = await trx('mpesa_transactions')
-        .where({ checkout_request_id })
-        .whereNot({ status: 'success' })
+      // A confirmed payment may be recorded even after an earlier attempt was
+      // marked failed (a late confirmation). A failure may only be recorded
+      // for an attempt still waiting, so an old failed attempt checked again
+      // later can never undo what another attempt has since paid.
+      const claim = trx('mpesa_transactions').where({ checkout_request_id });
+      const claimed = await (resolved ? claim.whereNot({ status: 'success' }) : claim.where({ status: 'pending' }))
         .update({ status: newStatus });
       if (!claimed) return;
 
@@ -927,9 +930,11 @@ router.post('/query', requireAuth, async (req, res) => {
         } else if (sourceTable === 'service_bookings') {
           await trx('service_bookings').where({ id: sourceId }).whereNot({ payment_status: 'paid' }).update({ payment_status: 'unpaid' });
         } else if (sourceTable === 'rent_payments') {
-          await trx('rent_payments').where({ id: sourceId }).update({ status: 'pending' });
+          // Never undo rent another prompt already paid.
+          await trx('rent_payments').where({ id: sourceId }).whereNot({ status: 'paid' }).update({ status: 'pending' });
         } else if (sourceTable === 'landlord_subscription_charges') {
-          await trx('landlord_subscription_charges').where({ id: sourceId }).update({ status: 'failed' });
+          // Never undo a charge another prompt already paid.
+          await trx('landlord_subscription_charges').where({ id: sourceId }).whereNot({ status: 'paid' }).update({ status: 'failed' });
         } else if (sourceTable === 'subscription_payments') {
           await trx('subscription_payments').where({ id: sourceId, status: 'pending' }).update({ status: 'failed', updated_at: new Date() });
         }
