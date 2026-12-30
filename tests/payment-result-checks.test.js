@@ -143,6 +143,80 @@ describe('the payment pop-up asking for the status', () => {
   });
 });
 
+describe('the payment pop-up checking an old failed attempt for rent or a landlord charge', () => {
+  const ask = (token, checkoutId) => request(app).post('/api/mpesa/query').set('Authorization', `Bearer ${token}`).send({ checkout_request_id: checkoutId });
+  const attempt = (checkoutId, sourceTable, sourceId, status) => db('mpesa_transactions').insert({
+    checkout_request_id: checkoutId, merchant_request_id: 'm-old', phone: '254708374149', amount: 1500,
+    source_table: sourceTable, source_id: sourceId, status,
+  });
+
+  async function rent(status) {
+    const { user: landlord, token } = await makeAuthedUser({ role: 'landlord' });
+    const [{ id: listingId }] = await db('listings').insert({
+      slug: `rent-old-${Date.now()}-${Math.random()}`, title: 'Old Attempt Rent', type: 'rent', county: 'Nairobi', town: 'Kilimani', price: 1500, agent_id: landlord.id, status: 'live',
+    }).returning('id');
+    const [{ id: tenantId }] = await db('tenants').insert({
+      landlord_id: landlord.id, listing_id: listingId, name: 'Old Attempt Tenant', phone: '0722999888', monthly_rent: 1500,
+    }).returning('id');
+    const [{ id }] = await db('rent_payments').insert({
+      tenant_id: tenantId, landlord_id: landlord.id, amount: 1500, due_date: '2026-08-01', status,
+    }).returning('id');
+    return { token, id };
+  }
+
+  async function charge(status) {
+    const { user: landlord, token } = await makeAuthedUser({ role: 'landlord' });
+    const [{ id: subscriptionId }] = await db('landlord_subscriptions').insert({ landlord_id: landlord.id, amount: 1500, status: 'active' }).returning('id');
+    const [{ id }] = await db('landlord_subscription_charges').insert({
+      subscription_id: subscriptionId, landlord_id: landlord.id, amount: 1500, period: '2026-08', status,
+    }).returning('id');
+    return { token, id };
+  }
+
+  it.each([['failed'], ['pending']])('leaves rent another attempt paid alone, when the old attempt is %s', async oldStatus => {
+    safaricomSays = CANCELLED;
+    const { token, id } = await rent('paid');
+    await attempt('ws_CO_old_rent', 'rent_payments', id, oldStatus);
+    await ask(token, 'ws_CO_old_rent');
+    expect((await db('rent_payments').where({ id }).first()).status).toBe('paid');
+  });
+
+  it.each([['failed'], ['pending']])('leaves a landlord charge another attempt paid alone, when the old attempt is %s', async oldStatus => {
+    safaricomSays = CANCELLED;
+    const { token, id } = await charge('paid');
+    await attempt('ws_CO_old_charge', 'landlord_subscription_charges', id, oldStatus);
+    await ask(token, 'ws_CO_old_charge');
+    expect((await db('landlord_subscription_charges').where({ id }).first()).status).toBe('paid');
+  });
+
+  it('still puts unpaid rent back to pending when its waiting attempt fails', async () => {
+    safaricomSays = CANCELLED;
+    const { token, id } = await rent('overdue');
+    await attempt('ws_CO_live_rent', 'rent_payments', id, 'pending');
+    await ask(token, 'ws_CO_live_rent');
+    expect(await txnStatus('ws_CO_live_rent')).toBe('failed');
+    expect((await db('rent_payments').where({ id }).first()).status).toBe('pending');
+  });
+
+  it('still marks an unpaid landlord charge failed when its waiting attempt fails', async () => {
+    safaricomSays = CANCELLED;
+    const { token, id } = await charge('pending');
+    await attempt('ws_CO_live_charge', 'landlord_subscription_charges', id, 'pending');
+    await ask(token, 'ws_CO_live_charge');
+    expect(await txnStatus('ws_CO_live_charge')).toBe('failed');
+    expect((await db('landlord_subscription_charges').where({ id }).first()).status).toBe('failed');
+  });
+
+  it('does not process an attempt already marked failed a second time', async () => {
+    safaricomSays = CANCELLED;
+    const { token, id } = await rent('pending');
+    await attempt('ws_CO_twice', 'rent_payments', id, 'failed');
+    await db('rent_payments').where({ id }).update({ status: 'overdue' });
+    await ask(token, 'ws_CO_twice');
+    expect((await db('rent_payments').where({ id }).first()).status).toBe('overdue');
+  });
+});
+
 describe('a withdrawal result', () => {
   async function processingPayout() {
     const { user } = await makeAuthedUser({ role: 'landlord' });
