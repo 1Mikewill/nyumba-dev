@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import { test, expect } from '@playwright/test';
 import knex from 'knex';
+import { ALL_ADMIN_PERMISSIONS } from '../../shared/permissions.js';
 
 // "Request Property Inspection" used to show "submitted, we'll call within
 // 48 hours" and send nothing. Now the request reaches the admin dashboard's
@@ -15,7 +16,7 @@ test('a host requests an inspection, an admin books it, and the host sees it boo
   const adminReg = await request.post('/api/auth/register', {
     data: { name: 'Inspect Admin', email: `insp_admin_${stamp}@example.com`, password: 'Omari9!Falcon2', terms_accepted: true, phone: '0700555443' },
   }).then(r => r.json());
-  await db('users').where({ id: adminReg.user.id }).update({ role: 'admin' });
+  await db('users').where({ id: adminReg.user.id }).update({ role: 'admin', admin_permissions: JSON.stringify(ALL_ADMIN_PERMISSIONS) });
   const admin = await request.post('/api/auth/login', { data: { email: `insp_admin_${stamp}@example.com`, password: 'Omari9!Falcon2' } }).then(r => r.json());
   const [{ id: stayId }] = await db('listings').insert({
     slug: `insp-cabin-${stamp}`, title: `Inspect Cabin ${stamp}`, type: 'stay', county: 'Nakuru', town: 'Naivasha',

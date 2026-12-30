@@ -1,8 +1,18 @@
 import { Router } from 'express';
 import { db } from '../../db.js';
 import { reportError } from '../../errors.js';
+import { can } from '../../owner.js';
 
 const router = Router();
+
+// The permission that lets an admin open the queue each badge counts.
+const NEEDS = {
+  listings: 'listings.view', properties: 'listings.view', inspection_requests: 'listings.view', video_reports: 'listings.view',
+  avatar_reports: 'users.view',
+  licences: 'verification.view', listing_verifications: 'verification.view', provider_verifications: 'verification.view', agent_ids: 'verification.view',
+  service_disputes: 'services.view', service_items: 'services.view',
+  commissions: 'money.view', payouts: 'money.view', paybill_payments: 'money.view',
+};
 
 // GET /api/admin/pending-counts — everything waiting on an admin, for the
 // sidebar badges (src/js/admin-counts.js). Each count uses the same joins and
@@ -40,8 +50,11 @@ router.get('/pending-counts', async (req, res) => {
       paybill_payments: count(db('landlord_mpesa_receipts')
         .where('verification_state', 'unverified').orWhere('status', 'quarantined_shortcode')),
     };
-    const row = await db.select(Object.entries(queues).map(([name, query]) => query.as(name))).first();
-    res.json(Object.fromEntries(Object.keys(queues).map(name => [name, Number(row[name]) || 0])));
+    // Only the queues this admin may open: a badge never points at a section they can't see.
+    const allowed = Object.keys(queues).filter(name => can(req.user, NEEDS[name]));
+    if (!allowed.length) return res.json({});
+    const row = await db.select(allowed.map(name => queues[name].as(name))).first();
+    res.json(Object.fromEntries(allowed.map(name => [name, Number(row[name]) || 0])));
   } catch (err) {
     reportError(err, { route: 'GET /api/admin/pending-counts', userId: req.user.id });
     res.status(500).json({ error: 'Could not load the waiting counts' });

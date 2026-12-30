@@ -3,6 +3,8 @@ import axios from 'axios';
 import crypto from 'crypto';
 import { db } from '../db.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
+import { requirePermission } from '../owner.js';
+import { hideContacts } from '../mask.js';
 import { logLandlordActivity } from '../landlordActivity.js';
 import { decryptSecret, encryptSecret, redactForLog } from '../mpesaCredentials.js';
 import { addRentBalances, normalizeRentReference } from '../rentPayments.js';
@@ -483,7 +485,7 @@ router.post('/receipts/:id/allocate', landlordOnly, async (req, res) => {
   }
 });
 
-router.post('/admin/accounts/:landlordId/verify', requireRole('admin'), async (req, res) => {
+router.post('/admin/accounts/:landlordId/verify', requirePermission('owner'), async (req, res) => {
   const evidence = requireEvidence(req.body?.evidence);
   if (!evidence) return res.status(400).json({ error: 'Provide a statement/evidence note of at least 8 characters' });
   try {
@@ -509,7 +511,7 @@ router.post('/admin/accounts/:landlordId/verify', requireRole('admin'), async (r
   }
 });
 
-router.post('/admin/receipts/:id/verify', requireRole('admin'), async (req, res) => {
+router.post('/admin/receipts/:id/verify', requirePermission('money.receipts'), async (req, res) => {
   const evidence = requireEvidence(req.body?.evidence);
   if (!evidence) return res.status(400).json({ error: 'Provide landlord statement evidence of at least 8 characters' });
   // An evidence note alone never actually checked anything -- a receipt row
@@ -573,7 +575,7 @@ router.post('/admin/receipts/:id/verify', requireRole('admin'), async (req, res)
 // only verify it (with no amount check, until the fix above) or ignore it.
 // Only reachable before verification: an already-verified, already-
 // allocated receipt needs a real reversal process, which this isn't.
-router.post('/admin/receipts/:id/reject', requireRole('admin'), async (req, res) => {
+router.post('/admin/receipts/:id/reject', requirePermission('money.receipts'), async (req, res) => {
   const evidence = requireEvidence(req.body?.evidence);
   if (!evidence) return res.status(400).json({ error: 'Provide a reason of at least 8 characters' });
   try {
@@ -605,7 +607,7 @@ router.post('/admin/receipts/:id/reject', requireRole('admin'), async (req, res)
   }
 });
 
-router.get('/admin/quarantine', requireRole('admin'), async (_req, res) => {
+router.get('/admin/quarantine', requirePermission('money.view'), async (_req, res) => {
   try {
     const rows = await db('landlord_mpesa_receipts')
       .where({ status: 'quarantined_shortcode' })
@@ -618,7 +620,7 @@ router.get('/admin/quarantine', requireRole('admin'), async (_req, res) => {
   }
 });
 
-router.get('/admin/accounts', requireRole('admin'), async (_req, res) => {
+router.get('/admin/accounts', requirePermission('money.view'), async (req, res) => {
   try {
     const accounts = await db('landlord_mpesa_accounts as a')
       .join('users as u', 'u.id', 'a.landlord_id')
@@ -628,14 +630,14 @@ router.get('/admin/accounts', requireRole('admin'), async (_req, res) => {
         'u.name as landlord_name', 'u.email as landlord_email'
       )
       .orderBy('a.created_at', 'desc');
-    res.json({ accounts });
+    res.json({ accounts: hideContacts(req.user, accounts) });
   } catch (err) {
     console.error('[GET /api/landlord/mpesa/admin/accounts]', redactForLog(err));
     res.status(500).json({ error: 'Could not load landlord Paybill accounts' });
   }
 });
 
-router.get('/admin/receipts', requireRole('admin'), async (_req, res) => {
+router.get('/admin/receipts', requirePermission('money.view'), async (req, res) => {
   try {
     const rows = await db('landlord_mpesa_receipts as r')
       .leftJoin('users as u', 'u.id', 'r.landlord_id')
@@ -644,14 +646,14 @@ router.get('/admin/receipts', requireRole('admin'), async (_req, res) => {
       .select('r.*', 'u.name as landlord_name', 'u.email as landlord_email')
       .orderBy('r.created_at', 'asc')
       .limit(PAGE_SIZE);
-    res.json({ receipts: await receiptViews(rows) });
+    res.json({ receipts: hideContacts(req.user, await receiptViews(rows)) });
   } catch (err) {
     console.error('[GET /api/landlord/mpesa/admin/receipts]', redactForLog(err));
     res.status(500).json({ error: 'Could not load receipts awaiting verification' });
   }
 });
 
-router.post('/admin/quarantine/:id/assign', requireRole('admin'), async (req, res) => {
+router.post('/admin/quarantine/:id/assign', requirePermission('money.receipts'), async (req, res) => {
   const landlordId = Number(req.body?.landlord_id);
   if (!Number.isInteger(landlordId)) return res.status(400).json({ error: 'landlord_id is required' });
   try {

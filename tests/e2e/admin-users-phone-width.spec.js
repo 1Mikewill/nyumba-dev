@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import { test, expect } from '@playwright/test';
 import knex from 'knex';
+import { ALL_ADMIN_PERMISSIONS } from '../../shared/permissions.js';
 
 // On a phone, the admin Users page must not slide sideways: nothing on it may
 // be wider than the screen, and the role buttons wrap onto more lines instead
@@ -18,7 +19,7 @@ test('the admin Users page never scrolls sideways on a phone, and the role butto
     const reg = await request.post('/api/auth/register', {
       data: { name: 'Phone Admin', email, password, terms_accepted: true, phone: '0700555889', role: 'buyer' },
     }).then(r => r.json());
-    await db('users').where({ id: reg.user.id }).update({ role: 'admin' });
+    await db('users').where({ id: reg.user.id }).update({ role: 'admin', admin_permissions: JSON.stringify(ALL_ADMIN_PERMISSIONS) });
     const login = await request.post('/api/auth/login', { data: { email, password } }).then(r => r.json());
 
     await page.goto('/');

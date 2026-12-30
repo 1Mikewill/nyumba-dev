@@ -55,7 +55,7 @@ describe('only the owner may send to many people', () => {
     const other = await makeAuthedUser({ role: 'admin', name: 'Other Admin' });
     const res = await post('', message({ channels: ['app'] }), other);
     expect(res.status).toBe(403);
-    expect(res.body.error).toMatch(/Only the OMARI owner/);
+    expect(res.body.error).toMatch(/Not available/);
     const { sent, deliveries } = await rows();
     expect(sent).toHaveLength(0);
     expect(deliveries).toHaveLength(0);

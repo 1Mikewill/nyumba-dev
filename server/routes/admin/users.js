@@ -4,7 +4,9 @@ import { computeListSummary, logAdminAction } from './helpers.js';
 import { reportError } from '../../errors.js';
 import { csvRow, sendCsv } from '../../csv.js';
 import { sendMail } from '../../mailer.js';
-import { isOwner } from '../../owner.js';
+import { isOwner, isOwnerUser } from '../../owner.js';
+import { maskEmail, maskPhone } from '../../mask.js';
+import { cleanPermissions } from '../../../shared/permissions.js';
 
 const router = Router();
 
@@ -15,16 +17,7 @@ const OWNER_ONLY = 'Only the OMARI owner can give, change or suspend admin acces
 // The Users screen shows contact details hidden until an admin presses Show
 // (POST /users/:id/reveal, which is written to the audit log), so the list
 // itself never carries a full email or phone number.
-export function maskEmail(email) {
-  const [name = '', domain = ''] = String(email || '').split('@');
-  if (!domain) return '•••';
-  return `${name.slice(0, 1)}•••••@${domain}`;
-}
-export function maskPhone(phone) {
-  const digits = String(phone || '').replace(/\D/g, '');
-  if (digits.length < 6) return phone ? '•••' : null;
-  return `${digits.slice(0, 2)}•• ••• ${digits.slice(-3)}`;
-}
+export { maskEmail, maskPhone };
 
 // Someone waiting on an admin to verify them as an agent: a licence or an ID
 // document that is still pending.
@@ -118,7 +111,7 @@ router.get('/users/export.csv', async (req, res) => {
 // GET /api/admin/users/:id — what the details panel shows besides the name.
 router.get('/users/:id(\\d+)', async (req, res) => {
   try {
-    const user = await db('users').where({ id: req.params.id }).first('id', 'name', 'role', 'provider', 'verified', 'suspended', 'created_at');
+    const user = await db('users').where({ id: req.params.id }).first('id', 'name', 'role', 'provider', 'verified', 'suspended', 'created_at', 'admin_permissions');
     if (!user) return res.status(404).json({ error: 'User not found' });
     const count = async q => Number((await q.count('* as count').first()).count) || 0;
     const listings = await count(db('listings').where({ agent_id: user.id }));
@@ -136,7 +129,9 @@ router.get('/users/:id(\\d+)', async (req, res) => {
       const provider = await db('service_providers').where({ user_id: user.id }).first('verified');
       status = provider?.verified ? 'Verified' : 'Unverified';
     }
-    res.json({ id: user.id, listings, claimed_requests: claimed, status_label: status, review });
+    // What an admin may do is shown only to the owner, who is the only one who can change it.
+    const permissions = user.role === 'admin' && isOwnerUser(req.user) ? cleanPermissions(user.admin_permissions) : undefined;
+    res.json({ id: user.id, listings, claimed_requests: claimed, status_label: status, review, permissions });
   } catch (err) { reportError(err, { route: 'GET /api/admin/users/:id', userId: req.user.id }); res.status(500).json({ error: 'Could not load this user' }); }
 });
 
@@ -163,8 +158,10 @@ router.post('/users/invite-admin', async (req, res) => {
     if (!user) return res.status(404).json({ error: 'No OMARI account uses that email yet. Ask them to sign up first, then invite them.' });
     if (user.role === 'admin') return res.status(409).json({ error: `${user.name} is already an admin` });
     if (user.suspended) return res.status(409).json({ error: 'That account is suspended. Reactivate it first.' });
-    await db('users').where({ id: user.id }).update({ role: 'admin', token_version: db.raw('token_version + 1') });
-    await logAdminAction(db, req.user.id, 'user.invite_admin', 'user', user.id, { from: user.role, to: 'admin' });
+    // What they may do is chosen here, by the owner. Nothing ticked means nothing allowed.
+    const permissions = cleanPermissions(req.body.permissions);
+    await db('users').where({ id: user.id }).update({ role: 'admin', admin_permissions: JSON.stringify(permissions), token_version: db.raw('token_version + 1') });
+    await logAdminAction(db, req.user.id, 'user.invite_admin', 'user', user.id, { from: user.role, to: 'admin', permissions });
     let emailed = true;
     try {
       await sendMail({
@@ -214,10 +211,32 @@ router.patch('/users/:id/role', async (req, res) => {
     // Bump token_version so a role change takes effect immediately -- an
     // already-issued token still carries the old role in its JWT payload
     // otherwise, until it naturally expires.
-    await db('users').where({ id: req.params.id }).update({ role, token_version: db.raw('token_version + 1') });
+    // Becoming an admin starts with nothing allowed (the owner then ticks what they may do);
+    // leaving admin clears the list.
+    const permissions = role === 'admin' ? (user.role === 'admin' ? undefined : JSON.stringify([])) : null;
+    const change = { role, token_version: db.raw('token_version + 1') };
+    if (permissions !== undefined) change.admin_permissions = permissions;
+    await db('users').where({ id: req.params.id }).update(change);
     await logAdminAction(db, req.user.id, 'user.role', 'user', user.id, { from: user.role, to: role });
     res.json({ message: `Role changed to ${role}` });
   } catch (err) { reportError(err, { route: 'PATCH /api/admin/users/:id/role', userId: req.user.id }); res.status(500).json({ error: err.message }); }
+});
+
+// PATCH /api/admin/users/:id/permissions — body: { permissions: [keys] }. The
+// owner chooses what another admin may do. Takes effect on their next request.
+router.patch('/users/:id/permissions', async (req, res) => {
+  try {
+    if (!(await isOwner(req.user.id))) return res.status(403).json({ error: 'Not available', code: 'no_permission' });
+    if (!Array.isArray(req.body.permissions)) return res.status(400).json({ error: 'permissions must be a list' });
+    if (Number(req.params.id) === req.user.id) return res.status(400).json({ error: 'The owner can already do everything' });
+    const user = await db('users').where({ id: req.params.id }).first('id', 'role', 'admin_permissions');
+    if (!user) return res.status(404).json({ error: 'User not found' });
+    if (user.role !== 'admin') return res.status(409).json({ error: 'Only an admin has permissions to choose' });
+    const permissions = cleanPermissions(req.body.permissions);
+    await db('users').where({ id: user.id }).update({ admin_permissions: JSON.stringify(permissions) });
+    await logAdminAction(db, req.user.id, 'user.permissions', 'user', user.id, { from: cleanPermissions(user.admin_permissions), to: permissions });
+    res.json({ permissions });
+  } catch (err) { reportError(err, { route: 'PATCH /api/admin/users/:id/permissions', userId: req.user.id }); res.status(500).json({ error: 'Could not save what they may do' }); }
 });
 
 export default router;

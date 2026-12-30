@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import { test, expect } from '@playwright/test';
 import knex from 'knex';
+import { ALL_ADMIN_PERMISSIONS } from '../../shared/permissions.js';
 
 // An admin writes to users, reviews who gets it, and sends; the person sees it
 // under their bell and can choose news in their account. On a phone, against
@@ -19,7 +20,7 @@ test('an admin messages hosts, and a host reads it', async ({ page, browser, req
   const host = await join('Hosted Person', 'host');
   const boss = await join('Boss Person', 'buyer', ownerEmail);
   const helper = await join('Helper Admin', 'buyer', `bc_helper_${stamp}@example.com`);
-  await db('users').whereIn('id', [boss.user.id, helper.user.id]).update({ role: 'admin' });
+  await db('users').whereIn('id', [boss.user.id, helper.user.id]).update({ role: 'admin', admin_permissions: JSON.stringify(ALL_ADMIN_PERMISSIONS) });
   const login = await (await request.post('/api/auth/login', { data: { email: boss.user.email, password: 'Omari9!Falcon2' } })).json();
   const helperLogin = await (await request.post('/api/auth/login', { data: { email: helper.user.email, password: 'Omari9!Falcon2' } })).json();
   try {

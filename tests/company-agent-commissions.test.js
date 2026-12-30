@@ -60,7 +60,7 @@ describe('who is a company agent', () => {
 describe('a company agent', () => {
   it('records expected income, OMARI approves it, and they withdraw it', async () => {
     const { user, token } = await companyAgent();
-    const admin = await makeAuthedUser({ role: 'admin' });
+    const admin = await makeAuthedUser({ role: 'admin', owner: true });
 
     const res = await record(token);
     expect(res.status).toBe(201);
@@ -89,7 +89,7 @@ describe('a company agent', () => {
 describe('an independent agent', () => {
   it('records a deal for their own tracking that never reaches the admin queue', async () => {
     const { user, token } = await independentAgent();
-    const admin = await makeAuthedUser({ role: 'admin' });
+    const admin = await makeAuthedUser({ role: 'admin', owner: true });
     const res = await record(token);
     expect(res.status).toBe(201);
     expect(res.body).toMatchObject({ status: 'tracked', company_agent: false });
@@ -107,7 +107,7 @@ describe('an independent agent', () => {
 
   it('a pending deal from before this rule can be rejected but never credited', async () => {
     const { user } = await independentAgent();
-    const admin = await makeAuthedUser({ role: 'admin' });
+    const admin = await makeAuthedUser({ role: 'admin', owner: true });
     const [{ id }] = await db('commissions').insert({
       agent_id: user.id, deal_type: 'sale', property_price: 1000000, commission_rate: 0.03, commission_amount: 30000, status: 'pending',
     }).returning('id');

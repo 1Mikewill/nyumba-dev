@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import { test, expect } from '@playwright/test';
 import knex from 'knex';
+import { ALL_ADMIN_PERMISSIONS } from '../../shared/permissions.js';
 
 // Agent Pro, the per-unit landlord plan and the launch free period, as the
 // people paying for them see them. The M-Pesa prompt can't run here (no
@@ -25,7 +26,7 @@ async function register(request, role, stamp, extra = {}) {
 
 async function makeAdmin(request, db, stamp) {
   const reg = await register(request, 'buyer', `admin_${stamp}`);
-  await db('users').where({ id: reg.user.id }).update({ role: 'admin' });
+  await db('users').where({ id: reg.user.id }).update({ role: 'admin', admin_permissions: JSON.stringify(ALL_ADMIN_PERMISSIONS) });
   const login = await request.post('/api/auth/login', { data: { email: `plan_buyer_admin_${stamp}@example.com`, password: 'Omari9!Falcon2' } }).then(r => r.json());
   return { ...reg, token: login.token };
 }

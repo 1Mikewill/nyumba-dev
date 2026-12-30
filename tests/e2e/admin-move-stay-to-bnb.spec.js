@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import { test, expect } from '@playwright/test';
 import knex from 'knex';
+import { ALL_ADMIN_PERMISSIONS } from '../../shared/permissions.js';
 
 // An admin moves a live stay (filed under Lakeside by its Nakuru county) into
 // the BnBs category from the Listings table, and the Stays page's BnBs pill
@@ -18,7 +19,7 @@ test('an admin moves a Nakuru town stay into BnBs and it shows under the BnBs pi
   const adminReg = await request.post('/api/auth/register', {
     data: { name: 'BnB Move Admin', email: adminEmail, password: 'Omari9!Falcon2', terms_accepted: true, phone: phone(2) },
   }).then(r => r.json());
-  await db('users').where({ id: adminReg.user.id }).update({ role: 'admin' });
+  await db('users').where({ id: adminReg.user.id }).update({ role: 'admin', admin_permissions: JSON.stringify(ALL_ADMIN_PERMISSIONS) });
   const adminLogin = await request.post('/api/auth/login', { data: { email: adminEmail, password: 'Omari9!Falcon2' } }).then(r => r.json());
   const title = `Nakuru Town BnB ${stamp}`;
   const [{ id }] = await db('listings').insert({

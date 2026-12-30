@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import { test, expect } from '@playwright/test';
 import knex from 'knex';
+import { ALL_ADMIN_PERMISSIONS } from '../../shared/permissions.js';
 
 // The admin Overview: what's waiting comes first and opens the right screen,
 // and the area cards add up.
@@ -15,7 +16,7 @@ test('the Overview shows what is waiting, and a queue opens its screen', async (
     const reg = await request.post('/api/auth/register', {
       data: { name: 'Overview Admin', email, password, terms_accepted: true, phone: '0700555777', role: 'buyer' },
     }).then(r => r.json());
-    await db('users').where({ id: reg.user.id }).update({ role: 'admin' });
+    await db('users').where({ id: reg.user.id }).update({ role: 'admin', admin_permissions: JSON.stringify(ALL_ADMIN_PERMISSIONS) });
     await db('listings').insert({ slug: `ov-${stamp}`, title: `Waiting ${stamp}`, type: 'buy', county: 'Nairobi', town: 'Karen', price: 1000000, agent_id: reg.user.id, status: 'pending' });
     const login = await request.post('/api/auth/login', { data: { email, password } }).then(r => r.json());
 

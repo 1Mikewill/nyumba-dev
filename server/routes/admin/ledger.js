@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { db } from '../../db.js';
 import { computeListSummary } from './helpers.js';
 import { reportError } from '../../errors.js';
+import { hideContacts } from '../../mask.js';
 
 const router = Router();
 
@@ -28,7 +29,7 @@ router.get('/ledger/accounts', async (req, res) => {
       .sum({ available: 'la.available_balance', pending: 'la.pending_balance' }).first();
     summary.totalAvailable = Number(balanceTotals.available) || 0;
     summary.totalPending = Number(balanceTotals.pending) || 0;
-    res.json({ total: Number(total.count), data: rows, summary });
+    res.json({ total: Number(total.count), data: hideContacts(req.user, rows), summary });
   } catch (err) { reportError(err, { route: 'GET /api/admin/ledger/accounts', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
@@ -47,7 +48,7 @@ router.get('/ledger/transactions', async (req, res) => {
       breakdowns: [{ column: 'type', label: 'type' }, { column: 'status', label: 'status' }],
       revenue: { column: 'amount', apply: q => q.where('status', 'posted') },
     });
-    res.json({ total: Number(total.count), data: rows, summary });
+    res.json({ total: Number(total.count), data: hideContacts(req.user, rows), summary });
   } catch (err) { reportError(err, { route: 'GET /api/admin/ledger/transactions', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 

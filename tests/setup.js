@@ -2,7 +2,7 @@
 // safe for every test file to `import { db } from '../server/db.js'` and get
 // the test database, not the real one, since db.js reads DATABASE_URL at
 // import time.
-import { vi } from 'vitest';
+import { vi, afterEach } from 'vitest';
 import 'dotenv/config';
 
 if (!process.env.TEST_DATABASE_URL) {
@@ -116,3 +116,7 @@ vi.mock('../server/payoutCallback.js', async importOriginal => ({
   ...await importOriginal(),
   payoutCallbackAllowed: () => true,
 }));
+
+// The owner setting is real process state, shared by every test file under singleFork:
+// a test that makes someone the owner must never leave them the owner for the next one.
+afterEach(() => { delete process.env.OWNER_EMAIL; });

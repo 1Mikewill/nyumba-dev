@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { db } from '../../db.js';
 import { countByColumn } from './helpers.js';
 import { reportError } from '../../errors.js';
+import { can } from '../../owner.js';
 
 const router = Router();
 
@@ -83,15 +84,18 @@ router.get('/overview', async (req, res) => {
       revenuePerDayLast30(),
     ]);
 
+    // Each part is sent only to an admin who may open the section it comes from.
+    const may = key => can(req.user, key);
     res.json({
-      users: { total: Number(totalUsers.count), byRole: usersByRole, suspended: Number(suspendedCount.count) },
-      listings: { byStatus: listingsByStatus },
-      agentLicences: { byStatus: licencesByStatus },
-      bookings: { byStatus: bookingsByStatus, paidRevenue: Number(bookingsRevenue.total || 0) },
-      mpesa: { byStatus: mpesaByStatus, successAmount: Number(mpesaSuccessAmount.total || 0) },
-      serviceBookings: { byStatus: serviceBookingsByStatus },
-      serviceProviders: { total: Number(providersTotal.count), unverified: Number(providersUnverified.count) },
-      bookingsTrend, listingsByCounty, revenueTrend,
+      ...(may('users.view') && { users: { total: Number(totalUsers.count), byRole: usersByRole, suspended: Number(suspendedCount.count) } }),
+      ...(may('listings.view') && { listings: { byStatus: listingsByStatus }, listingsByCounty }),
+      ...(may('verification.view') && {
+        agentLicences: { byStatus: licencesByStatus },
+        serviceProviders: { total: Number(providersTotal.count), unverified: Number(providersUnverified.count) },
+      }),
+      ...(may('bookings.view') && { bookings: { byStatus: bookingsByStatus, paidRevenue: may('money.view') ? Number(bookingsRevenue.total || 0) : null }, bookingsTrend }),
+      ...(may('money.view') && { mpesa: { byStatus: mpesaByStatus, successAmount: Number(mpesaSuccessAmount.total || 0) }, revenueTrend }),
+      ...(may('services.view') && { serviceBookings: { byStatus: serviceBookingsByStatus } }),
     });
   } catch (err) { reportError(err, { route: 'GET /api/admin/overview', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });

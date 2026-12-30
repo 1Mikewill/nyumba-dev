@@ -56,7 +56,7 @@ async function userCreatedDaysAgo(role, days) {
 }
 
 async function setFreeUntil(ymd) {
-  const admin = await makeAuthedUser({ role: 'admin' });
+  const admin = await makeAuthedUser({ role: 'admin', owner: true });
   const res = await request(app).put('/api/admin/billing/free-period').set('Authorization', `Bearer ${admin.token}`).send({ free_until: ymd });
   expect(res.status).toBe(200);
   return admin;

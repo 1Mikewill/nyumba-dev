@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import { test, expect } from '@playwright/test';
 import knex from 'knex';
+import { ALL_ADMIN_PERMISSIONS } from '../../shared/permissions.js';
 
 test('an admin finds a work item by number, reads its notes, and unfolds finished work', async ({ page, request }) => {
   test.setTimeout(90000);
@@ -16,7 +17,7 @@ test('an admin finds a work item by number, reads its notes, and unfolds finishe
       data: { name: 'E2E Ops Admin', email, password, phone: '0700666041', terms_accepted: true },
     }).then(r => r.json());
     adminId = registered.user.id;
-    await db('users').where({ id: adminId }).update({ role: 'admin' });
+    await db('users').where({ id: adminId }).update({ role: 'admin', admin_permissions: JSON.stringify(ALL_ADMIN_PERMISSIONS) });
     const { token } = await request.post('/api/auth/login', { data: { email, password } }).then(r => r.json());
     const headers = { Authorization: `Bearer ${token}` };
 

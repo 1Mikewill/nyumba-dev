@@ -1,6 +1,7 @@
 import jwt from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
 import { db } from './db.js';
+import { ALL_ADMIN_PERMISSIONS } from '../../shared/permissions.js';
 
 let counter = 0;
 
@@ -19,8 +20,14 @@ export async function makeUser(overrides = {}) {
     password_hash,
     role: overrides.role || 'buyer',
     token_version: overrides.token_version ?? 0,
+    // An admin in a test may do everything the way admins did before permissions
+    // existed, unless the test passes adminPermissions (a list, or null for none).
+    ...((overrides.role === 'admin') && { admin_permissions: JSON.stringify(overrides.adminPermissions === undefined ? ALL_ADMIN_PERMISSIONS : overrides.adminPermissions) }),
   }).returning('id');
   const user = await db('users').where({ id }).first();
+  // owner: true makes this user the OMARI owner (OWNER_EMAIL), who alone may do the most powerful admin things.
+  // tests/setup.js clears it after every test.
+  if (overrides.owner) process.env.OWNER_EMAIL = user.email;
   // Agents must have an ID document on file before they can list
   // (server/agentIdentity.js). Most tests are about something else, so test
   // agents get one waiting for review; pass agentId: false for an agent

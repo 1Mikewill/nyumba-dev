@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import { test, expect } from '@playwright/test';
 import knex from 'knex';
+import { ALL_ADMIN_PERMISSIONS } from '../../shared/permissions.js';
 
 test.describe('Listing moderation live status', () => {
   test('updates only the listing owner dashboard after approval and rejection', async ({ page, browser, request }) => {
@@ -53,7 +54,7 @@ test.describe('Listing moderation live status', () => {
         },
       }).then(response => response.json());
       adminId = adminReg.user.id;
-      await db('users').where({ id: adminId }).update({ role: 'admin' });
+      await db('users').where({ id: adminId }).update({ role: 'admin', admin_permissions: JSON.stringify(ALL_ADMIN_PERMISSIONS) });
       const adminLogin = await request.post('/api/auth/login', {
         data: { email: adminEmail, password: adminPassword },
       }).then(response => response.json());

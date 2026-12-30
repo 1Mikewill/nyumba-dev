@@ -12,6 +12,7 @@ import { paymentProvider, kcbConfigured, kcbStkPush, parseKcbCallback, kcbCallba
 import { confirmResult, queryStk } from '../mpesaVerify.js';
 import { reviveExpiredStay } from '../stayCancellation.js';
 import { isCommitmentDeposit } from '../serviceDeposits.js';
+import { can } from '../owner.js';
 
 const router = Router();
 
@@ -272,10 +273,10 @@ const AMOUNT_SOURCES = {
 // source record -- the same ownership model /stk itself enforces at
 // initiation time (below), re-applied here for /status and /query since both
 // expose or re-trigger the same underlying payment after the fact. An admin
-// can always see/act; everyone else needs a real, direct stake in the money.
+// with the money.prompts permission (or the owner) can always see/act; everyone else needs a real, direct stake in the money.
 async function userOwnsSource(user, sourceTable, sourceId) {
   if (!user) return false;
-  if (user.role === 'admin') return true;
+  if (can(user, 'money.prompts')) return true; // the owner, or an admin trusted with payment prompts
   if (!sourceTable || !sourceId) return false; // nothing to check ownership against (e.g. an orphaned legacy row)
 
   if (sourceTable === 'bookings' || sourceTable === 'booking_balances') {
@@ -587,7 +588,7 @@ router.post('/stk', requireAuth, async (req, res) => {
     // collection request (it's the landlord requesting payment FROM the
     // tenant, not the tenant themselves -- see server/routes/landlord.js for
     // the same landlord-owns-this-tenant pattern).
-    const isAdmin = req.user.role === 'admin';
+    const isAdmin = can(req.user, 'money.prompts');
     let authorized = isAdmin;
     if (!authorized && (source_table === 'bookings' || source_table === 'booking_balances')) {
       authorized = row.user_id === req.user.id;

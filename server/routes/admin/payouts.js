@@ -5,6 +5,7 @@ import { notifyUser } from '../../notify.js';
 import { sendPayout } from '../../payoutMethods.js';
 import { computeListSummary, logAdminAction } from './helpers.js';
 import { reportError } from '../../errors.js';
+import { hideContacts } from '../../mask.js';
 import { emitAdminDecision } from './realtime.js';
 
 const router = Router();
@@ -29,7 +30,7 @@ router.get('/payouts', async (req, res) => {
       revenue: { column: 'p.amount', apply: q => q.where('p.status', 'completed') },
       dateColumn: 'p.created_at',
     });
-    res.json({ total: Number(total.count), data: rows, summary });
+    res.json({ total: Number(total.count), data: hideContacts(req.user, rows), summary });
   } catch (err) { reportError(err, { route: 'GET /api/admin/payouts', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 

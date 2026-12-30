@@ -2,6 +2,7 @@ import 'dotenv/config';
 import { expect, test } from '@playwright/test';
 import knex from 'knex';
 import fs from 'fs';
+import { ALL_ADMIN_PERMISSIONS } from '../../shared/permissions.js';
 
 // Phase 1 of the responsive-design audit (general hygiene pass, prioritized
 // on the home page and all 6 dashboards -- "what users interact with most").
@@ -143,7 +144,7 @@ test.describe('Responsive audit -- home page and all 6 dashboards', () => {
     // 'admin' isn't in the public self-registration allowlist (server/routes/auth.js)
     // -- same reasoning/pattern as tests/e2e/dashboard-route-gating.spec.js's own
     // real-admin test: register normally, then promote directly in the DB.
-    await db('users').where({ id: reg.user.id }).update({ role: 'admin' });
+    await db('users').where({ id: reg.user.id }).update({ role: 'admin', admin_permissions: JSON.stringify(ALL_ADMIN_PERMISSIONS) });
     await db.destroy();
     // reg.token was issued while this user was still 'buyer' -- its own JWT
     // payload carries that role, and admin API routes (unlike /api/auth/me,

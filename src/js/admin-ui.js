@@ -12,6 +12,7 @@
 // HTML string built from the data it's given.
 
 import { escapeHtml } from './rendering.js';
+import { SECTION_KEYS, listAllows } from '../../shared/permissions.js';
 
 export function adAuthHeaders() {
   const token = localStorage.getItem('omari_token');
@@ -24,9 +25,51 @@ export function adAuthHeaders() {
 // not be shown as "no results" -- that reads as "this queue is genuinely
 // empty" when the real problem is the request never even ran.
 export function adminIsAuthError(status) { return status === 401 || status === 403; }
+
+// What this admin may do (GET /api/admin/access). The server checks every
+// request; this only decides what is drawn, so a restricted admin simply never
+// sees a section they can't use, and nothing says they are restricted.
+export const adminAccess = { loaded: false, owner: false, permissions: [] };
+export function adminCan(key) {
+  if (!adminAccess.loaded) return true; // not known yet: draw everything, the server decides
+  if (key === 'owner') return adminAccess.owner;
+  if (adminAccess.owner) return true;
+  return listAllows(adminAccess.permissions, key);
+}
+export function adminCanOpen(section) {
+  const key = SECTION_KEYS[section];
+  return key === undefined || key === null ? true : adminCan(key);
+}
+export async function loadAdminAccess() {
+  try {
+    const res = await fetch('/api/admin/access', { headers: adAuthHeaders() });
+    if (!res.ok) return adminAccess;
+    const data = await res.json();
+    adminAccess.loaded = true;
+    adminAccess.owner = !!data.is_owner;
+    adminAccess.permissions = Array.isArray(data.permissions) ? data.permissions : [];
+    applyAdminAccess();
+  } catch { /* the server still decides every request */ }
+  return adminAccess;
+}
+// Hides menu entries the admin can't open, and a menu group left empty.
+export function applyAdminAccess() {
+  const portal = document.getElementById('admin-portal');
+  if (!portal) return;
+  portal.querySelectorAll('.ldp-nav-item').forEach(item => {
+    const m = /adminSetSection\('([\w-]+)'/.exec(item.getAttribute('onclick') || '');
+    if (m) item.hidden = !adminCanOpen(m[1]);
+  });
+  portal.querySelectorAll('.ldp-nav-group').forEach(group => {
+    group.hidden = ![...group.querySelectorAll('.ldp-nav-item')].some(i => !i.hidden);
+  });
+}
+
 export function adminShowAuthRequired(elId) {
   const el = document.getElementById(elId);
-  if (el) el.innerHTML = '<div style="text-align:center;padding:40px;color:var(--stone);">Sign in with an admin account to view this page.</div>';
+  // A signed-in admin who is refused is told nothing about why; only someone not signed in is asked to sign in.
+  const words = adminAccess.loaded ? 'Nothing to show here.' : 'Sign in with an admin account to view this page.';
+  if (el) el.innerHTML = `<div style="text-align:center;padding:40px;color:var(--stone);">${words}</div>`;
 }
 
 // ── Overview ─────────────────────────────────────────────────────────────

@@ -9,7 +9,8 @@
 
 import { escapeHtml, safeAssetUrl } from './rendering.js';
 import { showLoadError } from './ui-primitives.js';
-import { adAuthHeaders, adminIsAuthError, adminShowAuthRequired } from './admin-ui.js';
+import { adAuthHeaders, adminIsAuthError, adminShowAuthRequired, adminCan } from './admin-ui.js';
+import { PERMISSION_GROUPS, PERMISSION_PRESETS } from '../../shared/permissions.js';
 import { downloadCsv } from './download.js';
 
 export const USER_ROLES = ['buyer', 'agent', 'landlord', 'provider', 'host', 'admin'];
@@ -136,11 +137,11 @@ function contactHtml(u) {
     return `<div class="adu-contact">${escapeHtml(REVEALED.email)}${REVEALED.phone ? '<br>' + escapeHtml(REVEALED.phone) : ''}</div>`;
   }
   return `<div class="adu-contact">${escapeHtml(u.email_masked)}${u.phone_masked ? '<br>' + escapeHtml(u.phone_masked) : ''}</div>`
-    + `<button type="button" class="adu-show" onclick="adminUserReveal(${u.id})">Show</button>`;
+    + (adminCan('users.contact') ? `<button type="button" class="adu-show" onclick="adminUserReveal(${u.id})">Show</button>` : '');
 }
 
 // Suspending or reactivating an admin is the owner's call alone.
-function canFreeze(u) { return u.role !== 'admin' || !!OVERALL?.isOwner; }
+function canFreeze(u) { return adminCan('users.manage') && (u.role !== 'admin' || !!OVERALL?.isOwner); }
 
 function menuHtml(u) {
   const subActive = u.subscription_status === 'active';
@@ -192,6 +193,8 @@ export function renderAdminUsers() {
   // Only the owner sees the control that makes someone an admin.
   const inviteBtn = document.getElementById('adu-invite-btn');
   if (inviteBtn) inviteBtn.hidden = !OVERALL?.isOwner;
+  const exportBtn = document.getElementById('adu-export-btn');
+  if (exportBtn) exportBtn.hidden = !adminCan('users.contact');
   if (!OVERALL?.isOwner) { const f = document.getElementById('adu-invite'); if (f) f.hidden = true; }
   const summaryEl = document.getElementById('adu-summary');
   if (summaryEl) summaryEl.innerHTML = summaryHtml();
@@ -202,6 +205,40 @@ export function renderAdminUsers() {
     ? tableHtml() + shortListHtml()
     : '<div style="text-align:center;padding:40px;color:var(--stone);">No users match this search/filter.</div>';
   renderPanel();
+}
+
+// ── What an admin may do (owner only) ───────────────────────────────────────
+// The tick boxes, grouped by area, with three shortcuts that only tick boxes.
+function permissionBoxes(scope, selected = []) {
+  const on = new Set(selected);
+  const presets = PERMISSION_PRESETS.map(p => `<button type="button" class="adu-chip" onclick="adminPermissionPreset('${scope}', '${p.id}')">${escapeHtml(p.label)}</button>`).join('');
+  const groups = PERMISSION_GROUPS.map(g => `<fieldset class="adu-perm-group"><legend>${escapeHtml(g.label)}</legend>`
+    + g.keys.map(k => `<label class="adu-perm"><input type="checkbox" name="${scope}" value="${k.key}"${on.has(k.key) ? ' checked' : ''}><span>${escapeHtml(k.label)}</span></label>`).join('')
+    + '</fieldset>').join('');
+  return `<div class="adu-perms" id="${scope}-box"><div class="adu-perm-presets"><span class="adu-fine">Quick start:</span>${presets}<button type="button" class="adu-chip" onclick="adminPermissionPreset('${scope}', 'none')">Clear</button></div>${groups}</div>`;
+}
+const ticked = scope => [...document.querySelectorAll(`input[name="${scope}"]:checked`)].map(i => i.value);
+
+// Shown only to the owner, for another admin.
+function permissionsPanel(u, d) {
+  if (u.role !== 'admin' || !OVERALL?.isOwner || !d?.permissions || u.id === window.currentUser?.id) return '';
+  return '<div class="adu-field"><label>What this admin may do</label>'
+    + permissionBoxes('adu-perm', d.permissions)
+    + `<button type="button" class="adu-primary" onclick="adminSavePermissions(${u.id})">Save</button></div>`;
+}
+
+export function adminPermissionPreset(scope, id) {
+  const keys = id === 'none' ? [] : PERMISSION_PRESETS.find(p => p.id === id)?.keys || [];
+  document.querySelectorAll(`input[name="${scope}"]`).forEach(box => { box.checked = keys.includes(box.value); });
+}
+
+export async function adminSavePermissions(id) {
+  try {
+    const res = await fetch(`/api/admin/users/${id}/permissions`, { method: 'PATCH', headers: adAuthHeaders(), body: JSON.stringify({ permissions: ticked('adu-perm') }) });
+    const data = await res.json().catch(() => ({}));
+    if (res.ok && DETAIL?.id === id) DETAIL.permissions = data.permissions;
+    toast(res.ok ? 'Saved. It takes effect on their next click.' : (data.error || 'Could not save'));
+  } catch { toast('Could not save. Check your connection.'); }
 }
 
 // ── Details panel (B5) ──────────────────────────────────────────────────────
@@ -218,7 +255,7 @@ function renderPanel() {
       + `<div class="adu-row2"><span>Phone</span><span>${escapeHtml(REVEALED.phone || 'Not given')}</span></div>`
       + '<div class="adu-fine">Viewing contact details is logged in the audit log</div>'
     : `<div class="adu-hidden"><div class="adu-contact">${escapeHtml(u.email_masked)}${u.phone_masked ? '<br>' + escapeHtml(u.phone_masked) : ''}</div>`
-      + `<button type="button" class="adu-show" onclick="adminUserReveal(${u.id})">Show</button></div>`;
+      + (adminCan('users.contact') ? `<button type="button" class="adu-show" onclick="adminUserReveal(${u.id})">Show</button>` : '') + '</div>';
   const statusLabel = d ? d.status_label : '…';
   const statusName = u.role === 'agent' ? 'Agent status' : u.role === 'provider' ? 'Provider status' : 'Account status';
   // Only the owner can give or take away admin, so for everyone else the menu
@@ -226,7 +263,7 @@ function renderPanel() {
   const isOwner = !!OVERALL?.isOwner;
   const roleOptions = USER_ROLES.filter(r => isOwner || r !== 'admin' || u.role === 'admin')
     .map(r => `<option value="${r}"${r === u.role ? ' selected' : ''}>${r}</option>`).join('');
-  const roleLocked = !isOwner && u.role === 'admin';
+  const roleLocked = !adminCan('users.manage') || (!isOwner && u.role === 'admin');
   const verify = u.role === 'agent'
     ? `<button type="button" class="adu-primary" ${d?.review ? `onclick="adminUserReview(${u.id})"` : 'disabled'} title="${d?.review ? '' : 'This agent has nothing waiting to be reviewed'}">Verify agent</button>`
     : '';
@@ -241,7 +278,8 @@ function renderPanel() {
     + `<div><b data-users="listings">${d ? number(d.listings) : '…'}</b><span>Listings</span></div>`
     + `<div><b>${d ? number(d.claimed_requests) : '…'}</b><span>Claimed requests</span></div>`
     + `<div><b class="adu-status">${escapeHtml(statusLabel)}</b><span>${statusName}</span></div></div>`
-    + `<div class="adu-field"><label for="adu-role-select">Role</label><select id="adu-role-select" class="adu-select"${roleLocked ? ' disabled title="Only the owner can change an admin"' : ''} onchange="adminChangeUserRole(${u.id}, this.value)">${roleOptions}</select></div>`
+    + `<div class="adu-field"><label for="adu-role-select">Role</label><select id="adu-role-select" class="adu-select"${roleLocked ? ' disabled' : ''} onchange="adminChangeUserRole(${u.id}, this.value)">${roleOptions}</select></div>`
+    + permissionsPanel(u, d)
     + `<div class="adu-p-actions">${verify}${premium}${canFreeze(u) ? `<button type="button" class="${u.suspended ? 'adu-secondary' : 'adu-danger'}" onclick="adminToggleUserSuspend(${u.id}, ${!u.suspended})">${u.suspended ? 'Reactivate' : 'Suspend'}</button>` : ''}</div>`;
 }
 
@@ -295,6 +333,8 @@ export function adminToggleInvite() {
   const form = document.getElementById('adu-invite');
   if (!form) return;
   form.hidden = !form.hidden;
+  const perms = document.getElementById('adu-invite-perms');
+  if (perms && !perms.innerHTML) perms.innerHTML = permissionBoxes('adu-invite-perm', []);
   if (!form.hidden) form.querySelector('input')?.focus();
 }
 
@@ -303,9 +343,10 @@ export async function adminInviteAdmin(event) {
   const input = document.getElementById('adu-invite-email');
   const email = input?.value.trim();
   if (!email) return false;
-  if (!window.confirm(`Give ${email} full admin access to OMARI?`)) return false;
+  const permissions = ticked('adu-invite-perm');
+  if (!window.confirm(permissions.length ? `Make ${email} an admin who may do the things you ticked?` : `Make ${email} an admin who can do nothing yet? You can tick what they may do afterwards.`)) return false;
   try {
-    const res = await fetch('/api/admin/users/invite-admin', { method: 'POST', headers: adAuthHeaders(), body: JSON.stringify({ email }) });
+    const res = await fetch('/api/admin/users/invite-admin', { method: 'POST', headers: adAuthHeaders(), body: JSON.stringify({ email, permissions }) });
     const data = await res.json();
     toast(res.ok ? data.message : (data.error || 'Could not give admin access'));
     if (res.ok) { input.value = ''; document.getElementById('adu-invite').hidden = true; await loadAdminUsers(); }

@@ -1,4 +1,5 @@
 import { parseAcres } from '../shared/plot-size.js';
+import { ALL_ADMIN_PERMISSIONS } from '../shared/permissions.js';
 import knex from 'knex';
 import { normalizeSkills } from '../shared/service-skills.js';
 import crypto from 'crypto';
@@ -52,6 +53,16 @@ export async function initDB() {
   // active session immediately, the same way a token_version bump does).
   if (await has('users') && !await db.schema.hasColumn('users', 'suspended')) {
     await db.schema.alterTable('users', t => { t.boolean('suspended').notNullable().defaultTo(false); });
+  }
+
+  // What each admin may do (shared/permissions.js). No list, or an empty one,
+  // means no access: the owner is the only one who can do everything. The one
+  // time this column is added, every admin that already exists is given the
+  // full list, so nothing they could do yesterday stops working today. Admins
+  // made after that always get an explicit list from whoever invites them.
+  if (await has('users') && !await db.schema.hasColumn('users', 'admin_permissions')) {
+    await db.schema.alterTable('users', t => { t.jsonb('admin_permissions'); });
+    await db('users').where({ role: 'admin' }).update({ admin_permissions: JSON.stringify(ALL_ADMIN_PERMISSIONS) });
   }
 
   // Profile photos (verified agents and providers only). avatar_blocked is set after

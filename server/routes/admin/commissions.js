@@ -4,6 +4,7 @@ import { postLedgerTransaction } from '../../ledger.js';
 import { notifyUser } from '../../notify.js';
 import { computeListSummary, logAdminAction } from './helpers.js';
 import { reportError } from '../../errors.js';
+import { hideContacts } from '../../mask.js';
 import { emitAdminDecision } from './realtime.js';
 import { isCompanyAgent } from '../../companyAgents.js';
 
@@ -36,7 +37,7 @@ router.get('/commissions', async (req, res) => {
       revenue: { column: 'commission_amount', apply: q => q.where('status', 'verified') },
       dateColumn: 'created_at',
     });
-    res.json({ total: Number(total.count), data: rows, summary });
+    res.json({ total: Number(total.count), data: hideContacts(req.user, rows), summary });
   } catch (err) { reportError(err, { route: 'GET /api/admin/commissions', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 

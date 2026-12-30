@@ -2,6 +2,8 @@ import { Router } from 'express';
 import { db } from '../../db.js';
 import { computeListSummary, logAdminAction } from './helpers.js';
 import { reportError } from '../../errors.js';
+import { hideContacts } from '../../mask.js';
+import { can } from '../../owner.js';
 import { cancelBooking, notifyCancellation } from '../../stayCancellation.js';
 import { refundOwed, postRefund } from '../../refunds.js';
 import { getOrCreateAccount } from '../../ledger.js';
@@ -36,7 +38,7 @@ router.get('/bookings', async (req, res) => {
       revenue: { column: 'b.total_amount', apply: q => q.where('b.payment_status', 'paid') },
       dateColumn: 'b.created_at',
     });
-    res.json({ total: Number(total.count), data: rows, summary });
+    res.json({ total: Number(total.count), data: hideContacts(req.user, rows), summary });
   } catch (err) { reportError(err, { route: 'GET /api/admin/bookings', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });
 
@@ -52,6 +54,10 @@ router.patch('/bookings/:id/cancel', async (req, res) => {
     await db.transaction(async trx => {
       const row = await trx('bookings').where({ id: req.params.id }).forUpdate().first();
       if (!row || row.type !== 'stay') throw Object.assign(new Error('Stay booking not found'), { status: 404 });
+      // Cancelling a booking someone has paid for creates a refund owed, so it also needs the refunds permission.
+      if (row.payment_status && row.payment_status !== 'unpaid' && !can(req.user, 'money.refunds')) {
+        throw Object.assign(new Error('Not available'), { status: 403, code: 'no_permission' });
+      }
       result = await cancelBooking(trx, row, { by: 'admin', actorId: req.user.id, reason });
       if (result.already) return;
       await logAdminAction(trx, req.user.id, 'booking.cancel', 'booking', row.id, { reason, refund: result.refund });
@@ -59,7 +65,7 @@ router.patch('/bookings/:id/cancel', async (req, res) => {
     });
     await send?.();
     res.json({ message: 'Booking cancelled', refund_amount: result.refund });
-  } catch (err) { if (!err.status) reportError(err, { route: 'PATCH /api/admin/bookings/:id/cancel', userId: req.user.id }); res.status(err.status || 500).json({ error: err.message }); }
+  } catch (err) { if (!err.status) reportError(err, { route: 'PATCH /api/admin/bookings/:id/cancel', userId: req.user.id }); res.status(err.status || 500).json({ error: err.message, code: err.code }); }
 });
 
 // POST /api/admin/bookings/:id/refund-sent {mpesa_ref} — records a refund an

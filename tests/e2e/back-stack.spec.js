@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import { test, expect } from '@playwright/test';
 import knex from 'knex';
+import { ALL_ADMIN_PERMISSIONS } from '../../shared/permissions.js';
 
 // Back always returns to the screen shown immediately before: pages, dashboard
 // sections, tabs, pop-ups, menus (src/js/back-stack.js). Every step here is a
@@ -167,7 +168,7 @@ for (const [role, portal] of [['agent', 'agent-portal'], ['provider', 'provider-
     const reg = await request.post('/api/auth/register', { data: { name: `Back ${role}`, email, password: 'Omari9!Falcon2', terms_accepted: true, phone: '07' + String(stamp + role.length * 7).slice(-8), role: role === 'admin' ? 'buyer' : role } }).then(r => r.json());
     let token = reg.token;
     if (role === 'admin') {
-      await db('users').where({ id: reg.user.id }).update({ role: 'admin' });
+      await db('users').where({ id: reg.user.id }).update({ role: 'admin', admin_permissions: JSON.stringify(ALL_ADMIN_PERMISSIONS) });
       token = (await request.post('/api/auth/login', { data: { email, password: 'Omari9!Falcon2' } }).then(r => r.json())).token;
     }
     await page.goto('/');

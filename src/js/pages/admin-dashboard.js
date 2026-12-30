@@ -23,7 +23,7 @@ import { loadAdminServiceItems, adminSetServiceItemStatus, adminRejectServiceIte
 import { startAdminCounts } from '../admin-counts.js';
 import { avatarHtml } from '../rendering.js';
 import { portalBellHtml } from '../portal-inbox.js';
-import { adminChartTooltipShow, adminChartTooltipTouch, adminChartTooltipHide, adminTrendCrosshair, adAuthHeaders } from '../admin-ui.js';
+import { adminChartTooltipShow, adminChartTooltipTouch, adminChartTooltipHide, adminTrendCrosshair, adAuthHeaders, loadAdminAccess, adminCanOpen } from '../admin-ui.js';
 
 import { loadAdminListings, adminListingsPage, adminSetListingFeatured, adminSetListingStatus, adminSetTab, adminSetStayCategory } from '../admin-listings.js';
 import { loadAdminProperties, adminPropertiesPage, adminSetPropertyStatus, adminSetPropertyTab } from '../admin-properties.js';
@@ -43,12 +43,13 @@ import { loadAdminPaybill, adminVerifyPaybillAccount, adminVerifyPaybillReceipt,
 import { loadAdminAudit, adminAuditFilterAction, adminAuditPage } from '../admin-audit.js';
 import { loadAdminBroadcasts } from '../admin-broadcasts.js';
 import { loadAdminBilling, adminSaveFreeUntil } from '../admin-billing.js';
-import { loadAdminUsers, adminUsersEntered, adminUsersSearch, adminUsersFilterRole, adminUsersFilterSuspended, adminUsersPage, adminToggleUserSuspend, adminToggleLandlordSubscription, adminChangeUserRole, adminUserOpen, adminUserClose, adminUserMenu, adminUserReveal, adminUserReview, adminToggleInvite, adminInviteAdmin, adminExportUsers } from '../admin-users.js';
+import { loadAdminUsers, adminUsersEntered, adminUsersSearch, adminUsersFilterRole, adminUsersFilterSuspended, adminUsersPage, adminToggleUserSuspend, adminToggleLandlordSubscription, adminChangeUserRole, adminUserOpen, adminUserClose, adminUserMenu, adminUserReveal, adminUserReview, adminToggleInvite, adminInviteAdmin, adminExportUsers, adminPermissionPreset, adminSavePermissions } from '../admin-users.js';
 
 
 // Keeps the sidebar numbers (and the Overview cards, while they're showing)
 // current while the dashboard is open. Called on every visit (router.js).
 export function startAdminLiveCounts() {
+  loadAdminAccess();
   startAdminCounts(() => {
     if (document.getElementById('ad-section-overview')?.classList.contains('active')) loadAdminOverview({ quiet: true });
   });
@@ -68,6 +69,8 @@ function adminOpenSection(section) {
 window.adminOpenSection = adminOpenSection;
 
 function adminSetSection(section, el) {
+  // A section this admin may not use is never shown: quietly stay on the Overview.
+  if (!adminCanOpen(section)) { section = 'overview'; el = document.querySelector('#admin-portal .ldp-nav-item[onclick*="\'overview\'"]'); }
   var portal = document.getElementById('admin-portal');
   if (portal) {
     portal.querySelectorAll('.ldp-nav-item').forEach(function(n) { n.classList.remove('ldp-active'); });
@@ -232,6 +235,8 @@ window.adminUserReveal = adminUserReveal;
 window.adminUserReview = adminUserReview;
 window.adminToggleInvite = adminToggleInvite;
 window.adminInviteAdmin = adminInviteAdmin;
+window.adminPermissionPreset = adminPermissionPreset;
+window.adminSavePermissions = adminSavePermissions;
 window.adminExportUsers = adminExportUsers;
 window.adminCommissionsPage = adminCommissionsPage;
 window.adminSetCommissionStatus = adminSetCommissionStatus;
@@ -691,13 +696,14 @@ export function renderAdminDashboardPage() {
         <div class="adu-header">
           <div class="st adu-title" style="margin-bottom:0;">Users</div>
           <div class="adu-header-actions">
-            <button type="button" class="adu-btn" onclick="adminExportUsers()">Export CSV</button>
+            <button type="button" id="adu-export-btn" class="adu-btn" onclick="adminExportUsers()">Export CSV</button>
             <button type="button" id="adu-invite-btn" class="adu-btn adu-btn--dark" hidden onclick="adminToggleInvite()">Invite admin</button>
           </div>
         </div>
         <form id="adu-invite" class="adu-invite" hidden onsubmit="return adminInviteAdmin(event)">
           <label for="adu-invite-email">Email of the person to make an admin (they must already have an OMARI account)</label>
           <div><input id="adu-invite-email" class="fi" type="email" autocomplete="off" placeholder="name@example.com" required><button type="submit" class="adu-btn adu-btn--dark">Make admin</button></div>
+          <div id="adu-invite-perms"></div>
         </form>
         <div id="adu-summary"></div>
         <div class="adu-layout" id="adu-layout">
@@ -760,6 +766,7 @@ export function renderAdminDashboardPage() {
             <option value="user.contact_view">User contact details viewed</option>
             <option value="user.export">Users exported to CSV</option>
             <option value="user.invite_admin">Admin access given</option>
+            <option value="user.permissions">Admin permissions changed</option>
             <option value="broadcast.send">Message sent to users</option>
             <option value="broadcast.stop">Message to users stopped</option>
           </select>

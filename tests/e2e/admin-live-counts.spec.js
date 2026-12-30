@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import { test, expect } from '@playwright/test';
 import knex from 'knex';
+import { ALL_ADMIN_PERMISSIONS } from '../../shared/permissions.js';
 
 test('admin badges show waiting work on opening and pick up new work within a minute', async ({ page, request }) => {
   test.setTimeout(90000);
@@ -20,7 +21,7 @@ test('admin badges show waiting work on opening and pick up new work within a mi
   try {
     const adminEmail = `counts_admin_${stamp}@example.com`;
     const adminId = await register('E2E Counts Admin', adminEmail, '0700666031');
-    await db('users').where({ id: adminId }).update({ role: 'admin' });
+    await db('users').where({ id: adminId }).update({ role: 'admin', admin_permissions: JSON.stringify(ALL_ADMIN_PERMISSIONS) });
     const reportedOne = await register('E2E Counts Reported One', `counts_one_${stamp}@example.com`, '0700666032');
     const reportedTwo = await register('E2E Counts Reported Two', `counts_two_${stamp}@example.com`, '0700666033');
     await db('avatar_reports').insert({ owner_user_id: reportedOne, reporter_id: adminId });

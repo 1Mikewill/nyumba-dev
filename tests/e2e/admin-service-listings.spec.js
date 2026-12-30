@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import { test, expect } from '@playwright/test';
 import knex from 'knex';
+import { ALL_ADMIN_PERMISSIONS } from '../../shared/permissions.js';
 
 // A provider's new service waits in Pending Review. It used to have no admin
 // screen at all; now an admin finds it under Service Listings and rejects it
@@ -18,7 +19,7 @@ test('an admin rejects a provider’s service from Service Listings and the prov
   const adminReg = await request.post('/api/auth/register', {
     data: { name: 'Svc Queue Admin', email: adminEmail, password: 'Omari9!Falcon2', terms_accepted: true, phone: phone(2) },
   }).then(r => r.json());
-  await db('users').where({ id: adminReg.user.id }).update({ role: 'admin' });
+  await db('users').where({ id: adminReg.user.id }).update({ role: 'admin', admin_permissions: JSON.stringify(ALL_ADMIN_PERMISSIONS) });
   const adminLogin = await request.post('/api/auth/login', { data: { email: adminEmail, password: 'Omari9!Falcon2' } }).then(r => r.json());
   let provider = await db('service_providers').where({ user_id: providerReg.user.id }).first();
   if (!provider) {

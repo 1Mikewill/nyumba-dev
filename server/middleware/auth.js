@@ -18,6 +18,8 @@ export function verifySessionToken(token) {
 // extra query per authenticated request -- the standard, unavoidable price
 // of revocable JWTs -- so it's worth it only because there was previously no
 // way to kill a leaked token short of waiting out its full 7-day expiry.
+function safeParse(text) { try { return JSON.parse(text); } catch { return []; } }
+
 export async function requireAuth(req, res, next) {
   const header = req.headers.authorization;
   if (!header || !header.startsWith('Bearer ')) {
@@ -25,14 +27,18 @@ export async function requireAuth(req, res, next) {
   }
   try {
     const payload = verifySessionToken(header.slice(7));
-    const user = await db('users').where({ id: payload.id }).select('token_version', 'suspended').first();
+    // The same read also brings what an admin may do (shared/permissions.js),
+    // so a change to someone's permissions works on their very next request.
+    // The role and email come from the database, not the token, which can be days old.
+    const user = await db('users').where({ id: payload.id }).select('token_version', 'suspended', 'role', 'email', 'admin_permissions').first();
     if (!user || (payload.token_version || 0) !== (user.token_version || 0)) {
       return res.status(401).json({ error: 'Invalid or expired token' });
     }
     if (user.suspended) {
       return res.status(403).json({ error: 'This account has been suspended. Contact support for assistance.' });
     }
-    req.user = payload;
+    const list = typeof user.admin_permissions === 'string' ? safeParse(user.admin_permissions) : user.admin_permissions;
+    req.user = { ...payload, access: { role: user.role, email: user.email, permissions: Array.isArray(list) ? list : [] } };
     next();
   } catch {
     res.status(401).json({ error: 'Invalid or expired token' });

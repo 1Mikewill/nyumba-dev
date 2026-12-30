@@ -41,7 +41,7 @@ const NOTICES = { equity: equityNotice, kcb: kcbNotice };
 
 async function setup(provider) {
   const landlord = await makeAuthedUser({ role: 'landlord' });
-  const admin = await makeAuthedUser({ role: 'admin' });
+  const admin = await makeAuthedUser({ role: 'admin', owner: true });
   const auth = { Authorization: `Bearer ${landlord.token}` };
   const adminAuth = { Authorization: `Bearer ${admin.token}` };
   const [{ id: listingId }] = await db('listings').insert({

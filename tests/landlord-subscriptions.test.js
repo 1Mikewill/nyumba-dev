@@ -75,7 +75,7 @@ describe('admin subscription activation', () => {
 
   it('activates a landlord\'s subscription, writes an audit log entry, and the landlord sees it via self-serve GET', async () => {
     const { user: landlord } = await makeAuthedUser({ role: 'landlord' });
-    const admin = await makeAuthedUser({ role: 'admin' });
+    const admin = await makeAuthedUser({ role: 'admin', owner: true });
 
     const res = await request(app).patch(`/api/admin/landlords/${landlord.id}/subscription`)
       .set('Authorization', `Bearer ${admin.token}`).send({ active: true });
@@ -95,7 +95,7 @@ describe('admin subscription activation', () => {
 
   it('deactivates a landlord\'s subscription', async () => {
     const { user: landlord } = await makeAuthedUser({ role: 'landlord' });
-    const admin = await makeAuthedUser({ role: 'admin' });
+    const admin = await makeAuthedUser({ role: 'admin', owner: true });
     await db('landlord_subscriptions').insert({ landlord_id: landlord.id, amount: 500, status: 'active' });
 
     const res = await request(app).patch(`/api/admin/landlords/${landlord.id}/subscription`)
@@ -107,7 +107,7 @@ describe('admin subscription activation', () => {
 
   it('rejects activation for a user who is not a landlord', async () => {
     const { user: buyer } = await makeAuthedUser({ role: 'buyer' });
-    const admin = await makeAuthedUser({ role: 'admin' });
+    const admin = await makeAuthedUser({ role: 'admin', owner: true });
     const res = await request(app).patch(`/api/admin/landlords/${buyer.id}/subscription`)
       .set('Authorization', `Bearer ${admin.token}`).send({ active: true });
     expect(res.status).toBe(404);

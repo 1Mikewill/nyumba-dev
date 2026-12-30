@@ -38,7 +38,7 @@ describe('PATCH /api/admin/listings/:id/featured', () => {
   });
 
   it('marks a listing featured and it now appears in ?featured=true', async () => {
-    const admin = await makeAuthedUser({ role: 'admin' });
+    const admin = await makeAuthedUser({ role: 'admin', owner: true });
     const listingId = await makeListing();
 
     const patch = await request(app).patch(`/api/admin/listings/${listingId}/featured`)
@@ -55,7 +55,7 @@ describe('PATCH /api/admin/listings/:id/featured', () => {
   });
 
   it('unmarks a featured listing', async () => {
-    const admin = await makeAuthedUser({ role: 'admin' });
+    const admin = await makeAuthedUser({ role: 'admin', owner: true });
     const listingId = await makeListing({ featured: true });
 
     const res = await request(app).patch(`/api/admin/listings/${listingId}/featured`)
@@ -67,7 +67,7 @@ describe('PATCH /api/admin/listings/:id/featured', () => {
   });
 
   it('rejects a non-boolean featured value', async () => {
-    const admin = await makeAuthedUser({ role: 'admin' });
+    const admin = await makeAuthedUser({ role: 'admin', owner: true });
     const listingId = await makeListing();
     const res = await request(app).patch(`/api/admin/listings/${listingId}/featured`)
       .set('Authorization', `Bearer ${admin.token}`).send({ featured: 'yes' });
@@ -75,14 +75,14 @@ describe('PATCH /api/admin/listings/:id/featured', () => {
   });
 
   it('404s for a non-existent listing', async () => {
-    const admin = await makeAuthedUser({ role: 'admin' });
+    const admin = await makeAuthedUser({ role: 'admin', owner: true });
     const res = await request(app).patch('/api/admin/listings/999999/featured')
       .set('Authorization', `Bearer ${admin.token}`).send({ featured: true });
     expect(res.status).toBe(404);
   });
 
   it('records the change in the audit log', async () => {
-    const admin = await makeAuthedUser({ role: 'admin' });
+    const admin = await makeAuthedUser({ role: 'admin', owner: true });
     const listingId = await makeListing();
     await request(app).patch(`/api/admin/listings/${listingId}/featured`)
       .set('Authorization', `Bearer ${admin.token}`).send({ featured: true });
@@ -97,7 +97,7 @@ describe('PATCH /api/admin/listings/:id/featured', () => {
 
 describe('any property can be featured', () => {
   it('features a rental, a stay, land and a landlord-owned listing, and the featured list returns them all', async () => {
-    const admin = await makeAuthedUser({ role: 'admin' });
+    const admin = await makeAuthedUser({ role: 'admin', owner: true });
     const landlord = await makeAuthedUser({ role: 'landlord' });
     const ids = [
       await makeListing({ type: 'rent', title: 'Featured rental' }),
@@ -118,7 +118,7 @@ describe('any property can be featured', () => {
   });
 
   it('shows the admin whether an agent owner has a verified EARB licence, and nothing for a landlord', async () => {
-    const admin = await makeAuthedUser({ role: 'admin' });
+    const admin = await makeAuthedUser({ role: 'admin', owner: true });
     const verifiedAgent = await makeAuthedUser({ role: 'agent' });
     const landlord = await makeAuthedUser({ role: 'landlord' });
     const [{ id: agentRowId }] = await db('agents').insert({ user_id: verifiedAgent.user.id, verified: true }).returning('id');
@@ -139,7 +139,7 @@ describe('any property can be featured', () => {
 
 describe('listings: an admin features any agent’s listing, licence or not', () => {
   it('features an unlicensed agent’s listing straight away and it shows in the featured list', async () => {
-    const admin = await makeAuthedUser({ role: 'admin' });
+    const admin = await makeAuthedUser({ role: 'admin', owner: true });
     const agent = await makeAgent({ earb: false });
     const id = await makeListing({ agent_id: agent.user.id });
     const res = await request(app).patch(`/api/admin/listings/${id}/featured`)
@@ -173,7 +173,7 @@ describe('featured agents: a verified EARB licence, or an admin’s approval', (
   });
 
   it('an admin’s approval makes an agent featured, and withdrawing it takes that away', async () => {
-    const admin = await makeAuthedUser({ role: 'admin' });
+    const admin = await makeAuthedUser({ role: 'admin', owner: true });
     const agent = await makeAgent({ earb: false });
     await db('agents').insert({ user_id: agent.user.id, verified: true });
     expect(await featuredAgentIds()).not.toContain(agent.user.id);
@@ -202,7 +202,7 @@ describe('featured agents: a verified EARB licence, or an admin’s approval', (
   });
 
   it('landlords and hosts are unaffected: their listings feature as before and they can’t be made featured agents', async () => {
-    const admin = await makeAuthedUser({ role: 'admin' });
+    const admin = await makeAuthedUser({ role: 'admin', owner: true });
     const landlord = await makeAuthedUser({ role: 'landlord' });
     const host = await makeAuthedUser({ role: 'host' });
     const a = await makeListing({ agent_id: landlord.user.id, type: 'rent' });

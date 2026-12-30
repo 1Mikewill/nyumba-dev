@@ -24,7 +24,7 @@ describe('GET /api/admin/properties', () => {
   });
 
   it('defaults to the pending queue', async () => {
-    const admin = await makeAuthedUser({ role: 'admin' });
+    const admin = await makeAuthedUser({ role: 'admin', owner: true });
     await makeProperty({ status: 'pending', title: 'Pending One' });
     await makeProperty({ status: 'live', title: 'Already Live' });
 
@@ -36,7 +36,7 @@ describe('GET /api/admin/properties', () => {
   });
 
   it('includes each building’s unit listings and their independent statuses', async () => {
-    const admin = await makeAuthedUser({ role: 'admin' });
+    const admin = await makeAuthedUser({ role: 'admin', owner: true });
     const { id, owner } = await makeProperty({ status: 'pending', title: 'Units to Review' });
     await db('listings').insert({
       slug: 'admin-property-pending-unit',
@@ -73,7 +73,7 @@ describe('GET /api/admin/properties', () => {
   });
 
   it('filters by an explicit status', async () => {
-    const admin = await makeAuthedUser({ role: 'admin' });
+    const admin = await makeAuthedUser({ role: 'admin', owner: true });
     await makeProperty({ status: 'rejected', title: 'Rejected One' });
     await makeProperty({ status: 'live', title: 'Live One' });
 
@@ -84,7 +84,7 @@ describe('GET /api/admin/properties', () => {
   });
 
   it('includes a status breakdown summary scoped to the whole table', async () => {
-    const admin = await makeAuthedUser({ role: 'admin' });
+    const admin = await makeAuthedUser({ role: 'admin', owner: true });
     await makeProperty({ status: 'pending' });
     await makeProperty({ status: 'live' });
     await makeProperty({ status: 'live' });
@@ -105,7 +105,7 @@ describe('PATCH /api/admin/properties/:id/status', () => {
   });
 
   it('approves a pending property to live', async () => {
-    const admin = await makeAuthedUser({ role: 'admin' });
+    const admin = await makeAuthedUser({ role: 'admin', owner: true });
     const { id } = await makeProperty({ status: 'pending' });
 
     const res = await request(app).patch(`/api/admin/properties/${id}/status`)
@@ -118,7 +118,7 @@ describe('PATCH /api/admin/properties/:id/status', () => {
   });
 
   it('rejects an invalid status value', async () => {
-    const admin = await makeAuthedUser({ role: 'admin' });
+    const admin = await makeAuthedUser({ role: 'admin', owner: true });
     const { id } = await makeProperty();
     const res = await request(app).patch(`/api/admin/properties/${id}/status`)
       .set('Authorization', `Bearer ${admin.token}`).send({ status: 'approved' });
@@ -126,14 +126,14 @@ describe('PATCH /api/admin/properties/:id/status', () => {
   });
 
   it('404s for a non-existent property', async () => {
-    const admin = await makeAuthedUser({ role: 'admin' });
+    const admin = await makeAuthedUser({ role: 'admin', owner: true });
     const res = await request(app).patch('/api/admin/properties/999999/status')
       .set('Authorization', `Bearer ${admin.token}`).send({ status: 'live' });
     expect(res.status).toBe(404);
   });
 
   it('records the change in the audit log', async () => {
-    const admin = await makeAuthedUser({ role: 'admin' });
+    const admin = await makeAuthedUser({ role: 'admin', owner: true });
     const { id } = await makeProperty({ status: 'pending' });
     await request(app).patch(`/api/admin/properties/${id}/status`)
       .set('Authorization', `Bearer ${admin.token}`).send({ status: 'rejected' });

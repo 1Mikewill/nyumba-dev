@@ -3353,3 +3353,11 @@ a.cur-opt,a.fln{display:block;text-decoration:none;}
 .bc-empty{color:var(--stone);font-size:14px;}
 .acct-choice{display:flex;align-items:center;gap:10px;min-height:44px;font-size:13.5px;color:var(--dark);cursor:pointer;}
 .acct-choice input{width:18px;height:18px;}
+
+/* Admin permissions: the tick boxes the owner uses on the Users page */
+#admin-dashboard .adu-perms { display: flex; flex-direction: column; gap: 10px; margin: 8px 0 12px; }
+#admin-dashboard .adu-perm-presets { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+#admin-dashboard .adu-perm-group { border: 1px solid var(--bdr); border-radius: 10px; padding: 8px 10px; margin: 0; min-width: 0; }
+#admin-dashboard .adu-perm-group legend { font-size: 12px; font-weight: 600; padding: 0 4px; }
+#admin-dashboard .adu-perm { display: flex; gap: 8px; align-items: flex-start; font-size: 12.5px; padding: 3px 0; cursor: pointer; }
+#admin-dashboard .adu-perm input { margin-top: 2px; flex: none; }

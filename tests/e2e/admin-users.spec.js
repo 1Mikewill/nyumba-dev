@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import { test, expect } from '@playwright/test';
 import knex from 'knex';
+import { ALL_ADMIN_PERMISSIONS } from '../../shared/permissions.js';
 
 // The admin Users page (chosen design): contact details hidden until Show,
 // role buttons, the details panel, export, invite, and the phone sheet.
@@ -14,7 +15,7 @@ async function adminSession(request, db, stamp, { owner = true } = {}) {
   const reg = await request.post('/api/auth/register', {
     data: { name: 'Users Admin', email, password, terms_accepted: true, phone: '0700555888', role: 'buyer' },
   }).then(r => r.json());
-  await db('users').where({ id: reg.user.id }).update({ role: 'admin' });
+  await db('users').where({ id: reg.user.id }).update({ role: 'admin', admin_permissions: JSON.stringify(ALL_ADMIN_PERMISSIONS) });
   const login = await request.post('/api/auth/login', { data: { email, password } }).then(r => r.json());
   return { id: reg.user.id, token: login.token };
 }

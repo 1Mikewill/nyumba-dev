@@ -65,7 +65,7 @@ function moneyTile(o) {
   return '<div class="ado-tile ado-tile--money"><div>'
     + '<div class="ado-label">Confirmed M-Pesa revenue</div>'
     + `<div class="ado-money" data-overview="revenue">${escapeHtml(fmtKES(o.mpesa.successAmount))}</div>`
-    + `<div class="ado-note">Paid bookings: <b>${escapeHtml(fmtKES(o.bookings.paidRevenue))}</b></div></div>`
+    + (o.bookings?.paidRevenue != null ? `<div class="ado-note">Paid bookings: <b>${escapeHtml(fmtKES(o.bookings.paidRevenue))}</b></div>` : '') + '</div>'
     + (trend.length ? `<div class="ado-spark" role="img" aria-label="Confirmed M-Pesa revenue per day, last 30 days">${bars(trend, d => d.amount, fmtKES)}</div>` : '')
     + '</div>';
 }
@@ -75,7 +75,7 @@ function usersTile(o) {
     .map(([role, n]) => `${number(n)} ${escapeHtml(role.replace(/_/g, ' '))}`).join(' · ');
   return '<div class="ado-tile ado-tile--users"><div class="ado-label">Users</div>'
     + `<div class="ado-big" data-overview="users">${number(o.users.total)}</div>`
-    + `<div class="ado-note">${number(o.users.suspended)} suspended · ${number(o.serviceProviders.unverified)} providers unverified</div>`
+    + `<div class="ado-note">${number(o.users.suspended)} suspended${o.serviceProviders ? ` · ${number(o.serviceProviders.unverified)} providers unverified` : ''}</div>`
     + (roles ? `<div class="ado-note">${roles}</div>` : '')
     + `<button type="button" class="ado-link" ${goTo('users')}>Manage users</button></div>`;
 }
@@ -118,10 +118,13 @@ function countyChart({ data = [], total = 0 } = {}) {
 }
 
 export function adminOverviewHtml(o, counts) {
-  const byStatus = { listings: o.listings.byStatus, bookings: o.bookings.byStatus, mpesa: o.mpesa.byStatus, serviceBookings: o.serviceBookings.byStatus };
-  return `<div class="ado-tiles">${waitingTile(counts)}${moneyTile(o)}${usersTile(o)}</div>`
-    + `<div class="ado-areas">${AREAS.map(area => areaCard(area, byStatus[area.key])).join('')}</div>`
-    + `<div class="ado-charts">${bookingsChart(o.bookingsTrend || [])}${countyChart(o.listingsByCounty)}</div>`;
+  // The server sends only what this admin may see, so every part is optional.
+  const byStatus = { listings: o.listings?.byStatus, bookings: o.bookings?.byStatus, mpesa: o.mpesa?.byStatus, serviceBookings: o.serviceBookings?.byStatus };
+  const areas = AREAS.filter(area => byStatus[area.key]).map(area => areaCard(area, byStatus[area.key])).join('');
+  const charts = (o.bookingsTrend ? bookingsChart(o.bookingsTrend) : '') + (o.listingsByCounty ? countyChart(o.listingsByCounty) : '');
+  return `<div class="ado-tiles">${waitingTile(counts)}${o.mpesa ? moneyTile(o) : ''}${o.users ? usersTile(o) : ''}</div>`
+    + (areas ? `<div class="ado-areas">${areas}</div>` : '')
+    + (charts ? `<div class="ado-charts">${charts}</div>` : '');
 }
 
 const message = words => `<div style="text-align:center;padding:40px;color:var(--stone);">${words}</div>`;

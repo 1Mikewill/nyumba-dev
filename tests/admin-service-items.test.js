@@ -35,7 +35,7 @@ describe('GET /api/admin/service-items', () => {
   });
 
   it('defaults to the pending queue', async () => {
-    const admin = await makeAuthedUser({ role: 'admin' });
+    const admin = await makeAuthedUser({ role: 'admin', owner: true });
     await makeServiceItem({ status: 'pending', name: 'Pending Boardroom' });
     await makeServiceItem({ status: 'live', name: 'Already Live Room' });
 
@@ -47,7 +47,7 @@ describe('GET /api/admin/service-items', () => {
   });
 
   it('filters by an explicit status', async () => {
-    const admin = await makeAuthedUser({ role: 'admin' });
+    const admin = await makeAuthedUser({ role: 'admin', owner: true });
     await makeServiceItem({ status: 'rejected', name: 'Rejected Room' });
     await makeServiceItem({ status: 'live', name: 'Live Room' });
 
@@ -58,7 +58,7 @@ describe('GET /api/admin/service-items', () => {
   });
 
   it('includes a status breakdown summary scoped to the whole table', async () => {
-    const admin = await makeAuthedUser({ role: 'admin' });
+    const admin = await makeAuthedUser({ role: 'admin', owner: true });
     await makeServiceItem({ status: 'pending' });
     await makeServiceItem({ status: 'live' });
     await makeServiceItem({ status: 'live' });
@@ -79,7 +79,7 @@ describe('PATCH /api/admin/service-items/:id/status', () => {
   });
 
   it('approves a pending item to live', async () => {
-    const admin = await makeAuthedUser({ role: 'admin' });
+    const admin = await makeAuthedUser({ role: 'admin', owner: true });
     const { id, owner, providerId } = await makeServiceItem({ status: 'pending' });
     await giveVerifiedDocs(providerId, owner.user.id);
 
@@ -93,7 +93,7 @@ describe('PATCH /api/admin/service-items/:id/status', () => {
   });
 
   it('keeps an item off live while its provider lacks a verified ID and trade document', async () => {
-    const admin = await makeAuthedUser({ role: 'admin' });
+    const admin = await makeAuthedUser({ role: 'admin', owner: true });
     const { id, owner, providerId } = await makeServiceItem({ status: 'pending' });
     await db('provider_verifications').insert({ provider_id: providerId, submitted_by: owner.user.id, document_type: 'id_document', slot: 'identity', filename: 'id.pdf', file_path: 'data/uploads/identity/providers/x/id.pdf', status: 'verified' });
 
@@ -105,7 +105,7 @@ describe('PATCH /api/admin/service-items/:id/status', () => {
   });
 
   it('rejects an invalid status value', async () => {
-    const admin = await makeAuthedUser({ role: 'admin' });
+    const admin = await makeAuthedUser({ role: 'admin', owner: true });
     const { id } = await makeServiceItem();
     const res = await request(app).patch(`/api/admin/service-items/${id}/status`)
       .set('Authorization', `Bearer ${admin.token}`).send({ status: 'approved' });
@@ -113,14 +113,14 @@ describe('PATCH /api/admin/service-items/:id/status', () => {
   });
 
   it('404s for a non-existent item', async () => {
-    const admin = await makeAuthedUser({ role: 'admin' });
+    const admin = await makeAuthedUser({ role: 'admin', owner: true });
     const res = await request(app).patch('/api/admin/service-items/999999/status')
       .set('Authorization', `Bearer ${admin.token}`).send({ status: 'live' });
     expect(res.status).toBe(404);
   });
 
   it('records the change in the audit log', async () => {
-    const admin = await makeAuthedUser({ role: 'admin' });
+    const admin = await makeAuthedUser({ role: 'admin', owner: true });
     const { id } = await makeServiceItem({ status: 'pending' });
     await request(app).patch(`/api/admin/service-items/${id}/status`)
       .set('Authorization', `Bearer ${admin.token}`).send({ status: 'rejected', note: 'Price is per day, not per hour.' });
@@ -141,7 +141,7 @@ describe('the Service Listings admin screen', () => {
   const patch = (admin, id, body) => request(app).patch(`/api/admin/service-items/${id}/status`).set('Authorization', `Bearer ${admin.token}`).send(body);
 
   it('says whether each provider’s documents let the service go live', async () => {
-    const admin = await makeAuthedUser({ role: 'admin' });
+    const admin = await makeAuthedUser({ role: 'admin', owner: true });
     const ready = await makeServiceItem({ name: 'Ready Room' });
     await giveVerifiedDocs(ready.providerId, ready.owner.user.id);
     await makeServiceItem({ name: 'Waiting Room' });
@@ -153,7 +153,7 @@ describe('the Service Listings admin screen', () => {
   });
 
   it('needs a reason to reject, saves it, and tells the provider', async () => {
-    const admin = await makeAuthedUser({ role: 'admin' });
+    const admin = await makeAuthedUser({ role: 'admin', owner: true });
     const { id, owner } = await makeServiceItem();
     expect((await patch(admin, id, { status: 'rejected' })).status).toBe(400);
     const res = await patch(admin, id, { status: 'rejected', note: 'Add a clear photo of the room.' });
@@ -166,7 +166,7 @@ describe('the Service Listings admin screen', () => {
   });
 
   it('tells the provider when a service goes live, and clears an old reason', async () => {
-    const admin = await makeAuthedUser({ role: 'admin' });
+    const admin = await makeAuthedUser({ role: 'admin', owner: true });
     const { id, owner, providerId } = await makeServiceItem({ status: 'rejected', review_note: 'Blurry photo' });
     await giveVerifiedDocs(providerId, owner.user.id);
     const res = await patch(admin, id, { status: 'live' });
@@ -178,7 +178,7 @@ describe('the Service Listings admin screen', () => {
   });
 
   it('counts waiting services for the sidebar badge', async () => {
-    const admin = await makeAuthedUser({ role: 'admin' });
+    const admin = await makeAuthedUser({ role: 'admin', owner: true });
     await makeServiceItem();
     await makeServiceItem({ status: 'live' });
     const res = await request(app).get('/api/admin/pending-counts').set('Authorization', `Bearer ${admin.token}`);

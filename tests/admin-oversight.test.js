@@ -28,7 +28,7 @@ describe('GET /api/admin/bookings', () => {
   });
 
   it('lists bookings across every user, not just the caller\'s own', async () => {
-    const { token: adminToken } = await makeAuthedUser({ role: 'admin' });
+    const { token: adminToken } = await makeAuthedUser({ role: 'admin', owner: true });
     const buyer1 = await makeAuthedUser({ role: 'buyer' });
     const buyer2 = await makeAuthedUser({ role: 'buyer' });
     await makeListingAndBooking(buyer1.user.id);
@@ -43,7 +43,7 @@ describe('GET /api/admin/bookings', () => {
   });
 
   it('filters by status and payment_status', async () => {
-    const { token: adminToken } = await makeAuthedUser({ role: 'admin' });
+    const { token: adminToken } = await makeAuthedUser({ role: 'admin', owner: true });
     const buyer = await makeAuthedUser({ role: 'buyer' });
     await makeListingAndBooking(buyer.user.id, { status: 'confirmed', payment_status: 'paid' });
     await makeListingAndBooking(buyer.user.id, { status: 'pending', payment_status: 'unpaid' });
@@ -54,7 +54,7 @@ describe('GET /api/admin/bookings', () => {
   });
 
   it('has no PATCH route -- oversight is read-only', async () => {
-    const { token: adminToken } = await makeAuthedUser({ role: 'admin' });
+    const { token: adminToken } = await makeAuthedUser({ role: 'admin', owner: true });
     const buyer = await makeAuthedUser({ role: 'buyer' });
     const { bookingId } = await makeListingAndBooking(buyer.user.id);
     const res = await request(app).patch(`/api/admin/bookings/${bookingId}`).set('Authorization', `Bearer ${adminToken}`).send({ status: 'confirmed' });
@@ -70,7 +70,7 @@ describe('GET /api/admin/mpesa-transactions', () => {
   });
 
   it('lists transactions across every user, filters by status, and links back to the booking reference', async () => {
-    const { token: adminToken } = await makeAuthedUser({ role: 'admin' });
+    const { token: adminToken } = await makeAuthedUser({ role: 'admin', owner: true });
     const buyer = await makeAuthedUser({ role: 'buyer' });
     const { bookingId } = await makeListingAndBooking(buyer.user.id);
     const booking = await db('bookings').where({ id: bookingId }).first();
@@ -90,7 +90,7 @@ describe('GET /api/admin/mpesa-transactions', () => {
   });
 
   it('searches by phone and receipt', async () => {
-    const { token: adminToken } = await makeAuthedUser({ role: 'admin' });
+    const { token: adminToken } = await makeAuthedUser({ role: 'admin', owner: true });
     await db('mpesa_transactions').insert({ checkout_request_id: 'OV_SEARCH_' + Date.now(), phone: '254799888777', amount: 1000, status: 'success', mpesa_receipt: 'UNIQUERECEIPT1' });
 
     const byPhone = await request(app).get('/api/admin/mpesa-transactions?search=254799888777').set('Authorization', `Bearer ${adminToken}`);

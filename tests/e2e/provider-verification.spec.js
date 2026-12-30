@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import { test, expect } from '@playwright/test';
 import knex from 'knex';
+import { ALL_ADMIN_PERMISSIONS } from '../../shared/permissions.js';
 
 // WI-27. Service-provider verification used to be a pure admin boolean
 // toggle with zero evidentiary trail. This is now a real submission-and-review
@@ -91,7 +92,7 @@ test.describe('Provider verification: real document upload and admin review', ()
     const adminReg = await request.post('/api/auth/register', {
       data: { name: 'Verify Review Admin', email: adminEmail, password: adminPassword, terms_accepted: true, phone: '0700333333' },
     }).then(r => r.json());
-    await db('users').where({ id: adminReg.user.id }).update({ role: 'admin' });
+    await db('users').where({ id: adminReg.user.id }).update({ role: 'admin', admin_permissions: JSON.stringify(ALL_ADMIN_PERMISSIONS) });
     // requireAuth trusts the role embedded in the JWT payload at issue time
     // (server/middleware/auth.js sets req.user = payload directly, with no
     // DB re-check of role) -- adminReg.token still claims role: 'buyer' from

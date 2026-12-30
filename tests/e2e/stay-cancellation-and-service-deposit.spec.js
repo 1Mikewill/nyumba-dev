@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import { test, expect } from '@playwright/test';
 import knex from 'knex';
+import { ALL_ADMIN_PERMISSIONS } from '../../shared/permissions.js';
 
 // What each side sees when a stay is cancelled, and a service request that
 // carries a commitment deposit (shared/stay-cancellation.js,
@@ -85,7 +86,7 @@ test('stay cancellation and the commitment deposit read correctly to everyone in
     await expect(page.locator(`#host-bookings-full tr[data-booking-id="${hostBooking.id}"]`)).toContainText('Cancelled', { timeout: 10000 });
     expect((await db('bookings').where({ id: hostBooking.id }).first()).cancelled_by).toBe('host');
 
-    await db('users').where({ id: host.user.id }).update({ role: 'admin' });
+    await db('users').where({ id: host.user.id }).update({ role: 'admin', admin_permissions: JSON.stringify(ALL_ADMIN_PERMISSIONS) });
     await db('bookings').where({ id: hostBooking.id }).update({ refund_amount: 10400 });
     const login = await request.post('/api/auth/login', { data: { email: `cancel_host_${stamp}@example.com`, password: 'Omari9!Falcon2' } }).then(r => r.json());
     await signIn(login);

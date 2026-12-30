@@ -15,7 +15,7 @@ describe('GET /api/admin/audit-log', () => {
   });
 
   it('is empty on a fresh database and has no mutation route', async () => {
-    const { token } = await makeAuthedUser({ role: 'admin' });
+    const { token } = await makeAuthedUser({ role: 'admin', owner: true });
     const res = await request(app).get('/api/admin/audit-log').set('Authorization', `Bearer ${token}`);
     expect(res.status).toBe(200);
     expect(res.body.total).toBe(0);
@@ -27,7 +27,7 @@ describe('GET /api/admin/audit-log', () => {
 
 describe('admin actions are actually recorded', () => {
   it('records who suspended/reactivated a user, with before/after values', async () => {
-    const admin = await makeAuthedUser({ role: 'admin' });
+    const admin = await makeAuthedUser({ role: 'admin', owner: true });
     const target = await makeAuthedUser({ role: 'buyer' });
 
     await request(app).patch(`/api/admin/users/${target.user.id}/suspend`)
@@ -44,7 +44,7 @@ describe('admin actions are actually recorded', () => {
   });
 
   it('records a role change with old and new role', async () => {
-    const admin = await makeAuthedUser({ role: 'admin' });
+    const admin = await makeAuthedUser({ role: 'admin', owner: true });
     const target = await makeAuthedUser({ role: 'buyer' });
     await request(app).patch(`/api/admin/users/${target.user.id}/role`)
       .set('Authorization', `Bearer ${admin.token}`).send({ role: 'agent' });
@@ -55,7 +55,7 @@ describe('admin actions are actually recorded', () => {
   });
 
   it('records a listing approval', async () => {
-    const admin = await makeAuthedUser({ role: 'admin' });
+    const admin = await makeAuthedUser({ role: 'admin', owner: true });
     const agent = await makeAuthedUser({ role: 'agent' });
     const [{ id: listingId }] = await db('listings').insert({
       slug: 'audit-' + Date.now(), title: 'Audit Test Listing', type: 'buy',
@@ -72,7 +72,7 @@ describe('admin actions are actually recorded', () => {
   });
 
   it('records an agent licence approval atomically with the transaction that also flips agents.verified', async () => {
-    const admin = await makeAuthedUser({ role: 'admin' });
+    const admin = await makeAuthedUser({ role: 'admin', owner: true });
     const { user: agentUser } = await makeAuthedUser({ role: 'agent' });
     const [{ id: agentId }] = await db('agents').insert({ user_id: agentUser.id, license_number: 'EARB/AUDIT/1', verified: false }).returning('id');
     const [{ id: licenceId }] = await db('agent_licences').insert({ agent_id: agentId, earb_number: 'EARB/AUDIT/1', status: 'pending' }).returning('id');
@@ -87,7 +87,7 @@ describe('admin actions are actually recorded', () => {
   });
 
   it('records a service-provider verification change', async () => {
-    const admin = await makeAuthedUser({ role: 'admin' });
+    const admin = await makeAuthedUser({ role: 'admin', owner: true });
     const { user: providerUser } = await makeAuthedUser({ role: 'provider' });
     const [{ id: providerId }] = await db('service_providers').insert({
       user_id: providerUser.id, name: 'Audit Test Provider', phone: '0712345678', skills: JSON.stringify(['plumbing']), verified: false,
@@ -102,7 +102,7 @@ describe('admin actions are actually recorded', () => {
   });
 
   it('filters by target_type and paginates newest-first', async () => {
-    const admin = await makeAuthedUser({ role: 'admin' });
+    const admin = await makeAuthedUser({ role: 'admin', owner: true });
     const targets = await Promise.all([makeAuthedUser({ role: 'buyer' }), makeAuthedUser({ role: 'buyer' })]);
     for (const t of targets) {
       await request(app).patch(`/api/admin/users/${t.user.id}/suspend`).set('Authorization', `Bearer ${admin.token}`).send({ suspended: true });

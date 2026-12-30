@@ -1,6 +1,8 @@
 import { Router } from 'express';
 import { db } from '../db.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
+import { requirePermission } from '../owner.js';
+import { hideContacts } from '../mask.js';
 import { logLandlordActivity } from '../landlordActivity.js';
 import { BANKS, bankRentEnabled, isBankProvider, newNoticeLogin, passwordDigest } from '../bankNotices.js';
 
@@ -119,18 +121,18 @@ router.post('/:provider/account/auto-allocate', landlordOnly, bank, async (req, 
   } catch (err) { fail(res, err, 'POST /api/landlord/bank/:provider/account/auto-allocate', 'Could not update that setting'); }
 });
 
-router.get('/admin/accounts', requireRole('admin'), async (_req, res) => {
+router.get('/admin/accounts', requirePermission('money.view'), async (req, res) => {
   try {
     const accounts = await db('landlord_bank_accounts as a')
       .join('users as u', 'u.id', 'a.landlord_id')
       .select('a.id', 'a.provider', 'a.landlord_id', 'a.verification_state', 'a.auto_allocate_enabled', 'a.last_notice_at',
         'u.name as landlord_name', 'u.email as landlord_email')
       .orderBy('a.created_at', 'desc');
-    res.json({ accounts: accounts.map(account => ({ ...account, bank_label: BANKS[account.provider]?.label || account.provider })) });
+    res.json({ accounts: hideContacts(req.user, accounts.map(account => ({ ...account, bank_label: BANKS[account.provider]?.label || account.provider }))) });
   } catch (err) { fail(res, err, 'GET /api/landlord/bank/admin/accounts', 'Could not load bank accounts'); }
 });
 
-router.post('/admin/accounts/:landlordId/:provider/verify', requireRole('admin'), async (req, res) => {
+router.post('/admin/accounts/:landlordId/:provider/verify', requirePermission('owner'), async (req, res) => {
   const evidence = typeof req.body?.evidence === 'string' ? req.body.evidence.trim().slice(0, 1000) : '';
   if (evidence.length < 8) return res.status(400).json({ error: 'Provide a statement/evidence note of at least 8 characters' });
   if (!isBankProvider(req.params.provider)) return res.status(404).json({ error: 'Unknown bank' });

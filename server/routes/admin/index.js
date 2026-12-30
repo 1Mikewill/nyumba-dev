@@ -1,5 +1,7 @@
 import { Router } from 'express';
 import { requireAuth, requireRole } from '../../middleware/auth.js';
+import { enforceAdminPolicy } from '../../adminPolicy.js';
+import accessRoutes from './access.js';
 import auditRoutes from './audit.js';
 import overviewRoutes from './overview.js';
 import pendingCountsRoutes from './pending-counts.js';
@@ -39,8 +41,11 @@ import { setAdminDecisionSocketIO } from './realtime.js';
 const router = Router();
 export { setAdminDecisionSocketIO };
 
-router.use(requireAuth, requireRole('admin'));
+// Every route below needs the permission listed for it in server/adminPolicy.js;
+// a route with no entry there is the owner's alone.
+router.use(requireAuth, requireRole('admin'), enforceAdminPolicy);
 
+router.use(accessRoutes);
 router.use(auditRoutes);
 router.use(overviewRoutes);
 router.use(pendingCountsRoutes);

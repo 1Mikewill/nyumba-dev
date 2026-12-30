@@ -23,6 +23,7 @@ const AUDIT_ACTION_LABELS = {
   'user.contact_view': 'User contact details viewed',
   'user.export': 'Users exported to CSV',
   'user.invite_admin': 'Admin access given',
+  'user.permissions': 'Admin permissions changed',
 };
 
 export async function loadAdminAudit() {

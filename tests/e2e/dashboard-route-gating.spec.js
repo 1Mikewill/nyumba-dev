@@ -1,5 +1,6 @@
 import 'dotenv/config';
 import { test, expect } from '@playwright/test';
+import { ALL_ADMIN_PERMISSIONS } from '../../shared/permissions.js';
 
 // Regression test for a real bug found in this session: role-dashboard pages
 // (admin/agent/landlord/provider/user) previously rendered unconditionally
@@ -42,7 +43,7 @@ test.describe('dashboard route gating', () => {
     // session -- no self-serve path exists, by design.
     const knexModule = await import('knex');
     const db = knexModule.default({ client: 'pg', connection: process.env.DATABASE_URL });
-    await db('users').where({ id: reg.user.id }).update({ role: 'admin' });
+    await db('users').where({ id: reg.user.id }).update({ role: 'admin', admin_permissions: JSON.stringify(ALL_ADMIN_PERMISSIONS) });
     await db.destroy();
 
     // Simulate a hard refresh landing directly on the URL with only a token

@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import { test, expect } from '@playwright/test';
 import knex from 'knex';
+import { ALL_ADMIN_PERMISSIONS } from '../../shared/permissions.js';
 
 // The provider, host and agent dashboards have a Messages section (the one
 // OMARI inbox, borrowed from the public Messages page) with an unread count
@@ -130,7 +131,7 @@ test.describe('messages and notifications in every dashboard', () => {
   test('an admin has a notifications bell, and opening one goes where it points', async ({ page, request }) => {
     test.setTimeout(60000);
     const admin = await register(request, null, 'DMN Admin');
-    await db('users').where({ id: admin.user.id }).update({ role: 'admin' });
+    await db('users').where({ id: admin.user.id }).update({ role: 'admin', admin_permissions: JSON.stringify(ALL_ADMIN_PERMISSIONS) });
     const { token } = await request.post('/api/auth/login', { data: { email: admin.user.email, password: PASSWORD } }).then(r => r.json());
     await db('notifications').insert({ user_id: admin.user.id, type: 'property_request', text: 'DMN: a host asked for an inspection', link: 'admin-dashboard', read: false });
 
