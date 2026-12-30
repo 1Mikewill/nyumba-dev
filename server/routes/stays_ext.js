@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { db } from '../db.js';
-import { can } from '../owner.js';
+import { can, adminsWho } from '../owner.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import {
   STAY_GUEST_SERVICE_FEE_RATE, AIRBNB_BENCHMARK_RATE,
@@ -491,7 +491,8 @@ router.post('/host-dashboard/inspection-requests', requireAuth, async (req, res)
       .insert({ host_id: req.user.id, listing_id: listingId, note: note || null })
       .returning(['id', 'listing_id', 'note', 'status', 'created_at']);
     const host = await db('users').where({ id: req.user.id }).first('name');
-    const admins = await db('users').where({ role: 'admin' }).select('id');
+    // Only the admins who may open inspection requests are told about one.
+    const admins = (await adminsWho('listings.view')).map(id => ({ id }));
     for (const admin of admins) {
       try {
         await notifyUser(db, { userId: admin.id, type: 'inspection_request', link: 'admin-dashboard',

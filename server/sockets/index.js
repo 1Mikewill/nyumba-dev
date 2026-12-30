@@ -1,5 +1,6 @@
 import { Server } from 'socket.io';
 import { db } from '../db.js';
+import { can, accessFor } from '../owner.js';
 import { verifySessionToken } from '../middleware/auth.js';
 import { saveJobPosition, SHARING_STATUSES } from '../jobPosition.js';
 
@@ -28,15 +29,21 @@ export async function authenticateSocket(socket, next) {
 // only the customer who booked it, the assigned provider, or an admin may
 // join a booking's live room (join, not just watch: this also gates who can
 // ever see a provider's real-time GPS position).
-async function userCanJoinBooking(user, bookingId) {
+export async function userCanJoinBooking(user, bookingId) {
   const booking = await db('service_bookings').where({ id: bookingId }).first();
   if (!booking) return false;
-  if (user.role === 'admin') return true;
+  // An admin may watch a job only with the services switch, checked now (not from sign-in time).
+  if (user.role === 'admin' && can({ access: await accessFor(user.id) }, 'services.view')) return true;
   if (booking.customer_id === user.id) return true;
   const provider = booking.provider_id
     ? await db('service_providers').where({ id: booking.provider_id }).first()
     : null;
   return !!(provider && provider.user_id === user.id);
+}
+
+// The ops board room: an admin with the ops switch (or the owner), checked now, not from sign-in time.
+export async function userCanJoinOps(user) {
+  return user.role === 'admin' && can({ access: await accessFor(user.id) }, 'ops.use');
 }
 
 export function initSockets(httpServer) {
@@ -66,10 +73,12 @@ export function initSockets(httpServer) {
     // Ops dashboard: one shared room, admin-only (it's an internal project
     // tracker, not per-user data like the booking rooms above), so routes/ops.js
     // can broadcast work-item changes with a single io.to('ops').emit(...).
-    socket.on('ops:join', (_arg, ack) => {
-      if (socket.user.role !== 'admin') return ack?.({ ok: false, error: 'Admins only' });
-      socket.join('ops');
-      ack?.({ ok: true });
+    socket.on('ops:join', async (_arg, ack) => {
+      try {
+        if (!(await userCanJoinOps(socket.user))) return ack?.({ ok: false, error: 'Admins only' });
+        socket.join('ops');
+        ack?.({ ok: true });
+      } catch (err) { ack?.({ ok: false, error: 'Admins only' }); }
     });
 
     socket.on('ops:leave', () => {

@@ -453,3 +453,87 @@ describe('admin shortcuts outside the admin area', () => {
     expect((await market(await makeOwner())).status).not.toBe(403);
   });
 });
+
+describe('the ops board, live rooms and alerts', () => {
+  it('lets only an admin with ops.use (or the owner) into the ops board, and keeps the script key working', async () => {
+    const opsGet = who => request(app).get('/api/ops/zones').set(as(who.token));
+    expect((await opsGet(await adminWith(['money.view']))).status).toBe(403);
+    expect((await opsGet(await adminWith(['ops.use']))).status).toBe(200);
+    expect((await opsGet(await makeOwner())).status).toBe(200);
+    process.env.OPS_INGEST_SECRET = 'test-ops-secret';
+    try {
+      expect((await request(app).get('/api/ops/zones').set('X-Ops-Token', 'test-ops-secret')).status).toBe(200);
+    } finally { delete process.env.OPS_INGEST_SECRET; }
+  });
+
+  it('lets an admin into the ops live room, or a job’s live room, only with the matching switch, checked fresh', async () => {
+    const { userCanJoinOps, userCanJoinBooking } = await import('../server/sockets/index.js');
+    const customer = await makeAuthedUser({ role: 'buyer' });
+    const providerUser = await makeAuthedUser({ role: 'provider' });
+    const [{ id: providerId }] = await db('service_providers').insert({ user_id: providerUser.user.id, name: 'P3', phone: '0712345670', skills: JSON.stringify(['plumbing']), location: 'Nakuru', verified: true }).returning('id');
+    const [{ id: bookingId }] = await db('service_bookings').insert({ reference: `SVC-ROOM-${Date.now()}`, customer_id: customer.user.id, provider_id: providerId, service_category: 'plumbing', status: 'confirmed', payment_status: 'unpaid' }).returning('id');
+    const none = await adminWith([]);
+    const ops = await adminWith(['ops.use']);
+    const services = await adminWith(['services.view']);
+    const payload = u => ({ id: u.user.id, role: 'admin' });
+    expect(await userCanJoinOps(payload(none))).toBe(false);
+    expect(await userCanJoinOps(payload(ops))).toBe(true);
+    expect(await userCanJoinBooking(payload(none), bookingId)).toBe(false);
+    expect(await userCanJoinBooking(payload(ops), bookingId)).toBe(false);
+    expect(await userCanJoinBooking(payload(services), bookingId)).toBe(true);
+    // The people who belong in the room are unaffected.
+    expect(await userCanJoinBooking({ id: customer.user.id, role: 'buyer' }, bookingId)).toBe(true);
+    expect(await userCanJoinBooking({ id: providerUser.user.id, role: 'provider' }, bookingId)).toBe(true);
+    // Taking the switch away works at once, even for a connection made earlier.
+    await db('users').where({ id: services.user.id }).update({ admin_permissions: JSON.stringify([]) });
+    expect(await userCanJoinBooking(payload(services), bookingId)).toBe(false);
+    // Someone no longer an admin gets nothing, whatever their old token said.
+    await db('users').where({ id: ops.user.id }).update({ role: 'buyer' });
+    expect(await userCanJoinOps(payload(ops))).toBe(false);
+  });
+
+  it('tells only the admins who may open inspection requests about a new one', async () => {
+    const owner = await makeOwner();
+    const mayOpen = await adminWith(['listings.view']);
+    const mayNot = await adminWith(['money.view']);
+    const host = await makeAuthedUser({ role: 'host', name: 'Hosty' });
+    const [{ id: listingId }] = await db('listings').insert({ slug: `perm-insp-${Date.now()}`, title: 'Lake Stay', type: 'stay', county: 'Nakuru', town: 'Naivasha', price: 5000, agent_id: host.user.id, status: 'live' }).returning('id');
+    const res = await request(app).post('/api/stays/ext/host-dashboard/inspection-requests').set(as(host.token)).send({ listing_id: listingId, note: 'Please inspect' });
+    expect(res.status).toBe(201);
+    const told = async u => (await db('notifications').where({ user_id: u.user.id, type: 'inspection_request' })).length;
+    expect(await told(mayOpen)).toBe(1);
+    expect(await told(owner)).toBe(1);
+    expect(await told(mayNot)).toBe(0);
+  });
+});
+
+describe('no new "any admin may do this" shortcut', () => {
+  const listJs = async dir => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const out = [];
+    const walk = d => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else if (p.endsWith('.js')) out.push(p); } };
+    walk(dir);
+    return out.map(p => ({ file: p.replace(/\\/g, '/'), text: fs.readFileSync(p, 'utf8') }));
+  };
+  const outsideAdmin = async () => (await listJs('server')).filter(f => !f.file.startsWith('server/routes/admin/') && !['server/owner.js', 'server/db.js', 'server/adminPolicy.js'].includes(f.file));
+
+  it('treats "role is admin" as permission to do something only through can()', async () => {
+    const offenders = [];
+    for (const f of await outsideAdmin()) {
+      f.text.split('\n').forEach((line, i) => {
+        if (/role\s*[!=]==?\s*['"]admin['"]/.test(line) && !/can\(|accessFor\(/.test(line)) offenders.push(`${f.file}:${i + 1}`);
+      });
+    }
+    expect(offenders).toEqual([]);
+  });
+
+  it('lets only these files open a whole route to every admin with requireRole(..., "admin")', async () => {
+    // Each of these only lets an admin use an agent or landlord screen on their own data.
+    const reviewed = ['crm.js', 'landlord-bank.js', 'landlord-mpesa.js', 'landlord.js', 'listings.js', 'meta.js', 'ops.js', 'properties.js', 'stays_ext.js', 'tenant-messages.js', 'whatsapp.js'];
+    const found = (await outsideAdmin())
+      .filter(f => f.text.split('\n').some(line => !line.trim().startsWith('//') && /requireRole\([^)]*['"]admin['"]/.test(line)))
+      .map(f => f.file.split('/').pop()).sort();
+    expect(found).toEqual(reviewed.sort());
+  });
+});

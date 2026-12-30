@@ -42,6 +42,22 @@ Presets only tick boxes on the screen. Nothing stores a preset name, so changing
 
 The first time the database column is created, every admin that already exists is given the full tickable list, so nothing they could do before stops working. Anyone made an admin later starts with nothing.
 
-## Not covered yet
+## Beyond the admin area
 
-Stage 1 covers every route under `/api/admin`, the landlord Paybill and bank admin routes, and payment checks on someone else's record. Admin shortcuts elsewhere in the server (for example editing any listing or service job through the normal routes), the ops board, live-update rooms and alerts sent to every admin come in the next stages.
+The same switches apply wherever an admin could once do something to other people's things:
+
+- **Listings, buildings, facilities and stay details** edited or removed through the normal routes need `listings.manage` (the owner of the item is unaffected).
+- **A provider's services and portfolio** need `services.manage`. Reading a service job needs `services.view`; changing one needs `money.disputes`, because it can settle a deposit.
+- **Payment checks on someone else's record** need `money.prompts`. The landlord Paybill and bank admin routes use `money.view` and `money.receipts`; verifying an account is the owner's alone.
+- **The ops board and its live room** need `ops.use`. The shared secret used by scripts and the commit hook is unchanged.
+- **The live room for a service job** (which shows a provider's position) needs `services.view`, checked fresh each time someone joins.
+- **Inspection-request alerts** go only to admins who may open inspection requests.
+- **Other people's maintenance requests** and the market data are the owner's alone.
+
+Routes that only let an admin use an agent or landlord screen on their own data (the agent CRM, the landlord pages) are left as they are. `tests/admin-permissions.test.js` fails if a new route outside the admin area treats "is an admin" as permission to act on other people's things, or if a new file opens a whole route to every admin.
+
+## Checklist after it goes live
+
+1. Set `OWNER_EMAIL` in the hosting panel's app settings and restart the app. Without it nobody is the owner.
+2. Sign in as the owner. Open Users, pick each admin, and tick what they may do. Existing admins start with everything except the owner-only powers.
+3. Sign in as a limited admin (or ask them): they should see only their sections, and phone numbers and emails hidden.

@@ -45,3 +45,21 @@ export function requirePermission(key) {
     res.status(403).json({ error: 'Not available', code: 'no_permission' });
   };
 }
+
+// What someone may do, read fresh from the database. For places that keep a
+// connection open (live rooms), where the access loaded at sign-in would go
+// stale if the owner changes someone's permissions.
+export async function accessFor(userId) {
+  const me = await db('users').where({ id: userId }).first('role', 'email', 'admin_permissions');
+  if (!me) return null;
+  const list = typeof me.admin_permissions === 'string' ? (() => { try { return JSON.parse(me.admin_permissions); } catch { return []; } })() : me.admin_permissions;
+  return { role: me.role, email: me.email, permissions: Array.isArray(list) ? list : [] };
+}
+
+// Ids of the admins who may do `key`, for alerts that should reach only them.
+export async function adminsWho(key) {
+  const admins = await db('users').where({ role: 'admin', suspended: false }).select('id', 'role', 'email', 'admin_permissions');
+  return admins
+    .filter(a => can({ access: { role: a.role, email: a.email, permissions: Array.isArray(a.admin_permissions) ? a.admin_permissions : [] } }, key))
+    .map(a => a.id);
+}

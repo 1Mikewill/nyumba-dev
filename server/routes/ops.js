@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { db } from '../db.js';
+import { requirePermission } from '../owner.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { reportError } from '../errors.js';
 
@@ -27,7 +28,7 @@ function requireOpsAccess(req, res, next) {
   const token = req.headers['x-ops-token'];
   const secret = process.env.OPS_INGEST_SECRET;
   if (secret && token === secret) return next();
-  return requireAuth(req, res, () => requireRole('admin')(req, res, next));
+  return requireAuth(req, res, () => requireRole('admin')(req, res, () => requirePermission('ops.use')(req, res, next)));
 }
 
 // Broadcasts a work item change to every connected admin ops-room socket.
