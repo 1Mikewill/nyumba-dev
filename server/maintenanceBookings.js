@@ -1,4 +1,5 @@
 import { logLandlordActivity } from './landlordActivity.js';
+import { can } from './owner.js';
 import { forgetJobPosition } from './jobPosition.js';
 
 // Landlord repair bookings (owner's request 2026-12-21). A landlord's "Find
@@ -21,7 +22,7 @@ export async function maintenanceForBooking(conn, maintenanceId, user) {
   if (!Number.isSafeInteger(id) || id <= 0) throw httpError(400, 'Invalid maintenance request');
   const row = await conn('maintenance').where({ id }).first();
   if (!row) throw httpError(404, 'Maintenance request not found');
-  if (row.landlord_id !== user.id && user.role !== 'admin') throw httpError(403, 'Not your maintenance request');
+  if (row.landlord_id !== user.id && !can(user, 'owner')) throw httpError(403, 'Not your maintenance request');
   if (['completed', 'done'].includes(row.status)) throw httpError(409, 'This request is already done');
   const open = await conn('service_bookings').where({ maintenance_id: id }).whereIn('status', OPEN_BOOKING).first('id');
   if (open) throw httpError(409, 'A provider is already booked for this request. Cancel that booking first to book someone else.');

@@ -5,6 +5,7 @@ import fs from 'fs';
 import { fileURLToPath } from 'url';
 import { v2 as cloudinary } from 'cloudinary';
 import { db } from '../db.js';
+import { can } from '../owner.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { isValidKenyanPhone } from '../phone.js';
 import { releaseEntriesForSource, postLedgerTransaction } from '../ledger.js';
@@ -420,7 +421,7 @@ router.put('/providers/:id', requireAuth, async (req, res) => {
   try {
     const provider = await db('service_providers').where({ id: req.params.id }).first();
     if (!provider) return res.status(404).json({ error: 'Not found' });
-    if (provider.user_id !== req.user.id && req.user.role !== 'admin') {
+    if (provider.user_id !== req.user.id && !can(req.user, 'services.manage')) {
       return res.status(403).json({ error: 'Not your profile' });
     }
     const allowed = ['bio','location','available','skills'];
@@ -510,7 +511,7 @@ router.post('/providers/:id/items', requireAuth, async (req, res) => {
   try {
     const provider = await db('service_providers').where({ id: req.params.id }).first();
     if (!provider) return res.status(404).json({ error: 'Provider not found' });
-    if (provider.user_id !== req.user.id && req.user.role !== 'admin') {
+    if (provider.user_id !== req.user.id && !can(req.user, 'services.manage')) {
       return res.status(403).json({ error: 'Not your profile' });
     }
     if (!req.body.name || !req.body.price) return res.status(400).json({ error: 'name and price are required' });
@@ -528,7 +529,7 @@ router.put('/providers/:id/items/:itemId', requireAuth, async (req, res) => {
   try {
     const provider = await db('service_providers').where({ id: req.params.id }).first();
     if (!provider) return res.status(404).json({ error: 'Provider not found' });
-    if (provider.user_id !== req.user.id && req.user.role !== 'admin') {
+    if (provider.user_id !== req.user.id && !can(req.user, 'services.manage')) {
       return res.status(403).json({ error: 'Not your profile' });
     }
     const item = await db('provider_services').where({ id: req.params.itemId, provider_id: provider.id }).first();
@@ -538,7 +539,7 @@ router.put('/providers/:id/items/:itemId', requireAuth, async (req, res) => {
     const checked = serviceItemFields(req.body, true);
     if (checked.error) return res.status(400).json({ error: checked.error });
     const update = checked.fields;
-    if (req.user.role === 'admin') {
+    if (can(req.user, 'services.manage')) {
       if (req.body.status !== undefined) {
         if (!['pending', 'live', 'rejected'].includes(req.body.status)) return res.status(400).json({ error: 'status must be pending, live or rejected' });
         if (req.body.status === 'live' && item.status !== 'live') {
@@ -563,7 +564,7 @@ router.post('/providers/:id/items/:itemId/photos', requireAuth, uploadItemPhotos
   try {
     const provider = await db('service_providers').where({ id: req.params.id }).first();
     if (!provider) return res.status(404).json({ error: 'Provider not found' });
-    if (provider.user_id !== req.user.id && req.user.role !== 'admin') {
+    if (provider.user_id !== req.user.id && !can(req.user, 'services.manage')) {
       return res.status(403).json({ error: 'Not your profile' });
     }
     const item = await db('provider_services').where({ id: req.params.itemId, provider_id: provider.id }).first();
@@ -623,7 +624,7 @@ router.post('/providers/:id/verification', requireAuth, identityUpload('files'),
   try {
     const provider = await db('service_providers').where({ id: req.params.id }).first();
     if (!provider) return res.status(404).json({ error: 'Service provider not found' });
-    if (provider.user_id !== req.user.id && req.user.role !== 'admin') {
+    if (provider.user_id !== req.user.id && !can(req.user, 'services.manage')) {
       return res.status(403).json({ error: 'Not your provider profile' });
     }
     const documentType = req.body.document_type;
@@ -666,7 +667,7 @@ router.get('/providers/:id/verification', requireAuth, async (req, res) => {
   try {
     const provider = await db('service_providers').where({ id: req.params.id }).first();
     if (!provider) return res.status(404).json({ error: 'Service provider not found' });
-    if (provider.user_id !== req.user.id && req.user.role !== 'admin') {
+    if (provider.user_id !== req.user.id && !can(req.user, 'services.manage')) {
       return res.status(403).json({ error: 'Not your provider profile' });
     }
     const rows = await db('provider_verifications').where({ provider_id: provider.id });
@@ -756,7 +757,7 @@ router.get('/bookings/:id', requireAuth, async (req, res) => {
     const provider = booking.provider_id
       ? await db('service_providers').where({ id: booking.provider_id }).first()
       : null;
-    const isAdmin = req.user.role === 'admin';
+    const isAdmin = can(req.user, 'services.view');
     const isCustomer = booking.customer_id === req.user.id;
     const isProvider = provider?.user_id === req.user.id;
     if (!isAdmin && !isCustomer && !isProvider) {
@@ -921,7 +922,8 @@ router.patch('/bookings/:id/status', requireAuth, async (req, res) => {
       const provider = booking.provider_id
         ? await trx('service_providers').where({ id: booking.provider_id }).first()
         : null;
-      const isAdmin = req.user.role === 'admin';
+      // Changing someone's job can settle a deposit, so an admin needs the same switch as deciding a dispute.
+      const isAdmin = can(req.user, 'money.disputes');
       const isCustomer = booking.customer_id === req.user.id;
       const isProvider = provider?.user_id === req.user.id;
 

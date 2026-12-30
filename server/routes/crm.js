@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { featuringStatusForUser } from '../featuring.js';
 import { db } from '../db.js';
+import { requirePermission } from '../owner.js';
 import { requireAgentPro } from '../billing.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { reportError } from '../errors.js';
@@ -391,7 +392,7 @@ router.get('/market', requireAuth, async (req, res) => {
 });
 
 // POST /api/crm/market — admin seeds market data
-router.post('/market', requireAuth, requireRole('admin'), async (req, res) => {
+router.post('/market', requireAuth, requirePermission('owner'), async (req, res) => {
   try {
     const { location, property_type, avg_price_psm, avg_rent, avg_nightly_rate,
             occupancy_rate, price_change_pct, trend, period } = req.body;

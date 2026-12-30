@@ -2,6 +2,7 @@ import { Router } from 'express';
 import multer from 'multer';
 import { v2 as cloudinary } from 'cloudinary';
 import { db } from '../db.js';
+import { can } from '../owner.js';
 import { requireAuth } from '../middleware/auth.js';
 import { reportError } from '../errors.js';
 import { sniffImageType } from './avatars.js';
@@ -129,7 +130,7 @@ router.post('/', requireAuth, async (req, res) => {
 
     const ownerId = await resolveOwner(property_id, listing_id);
     if (ownerId == null) return res.status(404).json({ error: 'Property or listing not found' });
-    if (ownerId !== req.user.id && req.user.role !== 'admin') {
+    if (ownerId !== req.user.id && !can(req.user, 'listings.manage')) {
       return res.status(403).json({ error: 'Not yours to add a facility to' });
     }
 
@@ -148,7 +149,7 @@ router.patch('/:id', requireAuth, async (req, res) => {
     const facility = await db('listing_facilities').where({ id: req.params.id }).first();
     if (!facility) return res.status(404).json({ error: 'Facility not found' });
     const ownerId = await resolveOwner(facility.property_id, facility.listing_id);
-    if (ownerId !== req.user.id && req.user.role !== 'admin') {
+    if (ownerId !== req.user.id && !can(req.user, 'listings.manage')) {
       return res.status(403).json({ error: 'Not your facility' });
     }
     if (req.body.price !== undefined) {
@@ -177,7 +178,7 @@ router.delete('/:id', requireAuth, async (req, res) => {
     const facility = await db('listing_facilities').where({ id: req.params.id }).first();
     if (!facility) return res.status(404).json({ error: 'Facility not found' });
     const ownerId = await resolveOwner(facility.property_id, facility.listing_id);
-    if (ownerId !== req.user.id && req.user.role !== 'admin') {
+    if (ownerId !== req.user.id && !can(req.user, 'listings.manage')) {
       return res.status(403).json({ error: 'Not your facility' });
     }
     await db('listing_facilities').where({ id: facility.id }).delete();
@@ -191,7 +192,7 @@ router.post('/:id/photos', requireAuth, upload.array('photos', 10), async (req, 
     const facility = await db('listing_facilities').where({ id: req.params.id }).first();
     if (!facility) return res.status(404).json({ error: 'Facility not found' });
     const ownerId = await resolveOwner(facility.property_id, facility.listing_id);
-    if (ownerId !== req.user.id && req.user.role !== 'admin') {
+    if (ownerId !== req.user.id && !can(req.user, 'listings.manage')) {
       return res.status(403).json({ error: 'Not your facility' });
     }
     if (!req.files || !req.files.length) return res.status(400).json({ error: 'No photos provided' });

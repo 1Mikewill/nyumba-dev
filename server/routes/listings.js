@@ -5,6 +5,7 @@ import fs from 'fs';
 import { fileURLToPath } from 'url';
 import { v2 as cloudinary } from 'cloudinary';
 import { db } from '../db.js';
+import { can } from '../owner.js';
 import { attachStayExtras } from '../stayExtras.js';
 import { findPublicListing } from '../publicListing.js';
 import { requireAuth, requireRole, optionalUserId } from '../middleware/auth.js';
@@ -401,7 +402,7 @@ router.put('/:id', requireAuth, async (req, res) => {
   try {
     const row = await db('listings').where({ id: req.params.id }).first();
     if (!row) return res.status(404).json({ error: 'Not found' });
-    const isAdmin = req.user.role === 'admin';
+    const isAdmin = can(req.user, 'listings.manage');
     if (row.agent_id !== req.user.id && !isAdmin) {
       return res.status(403).json({ error: 'Not your listing' });
     }
@@ -434,7 +435,7 @@ router.post('/:id/photos', requireAuth, upload.array('photos', 20), async (req, 
   try {
     const listing = await db('listings').where({ id: req.params.id }).first();
     if (!listing) return res.status(404).json({ error: 'Listing not found' });
-    if (listing.agent_id !== req.user.id && req.user.role !== 'admin') {
+    if (listing.agent_id !== req.user.id && !can(req.user, 'listings.manage')) {
       return res.status(403).json({ error: 'Not your listing' });
     }
     if (listing.status === 'archived') {
@@ -464,7 +465,7 @@ async function ownTourListing(trx, req) {
   const id = Number(req.params.id);
   const listing = Number.isInteger(id) && id > 0 ? await trx('listings').where({ id }).forUpdate().first() : null;
   if (!listing) return { status: 404, error: 'Listing not found' };
-  if (listing.agent_id !== req.user.id && req.user.role !== 'admin') return { status: 403, error: 'Not your listing' };
+  if (listing.agent_id !== req.user.id && !can(req.user, 'listings.manage')) return { status: 403, error: 'Not your listing' };
   if (listing.status === 'archived') return { status: 409, error: 'This unit type is archived — restore it first' };
   if (!isTourStop(listing.type, req.params.stop)) return { status: 400, error: 'Unknown tour stop' };
   return { listing };
@@ -525,7 +526,7 @@ router.post('/:id/verification', requireAuth, (req, res, next) => {
   try {
     const listing = await db('listings').where({ id: req.params.id }).first();
     if (!listing) return res.status(404).json({ error: 'Listing not found' });
-    if (listing.agent_id !== req.user.id && req.user.role !== 'admin') {
+    if (listing.agent_id !== req.user.id && !can(req.user, 'listings.manage')) {
       return res.status(403).json({ error: 'Not your listing' });
     }
     if (!req.file) return res.status(400).json({ error: 'document is required' });
@@ -564,7 +565,7 @@ router.get('/:id/verification', requireAuth, async (req, res) => {
   try {
     const listing = await db('listings').where({ id: req.params.id }).first();
     if (!listing) return res.status(404).json({ error: 'Listing not found' });
-    if (listing.agent_id !== req.user.id && req.user.role !== 'admin') {
+    if (listing.agent_id !== req.user.id && !can(req.user, 'listings.manage')) {
       return res.status(403).json({ error: 'Not your listing' });
     }
     const row = await db('listing_verifications').where({ listing_id: req.params.id })
@@ -578,7 +579,7 @@ router.delete('/:id', requireAuth, async (req, res) => {
   try {
     const row = await db('listings').where({ id: req.params.id }).first();
     if (!row) return res.status(404).json({ error: 'Not found' });
-    if (row.agent_id !== req.user.id && req.user.role !== 'admin') {
+    if (row.agent_id !== req.user.id && !can(req.user, 'listings.manage')) {
       return res.status(403).json({ error: 'Not your listing' });
     }
     await db('listings').where({ id: req.params.id }).delete();

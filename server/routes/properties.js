@@ -2,6 +2,7 @@ import { Router } from 'express';
 import multer from 'multer';
 import { v2 as cloudinary } from 'cloudinary';
 import { db } from '../db.js';
+import { can } from '../owner.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { agentListingBlock, AGENT_ID_REQUIRED_CODE } from '../agentIdentity.js';
 import { reportError } from '../errors.js';
@@ -153,7 +154,7 @@ router.put('/:id', requireAuth, async (req, res) => {
   try {
     const row = await db('properties').where({ id: req.params.id }).first();
     if (!row) return res.status(404).json({ error: 'Not found' });
-    const isAdmin = req.user.role === 'admin';
+    const isAdmin = can(req.user, 'listings.manage');
     if (row.agent_id !== req.user.id && !isAdmin) {
       return res.status(403).json({ error: 'Not your property' });
     }
@@ -176,7 +177,7 @@ router.post('/:id/photos', requireAuth, upload.array('photos', 20), async (req, 
   try {
     const property = await db('properties').where({ id: req.params.id }).first();
     if (!property) return res.status(404).json({ error: 'Property not found' });
-    if (property.agent_id !== req.user.id && req.user.role !== 'admin') {
+    if (property.agent_id !== req.user.id && !can(req.user, 'listings.manage')) {
       return res.status(403).json({ error: 'Not your property' });
     }
     if (!req.files || !req.files.length) return res.status(400).json({ error: 'No photos provided' });

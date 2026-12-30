@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { db } from '../db.js';
+import { can } from '../owner.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import {
   STAY_GUEST_SERVICE_FEE_RATE, AIRBNB_BENCHMARK_RATE,
@@ -103,7 +104,7 @@ router.post('/listings/:listing_id', requireAuth, requireRole('agent','landlord'
 
     const listing = await db('listings').where({ id: req.params.listing_id }).first();
     if (!listing) return res.status(404).json({ error: 'Listing not found' });
-    if (listing.agent_id !== req.user.id && req.user.role !== 'admin') {
+    if (listing.agent_id !== req.user.id && !can(req.user, 'listings.manage')) {
       return res.status(403).json({ error: 'Not your listing' });
     }
 

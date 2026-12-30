@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { db } from '../db.js';
+import { can } from '../owner.js';
 import { requireAuth } from '../middleware/auth.js';
 import { notifyUser } from '../notify.js';
 import { shouldNotify } from '../notificationPreferences.js';
@@ -83,7 +84,7 @@ router.patch('/:id', requireAuth, async (req, res) => {
   try {
     const row = await db('maintenance').where({ id: req.params.id }).first();
     if (!row) return res.status(404).json({ error: 'Not found' });
-    const owns = row.landlord_id === req.user.id || row.tenant_id === req.user.id || req.user.role === 'admin';
+    const owns = row.landlord_id === req.user.id || row.tenant_id === req.user.id || can(req.user, 'owner');
     if (!owns) return res.status(403).json({ error: 'Not your maintenance request' });
     const { status, assigned_to, cost, provider_id } = req.body;
     if (status === 'completed' || status === 'done') {

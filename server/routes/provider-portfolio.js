@@ -22,6 +22,7 @@ import { Router } from 'express';
 import multer from 'multer';
 import { v2 as cloudinary } from 'cloudinary';
 import { db } from '../db.js';
+import { can } from '../owner.js';
 import { requireAuth } from '../middleware/auth.js';
 import { reportError } from '../errors.js';
 import { sniffImageType } from './avatars.js';
@@ -75,7 +76,7 @@ async function portfolioRows(providerId) {
 async function managedProvider(req, providerId) {
   const provider = await db('service_providers').where({ id: providerId }).first();
   if (!provider) return { status: 404, error: 'Provider not found' };
-  if (provider.user_id !== req.user.id && req.user.role !== 'admin') return { status: 403, error: 'Not your profile' };
+  if (provider.user_id !== req.user.id && !can(req.user, 'services.manage')) return { status: 403, error: 'Not your profile' };
   return { provider };
 }
 
@@ -197,7 +198,7 @@ router.delete('/providers/:id/portfolio/:itemId', requireAuth, async (req, res) 
     if (!item) return res.status(404).json({ error: 'Not found' });
     // A reported or removed video stays, so deleting and re-adding the same
     // link can't put it back up before an admin has looked. Admins can.
-    if (item.kind === 'video_link' && (item.status === 'reported' || item.status === 'removed') && req.user.role !== 'admin') {
+    if (item.kind === 'video_link' && (item.status === 'reported' || item.status === 'removed') && !can(req.user, 'services.manage')) {
       return res.status(409).json({ error: item.status === 'reported' ? 'OMARI is checking this video after a report. You can remove it once that\u2019s done.' : 'OMARI removed this video after a report, so it stays off your portfolio.' });
     }
     await db('provider_portfolio').where({ id: item.id }).del();

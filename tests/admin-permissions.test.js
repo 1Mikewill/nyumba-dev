@@ -381,3 +381,75 @@ describe('the owner', () => {
     expect((await get('/users', would)).status).toBe(403);
   });
 });
+
+describe('admin shortcuts outside the admin area', () => {
+  const owner = async () => makeOwner();
+  const listingBy = async agent => (await db('listings').insert({ slug: `perm-l-${Date.now()}-${Math.random()}`, title: 'Original', type: 'rent', county: 'Nairobi', town: 'CBD', price: 1000, agent_id: agent.user.id, status: 'live' }).returning('id'))[0].id;
+  const edit = (id, who, body = { title: 'Changed by admin' }) => request(app).put(`/api/listings/${id}`).set(as(who.token)).send(body);
+
+  it('lets an admin edit or remove someone’s listing only with listings.manage, and the owner always', async () => {
+    const agent = await makeAuthedUser({ role: 'agent' });
+    const id = await listingBy(agent);
+    expect((await edit(id, await adminWith(['listings.view']))).status).toBe(403);
+    expect((await edit(id, await adminWith([]))).status).toBe(403);
+    expect((await db('listings').where({ id }).first()).title).toBe('Original');
+    expect((await edit(id, await adminWith(['listings.manage']))).status).toBe(200);
+    expect((await edit(id, await owner(), { title: 'Owner edit' })).status).toBe(200);
+    expect((await edit(id, agent, { title: 'Agent edit' })).status).toBe(200);
+    const view = await adminWith(['listings.view']);
+    expect((await request(app).delete(`/api/listings/${id}`).set(as(view.token))).status).toBe(403);
+    expect(await db('listings').where({ id }).first()).toBeTruthy();
+  });
+
+  it('lets only listings.manage change a listing’s status through the normal edit route', async () => {
+    const agent = await makeAuthedUser({ role: 'agent' });
+    const id = await listingBy(agent);
+    await edit(id, await adminWith(['listings.view']), { status: 'rejected' });
+    expect((await db('listings').where({ id }).first()).status).toBe('live');
+    await edit(id, await adminWith(['listings.manage']), { status: 'rejected' });
+    expect((await db('listings').where({ id }).first()).status).toBe('rejected');
+  });
+
+  it('lets an admin edit someone’s building only with listings.manage', async () => {
+    const landlord = await makeAuthedUser({ role: 'landlord' });
+    const [{ id }] = await db('properties').insert({ title: 'Original Court', county: 'Nairobi', town: 'CBD', agent_id: landlord.user.id, status: 'live' }).returning('id');
+    const put = who => request(app).put(`/api/properties/${id}`).set(as(who.token)).send({ title: 'Changed' });
+    expect((await put(await adminWith(['listings.view']))).status).toBe(403);
+    expect((await put(await adminWith(['listings.manage']))).status).toBe(200);
+  });
+
+  it('lets an admin change a provider’s service only with services.manage', async () => {
+    const provider = await makeAuthedUser({ role: 'provider' });
+    const [{ id: providerId }] = await db('service_providers').insert({ user_id: provider.user.id, name: 'P', phone: '0712345678', skills: JSON.stringify(['plumbing']), location: 'Nakuru', verified: false }).returning('id');
+    const [{ id: itemId }] = await db('provider_services').insert({ provider_id: providerId, name: 'Pipe repair', price: 1500, status: 'pending' }).returning('id');
+    const put = who => request(app).put(`/api/services/market/providers/${providerId}/items/${itemId}`).set(as(who.token)).send({ name: 'Edited by admin' });
+    expect((await put(await adminWith(['services.view', 'listings.manage']))).status).toBe(403);
+    expect((await db('provider_services').where({ id: itemId }).first()).name).toBe('Pipe repair');
+    expect((await put(await adminWith(['services.manage']))).status).toBe(200);
+  });
+
+  it('lets an admin read a service job with services.view, and change it only with money.disputes', async () => {
+    const customer = await makeAuthedUser({ role: 'buyer' });
+    const provider = await makeAuthedUser({ role: 'provider' });
+    const [{ id: providerId }] = await db('service_providers').insert({ user_id: provider.user.id, name: 'P2', phone: '0712345679', skills: JSON.stringify(['plumbing']), location: 'Nakuru', verified: true }).returning('id');
+    const [{ id }] = await db('service_bookings').insert({ reference: `SVC-PERM-${Date.now()}`, customer_id: customer.user.id, provider_id: providerId, service_category: 'plumbing', status: 'pending', payment_status: 'unpaid' }).returning('id');
+    const read = who => request(app).get(`/api/services/market/bookings/${id}`).set(as(who.token));
+    expect((await read(await adminWith(['listings.view']))).status).toBe(403);
+    expect((await read(await adminWith(['services.view']))).status).toBe(200);
+    const cancel = who => request(app).patch(`/api/services/market/bookings/${id}/status`).set(as(who.token)).send({ status: 'cancelled' });
+    expect((await cancel(await adminWith(['services.manage']))).status).toBe(403);
+    expect((await db('service_bookings').where({ id }).first()).status).toBe('pending');
+    expect((await cancel(await adminWith(['money.disputes']))).status).not.toBe(403);
+  });
+
+  it('keeps other people’s maintenance requests and the market data to the owner', async () => {
+    const landlord = await makeAuthedUser({ role: 'landlord' });
+    const [{ id }] = await db('maintenance').insert({ landlord_id: landlord.user.id, tenant_id: landlord.user.id, title: 'Leak', description: 'Roof', status: 'open' }).returning('id');
+    const patch = who => request(app).patch(`/api/maintenance/${id}`).set(as(who.token)).send({ status: 'in_progress' });
+    expect((await patch(await adminWith(ALL_ADMIN_PERMISSIONS))).status).toBe(403);
+    expect((await patch(await makeOwner())).status).not.toBe(403);
+    const market = who => request(app).post('/api/crm/market').set(as(who.token)).send({ location: 'Kilimani', property_type: 'apartment', period: '2026-12' });
+    expect((await market(await adminWith(ALL_ADMIN_PERMISSIONS))).status).toBe(403);
+    expect((await market(await makeOwner())).status).not.toBe(403);
+  });
+});
