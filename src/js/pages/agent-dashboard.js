@@ -182,7 +182,7 @@ export function renderAgentDashboardPage() {
             </div>
             <div class="ldp-icon-btn" onclick="toggleTheme()" title="Toggle dark mode"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg></div>
             <div class="ldp-icon-btn" id="agp-notif-btn" onclick="agpToggleNotifications(event)">
-              🔔<div class="ldp-dot" id="agp-notif-dot" style="display:none;"></div>
+              🔔<span class="msg-badge" id="agp-notif-dot" hidden></span>
               <div class="ldp-notif-panel agp-notif-panel" id="agp-notif-panel" onclick="event.stopPropagation()">
                 <div class="notif-header">
                   <div class="notif-title">Notifications <span id="agp-notif-count" style="background:var(--sur2);color:var(--stone);font-size:11px;padding:1px 7px;border-radius:20px;margin-left:5px;font-weight:600;">0</span></div>

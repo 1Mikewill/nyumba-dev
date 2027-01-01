@@ -47,6 +47,18 @@ describe('notifyUser', () => {
 });
 
 describe('GET /api/notifications', () => {
+  it('counts every unread notification, even those older than the list goes back to', async () => {
+    const { user, token } = await makeAuthedUser();
+    await db('notifications').insert([
+      ...Array.from({ length: 35 }, (_, n) => ({ user_id: user.id, type: 'booking_confirmed', text: `Unread ${n}`, read: false })),
+      { user_id: user.id, type: 'booking_confirmed', text: 'Read already', read: true },
+      { user_id: user.id, type: 'message', text: 'Counted on the Messages button', read: false },
+    ]);
+    const res = await request(app).get('/api/notifications').set('Authorization', `Bearer ${token}`);
+    expect(res.body).toHaveLength(30);
+    expect(res.headers['x-unread-count']).toBe('35');
+  });
+
   it('returns only the caller\'s own notifications, most recent first', async () => {
     const { user: alice, token: aliceToken } = await makeAuthedUser();
     const { user: bob } = await makeAuthedUser();

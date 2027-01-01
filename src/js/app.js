@@ -342,7 +342,7 @@ import {
   startListingConversation, openListingConversation, startProviderConversation,
   startRequestConversation, startAgentConversation, resetMessagesSession,
 } from './messages.js';
-import { watchMessageBadge } from './message-badge.js';
+import { watchMessageBadge, setBadge } from './message-badge.js';
 import { closePortalNotifications } from './portal-inbox.js';
 import { dealDisplay } from './stay-deals.js';
 import { stayTierOf, stayTierBadgeHtml } from '../../shared/stay-tiers.js';
@@ -2847,6 +2847,7 @@ function showDiag(lines) {
 // items to every signed-in user regardless of role or actual activity).
 // ══════════════════════════════════════════════════════════════
 var NOTIFS = [];
+var NOTIFS_OLDER_UNREAD = 0; // unread ones too old to be in NOTIFS
 // True when the last load failed, so the bells say so instead of showing an
 // empty "No notifications yet."
 var NOTIFS_LOAD_FAILED = false;
@@ -2881,7 +2882,7 @@ function notifAuthHeaders(){
 
 async function loadNotifications(){
   var token=localStorage.getItem('omari_token');
-  if(!token){ NOTIFS=[]; updateNotifBadge(); return; }
+  if(!token){ resetNotifications(); return; }
   try {
     var res=await fetch('/api/notifications',{headers:notifAuthHeaders()});
     if(!res.ok) throw new Error('Notifications request failed ('+res.status+')');
@@ -2890,10 +2891,12 @@ async function loadNotifications(){
     // belong to the previous person and must not be shown.
     if(localStorage.getItem('omari_token') !== token) return;
     NOTIFS = rows;
+    // The list holds the latest 30; the server counts every unread one.
+    NOTIFS_OLDER_UNREAD = Math.max(0, Number(res.headers.get('X-Unread-Count')) - rows.filter(function(n){return !n.read;}).length);
     NOTIFS_LOAD_FAILED = false;
   } catch(err){
     if(localStorage.getItem('omari_token') !== token) return;
-    console.error('Failed to load notifications:', err); NOTIFS=[]; NOTIFS_LOAD_FAILED = true;
+    console.error('Failed to load notifications:', err); NOTIFS=[]; NOTIFS_OLDER_UNREAD=0; NOTIFS_LOAD_FAILED = true;
   }
   updateNotifBadge();
 }
@@ -2903,6 +2906,7 @@ window.loadNotifications = loadNotifications;
 // person's notifications, in memory, in every mounted list and on every bell.
 function resetNotifications(){
   NOTIFS = [];
+  NOTIFS_OLDER_UNREAD = 0;
   NOTIFS_LOAD_FAILED = false;
   NOTIF_LIST_TARGETS.forEach(function(id){ var el = document.getElementById(id); if(el) el.innerHTML = ''; });
   updateNotifBadge();
@@ -2912,15 +2916,11 @@ function resetNotifications(){
 // topbar and each role portal bell reuse this data/render layer. Listed so a
 // single renderNotifList()/updateNotifBadge() call repaints mounted panels.
 var NOTIF_LIST_TARGETS = ['notif-list', 'ldp-notif-list', 'hd-notif-list', 'agp-notif-list', 'pd-notif-list', 'ad-notif-list'];
-// Additional (dot, count) badge pairs beyond the main site topbar's own
-// notif-badge/notif-count.
-var NOTIF_EXTRA_BADGE_TARGETS = [
-  { dot: 'ldp-notif-dot', count: 'ldp-notif-count' },
-  { dot: 'hd-notif-dot', count: 'hd-notif-count' },
-  { dot: 'agp-notif-dot', count: 'agp-notif-count' },
-  { dot: 'pd-notif-dot', count: 'pd-notif-count' },
-  { dot: 'ad-notif-dot', count: 'ad-notif-count' },
-];
+// Every bell: the button, the unread number on it, and the one in its panel.
+var NOTIF_BELLS = [{ btn: 'notif-btn', badge: 'notif-badge', count: 'notif-count' }]
+  .concat(['ldp', 'hd', 'agp', 'pd', 'ad'].map(function(prefix){
+    return { btn: prefix+'-notif-btn', badge: prefix+'-notif-dot', count: prefix+'-notif-count' };
+  }));
 
 function renderNotifList(){
   NOTIF_LIST_TARGETS.forEach(function(targetId){
@@ -3011,6 +3011,7 @@ function closeNotifications(){
 
 function clearAllNotifs(){
   NOTIFS.forEach(function(n){n.read=true;});
+  NOTIFS_OLDER_UNREAD=0;
   updateNotifBadge();
   renderNotifList();
   markNotifReadOnServer('/api/notifications/read-all');
@@ -3029,16 +3030,14 @@ function markNotifReadOnServer(url){
 }
 
 function updateNotifBadge(){
-  var count=NOTIFS.filter(function(n){return !n.read;}).length;
-  var badge=document.getElementById('notif-badge');
-  var countEl=document.getElementById('notif-count');
-  if(badge){badge.textContent=count;badge.style.display=count?'flex':'none';}
-  if(countEl){countEl.textContent=count;}
-  NOTIF_EXTRA_BADGE_TARGETS.forEach(function(t){
-    var dotEl=document.getElementById(t.dot);
-    var cEl=document.getElementById(t.count);
-    if(dotEl){dotEl.style.display=count?'block':'none';}
-    if(cEl){cEl.textContent=count;}
+  var count=NOTIFS_OLDER_UNREAD+NOTIFS.filter(function(n){return !n.read;}).length;
+  var label=count?'Notifications, '+count+' unread':'Notifications';
+  NOTIF_BELLS.forEach(function(bell){
+    var btn=document.getElementById(bell.btn);
+    if(btn) btn.setAttribute('aria-label',label);
+    setBadge(document.getElementById(bell.badge),count);
+    var inPanel=document.getElementById(bell.count);
+    if(inPanel) inPanel.textContent=count;
   });
 }
 

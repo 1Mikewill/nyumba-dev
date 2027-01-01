@@ -19,7 +19,8 @@ let pollTimer = null;
 let visibilityBound = false;
 let requestSeq = 0;
 
-function setBadge(el, count) {
+// Also used by the notification bells (updateNotifBadge, app.js).
+export function setBadge(el, count) {
   if (!el) return;
   el.textContent = count > 99 ? '99+' : String(count);
   el.hidden = !(count > 0);

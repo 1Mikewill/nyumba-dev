@@ -52,7 +52,7 @@ test.describe('unread messages badge', () => {
     const badge = page.locator('#nav-messages-badge');
     await expect(badge).toBeVisible({ timeout: 10000 });
     await expect(badge).toHaveText('2');
-    expect(await badge.evaluate(el => getComputedStyle(el).backgroundColor)).toBe('rgb(230, 57, 70)');
+    expect(await badge.evaluate(el => getComputedStyle(el).backgroundColor)).toBe('rgb(211, 47, 63)');
     await expect(page.locator('#nav-messages-btn')).toHaveAttribute('aria-label', 'Messages, 2 unread');
     // Nothing about the messages in the bell.
     await expect(page.locator('#notif-badge')).toBeHidden();

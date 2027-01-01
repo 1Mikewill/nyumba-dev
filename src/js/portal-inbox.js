@@ -19,7 +19,7 @@ export function portalBellHtml(prefix) {
   // A div like the other dashboards' bells: the panel inside holds its own
   // clickable items, which can't sit inside a <button>.
   return `<div class="ldp-icon-btn" id="${prefix}-notif-btn" role="button" tabindex="0" aria-label="Notifications" onclick="togglePortalNotifications('${prefix}', event)" onkeydown="if(event.key==='Enter'&&event.target===this)togglePortalNotifications('${prefix}', event)">
-              🔔<div class="ldp-dot" id="${prefix}-notif-dot" style="display:none;"></div>
+              🔔<span class="msg-badge" id="${prefix}-notif-dot" hidden></span>
               <div class="ldp-notif-panel" id="${prefix}-notif-panel" onclick="event.stopPropagation()">
                 <div class="notif-header">
                   <div class="notif-title">Notifications <span id="${prefix}-notif-count" style="background:var(--sur2);color:var(--stone);font-size:11px;padding:1px 7px;border-radius:20px;margin-left:5px;font-weight:600;">0</span></div>
