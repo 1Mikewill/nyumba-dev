@@ -327,9 +327,12 @@ export function backStackReady() {
   if (cur.y) returnTo(cur.y);
   put({ view: currentView(), gesture }, false);
   // The app can open straight on a dashboard (an icon added while it was
-  // showing, a bookmark, a link in a new tab) with nothing behind it, and Back
-  // would leave the app. Put the home page there.
-  if (window.history.length === 1 && ROLE_DASHBOARD_PAGES[cur.base.slice(1)]) {
+  // showing, a bookmark, a link) with nothing of its own behind it, and Back
+  // would leave the app. Put the home page there. Chrome's Back button skips
+  // an entry added before the person has touched the page, so Back pressed
+  // first thing still leaves; any tap makes this one count.
+  const appBehind = window.navigation ? window.navigation.canGoBack : window.history.length > 1;
+  if (!appBehind && ROLE_DASHBOARD_PAGES[cur.base.slice(1)]) {
     const dashboard = cur;
     put({ ...HOME, i: 0 }, false);
     put(dashboard, true);

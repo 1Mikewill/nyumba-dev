@@ -241,6 +241,16 @@ test('opened straight on a dashboard, Back shows the home page and then leaves',
   await expect(app.locator('#host-portal')).toBeVisible();
 });
 
+test('opened on a dashboard over another site or a new-tab page, Back shows the home page first', async ({ page, context }) => {
+  await signIn(page);
+  const app = await context.newPage();
+  await app.goto('data:text/html,<title>Elsewhere</title>');
+  await app.goto('/host-dashboard'); await at(app, 'host-dashboard'); await settle(app);
+  await app.goBack(); await at(app, 'home');
+  await expect(app).toHaveURL(/5173\/$/);
+  await app.goBack(); await expect(app).toHaveTitle('Elsewhere');
+});
+
 test('opened on the home page or a public page, nothing is added behind it', async ({ page }) => {
   await signIn(page);
   for (const [path, id] of [['/', 'home'], ['/services', 'services']]) {
