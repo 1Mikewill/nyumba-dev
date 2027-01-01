@@ -69,7 +69,7 @@ export function renderAdminProviders() {
     rows: ADMIN_PROVIDERS.map(p => {
       const skills = (() => { try { return (Array.isArray(p.skills) ? p.skills : JSON.parse(p.skills || '[]')).map(escapeHtml).join(', '); } catch { return ''; } })();
       return [
-        `${escapeHtml(p.name)}${p.verified ? ' <span style="background:#2A9D8F;color:#fff;border-radius:10px;padding:1px 8px;font-size:10.5px;">VERIFIED</span>' : ''}`,
+        `${escapeHtml(p.name)}${p.verified ? ' <span style="background:var(--f-green,#2A9D8F);color:#fff;border-radius:10px;padding:1px 8px;font-size:10.5px;">VERIFIED</span>' : ''}`,
         `${escapeHtml(p.user_email)}${p.phone ? '<div style="font-size:11px;color:var(--stone);">' + escapeHtml(p.phone) + '</div>' : ''}${p.location ? '<div style="font-size:11px;color:var(--stone);">' + escapeHtml(p.location) + '</div>' : ''}`,
         skills || '—',
         Number(p.jobs_completed) || 0,
@@ -181,7 +181,7 @@ export function renderAdminProviderVerifications() {
       `<strong>${escapeHtml(v.provider_name)}</strong>${v.location ? '<div style="font-size:11px;color:var(--stone);">' + escapeHtml(v.location) + '</div>' : ''}`,
       `${escapeHtml(v.user_name)}<div style="font-size:11px;color:var(--stone);">${escapeHtml(v.user_email)}${v.provider_phone ? ', ' + escapeHtml(v.provider_phone) : ''}</div>`,
       adminProviderDocCell(v),
-      v.status === 'rejected' && v.rejection_reason ? `<span style="color:#E63946;">${escapeHtml(v.rejection_reason)}</span>` : '—',
+      v.status === 'rejected' && v.rejection_reason ? `<span style="color:var(--d-red,#E63946);">${escapeHtml(v.rejection_reason)}</span>` : '—',
       new Date(v.created_at).toLocaleDateString('en-KE', { year: 'numeric', month: 'short', day: 'numeric' }),
       `<div style="display:flex;gap:6px;flex-wrap:wrap;">
         ${ADMIN_PROVIDER_VERIFICATION_STATUS_FILTER !== 'verified' ? `<button class="btn bp" style="font-size:12px;" onclick="adminSetProviderVerificationStatus(${v.id},'verified')">Approve</button>` : ''}
@@ -236,7 +236,7 @@ export function adminSetProviderVerificationTab(status, el) {
     t.style.background = 'transparent';
     t.style.color = 'var(--stone)';
   });
-  if (el) { el.style.background = 'var(--sur2)'; el.style.color = 'var(--dark)'; }
+  if (el) { el.style.background = 'var(--sur2)'; el.style.color = 'var(--text)'; }
   loadAdminProviderVerifications(status);
 }
 

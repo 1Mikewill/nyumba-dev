@@ -124,6 +124,6 @@ export async function adminViewAgentIdFile(id, index) {
 
 export function adminSetAgentIdTab(status, el) {
   document.querySelectorAll('.ad-agent-id-tab').forEach(t => { t.style.background = 'transparent'; t.style.color = 'var(--stone)'; });
-  if (el) { el.style.background = 'var(--sur2)'; el.style.color = 'var(--dark)'; }
+  if (el) { el.style.background = 'var(--sur2)'; el.style.color = 'var(--text)'; }
   loadAdminAgentIds(status);
 }

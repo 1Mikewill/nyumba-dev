@@ -223,7 +223,7 @@ export function renderHostDashboardPage() {
             </div>
 
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;flex-wrap:wrap;gap:10px;">
-              <div style="font-family:'Playfair Display',serif;font-size:19px;font-weight:700;color:var(--dark);">My Properties</div>
+              <div style="font-family:'Playfair Display',serif;font-size:19px;font-weight:700;color:var(--text);">My Properties</div>
               <button class="btn bg" style="background:var(--sur2);" onclick="openAddBuildingModal()">🏢 Add BnBs/Stays</button>
             </div>
             <div id="host-props-full"></div>
@@ -258,7 +258,7 @@ export function renderHostDashboardPage() {
               <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:20px;">
                 <div style="font-weight:700;font-size:14px;margin-bottom:4px;">🔗 Your Direct Booking Link</div>
                 <div style="font-size:12.5px;color:var(--stone);margin-bottom:12px;">Share on WhatsApp, Instagram, with repeat guests — you pay <strong id="hd-link-commission">${hostCommissionPhrase()}</strong> on every booking.</div>
-                <div style="background:var(--sur2);border-radius:8px;padding:10px 14px;font-size:12px;font-family:monospace;color:var(--dark);margin-bottom:10px;word-break:break-all;" id="direct-link-display">Select a listing above</div>
+                <div style="background:var(--sur2);border-radius:8px;padding:10px 14px;font-size:12px;font-family:monospace;color:var(--text);margin-bottom:10px;word-break:break-all;" id="direct-link-display">Select a listing above</div>
                 <div style="display:flex;gap:7px;">
                   <button class="btn bg" style="flex:1;justify-content:center;font-size:11.5px;" onclick="copyDirectLink()">📋 Copy Link</button>
                   <button class="btn bg" style="flex:1;justify-content:center;font-size:11.5px;" onclick="shareDirectLinkWA()">📱 WhatsApp</button>
@@ -270,7 +270,7 @@ export function renderHostDashboardPage() {
           <!-- ── VIEW: BOOKINGS ── -->
           <div class="ldp-view" id="hd-bookings">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;flex-wrap:wrap;gap:10px;">
-              <div style="font-family:'Playfair Display',serif;font-size:19px;font-weight:700;color:var(--dark);">Bookings</div>
+              <div style="font-family:'Playfair Display',serif;font-size:19px;font-weight:700;color:var(--text);">Bookings</div>
               <label style="display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--stone);cursor:pointer;">
                 <input type="checkbox" id="hd-pref-new_booking_received" onchange="hdToggleBookingNotifPref(this.checked)">
                 Notify me of new bookings
@@ -284,7 +284,7 @@ export function renderHostDashboardPage() {
 
           <div class="ldp-view" id="hd-facilities">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;flex-wrap:wrap;gap:10px;">
-              <div style="font-family:'Playfair Display',serif;font-size:19px;font-weight:700;color:var(--dark);">Facilities</div>
+              <div style="font-family:'Playfair Display',serif;font-size:19px;font-weight:700;color:var(--text);">Facilities</div>
               <button class="btn bg" style="background:var(--sur2);" onclick="openAddFacilityModal()">🤝 Add a Facility</button>
             </div>
             <div id="host-facilities-full"></div>
@@ -414,11 +414,11 @@ export function renderHostDashboardPage() {
                     <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px;">
                       <div style="background:var(--sur2);border-radius:8px;padding:10px;text-align:center;">
                         <div style="font-size:11px;color:var(--stone);margin-bottom:3px;">YOUR RATE</div>
-                        <div style="font-weight:700;color:var(--dark);" id="dp-your-rate">—</div>
+                        <div style="font-weight:700;color:var(--text);" id="dp-your-rate">—</div>
                       </div>
                       <div style="background:var(--sur2);border-radius:8px;padding:10px;text-align:center;">
                         <div style="font-size:11px;color:var(--stone);margin-bottom:3px;">MARKET AVG</div>
-                        <div style="font-weight:700;color:var(--dark);" id="dp-market-avg">—</div>
+                        <div style="font-weight:700;color:var(--text);" id="dp-market-avg">—</div>
                       </div>
                       <div style="background:#E8F5E9;border-radius:8px;padding:10px;text-align:center;">
                         <div style="font-size:11px;color:#1B4332;margin-bottom:3px;">SUGGESTED</div>
@@ -641,7 +641,7 @@ export async function loadAndRenderHostProperties() {
       }).join('');
       return '<div style="background:var(--sur);border:1px solid var(--bdr);border-radius:var(--rl);margin-bottom:16px;overflow:hidden;">'
         + '<div style="padding:14px 18px;background:var(--sur2);display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">'
-          + '<div><div style="font-weight:700;color:var(--dark);">🏨 ' + escapeHtml(b.title) + '</div>'
+          + '<div><div style="font-weight:700;color:var(--text);">🏨 ' + escapeHtml(b.title) + '</div>'
           + '<div style="font-size:12px;color:var(--stone);">📍 ' + escapeHtml((b.area || b.town || '') + ', ' + (b.county || '')) + '</div></div>'
           + '<div style="display:flex;align-items:center;gap:10px;">'
             + '<span class="ldp-pill ' + (b.status === 'live' ? 'high' : 'mid') + '"><span class="ldp-dot2"></span>' + bStatus + '</span>'
@@ -1180,7 +1180,7 @@ export async function loadAndRenderHostFacilities() {
         + '</tr>';
       }).join('');
       return '<div style="background:var(--sur);border:1px solid var(--bdr);border-radius:var(--rl);overflow:hidden;margin-bottom:14px;">'
-        + '<div style="padding:14px 18px;background:var(--sur2);font-weight:700;color:var(--dark);">🤝 ' + escapeHtml(title) + '</div>'
+        + '<div style="padding:14px 18px;background:var(--sur2);font-weight:700;color:var(--text);">🤝 ' + escapeHtml(title) + '</div>'
         + '<table class="ldp-table"><tbody>' + rows + '</tbody></table>'
       + '</div>';
     }).join('');

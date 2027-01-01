@@ -54,7 +54,7 @@ function statusHtml(doc) {
   return `<div style="padding:12px;background:var(--sur2);border-radius:8px;margin-bottom:12px;">
     <div style="font-size:13px;font-weight:700;">${escapeHtml(TYPE_LABEL[doc.document_type] || 'ID')}: ${escapeHtml(label)}</div>
     <div style="font-size:12px;color:var(--stone);margin-top:2px;">${escapeHtml(sub)}</div>
-    ${doc.status === 'rejected' && doc.rejection_reason ? `<div style="font-size:12px;color:#A32020;margin-top:6px;">Reason: ${escapeHtml(doc.rejection_reason)}</div>` : ''}
+    ${doc.status === 'rejected' && doc.rejection_reason ? `<div style="font-size:12px;color:var(--d-red,#A32020);margin-top:6px;">Reason: ${escapeHtml(doc.rejection_reason)}</div>` : ''}
     ${files ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;">${files}</div>` : ''}
   </div>`;
 }

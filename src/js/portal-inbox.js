@@ -34,7 +34,7 @@ export function portalBellHtml(prefix) {
 export function portalInboxViewHtml(viewId, mountId, subtitle) {
   return `<div class="ldp-view" id="${viewId}">
             <div style="margin-bottom:16px;">
-              <div style="font-family:'Playfair Display',serif;font-size:22px;font-weight:700;color:var(--dark);">Messages</div>
+              <div style="font-family:'Playfair Display',serif;font-size:22px;font-weight:700;color:var(--text);">Messages</div>
               <div style="font-size:12px;color:var(--stone);margin-top:2px;">${subtitle}</div>
             </div>
             <div id="${mountId}"></div>

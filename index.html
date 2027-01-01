@@ -279,18 +279,18 @@
   <div class="mb">
     <div id="stk-sending" style="text-align:center;padding:10px 0;">
       <div class="vt-hotspot" style="position:static;display:inline-flex;width:48px;height:48px;font-size:22px;margin-bottom:14px;">📱</div>
-      <div style="font-size:14px;color:var(--dark);">Sending payment request to <strong id="stk-phone-1"></strong>…</div>
+      <div style="font-size:14px;color:var(--text);">Sending payment request to <strong id="stk-phone-1"></strong>…</div>
     </div>
     <div id="stk-waiting" style="display:none;text-align:center;padding:10px 0;">
       <div class="vt-hotspot" style="position:static;display:inline-flex;width:48px;height:48px;font-size:22px;margin-bottom:14px;">📲</div>
-      <div style="font-size:14px;font-weight:600;color:var(--dark);margin-bottom:6px;">Check your phone</div>
+      <div style="font-size:14px;font-weight:600;color:var(--text);margin-bottom:6px;">Check your phone</div>
       <div style="font-size:13px;color:var(--stone);margin-bottom:14px;">Enter your M-Pesa PIN on <strong id="stk-phone-2"></strong> to pay <strong id="stk-amount"></strong> for <span id="stk-desc"></span></div>
       <div style="font-size:12px;color:var(--stone);">Waiting… <span id="stk-elapsed">0</span>s</div>
       <button class="btn bg" style="margin-top:14px;" onclick="CM('m-stk')">Close (booking stays pending)</button>
     </div>
     <div id="stk-result" style="display:none;text-align:center;padding:10px 0;">
       <div style="font-size:44px;margin-bottom:10px;" id="stk-result-icon"></div>
-      <div style="font-size:14px;color:var(--dark);margin-bottom:16px;" id="stk-result-msg"></div>
+      <div style="font-size:14px;color:var(--text);margin-bottom:16px;" id="stk-result-msg"></div>
       <div style="display:flex;gap:8px;">
         <button class="btn bg" style="flex:1;justify-content:center;" id="stk-retry-btn" onclick="retryStkQuery()">Check Again</button>
         <button class="btn bp" style="flex:1;justify-content:center;" onclick="CM('m-stk');SP('bookings')">View My Bookings</button>
@@ -342,7 +342,7 @@
   <div class="mb">
     <div id="svcrq-form">
       <div style="display:flex;align-items:center;gap:12px;background:var(--sur2);border-radius:var(--r);padding:12px 14px;margin-bottom:16px;border:1px solid var(--bdr);">
-        <div style="width:44px;height:44px;border-radius:50%;background:#2A9D8F;display:flex;align-items:center;justify-content:center;font-size:16px;font-weight:700;color:#fff;flex-shrink:0;" id="svcrq-avatar"></div>
+        <div style="width:44px;height:44px;border-radius:50%;background:var(--f-green,#2A9D8F);display:flex;align-items:center;justify-content:center;font-size:16px;font-weight:700;color:#fff;flex-shrink:0;" id="svcrq-avatar"></div>
         <div><div style="font-weight:600;font-size:14px;" id="svcrq-provider-name"></div><div style="font-size:12px;color:var(--stone);margin-top:1px;" id="svcrq-provider-meta"></div></div>
       </div>
       <!-- Only shown when the selected provider has real catalog items
@@ -362,13 +362,13 @@
         <div class="fg"><label class="fl">Date &amp; Time</label><input class="fi" type="datetime-local" id="svcrq-datetime"></div>
         <div class="fg"><label class="fl">Estimated Hours</label><input class="fi" type="number" id="svcrq-hours" min="1" max="12" value="2"></div>
       </div>
-      <label style="display:flex;align-items:center;gap:8px;font-size:13px;color:var(--dark);margin-bottom:16px;cursor:pointer;"><input type="checkbox" id="svcrq-emergency"> This is an emergency (30% extra on the price)</label>
+      <label style="display:flex;align-items:center;gap:8px;font-size:13px;color:var(--text);margin-bottom:16px;cursor:pointer;"><input type="checkbox" id="svcrq-emergency"> This is an emergency (30% extra on the price)</label>
       <div id="svcrq-deposit-note" style="font-size:12px;color:var(--stone);margin:-8px 0 14px;">No deposit and no visit fee. You pay the provider directly once you agree the price.</div>
       <button class="btn bp" style="width:100%;justify-content:center;padding:12px;" id="svcrq-submit-btn" onclick="submitServiceRequest()">Send Request</button>
     </div>
     <div id="svcrq-result" style="display:none;text-align:center;padding:10px 0;">
       <div style="font-size:44px;margin-bottom:10px;" id="svcrq-result-icon">✅</div>
-      <div style="font-size:14px;font-weight:600;color:var(--dark);margin-bottom:6px;" id="svcrq-result-title"></div>
+      <div style="font-size:14px;font-weight:600;color:var(--text);margin-bottom:6px;" id="svcrq-result-title"></div>
       <div style="font-size:13px;color:var(--stone);margin-bottom:18px;" id="svcrq-result-msg"></div>
       <button class="btn bg" style="width:100%;justify-content:center;" onclick="CM('m-request-service');SP('services');setSvcTab('mybookings')">View My Bookings</button>
     </div>
@@ -428,7 +428,7 @@
     <div id="pp-area-fields"></div>
     <div class="fg"><label class="fl" for="pp-experience">Years of experience</label><input class="fi" type="number" min="0" max="60" step="1" inputmode="numeric" id="pp-experience" placeholder="e.g. 5" style="max-width:160px;"></div>
     <div class="fg"><label class="fl">Bio</label><textarea class="ft" id="pp-bio" style="min-height:70px;" placeholder="Tell customers about your experience…"></textarea></div>
-    <label style="display:flex;align-items:center;gap:8px;font-size:13px;color:var(--dark);margin-bottom:16px;cursor:pointer;"><input type="checkbox" id="pp-available"> Available for new jobs right now</label>
+    <label style="display:flex;align-items:center;gap:8px;font-size:13px;color:var(--text);margin-bottom:16px;cursor:pointer;"><input type="checkbox" id="pp-available"> Available for new jobs right now</label>
     <button class="btn bp" style="width:100%;justify-content:center;padding:12px;" id="pp-submit-btn" onclick="submitProviderProfile()">Save Profile</button>
   </div>
 </div></div>
@@ -456,7 +456,7 @@
 <div class="mo" id="m-cancel"><div class="md" style="max-width:370px;">
   <div class="mh"><div class="mt">Cancel Booking</div><button class="mx" onclick="CM('m-cancel')">✕</button></div>
   <div class="mb">
-    <p style="font-size:14px;color:var(--stone);line-height:1.6;margin-bottom:20px;">Cancel <strong id="cx-n" style="color:var(--dark);"></strong>? <span id="cx-refund"></span></p>
+    <p style="font-size:14px;color:var(--stone);line-height:1.6;margin-bottom:20px;">Cancel <strong id="cx-n" style="color:var(--text);"></strong>? <span id="cx-refund"></span></p>
     <div style="display:flex;gap:8px;">
       <button class="btn bda" style="flex:1;justify-content:center;" onclick="confirmCancelBooking()">Yes, Cancel</button>
       <button class="btn bg" style="flex:1;justify-content:center;" onclick="CM('m-cancel')">Keep Booking</button>
@@ -518,7 +518,7 @@
          official calculator URL at all, so it's left out rather than linking
          something unconfirmed. -->
     <div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--bdr);">
-      <div style="font-size:12.5px;font-weight:600;color:var(--dark);margin-bottom:8px;">Compare other banks</div>
+      <div style="font-size:12.5px;font-weight:600;color:var(--text);margin-bottom:8px;">Compare other banks</div>
       <div style="display:flex;gap:7px;flex-wrap:wrap;margin-bottom:8px;">
         <a class="btn bg" style="font-size:11.5px;padding:6px 12px;" href="https://ke.kcbgroup.com/products/home-loan" target="_blank" rel="noopener noreferrer">KCB Home Loan ↗</a>
         <a class="btn bg" style="font-size:11.5px;padding:6px 12px;" href="https://ke.ncbagroup.com/mortgage-calculator/" target="_blank" rel="noopener noreferrer">NCBA Calculator ↗</a>
@@ -707,7 +707,7 @@
   <!-- Loading overlay - hidden once map loads -->
   <div id="map-loading" style="position:absolute;inset:0;background:var(--sur2);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;z-index:10;">
     <div style="font-size:40px;">🗺️</div>
-    <div style="font-size:14px;font-weight:600;color:var(--dark);">Loading map…</div>
+    <div style="font-size:14px;font-weight:600;color:var(--text);">Loading map…</div>
     <div style="font-size:12px;color:var(--stone);text-align:center;max-width:280px;" id="map-load-status">Connecting to Google Maps</div>
     <div style="display:flex;gap:9px;margin-top:6px;">
       <div style="width:8px;height:8px;border-radius:50%;background:var(--gold);animation:pulse360 1s ease-in-out infinite;"></div>
@@ -759,14 +759,14 @@
     <div class="lst-step"><div class="lst-num">3</div><div class="lst-title">Go live &amp; get leads</div><div class="lst-desc">Your listing goes live to 50,000+ monthly visitors. Leads come directly to your inbox.</div></div>
   </div>
   <div id="lp-role-gate" style="display:none;background:var(--sur2);border:1px solid var(--bdr);border-radius:var(--rl);padding:28px;text-align:center;margin-bottom:24px;">
-    <div style="font-size:15px;font-weight:700;color:var(--dark);margin-bottom:8px;">You need an Agent or Landlord account to list a property</div>
+    <div style="font-size:15px;font-weight:700;color:var(--text);margin-bottom:8px;">You need an Agent or Landlord account to list a property</div>
     <div style="font-size:13px;color:var(--stone);margin-bottom:16px;max-width:440px;margin-left:auto;margin-right:auto;">Buyer accounts can browse, save, and enquire — listing a property requires a verified agent or landlord account.</div>
     <button class="btn bp" onclick="SP('signup')">Create an Agent / Landlord Account</button>
   </div>
   <div id="lp-form-wrap" style="display:grid;">
     <div style="background:var(--sur2);border:1px solid var(--bdr);border-radius:var(--rl);padding:36px 28px;text-align:center;align-self:start;">
       <div style="font-size:34px;margin-bottom:12px;">🏠</div>
-      <div style="font-size:16px;font-weight:700;color:var(--dark);margin-bottom:8px;">Ready to list?</div>
+      <div style="font-size:16px;font-weight:700;color:var(--text);margin-bottom:8px;">Ready to list?</div>
       <div style="font-size:13px;color:var(--stone);margin-bottom:20px;max-width:360px;margin-left:auto;margin-right:auto;">One form handles a single listing or a whole multi-unit building — add as many unit types as you need, or just one.</div>
       <div style="font-size:13px;color:var(--stone);margin-bottom:8px;">Agents can list properties for free.</div>
       <div id="lp-landlord-price" style="font-size:13px;color:var(--stone);margin-bottom:20px;max-width:360px;margin-left:auto;margin-right:auto;">Landlords: your first unit is always free. After your free period, more units cost KES 150 each a month (KES 100 for each unit above 20).</div>
@@ -937,8 +937,8 @@
       </div>
     </div>
     <div class="fg" id="su-password-group"><label class="fl">Password</label><div class="pw-wrap"><input class="fi" id="su-password" type="password" placeholder="••••••••" oninput="updatePasswordStrengthHint('su-password','su-password-hint')"><button type="button" class="pw-eye" onclick="togglePasswordVisibility('su-password',this)" aria-label="Show password">👁</button></div><div style="font-size:11px;color:var(--stone);margin-top:4px;">At least 8 characters, with letters and numbers.</div><div id="su-password-hint"></div></div>
-    <label style="display:flex;align-items:flex-start;gap:8px;font-size:12.5px;color:var(--dark);margin-bottom:16px;cursor:pointer;"><input type="checkbox" id="su-terms-accept" style="margin-top:2px;"> I agree to the <a href="#" style="color:var(--gm);font-weight:600;" onclick="openTermsOfService();return false;">Terms of Service</a> and <a href="#" style="color:var(--gm);font-weight:600;" onclick="openPrivacyPolicy();return false;">Privacy Policy</a></label>
-    <label style="display:flex;align-items:flex-start;gap:8px;font-size:12.5px;color:var(--dark);margin-bottom:16px;cursor:pointer;"><input type="checkbox" id="su-news-accept" style="margin-top:2px;"> Send me OMARI news and offers by email and WhatsApp (optional)</label>
+    <label style="display:flex;align-items:flex-start;gap:8px;font-size:12.5px;color:var(--text);margin-bottom:16px;cursor:pointer;"><input type="checkbox" id="su-terms-accept" style="margin-top:2px;"> I agree to the <a href="#" style="color:var(--gm);font-weight:600;" onclick="openTermsOfService();return false;">Terms of Service</a> and <a href="#" style="color:var(--gm);font-weight:600;" onclick="openPrivacyPolicy();return false;">Privacy Policy</a></label>
+    <label style="display:flex;align-items:flex-start;gap:8px;font-size:12.5px;color:var(--text);margin-bottom:16px;cursor:pointer;"><input type="checkbox" id="su-news-accept" style="margin-top:2px;"> Send me OMARI news and offers by email and WhatsApp (optional)</label>
     <button class="btn bp" style="width:100%;justify-content:center;margin-bottom:10px;" onclick="handleSignUp()">Create Account</button>
     <p style="text-align:center;font-size:12.5px;color:var(--stone);">Already have an account? <a href="#" style="color:var(--gm);font-weight:600;" onclick="SP('signin')">Sign in</a></p>
   </div></div>
@@ -1105,7 +1105,7 @@
     <!-- Active conversation -->
     <div style="display:flex;flex-direction:column;" class="msg-conversation">
       <div style="padding:14px 18px;border-bottom:1px solid var(--bdr);display:flex;align-items:center;gap:11px;" id="msg-header">
-        <div><div style="font-weight:600;font-size:13.5px;color:var(--dark);">Your OMARI inbox</div><div style="font-size:11.5px;color:var(--stone);">Choose a conversation or message from a property, stay, or service provider profile.</div></div>
+        <div><div style="font-weight:600;font-size:13.5px;color:var(--text);">Your OMARI inbox</div><div style="font-size:11.5px;color:var(--stone);">Choose a conversation or message from a property, stay, or service provider profile.</div></div>
       </div>
       <div style="flex:1;padding:18px;overflow-y:auto;" id="msg-chat"><div style="padding:30px;text-align:center;color:var(--stone);">Your messages will appear here.</div></div>
       <div style="padding:12px 14px;border-top:1px solid var(--bdr);display:flex;gap:8px;">
@@ -1314,7 +1314,7 @@
       <div id="rv-badge" class="pbdg" style="position:static;white-space:nowrap;"></div>
     </div>
     <div id="rv-deal" class="rv-deal" style="display:none;"></div>
-    <div id="rv-specs" style="display:flex;gap:14px;margin:12px 0;font-size:13px;color:var(--dark);"></div>
+    <div id="rv-specs" style="display:flex;gap:14px;margin:12px 0;font-size:13px;color:var(--text);"></div>
     <div id="rv-videos" class="rv-videos" style="display:none;"></div>
     <div id="rv-facilities" class="rv-facilities" style="display:none;"></div>
     <div id="rv-desc" style="font-size:13px;color:var(--stone);line-height:1.7;margin-bottom:14px;"></div>
@@ -1345,7 +1345,7 @@
          (openAddUnitTypeModal()) shows this instead of the fields below --
          same modal, same unit-type card machinery, just skipping building
          creation since the building (and its type) already exists. -->
-    <div id="ab-adding-to-label" style="display:none;font-size:13.5px;color:var(--stone);background:var(--sur2);border-radius:var(--r);padding:10px 14px;margin-bottom:16px;"><span id="ab-adding-to-text">Adding unit types to</span> <b id="ab-adding-to-name" style="color:var(--dark);"></b></div>
+    <div id="ab-adding-to-label" style="display:none;font-size:13.5px;color:var(--stone);background:var(--sur2);border-radius:var(--r);padding:10px 14px;margin-bottom:16px;"><span id="ab-adding-to-text">Adding unit types to</span> <b id="ab-adding-to-name" style="color:var(--text);"></b></div>
     <!-- The listing type comes first, so everything below it is only ever
          the fields that kind of listing needs: unit types for a rental or
          sale, one plot card for land, room types plus stay search details

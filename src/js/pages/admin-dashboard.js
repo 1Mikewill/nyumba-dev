@@ -424,7 +424,7 @@ export function renderAdminDashboardPage() {
         </div>
         <div style="display:flex;gap:8px;margin-bottom:20px;">
           <div class="ad-tab ad-tab-active" style="cursor:pointer;padding:8px 16px;border-radius:8px;background:var(--sur2);font-size:13px;font-weight:600;" onclick="adminSetTab('pending', this)">
-            Pending <span id="ad-pending-count" style="background:#E63946;color:#fff;border-radius:10px;padding:1px 8px;font-size:11px;margin-left:4px;">0</span>
+            Pending <span id="ad-pending-count" style="background:var(--f-red,#E63946);color:#fff;border-radius:10px;padding:1px 8px;font-size:11px;margin-left:4px;">0</span>
           </div>
           <div class="ad-tab" style="cursor:pointer;padding:8px 16px;border-radius:8px;font-size:13px;font-weight:600;color:var(--stone);" onclick="adminSetTab('live', this)">Live</div>
           <div class="ad-tab" style="cursor:pointer;padding:8px 16px;border-radius:8px;font-size:13px;font-weight:600;color:var(--stone);" onclick="adminSetTab('rejected', this)">Rejected</div>
@@ -444,7 +444,7 @@ export function renderAdminDashboardPage() {
         </div>
         <div style="display:flex;gap:8px;margin-bottom:20px;flex-wrap:wrap;">
           <div class="ad-property-tab ad-tab-active" style="cursor:pointer;padding:8px 16px;border-radius:8px;background:var(--sur2);font-size:13px;font-weight:600;" onclick="adminSetPropertyTab('pending', this)">
-            Pending <span id="ad-property-pending-tab-count" style="background:#E63946;color:#fff;border-radius:10px;padding:1px 8px;font-size:11px;margin-left:4px;">0</span>
+            Pending <span id="ad-property-pending-tab-count" style="background:var(--f-red,#E63946);color:#fff;border-radius:10px;padding:1px 8px;font-size:11px;margin-left:4px;">0</span>
           </div>
           <div class="ad-property-tab" style="cursor:pointer;padding:8px 16px;border-radius:8px;font-size:13px;font-weight:600;color:var(--stone);" onclick="adminSetPropertyTab('live', this)">Live</div>
           <div class="ad-property-tab" style="cursor:pointer;padding:8px 16px;border-radius:8px;font-size:13px;font-weight:600;color:var(--stone);" onclick="adminSetPropertyTab('rejected', this)">Rejected</div>

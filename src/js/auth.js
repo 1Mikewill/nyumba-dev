@@ -463,7 +463,7 @@ export function updatePasswordStrengthHint(inputId, hintId){
   if(!pw){ hint.innerHTML = ''; return; }
   var s = checkPasswordStrengthClient(pw);
   var labels = ['Weak','Weak','Fair','Strong'];
-  var colors = ['#E63946','#E63946','#C8A84B','#2A9D8F'];
+  var colors = ['var(--d-red,#E63946)','var(--d-red,#E63946)','#C8A84B','var(--d-green,#2A9D8F)'];
   var label = labels[s.score];
   var color = colors[s.score];
   var pct = (s.score / 3 * 100).toFixed(0);

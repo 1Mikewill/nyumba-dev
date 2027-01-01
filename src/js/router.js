@@ -323,7 +323,7 @@ function SP(id,btn,at){
     // Ensure book tab is active by default
     setTimeout(function(){
       var bt = document.getElementById('svtab-book');
-      if(bt) { bt.style.background='var(--sur)'; bt.style.color='var(--dark)'; }
+      if(bt) { bt.style.background='var(--sur)'; bt.style.color='var(--text)'; }
       setHeading('services-title', 'services', at);
       if(at.skill) window.showProvidersForSkill(at.skill.value);
     }, 50);

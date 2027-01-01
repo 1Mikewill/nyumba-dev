@@ -516,7 +516,7 @@ export function initSearchOverlay(){
       var text=document.createElement('div');
       text.style.cssText='flex:1;min-width:0;';
       var name=document.createElement('div');
-      name.style.cssText='font-size:13px;font-weight:600;color:var(--dark);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
+      name.style.cssText='font-size:13px;font-weight:600;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
       name.textContent=p.n;
       var meta=document.createElement('div');
       meta.style.cssText='font-size:11px;color:var(--stone);';
@@ -569,13 +569,13 @@ export function openAbout(){
         // page, reusing its element ids -- and the monthly-visitors card is
         // gone, since no analytics source exists to replace it with.
         +'<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:18px;">'
-          +'<div style="background:var(--sur2);border-radius:var(--r);padding:14px;text-align:center;border:1px solid var(--bdr);"><div data-platform-stat="listings_total" style="font-family:\'Playfair Display\',serif;font-size:22px;font-weight:700;color:var(--dark);">—</div><div style="font-size:11.5px;color:var(--stone);">Properties Listed</div></div>'
-          +'<div style="background:var(--sur2);border-radius:var(--r);padding:14px;text-align:center;border:1px solid var(--bdr);"><div data-platform-stat="verified_agents" style="font-family:\'Playfair Display\',serif;font-size:22px;font-weight:700;color:var(--dark);">—</div><div style="font-size:11.5px;color:var(--stone);">Verified Agents</div></div>'
-          +'<div style="background:var(--sur2);border-radius:var(--r);padding:14px;text-align:center;border:1px solid var(--bdr);"><div data-platform-stat="counties_covered" style="font-family:\'Playfair Display\',serif;font-size:22px;font-weight:700;color:var(--dark);">—</div><div style="font-size:11.5px;color:var(--stone);">Counties Covered</div></div>'
+          +'<div style="background:var(--sur2);border-radius:var(--r);padding:14px;text-align:center;border:1px solid var(--bdr);"><div data-platform-stat="listings_total" style="font-family:\'Playfair Display\',serif;font-size:22px;font-weight:700;color:var(--text);">—</div><div style="font-size:11.5px;color:var(--stone);">Properties Listed</div></div>'
+          +'<div style="background:var(--sur2);border-radius:var(--r);padding:14px;text-align:center;border:1px solid var(--bdr);"><div data-platform-stat="verified_agents" style="font-family:\'Playfair Display\',serif;font-size:22px;font-weight:700;color:var(--text);">—</div><div style="font-size:11.5px;color:var(--stone);">Verified Agents</div></div>'
+          +'<div style="background:var(--sur2);border-radius:var(--r);padding:14px;text-align:center;border:1px solid var(--bdr);"><div data-platform-stat="counties_covered" style="font-family:\'Playfair Display\',serif;font-size:22px;font-weight:700;color:var(--text);">—</div><div style="font-size:11.5px;color:var(--stone);">Counties Covered</div></div>'
         +'</div>'
         +'<div style="font-size:13px;color:var(--stone);line-height:1.8;">'
-          +'<strong style="color:var(--dark);">Our Mission:</strong> To make property transactions in Kenya transparent, secure, and accessible — from the diaspora to the village.<br><br>'
-          +'<strong style="color:var(--dark);">Contact:</strong> info@omariplatform.co.ke · +254 797 330 662 · Westlands, Nairobi'
+          +'<strong style="color:var(--text);">Our Mission:</strong> To make property transactions in Kenya transparent, secure, and accessible — from the diaspora to the village.<br><br>'
+          +'<strong style="color:var(--text);">Contact:</strong> info@omariplatform.co.ke · +254 797 330 662 · Westlands, Nairobi'
         +'</div>'
         +'<div style="display:flex;gap:8px;margin-top:18px;">'
           +'<button class="btn bp" style="flex:1;justify-content:center;" onclick="SP(\'list-property\');CM(\'m-about\')">List a Property</button>'
@@ -613,7 +613,7 @@ export function openSocialComingSoon(platform){
     +'<div class="mh"><div class="mt" id="social-soon-title">' + escapeHtml(platform) + '</div><button class="mx" onclick="CM(\'m-social-soon\')">✕</button></div>'
     +'<div class="mb" style="text-align:center;padding:8px 4px 4px;">'
       +'<div style="font-size:36px;margin-bottom:10px;">🚧</div>'
-      +'<div style="font-family:\'Playfair Display\',serif;font-size:17px;font-weight:700;color:var(--dark);margin-bottom:8px;">Coming soon</div>'
+      +'<div style="font-family:\'Playfair Display\',serif;font-size:17px;font-weight:700;color:var(--text);margin-bottom:8px;">Coming soon</div>'
       +'<p style="font-size:13px;color:var(--stone);line-height:1.7;margin-bottom:20px;">We\'re not on ' + escapeHtml(platform) + ' yet, but we\'re building a real presence there. Check back soon.</p>'
       +'<button class="btn bg" style="width:100%;justify-content:center;" onclick="CM(\'m-social-soon\')">Close</button>'
     +'</div>'
