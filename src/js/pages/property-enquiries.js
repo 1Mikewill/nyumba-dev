@@ -29,12 +29,12 @@ function enquiryMarkup(enquiry) {
     <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;">
       <div style="min-width:0;">
         <div style="font-size:11px;color:var(--stone);">${propertyType} · ${escapeHtml(formatDate(enquiry.created_at))}</div>
-        <h3 style="margin:5px 0;font-size:16px;color:var(--dark);">${escapeHtml(enquiry.listing_title)}</h3>
+        <h3 style="margin:5px 0;font-size:16px;color:var(--text);">${escapeHtml(enquiry.listing_title)}</h3>
         <div style="font-size:12px;color:var(--stone);">${escapeHtml([enquiry.listing_town, enquiry.listing_county].filter(Boolean).join(', '))}</div>
       </div>
       ${unread ? '<span style="font-size:11px;font-weight:600;color:var(--gold);white-space:nowrap;">New</span>' : ''}
     </div>
-    <div style="margin-top:12px;font-size:13px;color:var(--dark);">${isSent ? 'Sent to' : 'From'} ${escapeHtml(otherName || 'OMARI member')}</div>
+    <div style="margin-top:12px;font-size:13px;color:var(--text);">${isSent ? 'Sent to' : 'From'} ${escapeHtml(otherName || 'OMARI member')}</div>
     <div style="margin-top:8px;font-size:13px;color:var(--stone);white-space:pre-wrap;">${escapeHtml(enquiry.message || `I'm interested in this ${propertyType.toLowerCase()}.`)}</div>
     ${details.length ? `<div style="margin-top:10px;font-size:12px;color:var(--stone);">${details.join(' · ')}</div>` : ''}
     <button class="btn bp" type="button" data-open-enquiry="${safeInteger(enquiry.id)}" style="margin-top:14px;">Open conversation</button>

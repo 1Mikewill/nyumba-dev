@@ -41,8 +41,8 @@ export function renderServiceItemRow(r) {
   const id = Number(r.id);
   const photos = (Array.isArray(r.photos) ? r.photos : []).map(u => safeAssetUrl(u)).filter(Boolean).slice(0, 4);
   const docs = r.docs_complete
-    ? '<span style="color:#2A9D8F;font-weight:600;">✓ ID and permit verified</span>'
-    : `<span style="color:#9C6B1F;font-weight:600;">Can’t go live yet: needs ${escapeHtml((r.docs_missing || []).join(' and '))}. Check Service Providers.</span>`;
+    ? '<span style="color:var(--d-green,#2A9D8F);font-weight:600;">✓ ID and permit verified</span>'
+    : `<span style="color:var(--d-amber,#9C6B1F);font-weight:600;">Can’t go live yet: needs ${escapeHtml((r.docs_missing || []).join(' and '))}. Check Service Providers.</span>`;
   const actions = [];
   if (r.status !== 'live') actions.push(`<button class="btn bp" style="font-size:12px;"${r.docs_complete ? '' : ' disabled title="The provider’s documents aren’t verified yet"'} onclick="adminSetServiceItemStatus(${id},'live')">Approve</button>`);
   if (r.status !== 'rejected') actions.push(`<button class="btn bg" style="font-size:12px;" onclick="adminRejectServiceItem(${id})">Reject</button>`);

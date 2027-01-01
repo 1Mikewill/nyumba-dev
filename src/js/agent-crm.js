@@ -150,12 +150,12 @@ import { listingInterestText } from './listing-interest.js';
 
 // ── CRM state ──────────────────────────────────────────────────────────────
 const CRM_STAGES = [
-  { id: 'new_inquiry',   label: 'New Inquiry',    color: '#6B7280' },
-  { id: 'qualified',     label: 'Qualified',      color: '#2563EB' },
-  { id: 'viewing_booked',label: 'Viewing Booked', color: '#7C3AED' },
-  { id: 'viewed',        label: 'Viewed',         color: '#D97706' },
-  { id: 'offer_made',    label: 'Offer Made',     color: '#DC2626' },
-  { id: 'closed',        label: 'Closed ✓',       color: '#059669' },
+  { id: 'new_inquiry',   label: 'New Inquiry',    color: 'var(--d-grey,#6B7280)' },
+  { id: 'qualified',     label: 'Qualified',      color: 'var(--d-blue,#2563EB)' },
+  { id: 'viewing_booked',label: 'Viewing Booked', color: 'var(--d-violet,#7C3AED)' },
+  { id: 'viewed',        label: 'Viewed',         color: 'var(--d-amber,#D97706)' },
+  { id: 'offer_made',    label: 'Offer Made',     color: 'var(--d-red,#DC2626)' },
+  { id: 'closed',        label: 'Closed ✓',       color: 'var(--d-green,#059669)' },
   { id: 'lost',          label: 'Lost',           color: '#9CA3AF' },
 ];
 
@@ -319,9 +319,9 @@ function renderMyListings() {
     return '<div style="display:flex;flex-wrap:wrap;align-items:center;gap:14px;background:var(--sur);border:1px solid var(--bdr);border-radius:12px;padding:12px 14px;margin-bottom:10px;">'
       + cover
       + '<div style="flex:1;min-width:0;">'
-        + '<div style="font-size:13.5px;font-weight:700;color:var(--dark);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + escapeHtml(row.title) + '</div>'
+        + '<div style="font-size:13.5px;font-weight:700;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + escapeHtml(row.title) + '</div>'
         + '<div style="font-size:12px;color:var(--stone);margin-top:2px;">' + escapeHtml(row.town || row.area || '') + (row.county ? ', ' + escapeHtml(row.county) : '') + ' · ' + priceLabel + escapeHtml(verificationLabel) + '</div>'
-        + '<div style="font-size:12px;color:var(--dark);margin-top:4px;" title="Views count each visitor once per visit; likes are people who saved this listing">' + escapeHtml(listingInterestText(row)) + '</div>'
+        + '<div style="font-size:12px;color:var(--text);margin-top:4px;" title="Views count each visitor once per visit; likes are people who saved this listing">' + escapeHtml(listingInterestText(row)) + '</div>'
       + '</div>'
       + '<div style="font-size:11px;font-weight:700;padding:4px 10px;border-radius:20px;background:' + st.bg + ';color:' + st.color + ';white-space:nowrap;">' + st.label + '</div>'
       + (row.status === 'unlisted' ? '' : '<button class="btn bg" style="font-size:11px;padding:6px 10px;flex-shrink:0;" onclick="openShareModal(' + row.id + ')" title="Share this listing">📢 Share</button>')
@@ -408,21 +408,21 @@ export function renderKanban() {
     const leads = CRM_LEADS.filter(l => l.stage === stage.id);
     const cards = leads.map(l => `
       <div style="background:var(--bg);border:1px solid var(--bdr);border-radius:10px;padding:10px;margin-bottom:8px;cursor:pointer;" onclick="openLeadDetail(${l.id})">
-        <div style="font-size:12.5px;font-weight:600;color:var(--dark);margin-bottom:3px;">${escapeHtml(l.name)}</div>
+        <div style="font-size:12.5px;font-weight:600;color:var(--text);margin-bottom:3px;">${escapeHtml(l.name)}</div>
         <div style="margin-bottom:5px;">${leadSourceBadgeHtml(l.source)}</div>
         <div style="font-size:11px;color:var(--stone);margin-bottom:6px;">${escapeHtml(l.phone)}</div>
         ${l.preferred_location ? `<div style="font-size:11px;color:var(--stone);">📍 ${escapeHtml(l.preferred_location)}</div>` : ''}
         ${l.budget_max ? `<div style="font-size:11px;color:var(--stone);">💰 Up to ${fmtM(l.budget_max)}</div>` : ''}
         <div style="display:flex;gap:5px;margin-top:8px;flex-wrap:wrap;">
-          ${stage.id !== 'closed' && stage.id !== 'lost' ? `<button onclick="event.stopPropagation();moveLeadForward(${l.id})" style="flex:1;padding:4px 6px;font-size:10px;background:${stage.color};color:#fff;border:none;border-radius:5px;cursor:pointer;">→ Next</button>` : ''}
-          <button onclick="event.stopPropagation();waLeadChat(${l.id})" style="flex:1;padding:4px 6px;font-size:10px;background:#25D366;color:#fff;border:none;border-radius:5px;cursor:pointer;">📱 WA</button>
+          ${stage.id !== 'closed' && stage.id !== 'lost' ? `<button onclick="event.stopPropagation();moveLeadForward(${l.id})" style="flex:1;padding:4px 6px;font-size:10px;background:${stage.color};color:var(--on-accent,#fff);border:none;border-radius:5px;cursor:pointer;">→ Next</button>` : ''}
+          <button onclick="event.stopPropagation();waLeadChat(${l.id})" style="flex:1;padding:4px 6px;font-size:10px;background:var(--f-wa,#25D366);color:#fff;border:none;border-radius:5px;cursor:pointer;">📱 WA</button>
         </div>
       </div>`).join('');
     return `
       <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:12px;padding:12px;min-height:200px;">
         <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
           <div style="font-size:11px;font-weight:700;color:${stage.color};text-transform:uppercase;letter-spacing:.05em;">${stage.label}</div>
-          <div style="background:${stage.color};color:#fff;border-radius:10px;padding:1px 7px;font-size:10px;font-weight:700;">${leads.length}</div>
+          <div style="background:${stage.color};color:var(--on-accent,#fff);border-radius:10px;padding:1px 7px;font-size:10px;font-weight:700;">${leads.length}</div>
         </div>
         <div style="font-size:10px;color:var(--stone);margin-bottom:10px;padding:6px;background:var(--sur2);border-radius:6px;line-height:1.4;">${NEXT_ACTION[stage.id] || ''}</div>
         ${cards || '<div style="font-size:11px;color:var(--stone);text-align:center;padding:20px 0;">No leads</div>'}
@@ -471,7 +471,7 @@ export function renderLeadsList(leads) {
     const stage = CRM_STAGES.find(s => s.id === l.stage) || CRM_STAGES[0];
     return `
     <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:12px;padding:14px;margin-bottom:10px;display:flex;align-items:center;gap:14px;flex-wrap:wrap;">
-      <div style="width:38px;height:38px;border-radius:50%;background:${stage.color};display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;color:#fff;flex-shrink:0;">${escapeHtml((l.name || '?').charAt(0))}</div>
+      <div style="width:38px;height:38px;border-radius:50%;background:${stage.color};display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;color:var(--on-accent,#fff);flex-shrink:0;">${escapeHtml((l.name || '?').charAt(0))}</div>
       <div style="flex:1;min-width:160px;">
         <div style="font-size:13px;font-weight:600;margin-bottom:2px;">${escapeHtml(l.name)}</div>
         <div style="font-size:12px;color:var(--stone);">${escapeHtml(l.phone)} · <span style="color:${stage.color};font-weight:600;">${escapeHtml(stage.label)}</span></div>
@@ -479,8 +479,8 @@ export function renderLeadsList(leads) {
       </div>
       <div style="font-size:11px;color:var(--stone);text-align:right;min-width:70px;">${leadSourceBadgeHtml(l.source)}<br>${escapeHtml(l.created_at ? new Date(l.created_at).toLocaleDateString('en-KE') : '')}</div>
       <div style="display:flex;gap:6px;">
-        <button onclick="waLeadChat(${l.id})" style="padding:6px 10px;font-size:11px;background:#25D366;color:#fff;border:none;border-radius:7px;cursor:pointer;">📱 WA</button>
-        <button onclick="openLeadDetail(${l.id})" style="padding:6px 10px;font-size:11px;background:var(--sur2);color:var(--dark);border:1px solid var(--bdr);border-radius:7px;cursor:pointer;">View →</button>
+        <button onclick="waLeadChat(${l.id})" style="padding:6px 10px;font-size:11px;background:var(--f-wa,#25D366);color:#fff;border:none;border-radius:7px;cursor:pointer;">📱 WA</button>
+        <button onclick="openLeadDetail(${l.id})" style="padding:6px 10px;font-size:11px;background:var(--sur2);color:var(--text);border:1px solid var(--bdr);border-radius:7px;cursor:pointer;">View →</button>
       </div>
     </div>`;
   }).join('');
@@ -585,7 +585,7 @@ export function renderViewings() {
   el.innerHTML = CRM_VIEWINGS.map(v => {
     const lead = CRM_LEADS.find(l => l.id === v.lead_id);
     const dt   = new Date(v.scheduled_at);
-    const statusColor = { confirmed: '#2A9D8F', pending: '#C8A84B', completed: '#6B7280', ghosted: '#E63946' };
+    const statusColor = { confirmed: 'var(--d-green,#2A9D8F)', pending: '#C8A84B', completed: 'var(--d-grey,#6B7280)', ghosted: 'var(--d-red,#E63946)' };
     return `
     <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:12px;padding:14px;margin-bottom:10px;">
       <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:8px;">
@@ -594,14 +594,14 @@ export function renderViewings() {
           <div style="font-size:12px;color:var(--stone);">${escapeHtml(viewingListingName(v.listing_id))} · ${dt.toLocaleDateString('en-KE',{weekday:'short',month:'short',day:'numeric'})} at ${dt.toLocaleTimeString('en-KE',{hour:'2-digit',minute:'2-digit'})}</div>
         </div>
         <div style="display:flex;align-items:center;gap:8px;">
-          <span style="font-size:11px;color:${statusColor[v.status] || '#666'};font-weight:600;text-transform:uppercase;">${v.status}</span>
-          ${v.deposit_paid ? '<span style="font-size:11px;background:#E8F5E9;color:#2A9D8F;padding:2px 8px;border-radius:10px;">✓ KES 500 deposit</span>' : '<span style="font-size:11px;background:#FFF3CD;color:#633806;padding:2px 8px;border-radius:10px;">⏳ No deposit</span>'}
+          <span style="font-size:11px;color:${statusColor[v.status] || 'var(--d-grey,#666)'};font-weight:600;text-transform:uppercase;">${v.status}</span>
+          ${v.deposit_paid ? '<span style="font-size:11px;background:#E8F5E9;color:var(--p-green,#2A9D8F);padding:2px 8px;border-radius:10px;">✓ KES 500 deposit</span>' : '<span style="font-size:11px;background:#FFF3CD;color:#633806;padding:2px 8px;border-radius:10px;">⏳ No deposit</span>'}
         </div>
       </div>
       <div style="margin-top:10px;display:flex;gap:6px;flex-wrap:wrap;">
-        <button onclick="markViewingStatus(${v.id},'completed')" style="font-size:11px;padding:5px 10px;background:#2A9D8F;color:#fff;border:none;border-radius:6px;cursor:pointer;">✓ Completed</button>
-        <button onclick="markViewingStatus(${v.id},'ghosted')" style="font-size:11px;padding:5px 10px;background:#E63946;color:#fff;border:none;border-radius:6px;cursor:pointer;">👻 No-show</button>
-        <button onclick="waLeadChat(${v.lead_id})" style="font-size:11px;padding:5px 10px;background:#25D366;color:#fff;border:none;border-radius:6px;cursor:pointer;">📱 Remind</button>
+        <button onclick="markViewingStatus(${v.id},'completed')" style="font-size:11px;padding:5px 10px;background:var(--f-green,#2A9D8F);color:#fff;border:none;border-radius:6px;cursor:pointer;">✓ Completed</button>
+        <button onclick="markViewingStatus(${v.id},'ghosted')" style="font-size:11px;padding:5px 10px;background:var(--f-red,#E63946);color:#fff;border:none;border-radius:6px;cursor:pointer;">👻 No-show</button>
+        <button onclick="waLeadChat(${v.lead_id})" style="font-size:11px;padding:5px 10px;background:var(--f-wa,#25D366);color:#fff;border:none;border-radius:6px;cursor:pointer;">📱 Remind</button>
       </div>
     </div>`;
   }).join('') || '<div style="color:var(--stone);font-size:13px;padding:20px 0;">No viewings scheduled</div>';
@@ -640,7 +640,7 @@ export async function renderAgentRequests() {
     const claimedByMe = Number(r.claimed_by_agent_id) === Number(window.currentUser?.id);
     const claimedByOther = r.claimed_by_agent_id != null && !claimedByMe;
     const contactActions = claimedByMe
-      ? `${validPhone ? `<a href="tel:+${digits}" style="font-size:11px;padding:5px 10px;background:var(--dark);color:var(--cream);border-radius:6px;text-decoration:none;">📞 Call</a><a href="https://wa.me/${digits}" target="_blank" rel="noopener noreferrer" style="font-size:11px;padding:5px 10px;background:#25D366;color:#fff;border-radius:6px;text-decoration:none;">📱 WhatsApp</a>` : '<span style="font-size:11px;color:var(--stone);">No valid phone number</span>'}
+      ? `${validPhone ? `<a href="tel:+${digits}" style="font-size:11px;padding:5px 10px;background:var(--dark);color:var(--cream);border-radius:6px;text-decoration:none;">📞 Call</a><a href="https://wa.me/${digits}" target="_blank" rel="noopener noreferrer" style="font-size:11px;padding:5px 10px;background:var(--f-wa,#25D366);color:#fff;border-radius:6px;text-decoration:none;">📱 WhatsApp</a>` : '<span style="font-size:11px;color:var(--stone);">No valid phone number</span>'}
          <button class="btn bp" style="font-size:11px;padding:5px 10px;" onclick="openRequestConversation(${Number(r.id)})">💬 Message</button>
          <button class="btn bg" style="font-size:11px;padding:5px 10px;" onclick="releasePropertyRequest(${Number(r.id)})">Release</button>`
       : claimedByOther
@@ -842,17 +842,17 @@ export function renderCommissions() {
   const el = document.getElementById('commissions-list');
   if (!el) return;
   el.innerHTML = CRM_COMMISSIONS.map(c => {
-    const statusColor = { verified: '#2A9D8F', pending: '#C8A84B', tracked: 'var(--stone)', rejected: '#E63946' };
+    const statusColor = { verified: 'var(--d-green,#2A9D8F)', pending: '#C8A84B', tracked: 'var(--stone)', rejected: 'var(--d-red,#E63946)' };
     return `
     <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:12px;padding:14px;margin-bottom:10px;">
       <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:8px;">
         <div>
           <div style="font-size:13px;font-weight:600;">${c.deal_type === 'sale' ? '🏠' : c.deal_type === 'rental' ? '🔑' : '🏨'} ${c.deal_type.charAt(0).toUpperCase()+c.deal_type.slice(1)} Deal</div>
           <div style="font-size:12px;color:var(--stone);">Property: KES ${Number(c.property_price).toLocaleString()} · Rate: ${(c.commission_rate*100).toFixed(1)}%</div>
-          ${c.status === 'rejected' && c.rejection_reason ? `<div style="font-size:11px;color:#E63946;margin-top:4px;">Reason: ${escapeHtml(c.rejection_reason)}</div>` : ''}
+          ${c.status === 'rejected' && c.rejection_reason ? `<div style="font-size:11px;color:var(--d-red,#E63946);margin-top:4px;">Reason: ${escapeHtml(c.rejection_reason)}</div>` : ''}
         </div>
         <div style="text-align:right;">
-          <div style="font-size:15px;font-weight:700;font-family:'Playfair Display',serif;color:var(--dark);">KES ${Number(c.commission_amount).toLocaleString()}</div>
+          <div style="font-size:15px;font-weight:700;font-family:'Playfair Display',serif;color:var(--text);">KES ${Number(c.commission_amount).toLocaleString()}</div>
           <span style="font-size:11px;color:${statusColor[c.status]};font-weight:600;text-transform:uppercase;">${escapeHtml(commissionStatusLabel(c.status, CRM_COMPANY_AGENT))}</span>
         </div>
       </div>
@@ -954,7 +954,7 @@ export function renderPerformance() {
         <div style="font-size:12px;width:95px;flex-shrink:0;color:var(--stone);">${srcLabels[src]||src}</div>
         <div style="flex:1;background:var(--sur2);border-radius:4px;height:18px;overflow:hidden;">
           <div style="height:100%;width:${(cnt/max*100).toFixed(0)}%;background:linear-gradient(90deg,#2A9D8F,#C8A84B);border-radius:4px;display:flex;align-items:center;padding:0 6px;">
-            <span style="font-size:10px;color:#fff;font-weight:700;">${cnt}</span>
+            <span style="font-size:10px;color:var(--on-accent,#fff);font-weight:700;">${cnt}</span>
           </div>
         </div>
       </div>`).join('') || '<div style="color:var(--stone);font-size:13px;">No lead data yet</div>';
@@ -1012,11 +1012,11 @@ export async function refreshAgentFinance() {
 }
 
 const EARB_STATUS_UI = {
-  not_registered: { icon: '⏳', color: '#8A8070', bg: 'var(--sur2)', label: 'Not yet verified',     sub: () => 'Submit your EARB number to get the verified badge' },
-  pending:        { icon: '⏳', color: '#2A9D8F', bg: '#E8F5E9',     label: 'Verification submitted', sub: l => `Licence: ${l.earb_number} · We'll confirm within 48 hrs` },
-  verified:       { icon: '✓',  color: '#2A9D8F', bg: '#E8F5E9',     label: 'EARB Verified',          sub: l => `Licence: ${l.earb_number}` },
-  rejected:       { icon: '✕',  color: '#E63946', bg: '#FCEBEC',     label: 'Verification rejected',  sub: l => l.rejection_reason || 'Please review your details and resubmit' },
-  expired:        { icon: '⚠',  color: '#E63946', bg: '#FCEBEC',     label: 'Licence expired',        sub: () => 'Please resubmit with updated dates' },
+  not_registered: { icon: '⏳', color: 'var(--d-grey,#8A8070)', bg: 'var(--sur2)', label: 'Not yet verified',     sub: () => 'Submit your EARB number to get the verified badge' },
+  pending:        { icon: '⏳', color: 'var(--d-green,#2A9D8F)', bg: 'var(--tint-good,#E8F5E9)',     label: 'Verification submitted', sub: l => `Licence: ${l.earb_number} · We'll confirm within 48 hrs` },
+  verified:       { icon: '✓',  color: 'var(--d-green,#2A9D8F)', bg: 'var(--tint-good,#E8F5E9)',     label: 'EARB Verified',          sub: l => `Licence: ${l.earb_number}` },
+  rejected:       { icon: '✕',  color: 'var(--d-red,#E63946)', bg: 'var(--tint-bad,#FCEBEC)',     label: 'Verification rejected',  sub: l => l.rejection_reason || 'Please review your details and resubmit' },
+  expired:        { icon: '⚠',  color: 'var(--d-red,#E63946)', bg: 'var(--tint-bad,#FCEBEC)',     label: 'Licence expired',        sub: () => 'Please resubmit with updated dates' },
 };
 
 function earbStatusLoadFailed() {
@@ -1036,7 +1036,7 @@ function renderEARBStatus(licence) {
     // OMARI admin approves it (shared/featuring.js): say which applies.
     if (licence.featuring) {
       const ok = licence.featuring.featured_agent;
-      el.innerHTML += `<div id="earb-featuring-line" style="margin-top:8px;font-size:12px;color:${ok ? '#1E6B3E' : 'var(--stone)'};">${escapeHtml(agentFeaturingLine({ earbVerified: licence.featuring.earb_verified, agentOverride: licence.featuring.approved_by_admin }))}</div>`;
+      el.innerHTML += `<div id="earb-featuring-line" style="margin-top:8px;font-size:12px;color:${ok ? 'var(--d-green,#1E6B3E)' : 'var(--stone)'};">${escapeHtml(agentFeaturingLine({ earbVerified: licence.featuring.earb_verified, agentOverride: licence.featuring.approved_by_admin }))}</div>`;
     }
   }
   const numEl = document.getElementById('earb-number');
@@ -1056,8 +1056,8 @@ function renderEARBCountdown(expiry) {
     return;
   }
   const days = Math.round((new Date(expiry) - new Date()) / 86400000);
-  const color = days < 30 ? '#E63946' : days < 90 ? '#C8A84B' : '#2A9D8F';
-  el2.innerHTML = `<div style="text-align:center;padding:16px;background:${color}1A;border-radius:8px;border:1px solid ${color};">
+  const color = days < 30 ? 'var(--d-red,#E63946)' : days < 90 ? '#C8A84B' : 'var(--d-green,#2A9D8F)';
+  el2.innerHTML = `<div style="text-align:center;padding:16px;background:color-mix(in srgb,${color} 10%,transparent);border-radius:8px;border:1px solid ${color};">
     <div style="font-size:28px;font-weight:700;color:${color};font-family:'Playfair Display',serif;">${days}</div>
     <div style="font-size:12px;color:${color};">days until renewal</div>
     <div style="font-size:11px;color:var(--stone);margin-top:6px;">Expires: ${new Date(expiry).toLocaleDateString('en-KE',{year:'numeric',month:'long',day:'numeric'})}</div>
@@ -1091,14 +1091,14 @@ export function runCMAReport() {
     'Nakuru':      { avg_psm: 72000,  avg_rent: 28000, trend: '+3.8%', listings: 22, type: 'House' },
   };
   const d = data[location] || { avg_psm: 90000, avg_rent: 45000, trend: '+2.0%', listings: 10, type: 'Mixed' };
-  const trendColor = d.trend.startsWith('+') ? '#2A9D8F' : '#E63946';
+  const trendColor = d.trend.startsWith('+') ? 'var(--d-green,#2A9D8F)' : 'var(--d-red,#E63946)';
   const el = document.getElementById('cma-result');
   if (el) {
     el.style.display = '';
     el.innerHTML = `
       <div style="background:var(--sur2);border-radius:10px;padding:14px;">
         <div style="font-weight:700;font-size:13px;margin-bottom:4px;">📊 CMA Preview — ${location}</div>
-        <div style="font-size:11px;font-weight:700;color:#A8882B;margin-bottom:10px;">⚠️ Sample figures, not real market data</div>
+        <div style="font-size:11px;font-weight:700;color:var(--d-amber,#A8882B);margin-bottom:10px;">⚠️ Sample figures, not real market data</div>
         <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-bottom:10px;">
           <div style="text-align:center;background:var(--sur);border-radius:8px;padding:10px;">
             <div style="font-size:11px;color:var(--stone);margin-bottom:4px;">Avg. Price/m²</div>

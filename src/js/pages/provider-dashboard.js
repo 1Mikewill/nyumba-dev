@@ -222,7 +222,7 @@ function pdDocBlockHtml(slot, row) {
   const badge = st ? `<span class="vbdg" style="background:${st[0]};color:${st[1]};">${st[2]}</span>` : '<span class="vbdg" style="background:#FBE9E7;color:#A32020;">Not uploaded</span>';
   const what = row ? escapeHtml(row.document_type === 'certification' ? `Certificate${row.issuer ? ' from ' + row.issuer : ''}` : row.document_type === 'business_permit' ? 'Trade or business permit' : 'ID') : '';
   const files = row && row.files.length ? '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;">' + row.files.map(f => `<button type="button" class="btn bg" style="font-size:11.5px;padding:4px 8px;" onclick="pdViewProviderDoc(${Number(row.id)},${Number(f.index)})">View ${escapeHtml(f.filename)}</button>`).join('') + '</div>' : '';
-  const reason = row && row.status === 'rejected' && row.rejection_reason ? `<div style="font-size:12px;color:#A32020;margin-top:4px;">Reason: ${escapeHtml(row.rejection_reason)}</div>` : '';
+  const reason = row && row.status === 'rejected' && row.rejection_reason ? `<div style="font-size:12px;color:var(--d-red,#A32020);margin-top:4px;">Reason: ${escapeHtml(row.rejection_reason)}</div>` : '';
   const showForm = !row || row.status === 'rejected' || _pdDocFormOpen[slot];
   const replace = !showForm ? `<button type="button" class="btn bg" style="font-size:11.5px;padding:4px 8px;margin-top:6px;" onclick="pdShowDocForm('${slot}')">Replace</button>` : '';
   return `<div class="pd-doc" id="pd-doc-${slot}" style="padding:12px 0;border-top:1px solid var(--bdr);">
@@ -236,7 +236,7 @@ function pdRenderDocs() {
   const el = document.getElementById('pd-verification-status');
   if (!el || !_pdDocs) return;
   el.innerHTML = (_pdDocs.complete
-    ? '<div style="font-size:12.5px;color:#1E6B3E;font-weight:600;margin-bottom:6px;">Both documents are verified. Customers can find and book you.</div>'
+    ? '<div style="font-size:12.5px;color:var(--d-green,#1E6B3E);font-weight:600;margin-bottom:6px;">Both documents are verified. Customers can find and book you.</div>'
     : '<div style="font-size:12.5px;color:var(--stone);margin-bottom:6px;">Customers can find you, and your services can go live, once both are verified.</div>')
     + pdDocBlockHtml('identity', _pdDocs.identity) + pdDocBlockHtml('trade', _pdDocs.trade);
 }
@@ -703,9 +703,9 @@ function pdRenderAvailability(provider) {
   if (!_pdAvailable) {
     state = { label: 'Not available', bg: '#FBE9E7', fg: '#C0392B', text: "You're not taking new requests. Customers still see your card, marked Not available." };
   } else if (provider.busy) {
-    state = { label: 'Booked', bg: '#FDF5E6', fg: '#B7791F', text: `You're on a job${job && job.reference ? ' (' + job.reference + ')' : ''}. New bookings open again once it's marked complete.` };
+    state = { label: 'Booked', bg: '#FDF5E6', fg: 'var(--p-amber,#B7791F)', text: `You're on a job${job && job.reference ? ' (' + job.reference + ')' : ''}. New bookings open again once it's marked complete.` };
   } else {
-    state = { label: 'Available', bg: '#E8F5EE', fg: '#2A9D8F', text: 'You are available for new service requests.' };
+    state = { label: 'Available', bg: '#E8F5EE', fg: 'var(--p-green,#2A9D8F)', text: 'You are available for new service requests.' };
   }
   pill.textContent = state.label;
   pill.style.background = state.bg;
@@ -884,8 +884,8 @@ window.pdRemovePortfolioItem = pdRemovePortfolioItem;
 
 function pdStatusLabel(status) {
   const labels = { pending: 'Pending', range_sent: 'Range sent', deposit_due: 'Awaiting deposit', accepted: 'Visit agreed', quoted: 'Quoted', confirmed: 'Confirmed', in_progress: 'In Progress', completed: 'Completed', cancelled: 'Cancelled' };
-  const colors = { pending: '#C8A84B', range_sent: '#C8A84B', deposit_due: '#C8A84B', accepted: '#2A9D8F', quoted: '#C8A84B', confirmed: '#2A9D8F', in_progress: '#2563EB', completed: '#6B7280', cancelled: '#E63946' };
-  return `<span style="color:${colors[status] || '#666'};font-weight:700;">${escapeHtml(labels[status] || status)}</span>`;
+  const colors = { pending: '#C8A84B', range_sent: '#C8A84B', deposit_due: '#C8A84B', accepted: 'var(--d-green,#2A9D8F)', quoted: '#C8A84B', confirmed: 'var(--d-green,#2A9D8F)', in_progress: 'var(--d-blue,#2563EB)', completed: 'var(--d-grey,#6B7280)', cancelled: 'var(--d-red,#E63946)' };
+  return `<span style="color:${colors[status] || 'var(--d-grey,#666)'};font-weight:700;">${escapeHtml(labels[status] || status)}</span>`;
 }
 
 // ── Getting ready to take jobs ──────────────────────────────────────────
@@ -1053,7 +1053,7 @@ export async function loadProviderDashboardData() {
       if (!el) return;
       const statusStyles = {
         pending: ['#FFF6E0', '#9C6B1F', 'Pending Review'],
-        live: ['#E8F5EE', '#2A9D8F', 'Live'],
+        live: ['#E8F5EE', 'var(--p-green,#2A9D8F)', 'Live'],
         rejected: ['#FBE9E7', '#C0392B', 'Rejected'],
       };
       el.innerHTML = items.length
@@ -1100,7 +1100,7 @@ export async function loadProviderDashboardData() {
                 : b.range_min != null
                   ? 'Range: ' + escapeHtml(rangeText(b.range_min, b.range_max))
                   : (b.deposit_amount ? 'Deposit: ' + formatKes(b.deposit_amount) : '—');
-            const emergencyTag = b.emergency ? `<span style="font-size:10.5px;font-weight:700;color:#E63946;"> · Emergency +${Math.round(EMERGENCY_SURCHARGE_RATE * 100)}%</span>` : '';
+            const emergencyTag = b.emergency ? `<span style="font-size:10.5px;font-weight:700;color:var(--d-red,#E63946);"> · Emergency +${Math.round(EMERGENCY_SURCHARGE_RATE * 100)}%</span>` : '';
             return `
             <div style="display:flex;justify-content:space-between;gap:12px;padding:14px;border-radius:12px;background:var(--sur2);flex-wrap:wrap;">
               <div><div style="font-size:13px;font-weight:600;">${b.service_category.charAt(0).toUpperCase() + b.service_category.slice(1)}${b.description ? ' - ' + b.description : ''}</div><div style="font-size:11px;color:var(--stone);">${b.location || 'Location TBC'} · ${when}${emergencyTag}</div>
@@ -1200,11 +1200,11 @@ export function renderProviderDashboardPage() {
             <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:24px;">
               <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:18px;">
                 <div style="font-size:11px;color:var(--stone);text-transform:uppercase;letter-spacing:.08em;margin-bottom:10px;">Upcoming Jobs</div>
-                <div style="font-size:28px;font-weight:700;color:var(--dark);" id="pd-upcoming-jobs">—</div>
+                <div style="font-size:28px;font-weight:700;color:var(--text);" id="pd-upcoming-jobs">—</div>
               </div>
               <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:18px;">
                 <div style="font-size:11px;color:var(--stone);text-transform:uppercase;letter-spacing:.08em;margin-bottom:10px;" data-help="earnings">Available Balance</div>
-                <div style="font-size:28px;font-weight:700;color:#2A9D8F;" id="pd-earnings-month">—</div>
+                <div style="font-size:28px;font-weight:700;color:var(--d-green,#2A9D8F);" id="pd-earnings-month">—</div>
                 <div style="font-size:11px;color:var(--stone);margin-top:6px;">Pending: <span id="pd-balance-pending">—</span></div>
                 <div style="font-size:11px;color:var(--stone);margin-top:2px;">Outstanding: <span id="pd-balance-outstanding">—</span></div>
                 <div style="font-size:11px;color:var(--stone);margin-top:2px;">Monthly Revenue (est.): <span id="pd-balance-monthly">—</span></div>
@@ -1213,7 +1213,7 @@ export function renderProviderDashboardPage() {
               </div>
               <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:18px;">
                 <div style="font-size:11px;color:var(--stone);text-transform:uppercase;letter-spacing:.08em;margin-bottom:10px;">Active Clients</div>
-                <div style="font-size:28px;font-weight:700;color:var(--dark);" id="pd-active-clients">—</div>
+                <div style="font-size:28px;font-weight:700;color:var(--text);" id="pd-active-clients">—</div>
               </div>
               <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:18px;">
                 <div style="font-size:11px;color:var(--stone);text-transform:uppercase;letter-spacing:.08em;margin-bottom:10px;">Rating</div>

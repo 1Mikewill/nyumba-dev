@@ -64,7 +64,7 @@ export function renderAdminMpesa() {
     breakdowns: [{ data: s.status, title: 'By status', unitLabel: 'transaction' }],
   });
 
-  const statusColor = { success: '#2A9D8F', pending: '#C8A84B', failed: '#E63946' };
+  const statusColor = { success: 'var(--d-green,#2A9D8F)', pending: '#C8A84B', failed: 'var(--d-red,#E63946)' };
   const tableHtml = renderAdminTable({
     headers: ['Phone', 'Status', 'Description', 'Receipt', 'Amount', 'Date'],
     offset: ADMIN_MPESA_OFFSET,

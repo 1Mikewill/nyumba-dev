@@ -145,7 +145,7 @@ export function renderLandlordDashboardPage() {
             </div>
             <div class="ldp-icon-btn" onclick="toggleTheme()" title="Toggle dark mode"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg></div>
             <div class="ldp-icon-btn" id="ldp-notif-btn" onclick="ldpToggleNotifications(event)">
-              🔔<div class="ldp-dot" id="ldp-notif-dot" style="display:none;"></div>
+              🔔<span class="msg-badge" id="ldp-notif-dot" hidden></span>
               <div class="ldp-notif-panel" id="ldp-notif-panel" onclick="event.stopPropagation()">
                 <div class="notif-header">
                   <div class="notif-title">Notifications <span id="ldp-notif-count" style="background:var(--sur2);color:var(--stone);font-size:11px;padding:1px 7px;border-radius:20px;margin-left:5px;font-weight:600;">0</span></div>
@@ -272,19 +272,19 @@ export function renderLandlordDashboardPage() {
           <!-- ── VIEW: TENANTS ── -->
           <div class="ldp-view" id="ldp-tenants">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;">
-              <div><div style="font-family:'Playfair Display',serif;font-size:22px;font-weight:700;color:var(--dark);">Tenants</div><div style="font-size:12px;color:var(--stone);margin-top:2px;" id="ldp-tenants-sub">Loading…</div></div>
+              <div><div style="font-family:'Playfair Display',serif;font-size:22px;font-weight:700;color:var(--text);">Tenants</div><div style="font-size:12px;color:var(--stone);margin-top:2px;" id="ldp-tenants-sub">Loading…</div></div>
               <button class="ldp-btn-gold" onclick="document.getElementById('ldp-tenant-form').style.display=document.getElementById('ldp-tenant-form').style.display==='none'?'block':'none'">＋ Add Tenant</button>
             </div>
             <div class="ldp-card" id="ldp-tenant-form" style="display:none;margin-bottom:16px;padding:16px;">
               <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:10px;">
-                <select id="ldp-nt-listing" style="background:var(--sur2);border:1px solid var(--bdr);border-radius:8px;padding:9px 12px;color:var(--dark);font-size:13px;"><option value="">Select property…</option></select>
-                <input id="ldp-nt-name" placeholder="Tenant name" style="background:var(--sur2);border:1px solid var(--bdr);border-radius:8px;padding:9px 12px;color:var(--dark);font-size:13px;">
-                <input id="ldp-nt-phone" placeholder="Phone" style="background:var(--sur2);border:1px solid var(--bdr);border-radius:8px;padding:9px 12px;color:var(--dark);font-size:13px;">
-                <input id="ldp-nt-email" type="email" placeholder="Email (for messages and rent reminders)" style="background:var(--sur2);border:1px solid var(--bdr);border-radius:8px;padding:9px 12px;color:var(--dark);font-size:13px;">
-                <input id="ldp-nt-unit" placeholder="Unit label (e.g. 3A)" style="background:var(--sur2);border:1px solid var(--bdr);border-radius:8px;padding:9px 12px;color:var(--dark);font-size:13px;">
-                <input id="ldp-nt-code" placeholder="Payment code (uses unit label if empty)" style="background:var(--sur2);border:1px solid var(--bdr);border-radius:8px;padding:9px 12px;color:var(--dark);font-size:13px;">
-                <input id="ldp-nt-rent" type="number" placeholder="Monthly rent (KES)" style="background:var(--sur2);border:1px solid var(--bdr);border-radius:8px;padding:9px 12px;color:var(--dark);font-size:13px;">
-                <input id="ldp-nt-lease-start" type="date" style="background:var(--sur2);border:1px solid var(--bdr);border-radius:8px;padding:9px 12px;color:var(--dark);font-size:13px;">
+                <select id="ldp-nt-listing" style="background:var(--sur2);border:1px solid var(--bdr);border-radius:8px;padding:9px 12px;color:var(--text);font-size:13px;"><option value="">Select property…</option></select>
+                <input id="ldp-nt-name" placeholder="Tenant name" style="background:var(--sur2);border:1px solid var(--bdr);border-radius:8px;padding:9px 12px;color:var(--text);font-size:13px;">
+                <input id="ldp-nt-phone" placeholder="Phone" style="background:var(--sur2);border:1px solid var(--bdr);border-radius:8px;padding:9px 12px;color:var(--text);font-size:13px;">
+                <input id="ldp-nt-email" type="email" placeholder="Email (for messages and rent reminders)" style="background:var(--sur2);border:1px solid var(--bdr);border-radius:8px;padding:9px 12px;color:var(--text);font-size:13px;">
+                <input id="ldp-nt-unit" placeholder="Unit label (e.g. 3A)" style="background:var(--sur2);border:1px solid var(--bdr);border-radius:8px;padding:9px 12px;color:var(--text);font-size:13px;">
+                <input id="ldp-nt-code" placeholder="Payment code (uses unit label if empty)" style="background:var(--sur2);border:1px solid var(--bdr);border-radius:8px;padding:9px 12px;color:var(--text);font-size:13px;">
+                <input id="ldp-nt-rent" type="number" placeholder="Monthly rent (KES)" style="background:var(--sur2);border:1px solid var(--bdr);border-radius:8px;padding:9px 12px;color:var(--text);font-size:13px;">
+                <input id="ldp-nt-lease-start" type="date" style="background:var(--sur2);border:1px solid var(--bdr);border-radius:8px;padding:9px 12px;color:var(--text);font-size:13px;">
               </div>
               <button class="ldp-btn-gold" onclick="ldpSubmitTenant()">Add Tenant</button>
             </div>
@@ -294,7 +294,7 @@ export function renderLandlordDashboardPage() {
           <!-- ── VIEW: RENT COLLECTION ── -->
           <div class="ldp-view" id="ldp-rent">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;">
-              <div><div style="font-family:'Playfair Display',serif;font-size:22px;font-weight:700;color:var(--dark);">Rent Collection</div><div style="font-size:12px;color:var(--stone);margin-top:2px;" id="ldp-rent-sub">Loading…</div></div>
+              <div><div style="font-family:'Playfair Display',serif;font-size:22px;font-weight:700;color:var(--text);">Rent Collection</div><div style="font-size:12px;color:var(--stone);margin-top:2px;" id="ldp-rent-sub">Loading…</div></div>
               <button class="ldp-btn-gold" onclick="ldpGenerateRent()">💳 Generate This Month's Rent</button>
             </div>
             <div class="ldp-card" style="margin-bottom:16px;" id="ldp-paybill-card">
@@ -346,10 +346,10 @@ export function renderLandlordDashboardPage() {
             <div class="ldp-card" style="margin-bottom:16px;">
               <div class="ldp-card-hdr"><div class="ldp-card-title" data-help="balance">Balance Overview</div></div>
               <div class="ldp-card-body" style="display:flex;align-items:center;gap:28px;flex-wrap:wrap;">
-                <div><div style="font-size:11px;color:var(--stone);text-transform:uppercase;letter-spacing:.06em;">Available</div><div style="font-size:22px;font-weight:700;color:#2A9D8F;" id="ldp-balance-available">—</div></div>
-                <div><div style="font-size:11px;color:var(--stone);text-transform:uppercase;letter-spacing:.06em;">Pending (held)</div><div style="font-size:22px;font-weight:700;color:var(--dark);" id="ldp-balance-pending">—</div></div>
-                <div><div style="font-size:11px;color:var(--stone);text-transform:uppercase;letter-spacing:.06em;">Outstanding</div><div style="font-size:22px;font-weight:700;color:#C8963C;" id="ldp-balance-outstanding">—</div></div>
-                <div><div style="font-size:11px;color:var(--stone);text-transform:uppercase;letter-spacing:.06em;">Monthly Revenue</div><div style="font-size:22px;font-weight:700;color:var(--dark);" id="ldp-balance-monthly">—</div></div>
+                <div><div style="font-size:11px;color:var(--stone);text-transform:uppercase;letter-spacing:.06em;">Available</div><div style="font-size:22px;font-weight:700;color:var(--d-green,#2A9D8F);" id="ldp-balance-available">—</div></div>
+                <div><div style="font-size:11px;color:var(--stone);text-transform:uppercase;letter-spacing:.06em;">Pending (held)</div><div style="font-size:22px;font-weight:700;color:var(--text);" id="ldp-balance-pending">—</div></div>
+                <div><div style="font-size:11px;color:var(--stone);text-transform:uppercase;letter-spacing:.06em;">Outstanding</div><div style="font-size:22px;font-weight:700;color:var(--d-amber,#C8963C);" id="ldp-balance-outstanding">—</div></div>
+                <div><div style="font-size:11px;color:var(--stone);text-transform:uppercase;letter-spacing:.06em;">Monthly Revenue</div><div style="font-size:22px;font-weight:700;color:var(--text);" id="ldp-balance-monthly">—</div></div>
                 <button class="ldp-btn-outline" style="margin-left:auto;" onclick="ldpWithdraw()">↗ Withdraw</button>
               </div>
             </div>
@@ -373,12 +373,12 @@ export function renderLandlordDashboardPage() {
           <!-- ── VIEW: INCOME STATEMENT (WI-35) ── -->
           <div class="ldp-view" id="ldp-income-statement">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;flex-wrap:wrap;gap:12px;">
-              <div><div style="font-family:'Playfair Display',serif;font-size:22px;font-weight:700;color:var(--dark);">Income Statement</div><div style="font-size:12px;color:var(--stone);margin-top:2px;">Monthly income vs. expenses, per property</div></div>
+              <div><div style="font-family:'Playfair Display',serif;font-size:22px;font-weight:700;color:var(--text);">Income Statement</div><div style="font-size:12px;color:var(--stone);margin-top:2px;">Monthly income vs. expenses, per property</div></div>
               <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-                <select id="ldp-is-year" onchange="ldpLoadIncomeStatement()" style="background:var(--sur2);border:1px solid var(--bdr);border-radius:8px;padding:9px 12px;color:var(--dark);font-size:13px;">
+                <select id="ldp-is-year" onchange="ldpLoadIncomeStatement()" style="background:var(--sur2);border:1px solid var(--bdr);border-radius:8px;padding:9px 12px;color:var(--text);font-size:13px;">
                   ${[0, 1, 2, 3, 4].map(function(i) { var y = new Date().getFullYear() - i; return '<option value="'+y+'">'+y+'</option>'; }).join('')}
                 </select>
-                <select id="ldp-is-property" onchange="ldpLoadIncomeStatement()" style="background:var(--sur2);border:1px solid var(--bdr);border-radius:8px;padding:9px 12px;color:var(--dark);font-size:13px;">
+                <select id="ldp-is-property" onchange="ldpLoadIncomeStatement()" style="background:var(--sur2);border:1px solid var(--bdr);border-radius:8px;padding:9px 12px;color:var(--text);font-size:13px;">
                   <option value="">All properties</option>
                 </select>
                 <button class="ldp-btn-outline" onclick="ldpExportIncomeStatementCsv()">⬇ Export CSV</button>
@@ -417,7 +417,7 @@ export function renderLandlordDashboardPage() {
 
           <!-- ── VIEW: ANALYTICS ── -->
           <div class="ldp-view" id="ldp-analytics">
-            <div style="margin-bottom:20px;"><div style="font-family:'Playfair Display',serif;font-size:22px;font-weight:700;color:var(--dark);">Analytics</div><div style="font-size:12px;color:var(--stone);margin-top:2px;">Income, occupancy, and yield trends</div></div>
+            <div style="margin-bottom:20px;"><div style="font-family:'Playfair Display',serif;font-size:22px;font-weight:700;color:var(--text);">Analytics</div><div style="font-size:12px;color:var(--stone);margin-top:2px;">Income, occupancy, and yield trends</div></div>
             <div class="ldp-stats" style="grid-template-columns:repeat(2,1fr);">
               <div class="ldp-stat teal"><div class="ldp-stat-label">Current Occupancy</div><div class="ldp-stat-val" id="ldp-an-occupancy">—</div></div>
               <div class="ldp-stat"><div class="ldp-stat-label">Total Income (YTD)</div><div class="ldp-stat-val" id="ldp-an-ytd">—</div></div>
@@ -431,14 +431,14 @@ export function renderLandlordDashboardPage() {
           <!-- ── VIEW: MAINTENANCE ── -->
           <div class="ldp-view" id="ldp-maintenance">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;">
-              <div><div style="font-family:'Playfair Display',serif;font-size:22px;font-weight:700;color:var(--dark);">Maintenance</div><div style="font-size:12px;color:var(--stone);margin-top:2px;" id="ldp-maint-sub">Loading…</div></div>
+              <div><div style="font-family:'Playfair Display',serif;font-size:22px;font-weight:700;color:var(--text);">Maintenance</div><div style="font-size:12px;color:var(--stone);margin-top:2px;" id="ldp-maint-sub">Loading…</div></div>
               <button class="ldp-btn-gold" onclick="document.getElementById('ldp-maint-form').style.display=document.getElementById('ldp-maint-form').style.display==='none'?'block':'none'">＋ Log Request</button>
             </div>
             <div class="ldp-card" id="ldp-maint-form" style="display:none;margin-bottom:16px;padding:16px;">
               <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-bottom:10px;">
-                <select id="ldp-maint-tenant" style="background:var(--sur2);border:1px solid var(--bdr);border-radius:8px;padding:9px 12px;color:var(--dark);font-size:13px;"><option value="">Select tenant…</option></select>
-                <input id="ldp-maint-title" placeholder="Issue title" style="background:var(--sur2);border:1px solid var(--bdr);border-radius:8px;padding:9px 12px;color:var(--dark);font-size:13px;">
-                <select id="ldp-maint-priority" style="background:var(--sur2);border:1px solid var(--bdr);border-radius:8px;padding:9px 12px;color:var(--dark);font-size:13px;">
+                <select id="ldp-maint-tenant" style="background:var(--sur2);border:1px solid var(--bdr);border-radius:8px;padding:9px 12px;color:var(--text);font-size:13px;"><option value="">Select tenant…</option></select>
+                <input id="ldp-maint-title" placeholder="Issue title" style="background:var(--sur2);border:1px solid var(--bdr);border-radius:8px;padding:9px 12px;color:var(--text);font-size:13px;">
+                <select id="ldp-maint-priority" style="background:var(--sur2);border:1px solid var(--bdr);border-radius:8px;padding:9px 12px;color:var(--text);font-size:13px;">
                   <option value="low">Low</option><option value="medium" selected>Medium</option><option value="high">High</option><option value="urgent">Urgent</option>
                 </select>
               </div>
@@ -452,7 +452,7 @@ export function renderLandlordDashboardPage() {
           <!-- ── VIEW: DOCUMENTS ── -->
           <div class="ldp-view" id="ldp-docs">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;">
-              <div><div style="font-family:'Playfair Display',serif;font-size:22px;font-weight:700;color:var(--dark);">Documents</div><div style="font-size:12px;color:var(--stone);margin-top:2px;">Leases, receipts, and compliance documents</div></div>
+              <div><div style="font-family:'Playfair Display',serif;font-size:22px;font-weight:700;color:var(--text);">Documents</div><div style="font-size:12px;color:var(--stone);margin-top:2px;">Leases, receipts, and compliance documents</div></div>
               <button class="ldp-btn-gold" onclick="document.getElementById('ldp-doc-file-input').click()">＋ Upload</button>
               <input type="file" id="ldp-doc-file-input" style="display:none;" accept=".pdf,.jpg,.jpeg,.png,.doc,.docx" onchange="ldpUploadDocumentFile(this.files[0]);this.value=''">
             </div>
@@ -467,7 +467,7 @@ export function renderLandlordDashboardPage() {
                (the regular /api/messages inbox). -->
           <div class="ldp-view" id="ldp-messages-v">
             <div class="ldp-msg-top">
-              <div><div style="font-family:'Playfair Display',serif;font-size:22px;font-weight:700;color:var(--dark);">Messages</div><div style="font-size:12px;color:var(--stone);margin-top:2px;" id="ldp-msgs-inbox-sub">Inbox</div></div>
+              <div><div style="font-family:'Playfair Display',serif;font-size:22px;font-weight:700;color:var(--text);">Messages</div><div style="font-size:12px;color:var(--stone);margin-top:2px;" id="ldp-msgs-inbox-sub">Inbox</div></div>
               <div class="ldp-msg-top-actions">
                 <div class="ldp-msg-tabs" role="tablist" aria-label="Message folders">
                   <button type="button" role="tab" class="ldp-msg-tab ldp-active" id="ldp-msg-tab-tenants" aria-selected="true" onclick="ldpMsgSetTab('tenants')">Tenants <span class="ldp-msg-tab-count" id="ldp-msg-ten-count"></span></button>
@@ -496,7 +496,7 @@ export function renderLandlordDashboardPage() {
           <!-- ── VIEW: PROPERTIES ── -->
           <div class="ldp-view" id="ldp-properties">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;">
-              <div><div style="font-family:'Playfair Display',serif;font-size:22px;font-weight:700;color:var(--dark);">My Properties</div><div style="font-size:12px;color:var(--stone);margin-top:2px;" id="ldp-props-sub">Loading…</div></div>
+              <div><div style="font-family:'Playfair Display',serif;font-size:22px;font-weight:700;color:var(--text);">My Properties</div><div style="font-size:12px;color:var(--stone);margin-top:2px;" id="ldp-props-sub">Loading…</div></div>
               <button class="ldp-toggle-btn" id="ldp-vacant-only-btn" onclick="ldpToggleVacantOnly()">Vacant only</button>
               <input type="file" id="ldp-verify-file-input" style="display:none;" accept=".pdf,.jpg,.jpeg,.png,.doc,.docx" onchange="ldpUploadVerificationFile(this.files[0]);this.value=''">
             </div>
@@ -505,7 +505,7 @@ export function renderLandlordDashboardPage() {
 
           <!-- ── VIEW: MY PLAN ── -->
           <div class="ldp-view" id="ldp-plan">
-            <div style="margin-bottom:20px;"><div style="font-family:'Playfair Display',serif;font-size:22px;font-weight:700;color:var(--dark);">My Plan</div><div style="font-size:12px;color:var(--stone);margin-top:2px;">What OMARI costs you, and paying for it</div></div>
+            <div style="margin-bottom:20px;"><div style="font-family:'Playfair Display',serif;font-size:22px;font-weight:700;color:var(--text);">My Plan</div><div style="font-size:12px;color:var(--stone);margin-top:2px;">What OMARI costs you, and paying for it</div></div>
             <div class="ldp-card" style="margin-bottom:16px;max-width:720px;">
               <div class="ldp-card-hdr"><div class="ldp-card-title" data-help="plan">Your OMARI Plan</div></div>
               <div class="ldp-card-body" id="ldp-subscription-body">
@@ -516,25 +516,25 @@ export function renderLandlordDashboardPage() {
 
           <!-- ── VIEW: SETTINGS ── -->
           <div class="ldp-view" id="ldp-settings">
-            <div style="margin-bottom:20px;"><div style="font-family:'Playfair Display',serif;font-size:22px;font-weight:700;color:var(--dark);">Settings</div></div>
+            <div style="margin-bottom:20px;"><div style="font-family:'Playfair Display',serif;font-size:22px;font-weight:700;color:var(--text);">Settings</div></div>
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:18px;">
               <div class="ldp-card">
                 <div class="ldp-card-hdr"><div class="ldp-card-title">Profile</div></div>
                 <div class="ldp-card-body" style="display:flex;flex-direction:column;gap:13px;">
-                  <div><label style="font-size:11px;color:var(--stone);display:block;margin-bottom:4px;text-transform:uppercase;letter-spacing:.04em;">Full Name</label><input id="ldp-set-name" style="width:100%;background:var(--sur2);border:1px solid var(--bdr);border-radius:8px;padding:9px 12px;color:var(--dark);font-family:'DM Sans',sans-serif;font-size:13px;outline:none;"></div>
+                  <div><label style="font-size:11px;color:var(--stone);display:block;margin-bottom:4px;text-transform:uppercase;letter-spacing:.04em;">Full Name</label><input id="ldp-set-name" style="width:100%;background:var(--sur2);border:1px solid var(--bdr);border-radius:8px;padding:9px 12px;color:var(--text);font-family:'DM Sans',sans-serif;font-size:13px;outline:none;"></div>
                   <div><label style="font-size:11px;color:var(--stone);display:block;margin-bottom:4px;text-transform:uppercase;letter-spacing:.04em;">Email</label><input id="ldp-set-email" disabled style="width:100%;background:var(--sur2);border:1px solid var(--bdr);border-radius:8px;padding:9px 12px;color:var(--stone);font-family:'DM Sans',sans-serif;font-size:13px;outline:none;"></div>
-                  <div><label style="font-size:11px;color:var(--stone);display:block;margin-bottom:4px;text-transform:uppercase;letter-spacing:.04em;">Phone (M-Pesa)</label><input id="ldp-set-phone" style="width:100%;background:var(--sur2);border:1px solid var(--bdr);border-radius:8px;padding:9px 12px;color:var(--dark);font-family:'DM Sans',sans-serif;font-size:13px;outline:none;"></div>
+                  <div><label style="font-size:11px;color:var(--stone);display:block;margin-bottom:4px;text-transform:uppercase;letter-spacing:.04em;">Phone (M-Pesa)</label><input id="ldp-set-phone" style="width:100%;background:var(--sur2);border:1px solid var(--bdr);border-radius:8px;padding:9px 12px;color:var(--text);font-family:'DM Sans',sans-serif;font-size:13px;outline:none;"></div>
                   <button class="ldp-btn-gold" onclick="ldpSaveProfile()">Save Changes</button>
                 </div>
               </div>
               <div class="ldp-card">
                 <div class="ldp-card-hdr"><div class="ldp-card-title">Notifications</div></div>
                 <div class="ldp-card-body" style="display:flex;flex-direction:column;gap:13px;">
-                  <label style="display:flex;justify-content:space-between;align-items:center;font-size:13px;cursor:pointer;"><span style="color:var(--dark);">Rent payment received</span><input type="checkbox" id="ldp-pref-rent_payment_received"></label>
-                  <label style="display:flex;justify-content:space-between;align-items:center;font-size:13px;cursor:pointer;"><span style="color:var(--dark);">Overdue rent alert</span><input type="checkbox" id="ldp-pref-rent_overdue_alert"></label>
-                  <label style="display:flex;justify-content:space-between;align-items:center;font-size:13px;cursor:pointer;"><span style="color:var(--dark);">Maintenance request</span><input type="checkbox" id="ldp-pref-maintenance_request"></label>
-                  <label style="display:flex;justify-content:space-between;align-items:center;font-size:13px;cursor:pointer;"><span style="color:var(--dark);">New tenant message</span><input type="checkbox" id="ldp-pref-new_tenant_message"></label>
-                  <label style="display:flex;justify-content:space-between;align-items:center;font-size:13px;cursor:pointer;"><span style="color:var(--dark);">Lease expiry (30 days)</span><input type="checkbox" id="ldp-pref-lease_expiry"></label>
+                  <label style="display:flex;justify-content:space-between;align-items:center;font-size:13px;cursor:pointer;"><span style="color:var(--text);">Rent payment received</span><input type="checkbox" id="ldp-pref-rent_payment_received"></label>
+                  <label style="display:flex;justify-content:space-between;align-items:center;font-size:13px;cursor:pointer;"><span style="color:var(--text);">Overdue rent alert</span><input type="checkbox" id="ldp-pref-rent_overdue_alert"></label>
+                  <label style="display:flex;justify-content:space-between;align-items:center;font-size:13px;cursor:pointer;"><span style="color:var(--text);">Maintenance request</span><input type="checkbox" id="ldp-pref-maintenance_request"></label>
+                  <label style="display:flex;justify-content:space-between;align-items:center;font-size:13px;cursor:pointer;"><span style="color:var(--text);">New tenant message</span><input type="checkbox" id="ldp-pref-new_tenant_message"></label>
+                  <label style="display:flex;justify-content:space-between;align-items:center;font-size:13px;cursor:pointer;"><span style="color:var(--text);">Lease expiry (30 days)</span><input type="checkbox" id="ldp-pref-lease_expiry"></label>
                   <button class="ldp-btn-gold" style="margin-top:6px;" onclick="ldpSaveNotificationPreferences()">Save</button>
                 </div>
               </div>

@@ -658,7 +658,7 @@ export function contactProvider(p){
   const skills = Array.isArray(p.skills) ? p.skills.map(escapeHtml).join(', ') : escapeHtml(p.skills || '');
   const location = escapeHtml(p.location || '');
   document.getElementById('pc-t').textContent = 'Contact ' + rawName;
-  document.getElementById('pc-inf').innerHTML = `<div style="width:48px;height:48px;border-radius:50%;background:#2A9D8F;display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:700;color:#fff;overflow:hidden;flex-shrink:0;">${avatarHtml(rawName, p.avatar_url)}</div><div><div style="font-weight:600;font-size:15px;">${name}</div><div style="font-size:12px;color:var(--stone);">${skills}${location ? ' · '+location : ''}</div></div>`;
+  document.getElementById('pc-inf').innerHTML = `<div style="width:48px;height:48px;border-radius:50%;background:var(--f-green,#2A9D8F);display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:700;color:#fff;overflow:hidden;flex-shrink:0;">${avatarHtml(rawName, p.avatar_url)}</div><div><div style="font-weight:600;font-size:15px;">${name}</div><div style="font-size:12px;color:var(--stone);">${skills}${location ? ' · '+location : ''}</div></div>`;
 
   const digits = normalizeKenyanPhone(p.phone);
   const msg = encodeURIComponent(`Hi ${rawName}, I found your profile on OMARI and I'd like to enquire about your services.`);
@@ -1125,9 +1125,9 @@ export function assignProviderForProblem(maintenanceId, problemText, extra) {
 // ever recorded the separate category quick-book flow's fake payments.
 // ══════════════════════════════════════════════════════════════
 export function svcBookingStatusBadge(status) {
-  var colors = { pending: '#C8A84B', range_sent: '#C8A84B', deposit_due: '#C8A84B', accepted: '#2A9D8F', quoted: '#C8A84B', confirmed: '#2563EB', in_progress: '#2563EB', completed: '#2A9D8F', cancelled: '#8B8880' };
+  var colors = { pending: '#C8A84B', range_sent: '#C8A84B', deposit_due: '#C8A84B', accepted: 'var(--d-green,#2A9D8F)', quoted: '#C8A84B', confirmed: 'var(--d-blue,#2563EB)', in_progress: 'var(--d-blue,#2563EB)', completed: 'var(--d-green,#2A9D8F)', cancelled: 'var(--d-grey,#8B8880)' };
   var labels = { pending: 'Pending', range_sent: 'Range Ready', deposit_due: 'Deposit Due', accepted: 'Visit Agreed', quoted: 'Quote Ready', confirmed: 'Confirmed', in_progress: 'In Progress', completed: 'Completed', cancelled: 'Cancelled' };
-  return '<span style="font-size:11px;background:' + colors[status] + '1F;color:' + colors[status] + ';padding:3px 10px;border-radius:10px;font-weight:600;">' + (labels[status] || status) + '</span>';
+  return '<span style="font-size:11px;background:color-mix(in srgb,' + colors[status] + ' 12%,transparent);color:' + colors[status] + ';padding:3px 10px;border-radius:10px;font-weight:600;">' + (labels[status] || status) + '</span>';
 }
 
 export async function loadMyServiceBookings() {
@@ -1152,7 +1152,7 @@ export function renderMyServiceBookings(rows) {
   if (!rows.length) {
     el.innerHTML = '<div style="text-align:center;padding:40px 20px;">'
       + '<div style="font-size:48px;margin-bottom:12px;">📋</div>'
-      + '<div style="font-size:14px;font-weight:600;color:var(--dark);margin-bottom:6px;">No bookings yet</div>'
+      + '<div style="font-size:14px;font-weight:600;color:var(--text);margin-bottom:6px;">No bookings yet</div>'
       + '<div style="font-size:13px;color:var(--stone);margin-bottom:18px;">Book a service to see it here</div>'
       + '<button class="btn bp" onclick="setSvcTab(\'providers\')">Browse Providers</button>'
       + '</div>';
@@ -1233,9 +1233,9 @@ export function serviceBookingCardHtml(b) {
     return '<div class="svc-booking-card" data-booking-id="' + Number(b.id) + '" style="background:var(--sur);border:1px solid var(--bdr);border-radius:12px;padding:14px;margin-bottom:10px;">'
       + '<div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;">'
         + '<div><div style="font-size:13px;font-weight:600;">' + escapeHtml((b.service_category||'').charAt(0).toUpperCase() + (b.service_category||'').slice(1)) + (b.description ? ' — ' + escapeHtml(b.description) : '') + '</div>'
-        + '<div style="font-size:12px;color:var(--stone);margin-top:2px;">' + escapeHtml(b.location || '') + ' · ' + when + (b.emergency ? ' · <span style="color:#E63946;font-weight:600;">Emergency</span>' : '') + '</div></div>'
+        + '<div style="font-size:12px;color:var(--stone);margin-top:2px;">' + escapeHtml(b.location || '') + ' · ' + when + (b.emergency ? ' · <span style="color:var(--d-red,#E63946);font-weight:600;">Emergency</span>' : '') + '</div></div>'
         + '<div style="text-align:right;">' + svcBookingStatusBadge(b.status) + '<div style="font-size:13px;font-weight:700;margin-top:4px;">' + amountLabel + '</div>'
-        + ((legacyDeposit || commitment) && b.payment_status === 'paid' ? '<div style="font-size:10.5px;color:#2A9D8F;font-weight:600;">✓ Deposit Paid</div>' : '') + '</div>'
+        + ((legacyDeposit || commitment) && b.payment_status === 'paid' ? '<div style="font-size:10.5px;color:var(--d-green,#2A9D8F);font-weight:600;">✓ Deposit Paid</div>' : '') + '</div>'
       + '</div>'
       + (note ? '<div class="svc-booking-note" style="font-size:12px;color:var(--stone);margin-top:8px;">' + escapeHtml(note) + '</div>' : '')
       + (b.rating != null ? '<div style="font-size:12px;margin-top:8px;">Your review: <span style="color:#C8A84B;">' + '★'.repeat(Number(b.rating)) + '</span>' + (b.review ? ' ' + escapeHtml(b.review) : '') + (b.review_reply ? '<div style="color:var(--stone);margin-top:3px;">Provider\u2019s reply: ' + escapeHtml(b.review_reply) + '</div>' : '') + '</div>' : '')

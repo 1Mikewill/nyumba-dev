@@ -182,7 +182,7 @@ export function renderAgentDashboardPage() {
             </div>
             <div class="ldp-icon-btn" onclick="toggleTheme()" title="Toggle dark mode"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg></div>
             <div class="ldp-icon-btn" id="agp-notif-btn" onclick="agpToggleNotifications(event)">
-              🔔<div class="ldp-dot" id="agp-notif-dot" style="display:none;"></div>
+              🔔<span class="msg-badge" id="agp-notif-dot" hidden></span>
               <div class="ldp-notif-panel agp-notif-panel" id="agp-notif-panel" onclick="event.stopPropagation()">
                 <div class="notif-header">
                   <div class="notif-title">Notifications <span id="agp-notif-count" style="background:var(--sur2);color:var(--stone);font-size:11px;padding:1px 7px;border-radius:20px;margin-left:5px;font-weight:600;">0</span></div>
@@ -293,7 +293,7 @@ export function renderAgentDashboardPage() {
                   <div style="display:flex;flex-direction:column;gap:8px;font-size:13px;">
                     <div style="display:flex;justify-content:space-between;"><span style="color:var(--stone);">Scheduled</span><strong id="v-stat-scheduled">0</strong></div>
                     <div style="display:flex;justify-content:space-between;"><span style="color:var(--stone);">Completed</span><strong id="v-stat-completed">0</strong></div>
-                    <div style="display:flex;justify-content:space-between;"><span style="color:#E63946);">Ghost rate</span><strong id="v-stat-ghost" style="color:#E63946;">0%</strong></div>
+                    <div style="display:flex;justify-content:space-between;"><span style="color:#E63946);">Ghost rate</span><strong id="v-stat-ghost" style="color:var(--d-red,#E63946);">0%</strong></div>
                   </div>
                 </div>
               </div>
@@ -318,17 +318,17 @@ export function renderAgentDashboardPage() {
                  commission through OMARI; everyone else tracks their own. -->
             <div id="comm-mode-note" style="background:var(--sur2);border:1px solid var(--bdr);border-radius:12px;padding:12px 16px;margin-bottom:16px;font-size:12.5px;color:var(--stone);display:none;"></div>
             <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:18px;margin-bottom:16px;display:flex;align-items:center;gap:28px;flex-wrap:wrap;">
-              <div><div style="font-size:11px;color:var(--stone);text-transform:uppercase;letter-spacing:.06em;">Available Balance</div><div style="font-size:22px;font-weight:700;color:#2A9D8F;" id="comm-balance-available">—</div></div>
-              <div><div style="font-size:11px;color:var(--stone);text-transform:uppercase;letter-spacing:.06em;">Pending (held)</div><div style="font-size:22px;font-weight:700;color:var(--dark);" id="comm-balance-pending">—</div></div>
-              <div><div style="font-size:11px;color:var(--stone);text-transform:uppercase;letter-spacing:.06em;">Outstanding</div><div style="font-size:22px;font-weight:700;color:#C8963C;" id="comm-balance-outstanding">—</div></div>
-              <div><div style="font-size:11px;color:var(--stone);text-transform:uppercase;letter-spacing:.06em;">Monthly Revenue</div><div style="font-size:22px;font-weight:700;color:var(--dark);" id="comm-balance-monthly">—</div></div>
+              <div><div style="font-size:11px;color:var(--stone);text-transform:uppercase;letter-spacing:.06em;">Available Balance</div><div style="font-size:22px;font-weight:700;color:var(--d-green,#2A9D8F);" id="comm-balance-available">—</div></div>
+              <div><div style="font-size:11px;color:var(--stone);text-transform:uppercase;letter-spacing:.06em;">Pending (held)</div><div style="font-size:22px;font-weight:700;color:var(--text);" id="comm-balance-pending">—</div></div>
+              <div><div style="font-size:11px;color:var(--stone);text-transform:uppercase;letter-spacing:.06em;">Outstanding</div><div style="font-size:22px;font-weight:700;color:var(--d-amber,#C8963C);" id="comm-balance-outstanding">—</div></div>
+              <div><div style="font-size:11px;color:var(--stone);text-transform:uppercase;letter-spacing:.06em;">Monthly Revenue</div><div style="font-size:22px;font-weight:700;color:var(--text);" id="comm-balance-monthly">—</div></div>
               <button class="btn bg" style="margin-left:auto;font-size:12.5px;" onclick="commExportCsv()">⬇ Export CSV</button>
               <button class="btn bp" style="font-size:12.5px;" id="comm-withdraw-btn" onclick="commWithdraw()">↗ Withdraw</button>
             </div>
             <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:24px;">
               <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:12px;padding:16px;text-align:center;">
                 <div style="font-size:11px;color:var(--stone);text-transform:uppercase;letter-spacing:.05em;margin-bottom:6px;">Earned This Month</div>
-                <div style="font-size:22px;font-weight:700;font-family:'Playfair Display',serif;color:#2A9D8F;" id="comm-month">KES 0</div>
+                <div style="font-size:22px;font-weight:700;font-family:'Playfair Display',serif;color:var(--d-green,#2A9D8F);" id="comm-month">KES 0</div>
               </div>
               <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:12px;padding:16px;text-align:center;">
                 <div style="font-size:11px;color:var(--stone);text-transform:uppercase;letter-spacing:.05em;margin-bottom:6px;" id="comm-pending-label">Pending</div>
@@ -336,11 +336,11 @@ export function renderAgentDashboardPage() {
               </div>
               <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:12px;padding:16px;text-align:center;">
                 <div style="font-size:11px;color:var(--stone);text-transform:uppercase;letter-spacing:.05em;margin-bottom:6px;">Paid YTD</div>
-                <div style="font-size:22px;font-weight:700;font-family:'Playfair Display',serif;color:var(--dark);" id="comm-ytd">KES 0</div>
+                <div style="font-size:22px;font-weight:700;font-family:'Playfair Display',serif;color:var(--text);" id="comm-ytd">KES 0</div>
               </div>
               <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:12px;padding:16px;text-align:center;">
                 <div style="font-size:11px;color:var(--stone);text-transform:uppercase;letter-spacing:.05em;margin-bottom:6px;">Pipeline Value</div>
-                <div style="font-size:22px;font-weight:700;font-family:'Playfair Display',serif;color:var(--dark);" id="comm-pipeline">KES 0</div>
+                <div style="font-size:22px;font-weight:700;font-family:'Playfair Display',serif;color:var(--text);" id="comm-pipeline">KES 0</div>
               </div>
             </div>
 
@@ -426,11 +426,11 @@ export function renderAgentDashboardPage() {
                 <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:20px;margin-bottom:14px;">
                   <div style="font-size:13px;font-weight:700;margin-bottom:12px;">✅ Verified Agent Benefits</div>
                   <div style="display:flex;flex-direction:column;gap:10px;font-size:12.5px;">
-                    <div style="display:flex;align-items:flex-start;gap:8px;"><span style="color:#2A9D8F;margin-top:1px;">✓</span><span>🏅 "Verified Agent" badge on profile and all listings</span></div>
-                    <div style="display:flex;align-items:flex-start;gap:8px;"><span style="color:#2A9D8F;margin-top:1px;">✓</span><span>Higher placement in agent search results</span></div>
-                    <div style="display:flex;align-items:flex-start;gap:8px;"><span style="color:#2A9D8F;margin-top:1px;">✓</span><span>Buyers see your verified status on every listing</span></div>
-                    <div style="display:flex;align-items:flex-start;gap:8px;"><span style="color:#2A9D8F;margin-top:1px;">✓</span><span>Auto-reminders 90, 30, and 7 days before renewal</span></div>
-                    <div style="display:flex;align-items:flex-start;gap:8px;"><span style="color:#2A9D8F;margin-top:1px;">✓</span><span>More trust → higher enquiry-to-close rates</span></div>
+                    <div style="display:flex;align-items:flex-start;gap:8px;"><span style="color:var(--d-green,#2A9D8F);margin-top:1px;">✓</span><span>🏅 "Verified Agent" badge on profile and all listings</span></div>
+                    <div style="display:flex;align-items:flex-start;gap:8px;"><span style="color:var(--d-green,#2A9D8F);margin-top:1px;">✓</span><span>Higher placement in agent search results</span></div>
+                    <div style="display:flex;align-items:flex-start;gap:8px;"><span style="color:var(--d-green,#2A9D8F);margin-top:1px;">✓</span><span>Buyers see your verified status on every listing</span></div>
+                    <div style="display:flex;align-items:flex-start;gap:8px;"><span style="color:var(--d-green,#2A9D8F);margin-top:1px;">✓</span><span>Auto-reminders 90, 30, and 7 days before renewal</span></div>
+                    <div style="display:flex;align-items:flex-start;gap:8px;"><span style="color:var(--d-green,#2A9D8F);margin-top:1px;">✓</span><span>More trust → higher enquiry-to-close rates</span></div>
                   </div>
                 </div>
                 <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:20px;">
@@ -446,23 +446,23 @@ export function renderAgentDashboardPage() {
           <div id="crm-panel-performance" style="display:none;">
             <div style="display:grid;grid-template-columns:repeat(6,1fr);gap:10px;margin-bottom:24px;" id="perf-kpi-row">
               <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:12px;padding:14px;text-align:center;">
-                <div style="font-size:20px;font-weight:700;font-family:'Playfair Display',serif;color:var(--dark);" id="perf-total-leads">—</div>
+                <div style="font-size:20px;font-weight:700;font-family:'Playfair Display',serif;color:var(--text);" id="perf-total-leads">—</div>
                 <div style="font-size:10.5px;color:var(--stone);margin-top:3px;">Total Leads</div>
               </div>
               <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:12px;padding:14px;text-align:center;">
-                <div style="font-size:20px;font-weight:700;font-family:'Playfair Display',serif;color:var(--dark);" id="perf-month-leads">—</div>
+                <div style="font-size:20px;font-weight:700;font-family:'Playfair Display',serif;color:var(--text);" id="perf-month-leads">—</div>
                 <div style="font-size:10.5px;color:var(--stone);margin-top:3px;">This Month</div>
               </div>
               <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:12px;padding:14px;text-align:center;">
-                <div style="font-size:20px;font-weight:700;font-family:'Playfair Display',serif;color:var(--dark);" id="perf-viewings">—</div>
+                <div style="font-size:20px;font-weight:700;font-family:'Playfair Display',serif;color:var(--text);" id="perf-viewings">—</div>
                 <div style="font-size:10.5px;color:var(--stone);margin-top:3px;">Viewings</div>
               </div>
               <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:12px;padding:14px;text-align:center;">
-                <div style="font-size:20px;font-weight:700;font-family:'Playfair Display',serif;color:var(--dark);" id="perf-closed">—</div>
+                <div style="font-size:20px;font-weight:700;font-family:'Playfair Display',serif;color:var(--text);" id="perf-closed">—</div>
                 <div style="font-size:10.5px;color:var(--stone);margin-top:3px;">Closed Deals</div>
               </div>
               <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:12px;padding:14px;text-align:center;">
-                <div style="font-size:20px;font-weight:700;font-family:'Playfair Display',serif;color:#2A9D8F;" id="perf-conversion">—%</div>
+                <div style="font-size:20px;font-weight:700;font-family:'Playfair Display',serif;color:var(--d-green,#2A9D8F);" id="perf-conversion">—%</div>
                 <div style="font-size:10.5px;color:var(--stone);margin-top:3px;">Conversion Rate</div>
               </div>
               <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:12px;padding:14px;text-align:center;">
@@ -490,7 +490,7 @@ export function renderAgentDashboardPage() {
                        mean handing a client fabricated figures believing
                        they're real. Relabeled honestly until a real,
                        database-backed version replaces this. -->
-                  <div style="font-size:11.5px;font-weight:700;color:#A8882B;background:rgba(200,168,75,.12);border:1px solid rgba(200,168,75,.35);border-radius:8px;padding:6px 10px;margin-bottom:10px;display:inline-block;">⚠️ Sample data for preview only — not yet connected to real listings. Do not share these figures with clients.</div>
+                  <div style="font-size:11.5px;font-weight:700;color:var(--d-amber,#A8882B);background:rgba(200,168,75,.12);border:1px solid rgba(200,168,75,.35);border-radius:8px;padding:6px 10px;margin-bottom:10px;display:inline-block;">⚠️ Sample data for preview only — not yet connected to real listings. Do not share these figures with clients.</div>
                   <div style="font-size:12.5px;color:var(--stone);margin-bottom:14px;">Preview how a CMA report would look for a given location. Real, data-backed reports are coming soon.</div>
                   <div style="display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap;">
                     <select class="fi" id="cma-location" style="flex:1;font-size:13px;">

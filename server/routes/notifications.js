@@ -18,6 +18,12 @@ router.get('/', async (req, res) => {
       .whereNot({ type: 'message' })
       .orderBy('created_at', 'desc')
       .limit(30);
+    // Every unread one, including any older than the list goes back to.
+    const [{ count }] = await db('notifications')
+      .where({ user_id: req.user.id, read: false })
+      .whereNot({ type: 'message' })
+      .count();
+    res.set('X-Unread-Count', String(count));
     res.json(rows);
   } catch (err) { reportError(err, { route: 'GET /api/notifications', userId: req.user.id }); res.status(500).json({ error: err.message }); }
 });

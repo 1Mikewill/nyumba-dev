@@ -42,12 +42,12 @@ function ensurePanel() {
         <div style="display:flex;align-items:center;gap:14px;margin-bottom:18px;">
           <div class="ldp-avatar" id="acct-initials" style="width:52px;height:52px;font-size:18px;overflow:hidden;"></div>
           <div>
-            <div id="acct-name-label" style="font-weight:700;font-size:15px;color:var(--dark);"></div>
+            <div id="acct-name-label" style="font-weight:700;font-size:15px;color:var(--text);"></div>
             <div id="acct-email-label" style="font-size:12px;color:var(--stone);"></div>
           </div>
         </div>
         <div id="acct-photo-block" style="display:none;border-bottom:1px solid var(--bdr);padding-bottom:16px;margin-bottom:16px;">
-          <div style="font-weight:600;font-size:13.5px;color:var(--dark);margin-bottom:6px;">Profile photo</div>
+          <div style="font-weight:600;font-size:13.5px;color:var(--text);margin-bottom:6px;">Profile photo</div>
           <div style="font-size:12px;color:var(--stone);margin-bottom:10px;line-height:1.5;">Use a clear headshot of yourself. No logos, team photos or other people. It goes live straight away, and anyone can report it.</div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
             <label class="btn bp" style="cursor:pointer;font-size:12px;">Upload photo
@@ -61,14 +61,14 @@ function ensurePanel() {
         <div class="fg"><label class="fl" for="acct-email">Email</label><input class="fi" id="acct-email" disabled></div>
         <button class="btn bp" style="justify-content:center;width:100%;" onclick="saveAccountProfile()">Save Changes</button>
         <div style="margin-top:22px;border-top:1px solid var(--bdr);padding-top:16px;">
-          <div style="font-weight:600;font-size:13.5px;color:var(--dark);margin-bottom:8px;">Push Notifications</div>
+          <div style="font-weight:600;font-size:13.5px;color:var(--text);margin-bottom:8px;">Push Notifications</div>
           <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
-            <span class="push-status-text" style="font-size:13px;color:var(--dark);">🔕 Push notifications are off</span>
+            <span class="push-status-text" style="font-size:13px;color:var(--text);">🔕 Push notifications are off</span>
             <button type="button" class="btn bp push-toggle-btn" style="font-size:12px;padding:7px 14px;" onclick="togglePushNotifications()">Enable</button>
           </div>
         </div>
         <div style="margin-top:22px;border-top:1px solid var(--bdr);padding-top:16px;">
-          <div style="font-weight:600;font-size:13.5px;color:var(--dark);margin-bottom:4px;">Messages from OMARI</div>
+          <div style="font-weight:600;font-size:13.5px;color:var(--text);margin-bottom:4px;">Messages from OMARI</div>
           <label class="acct-choice"><input type="checkbox" id="acct-news_email" onchange="saveNewsChoice(this,'news_email')"> News and offers by email</label>
           <label class="acct-choice"><input type="checkbox" id="acct-news_whatsapp" onchange="saveNewsChoice(this,'news_whatsapp')"> Messages on WhatsApp</label>
           <div style="font-size:12px;color:var(--stone);line-height:1.5;">You always get emails and notifications about your own account.</div>

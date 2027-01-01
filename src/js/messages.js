@@ -92,7 +92,7 @@ function renderThreadList(threads) {
       + '<div class="av a1" style="width:38px;height:38px;font-size:13px;flex-shrink:0;">' + escapeHtml((thread.contactName || 'U').slice(0, 1).toUpperCase()) + '</div>'
       + '<div style="flex:1;min-width:0;">'
         + '<div style="display:flex;justify-content:space-between;margin-bottom:2px;">'
-          + '<span style="font-weight:' + (thread.unread ? '700' : '600') + ';font-size:13px;color:var(--dark);">' + escapeHtml(thread.contactName || 'OMARI member') + '</span>'
+          + '<span style="font-weight:' + (thread.unread ? '700' : '600') + ';font-size:13px;color:var(--text);">' + escapeHtml(thread.contactName || 'OMARI member') + '</span>'
           + (thread.unread ? '<span style="background:var(--dark);color:var(--cream);font-size:10px;font-weight:700;padding:1px 7px;border-radius:20px;">' + thread.unread + '</span>' : '')
         + '</div>'
         + (thread.providerId ? '<div style="font-size:10.5px;color:var(--stone);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Service provider · ' + escapeHtml(thread.providerName || thread.contactName) + '</div>' : (thread.listingTitle ? '<div style="font-size:10.5px;color:var(--stone);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + escapeHtml(thread.listingTitle) + '</div>' : ''))
@@ -108,7 +108,7 @@ function renderActiveThread(thread, userInitiated = true) {
   const page = document.getElementById('msg-body');
   if (!body || !header) return;
   if (!thread) {
-    header.innerHTML = '<div><div style="font-weight:600;font-size:13.5px;color:var(--dark);">Your OMARI inbox</div><div style="font-size:11.5px;color:var(--stone);">Choose a conversation or message from a property, stay, or service provider profile.</div></div>';
+    header.innerHTML = '<div><div style="font-weight:600;font-size:13.5px;color:var(--text);">Your OMARI inbox</div><div style="font-size:11.5px;color:var(--stone);">Choose a conversation or message from a property, stay, or service provider profile.</div></div>';
     body.innerHTML = '<div style="padding:30px;text-align:center;color:var(--stone);">Your messages will appear here.</div>';
     if (page) page.classList.remove('conversation-active');
     return;
@@ -122,7 +122,7 @@ function renderActiveThread(thread, userInitiated = true) {
   header.innerHTML = '<button class="btn bg msg-back-btn" style="display:none;font-size:12px;padding:6px 10px;flex-shrink:0;" onclick="closeMobileThread()">← Back</button>'
     + '<div style="width:38px;height:38px;border-radius:50%;background:var(--dark);display:flex;align-items:center;justify-content:center;color:var(--gold);font-size:14px;font-weight:700;">'
     + escapeHtml((thread.contactName || 'U').slice(0, 1).toUpperCase()) + '</div>'
-    + '<div style="min-width:0;"><div style="font-weight:600;font-size:13.5px;color:var(--dark);">' + escapeHtml(thread.contactName || 'OMARI member') + '</div>'
+    + '<div style="min-width:0;"><div style="font-weight:600;font-size:13.5px;color:var(--text);">' + escapeHtml(thread.contactName || 'OMARI member') + '</div>'
     + '<div style="font-size:11.5px;color:var(--stone);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + escapeHtml(subheading) + '</div></div>';
   body.innerHTML = thread.messages.map(message => {
     const isMe = Number(message.sender_id) === window.currentUser?.id;
@@ -130,7 +130,7 @@ function renderActiveThread(thread, userInitiated = true) {
       ? new Date(message.created_at).toLocaleString('en-KE', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
       : 'Just now';
     return '<div style="display:flex;' + (isMe ? 'justify-content:flex-end' : 'justify-content:flex-start') + ';margin-bottom:10px;">'
-      + '<div style="max-width:72%;background:' + (isMe ? 'var(--dark)' : 'var(--sur2)') + ';color:' + (isMe ? 'var(--cream)' : 'var(--dark)') + ';border-radius:12px;padding:10px 14px;font-size:13px;line-height:1.5;">'
+      + '<div style="max-width:72%;background:' + (isMe ? 'var(--dark)' : 'var(--sur2)') + ';color:' + (isMe ? 'var(--cream)' : 'var(--text)') + ';border-radius:12px;padding:10px 14px;font-size:13px;line-height:1.5;">'
         + '<div>' + escapeHtml(message.body) + '</div>'
         + '<div style="font-size:10px;color:' + (isMe ? 'rgba(255,255,255,.5)' : 'var(--stone)') + ';margin-top:4px;text-align:' + (isMe ? 'right' : 'left') + ';">' + escapeHtml(time) + '</div>'
       + '</div></div>';

@@ -71,7 +71,7 @@ export function renderAdminPayouts() {
     breakdowns: [{ data: s.status, title: 'By status (all payouts)', unitLabel: 'payout' }],
   });
 
-  const statusColor = { pending_approval: '#C8A84B', processing: '#2563EB', completed: '#2A9D8F', failed: '#E63946', rejected: '#E63946' };
+  const statusColor = { pending_approval: '#C8A84B', processing: 'var(--d-blue,#2563EB)', completed: 'var(--d-green,#2A9D8F)', failed: 'var(--d-red,#E63946)', rejected: 'var(--d-red,#E63946)' };
   const tableHtml = renderAdminTable({
     headers: ['Requester', 'Type', 'Destination / Ref', 'Amount', 'Status', 'Requested', 'Actions'],
     offset: ADMIN_PAYOUTS_OFFSET,
@@ -86,7 +86,7 @@ export function renderAdminPayouts() {
         : '<span style="color:var(--stone);">Withdrawal</span>',
       `${escapeHtml(payoutDestinationText(p))}<div style="font-size:11px;color:var(--stone);">Ref ${escapeHtml(p.reference)}</div>${p.hold_reason === 'new_payout_details' ? '<div style="font-size:11px;color:#C8A84B;font-weight:600;">Payout details changed in the last 48 hours: confirm with the requester first</div>' : ''}`,
       `<strong>${fmtKES(p.amount)}</strong>`,
-      `<span style="font-weight:600;color:${statusColor[p.status] || 'var(--stone)'};text-transform:capitalize;">${escapeHtml(p.status.replace(/_/g, ' '))}</span>${p.failure_reason ? `<div style="font-size:11px;color:#E63946;">${escapeHtml(p.failure_reason)}</div>` : ''}`,
+      `<span style="font-weight:600;color:${statusColor[p.status] || 'var(--stone)'};text-transform:capitalize;">${escapeHtml(p.status.replace(/_/g, ' '))}</span>${p.failure_reason ? `<div style="font-size:11px;color:var(--d-red,#E63946);">${escapeHtml(p.failure_reason)}</div>` : ''}`,
       new Date(p.created_at).toLocaleDateString('en-KE', { year: 'numeric', month: 'short', day: 'numeric' }),
       p.status === 'pending_approval'
         ? `<div style="display:flex;gap:6px;flex-wrap:wrap;"><button class="btn bp" style="font-size:12px;" onclick="adminApprovePayout(${p.id})">Approve</button><button class="btn bg" style="font-size:12px;" onclick="adminRejectPayout(${p.id})">Reject</button></div>`
@@ -131,6 +131,6 @@ export function adminSetPayoutTab(status, el) {
     t.style.background = 'transparent';
     t.style.color = 'var(--stone)';
   });
-  if (el) { el.style.background = 'var(--sur2)'; el.style.color = 'var(--dark)'; }
+  if (el) { el.style.background = 'var(--sur2)'; el.style.color = 'var(--text)'; }
   loadAdminPayouts(status);
 }

@@ -19,7 +19,7 @@ export function portalBellHtml(prefix) {
   // A div like the other dashboards' bells: the panel inside holds its own
   // clickable items, which can't sit inside a <button>.
   return `<div class="ldp-icon-btn" id="${prefix}-notif-btn" role="button" tabindex="0" aria-label="Notifications" onclick="togglePortalNotifications('${prefix}', event)" onkeydown="if(event.key==='Enter'&&event.target===this)togglePortalNotifications('${prefix}', event)">
-              🔔<div class="ldp-dot" id="${prefix}-notif-dot" style="display:none;"></div>
+              🔔<span class="msg-badge" id="${prefix}-notif-dot" hidden></span>
               <div class="ldp-notif-panel" id="${prefix}-notif-panel" onclick="event.stopPropagation()">
                 <div class="notif-header">
                   <div class="notif-title">Notifications <span id="${prefix}-notif-count" style="background:var(--sur2);color:var(--stone);font-size:11px;padding:1px 7px;border-radius:20px;margin-left:5px;font-weight:600;">0</span></div>
@@ -34,7 +34,7 @@ export function portalBellHtml(prefix) {
 export function portalInboxViewHtml(viewId, mountId, subtitle) {
   return `<div class="ldp-view" id="${viewId}">
             <div style="margin-bottom:16px;">
-              <div style="font-family:'Playfair Display',serif;font-size:22px;font-weight:700;color:var(--dark);">Messages</div>
+              <div style="font-family:'Playfair Display',serif;font-size:22px;font-weight:700;color:var(--text);">Messages</div>
               <div style="font-size:12px;color:var(--stone);margin-top:2px;">${subtitle}</div>
             </div>
             <div id="${mountId}"></div>

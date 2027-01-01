@@ -53,16 +53,16 @@ export async function adminRunLedgerReconcile() {
   try {
     const res = await fetch('/api/admin/ledger/reconcile', { headers: adAuthHeaders() });
     const data = await res.json();
-    if (!res.ok) { if (el) el.innerHTML = `<div style="color:#E63946;">${escapeHtml(data.error || 'Reconciliation failed')}</div>`; return; }
+    if (!res.ok) { if (el) el.innerHTML = `<div style="color:var(--d-red,#E63946);">${escapeHtml(data.error || 'Reconciliation failed')}</div>`; return; }
     if (!el) return;
     if (data.drifted_count === 0) {
-      el.innerHTML = `<div style="color:#2A9D8F;font-weight:600;">✓ All ${data.checked} accounts reconcile cleanly — no drift found.</div>`;
+      el.innerHTML = `<div style="color:var(--d-green,#2A9D8F);font-weight:600;">✓ All ${data.checked} accounts reconcile cleanly — no drift found.</div>`;
     } else {
-      el.innerHTML = `<div style="color:#E63946;font-weight:600;margin-bottom:8px;">⚠ ${data.drifted_count} of ${data.checked} accounts have drifted:</div>`
+      el.innerHTML = `<div style="color:var(--d-red,#E63946);font-weight:600;margin-bottom:8px;">⚠ ${data.drifted_count} of ${data.checked} accounts have drifted:</div>`
         + data.drifted.map(d => `<div style="font-size:12px;color:var(--stone);margin-bottom:4px;">Account #${d.account_id} (${escapeHtml(d.owner_type)}) — computed available KES ${d.computed.available.toLocaleString()} vs actual KES ${d.actual.available.toLocaleString()}, computed pending KES ${d.computed.pending.toLocaleString()} vs actual KES ${d.actual.pending.toLocaleString()}</div>`).join('');
     }
   } catch (err) {
     console.error(err);
-    if (el) el.innerHTML = '<div style="color:#E63946;">Unable to reach the server — check your connection.</div>';
+    if (el) el.innerHTML = '<div style="color:var(--d-red,#E63946);">Unable to reach the server — check your connection.</div>';
   }
 }

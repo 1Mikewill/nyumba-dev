@@ -60,7 +60,7 @@ function renderListingFlagsStrip(flags) {
     items.push(`⚠️ Description is ${Math.round(d.similarity * 100)}% similar to "${escapeHtml(d.listingTitle)}" (listing #${d.listingId}, different agent)`);
   }
   if (!items.length) return '';
-  return `<div style="background:rgba(230,126,34,.1);border:1px solid rgba(230,126,34,.3);border-radius:8px;padding:8px 12px;margin-top:8px;font-size:11.5px;color:#E67E22;display:flex;flex-direction:column;gap:3px;">${items.join('')}</div>`;
+  return `<div style="background:rgba(230,126,34,.1);border:1px solid rgba(230,126,34,.3);border-radius:8px;padding:8px 12px;margin-top:8px;font-size:11.5px;color:var(--d-amber,#E67E22);display:flex;flex-direction:column;gap:3px;">${items.join('')}</div>`;
 }
 
 // Beside an agent's name: their EARB licence status and whether they're a
@@ -69,10 +69,10 @@ function renderListingFlagsStrip(flags) {
 // agent without a verified licence. Listings themselves can be featured
 // whatever this says. Not shown for landlords or hosts.
 const ADMIN_EARB_NOTE = {
-  verified: ['#1E6B3E', 'EARB licence verified · featured agent'],
-  pending: ['#9C6B1F', 'EARB licence waiting for review'],
-  rejected: ['#A32020', 'EARB licence not accepted'],
-  expired: ['#A32020', 'EARB licence expired'],
+  verified: ['var(--d-green,#1E6B3E)', 'EARB licence verified · featured agent'],
+  pending: ['var(--d-amber,#9C6B1F)', 'EARB licence waiting for review'],
+  rejected: ['var(--d-red,#A32020)', 'EARB licence not accepted'],
+  expired: ['var(--d-red,#A32020)', 'EARB licence expired'],
   none: ['var(--stone)', 'No EARB licence submitted'],
 };
 function adminListingEarbNote(l) {
@@ -80,8 +80,8 @@ function adminListingEarbNote(l) {
   const [color, text] = ADMIN_EARB_NOTE[l.agent_earb_status] || ADMIN_EARB_NOTE.none;
   const verified = l.agent_earb_status === 'verified';
   const approval = verified ? '' : (l.agent_featuring_override
-    ? `<div style="font-size:11px;color:#1E6B3E;margin-top:2px;">Featured agent by admin approval · <button type="button" class="ad-feat-approval" style="font-size:11px;background:none;border:0;padding:0;color:var(--stone);text-decoration:underline;cursor:pointer;" onclick="adminSetFeaturingApproval(${l.agent_id},false)">Withdraw</button></div>`
-    : `<div style="font-size:11px;color:var(--stone);margin-top:2px;">Not a featured agent · <button type="button" class="ad-feat-approval" style="font-size:11px;background:none;border:0;padding:0;color:var(--dark);text-decoration:underline;cursor:pointer;" onclick="adminSetFeaturingApproval(${l.agent_id},true)">Make featured agent</button></div>`);
+    ? `<div style="font-size:11px;color:var(--d-green,#1E6B3E);margin-top:2px;">Featured agent by admin approval · <button type="button" class="ad-feat-approval" style="font-size:11px;background:none;border:0;padding:0;color:var(--stone);text-decoration:underline;cursor:pointer;" onclick="adminSetFeaturingApproval(${l.agent_id},false)">Withdraw</button></div>`
+    : `<div style="font-size:11px;color:var(--stone);margin-top:2px;">Not a featured agent · <button type="button" class="ad-feat-approval" style="font-size:11px;background:none;border:0;padding:0;color:var(--text);text-decoration:underline;cursor:pointer;" onclick="adminSetFeaturingApproval(${l.agent_id},true)">Make featured agent</button></div>`);
   return `<div class="ad-earb-note" style="font-size:11px;color:${color};margin-top:2px;">${text}</div>${approval}`;
 }
 
@@ -178,7 +178,7 @@ export function adminSetTab(status, el) {
     t.style.background = 'transparent';
     t.style.color = 'var(--stone)';
   });
-  if (el) { el.style.background = 'var(--sur2)'; el.style.color = 'var(--dark)'; }
+  if (el) { el.style.background = 'var(--sur2)'; el.style.color = 'var(--text)'; }
   loadAdminListings(status);
 }
 
