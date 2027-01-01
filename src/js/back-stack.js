@@ -20,6 +20,8 @@
 //           it still holds the same content
 //   y       how far down the page was
 
+import { ROLE_DASHBOARD_PAGES } from './routing.js';
+
 // Pop-ups that show something, as opposed to asking for input or taking a
 // payment. Going back to one of these shows it again; going back past any
 // other skips to the page behind it.
@@ -37,6 +39,7 @@ const TAB_PAGES = {
   services: ['svc-panel-', 'setSvcTab'],
   stays: ['stays-panel-', 'setStaysTab'],
 };
+const HOME = { base: '/', path: '/', view: null, layers: [], own: null, opened: {}, y: 0 };
 const AUTH_PAGES = ['signin', 'signup', 'forgot-password', 'reset-password'];
 
 const $ = id => document.getElementById(id);
@@ -237,12 +240,15 @@ function returnTo(y) {
 async function restore(target, back) {
   const mine = run += 1;
   const before = looks();
+  // Nothing useful is on the sign-in pages once signed in: step over them, or
+  // show the home page when they are where the app was opened.
+  const signedInAlready = back && window.currentUser && AUTH_PAGES.includes(target.base.slice(1));
+  if (signedInAlready && !target.i) target = { ...target, ...HOME };
   const pageShown = cur.base === target.base;
   mode = 'restore';
   cur = target;
   trail[cur.i] = cur;
-  // Nothing useful is behind the sign-in pages once signed in.
-  if (back && cur.i > 0 && window.currentUser && AUTH_PAGES.includes(target.base.slice(1))) { mode = 'live'; window.history.back(); return; }
+  if (signedInAlready && cur.i > 0) { mode = 'live'; window.history.back(); return; }
   if (!pageShown) openLayers().reverse().forEach(closeLayer);
   if (!pageShown) await router.showPage(target.base);
   if (mine !== run) return;
@@ -320,6 +326,14 @@ export function startBackStack(routerFns) {
 export function backStackReady() {
   if (cur.y) returnTo(cur.y);
   put({ view: currentView(), gesture }, false);
+  // The app can open straight on a dashboard (an icon added while it was
+  // showing, a bookmark, a link in a new tab) with nothing behind it, and Back
+  // would leave the app. Put the home page there.
+  if (window.history.length === 1 && ROLE_DASHBOARD_PAGES[cur.base.slice(1)]) {
+    const dashboard = cur;
+    put({ ...HOME, i: 0 }, false);
+    put(dashboard, true);
+  }
   mode = 'live';
   sync();
 }

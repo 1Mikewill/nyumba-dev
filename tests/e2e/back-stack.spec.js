@@ -212,3 +212,55 @@ test('on a phone, Back leaves an open conversation for the list', async ({ page,
   await expect(page.locator('.msg-conversation')).not.toBeVisible();
   await at(page, 'messages');
 });
+
+// A tab with no history of its own, like the app opened from its icon.
+async function launch(page, path) {
+  const [opened] = await Promise.all([page.waitForEvent('popup'), page.evaluate(p => { window.open(p); }, path)]);
+  await opened.waitForFunction(() => window.history.state?.omari);
+  return opened;
+}
+const entries = page => page.evaluate(() => window.history.length);
+
+test('opened straight on a dashboard, Back shows the home page and then leaves', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  await signIn(page);
+  const app = await launch(page, '/host-dashboard');
+  await at(app, 'host-dashboard');
+  await expect.poll(() => entries(app)).toBe(2);
+  // Refreshing doesn't put a second one there.
+  await app.reload(); await at(app, 'host-dashboard'); await settle(app);
+  expect(await entries(app)).toBe(2);
+  await app.goBack(); await at(app, 'home');
+  await expect(app).toHaveURL(/5173\/$/);
+  await expect(app.locator('#host-portal')).not.toBeVisible();
+  await expect(app.locator('.hero h1')).toBeVisible();
+  expect(await scrollLocked(app)).toBe(false);
+  // Nothing is left behind the home page, so the next Back leaves the app.
+  expect(await app.evaluate(() => window.navigation.canGoBack)).toBe(false);
+  await app.goForward(); await at(app, 'host-dashboard');
+  await expect(app.locator('#host-portal')).toBeVisible();
+});
+
+test('opened on the home page or a public page, nothing is added behind it', async ({ page }) => {
+  await signIn(page);
+  for (const [path, id] of [['/', 'home'], ['/services', 'services']]) {
+    const app = await launch(page, path);
+    await at(app, id); await app.waitForFunction(() => !!window.currentUser); await settle(app);
+    expect(await entries(app)).toBe(1);
+    await app.close();
+  }
+});
+
+test('opened on the sign-in page, Back from the dashboard shows the home page', async ({ page }) => {
+  await page.goto('/');
+  const app = await launch(page, '/signin');
+  await at(app, 'signin');
+  await app.evaluate(() => localStorage.setItem('omari_help_guide_host', '1'));
+  await app.locator('#signin input[type=email]').first().fill(`back_host_${stamp}@example.com`);
+  await app.locator('#signin input[type=password]').first().fill('Omari9!Falcon2');
+  await app.locator('#signin').getByRole('button', { name: /^sign in/i }).first().click();
+  await at(app, 'host-dashboard'); await settle(app);
+  await app.goBack(); await at(app, 'home');
+  await expect(app).toHaveURL(/5173\/$/);
+  expect(await app.evaluate(() => window.navigation.canGoBack)).toBe(false);
+});
