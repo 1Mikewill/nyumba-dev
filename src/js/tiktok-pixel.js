@@ -9,7 +9,7 @@
 
 // The id is public (every visitor's browser sees it), so it is not a secret.
 // Left empty, this whole file does nothing.
-const PIXEL_ID = '';
+const PIXEL_ID = 'DCRNF7RC77UFHOMKDM70';
 // Never from localhost, previews or the browser tests: they would count as
 // real visits in Ads Manager.
 const LIVE_HOSTS = ['omariplatform.co.ke', 'www.omariplatform.co.ke'];
@@ -45,6 +45,12 @@ function loadPixel(){
   ttq.methods = ['page', 'track', 'identify', 'instances', 'debug', 'on', 'off', 'once', 'ready', 'alias', 'group', 'enableCookie', 'disableCookie', 'holdConsent', 'revokeConsent', 'grantConsent'];
   ttq.setAndDefer = (target, method) => { target[method] = (...args) => { target.push([method, ...args]); }; };
   ttq.methods.forEach(method => ttq.setAndDefer(ttq, method));
+  // TikTok's script looks a pixel up through this.
+  ttq.instance = id => {
+    const pixel = ttq._i[id] || [];
+    ttq.methods.forEach(method => ttq.setAndDefer(pixel, method));
+    return pixel;
+  };
   const src = 'https://analytics.tiktok.com/i18n/pixel/events.js';
   ttq._i = { [PIXEL_ID]: [] };
   ttq._i[PIXEL_ID]._u = src;
