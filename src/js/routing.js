@@ -149,3 +149,11 @@ export function homeRolesVisible(user, hasToken){
 export function savedSessionToken(){
   try { return !!localStorage.getItem('omari_token'); } catch (e) { return false; }
 }
+
+// The role a signup link asks for (/signup?as=host), or null. Admin is not a
+// role anyone can sign up as, so only these five count.
+const SIGNUP_ROLES = ['buyer', 'agent', 'landlord', 'provider', 'host'];
+export function signupRoleFromSearch(search){
+  const role = new URLSearchParams(search).get('as');
+  return SIGNUP_ROLES.includes(role) ? role : null;
+}

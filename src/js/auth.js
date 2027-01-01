@@ -79,6 +79,7 @@ import { escapeHtml } from './rendering.js';
 import { skillOptionsHtml } from './service-skills.js';
 import { renderProviderArea, readProviderArea } from './provider-area.js';
 import { dashboardPageForRole, personaEntryAction, homeRolesVisible, savedSessionToken } from './routing.js';
+import { trackSignup } from './tiktok-pixel.js';
 import { openAccountPanel } from './account-panel.js';
 import { pendingClaimInviteToken } from './tenant-invite.js';
 
@@ -661,6 +662,7 @@ export async function handleSignUp(){
       T(data.error||'Sign up failed');
       return;
     }
+    trackSignup(role);
     if(google){ GOOGLE_SIGNUP_PENDING = null; leaveGoogleSignupMode(); }
     // The profile photo can only be uploaded once the account exists (the
     // upload needs its token), so it goes up now, before the session is
