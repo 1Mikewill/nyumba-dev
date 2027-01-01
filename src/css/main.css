@@ -3353,3 +3353,9 @@ a.cur-opt,a.fln{display:block;text-decoration:none;}
 .bc-empty{color:var(--stone);font-size:14px;}
 .acct-choice{display:flex;align-items:center;gap:10px;min-height:44px;font-size:13.5px;color:var(--dark);cursor:pointer;}
 .acct-choice input{width:18px;height:18px;}
+
+/* Advertising-cookie question (tiktok-pixel.js). Below pop-ups (9999), and it
+   never covers the page: a visitor can ignore it and carry on. */
+.ad-cookies{position:fixed;left:12px;right:12px;bottom:12px;z-index:9998;max-width:460px;margin:0 auto;background:var(--sur);color:var(--text);border:1px solid var(--bdr);border-radius:var(--r);box-shadow:var(--shm);padding:14px 16px;font-size:13px;line-height:1.5;}
+.ad-cookies div{display:flex;gap:8px;margin-top:10px;}
+.ad-cookies .btn{flex:1;justify-content:center;border:1px solid var(--sl);color:var(--text);background:var(--sur2);}

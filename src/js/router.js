@@ -35,6 +35,7 @@
 import {
   pathToRoute, pageToPath, updatePageMeta,
   ROLE_DASHBOARD_PAGES, applyListPropertyRoleGate, dashboardPageForRole, savedSessionToken,
+  signupRoleFromSearch,
 } from './routing.js';
 import { restoreSession, hasResetToken } from './auth.js';
 import { hasClaimInviteToken, renderClaimInvitePage } from './tenant-invite.js';
@@ -460,6 +461,9 @@ function clearPrerender(){
       setTgl(route.mode || 'buy', route.place);
     } else if (route.articleId) {
       openArticleRoute(route.articleId);
+    } else if (route.id === 'signup' && signupRoleFromSearch(window.location.search)) {
+      // An ad or a post for one kind of member: /signup?as=landlord
+      await window.signupAs(signupRoleFromSearch(window.location.search));
     } else if (document.getElementById(route.id)) {
       SP(route.id, null, route);
     }
