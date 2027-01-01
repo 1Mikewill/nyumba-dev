@@ -230,6 +230,7 @@ function SP(id,btn,at){
     // unless .open is present -- the .page/.act toggle alone doesn't show it.
     var portal = document.getElementById('landlord-portal');
     if (portal) portal.classList.add('open');
+    refreshDashboardCounts();
     showDashboardHelp('landlord');
     enterPortal('landlord-dashboard');
   }

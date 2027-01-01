@@ -157,8 +157,8 @@
     <button class="btn bg" id="nav-agentcrm-btn" style="font-size:12.5px;" onclick="SP('agent-dashboard')">📋 Agent CRM</button>
     <button class="btn bg" id="nav-list-btn" style="font-size:12.5px;" onclick="SP('list-property')">+ List</button>
     <button class="theme-toggle-btn" onclick="toggleTheme()" title="Toggle dark mode"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg></button>
-    <button class="btn bg" style="position:relative;padding:9px 13px;" onclick="openNotifications()" title="Notifications" id="notif-btn">
-      🔔<span id="notif-badge" style="position:absolute;top:4px;right:4px;width:16px;height:16px;border-radius:50%;background:#E63946;color:#fff;font-size:9px;font-weight:700;display:none;align-items:center;justify-content:center;line-height:1;">0</span>
+    <button class="btn bg" onclick="openNotifications()" title="Notifications" id="notif-btn">
+      🔔<span class="msg-badge" id="notif-badge" hidden></span>
     </button>
     <button class="btn bp" id="nav-account-btn" onclick="SP('account')">👤 Account</button>
     <button type="button" class="hbg2" aria-label="Menu" aria-controls="mm" aria-expanded="false" onclick="document.getElementById('mm').classList.toggle('op')"><span></span><span></span><span></span><i class="hbg2-dot" id="nav-menu-msg-dot" hidden></i></button>
