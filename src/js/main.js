@@ -6,3 +6,7 @@
  * page, real cost for real visitors and for CI alike).
  */
 import './app.js';
+import { startTikTokPixel, openAdCookieChoice } from './tiktok-pixel.js';
+
+window.openAdCookieChoice = openAdCookieChoice; // footer link in index.html
+startTikTokPixel();

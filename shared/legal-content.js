@@ -9,7 +9,7 @@
 // never user input.
 
 export const PRIVACY_POLICY_TEXT = [
-    'Effective date: 12 October 2026 · Last updated: 12 October 2026 · This Privacy Policy explains how Agora Prasis Group Limited, a private limited company registered in Kenya (Company No. PVT-YQ1DYQRD) ("we", "us"), collects, uses, shares and protects your personal data when you use the OMARI Platform, including omariplatform.co.ke and our related apps and features. We process personal data in accordance with the Data Protection Act, 2019 and the Data Protection (General) Regulations, 2021, and other applicable Kenyan law.',
+    'Effective date: 12 October 2026 · Last updated: 1 January 2027 · This Privacy Policy explains how Agora Prasis Group Limited, a private limited company registered in Kenya (Company No. PVT-YQ1DYQRD) ("we", "us"), collects, uses, shares and protects your personal data when you use the OMARI Platform, including omariplatform.co.ke and our related apps and features. We process personal data in accordance with the Data Protection Act, 2019 and the Data Protection (General) Regulations, 2021, and other applicable Kenyan law.',
     'For most of the data described below, we are the data controller. We are registered with the Office of the Data Protection Commissioner (ODPC) as a data controller under Certificate of Registration Serial No. 33650 (Registration ID 377-2883-B069), valid from 15 November 2026 to 15 November 2028.',
     '## 1. Introduction',
     'This Privacy Policy explains how we collect, use, share and protect your personal data when you use the OMARI Platform.',
@@ -75,6 +75,7 @@ export const PRIVACY_POLICY_TEXT = [
     'Complaints. If you are unhappy with how we handle your data, please contact us first. You also have the right to lodge a complaint with the Office of the Data Protection Commissioner, Kenya (website: odpc.go.ke).',
     '## 9. Cookies and Similar Technologies',
     'We use cookies and similar technologies to keep you signed in, remember preferences, protect against fraud, understand how the Platform is used, and improve it. You can manage cookies through your browser settings; disabling essential cookies may stop parts of the Platform from working. Where we use non-essential analytics or advertising cookies we will ask for your consent.',
+    'TikTok advertising cookie. If you reach us from a TikTok ad, we ask whether we may use TikTok\'s cookie to measure our ads. If you allow it, TikTok receives the pages you view, technical details such as your IP address and browser, and, if you create an account, that you did so and the type of account. We do not send TikTok your name, email or phone number. You can change your answer at any time with the "Ad cookies" link at the foot of the site.',
     '## 10. Children',
     'The Platform is not intended for anyone under 18, and we do not knowingly collect children\'s data. If you believe a child has given us data, please contact us and we will delete it. The Data Protection Act requires verification and parental or guardian consent before a child\'s data is processed.',
     '## 11. Information You Share With Others',
