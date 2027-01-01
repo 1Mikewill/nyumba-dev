@@ -608,7 +608,7 @@ function ldpUpdateSummaries() {
         + '<td><span class="ldp-pill '+(occupiedTotal>=capacityTotal?'high':occupiedTotal>0?'mid':'low')+'">'+occupiedTotal+' of '+capacityTotal+' occupied</span></td>'
         + '<td>From KES '+fromPrice.toLocaleString()+'</td>'
         + '<td><span class="ldp-pill '+(allLive?'high':'mid')+'">'+(allLive?'Active':'Pending')+'</span></td></tr>';
-    }).join('') || '<tr><td colspan="4" style="text-align:center;color:#8B8880;padding:16px;">No properties yet</td></tr>';
+    }).join('') || '<tr><td colspan="4" style="text-align:center;color:var(--d-grey,#8B8880);padding:16px;">No properties yet</td></tr>';
   }
 
   var rentSummary = document.getElementById('ldp-rent-summary');
@@ -621,7 +621,7 @@ function ldpUpdateSummaries() {
         + '<div class="ldp-pay-info"><div class="ldp-pay-tenant">'+p.tenant_name+'</div><div class="ldp-pay-prop">'+(p.unit_label||'')+'</div></div>'
         + '<span class="ldp-pay-status '+(p.status==='pending'?'due':p.status)+'">'+(p.status==='paid'?'Paid':p.status==='overdue'?'Overdue':'Due')+'</span>'
         + '<div class="ldp-pay-amt">'+Number(p.amount).toLocaleString()+'</div></div>';
-    }).join('') : '<div style="text-align:center;padding:16px;color:#8B8880;font-size:12.5px;">No rent charges yet</div>';
+    }).join('') : '<div style="text-align:center;padding:16px;color:var(--d-grey,#8B8880);font-size:12.5px;">No rent charges yet</div>';
   }
 
   var maintSummary = document.getElementById('ldp-maint-summary');
@@ -632,7 +632,7 @@ function ldpUpdateSummaries() {
       return '<div class="ldp-maint-item"><div class="ldp-maint-bar '+(item.priority||'medium')+'"></div>'
         + '<div style="flex:1"><div class="ldp-maint-title">'+item.title+'</div><div class="ldp-maint-meta">'+ldpPropTitle(item.listing_id)+'</div></div>'
         + '<span class="ldp-maint-badge '+badge+'">'+(badge==='done'?'Done':badge==='new'?'New':'In Progress')+'</span></div>';
-    }).join('') : '<div style="text-align:center;padding:16px;color:#8B8880;font-size:12.5px;">No maintenance requests</div>';
+    }).join('') : '<div style="text-align:center;padding:16px;color:var(--d-grey,#8B8880);font-size:12.5px;">No maintenance requests</div>';
   }
 
   var nameInput = document.getElementById('ldp-set-name');
@@ -965,7 +965,7 @@ function ldpRenderOccChart() {
   var f = occupancyFigures(LDP_OVERVIEW);
   el.innerHTML = '<div style="text-align:center;padding:12px 0;">'
     + '<div style="font-family:\'Playfair Display\',serif;font-size:32px;font-weight:700;color:var(--gold);">' + f.pct + '%</div>'
-    + '<div style="font-size:12px;color:#8B8880;margin-top:4px;">' + f.occupied + ' of ' + f.total + ' unit' + (f.total === 1 ? '' : 's') + ' let · ' + f.vacant + ' vacant</div>'
+    + '<div style="font-size:12px;color:var(--d-grey,#8B8880);margin-top:4px;">' + f.occupied + ' of ' + f.total + ' unit' + (f.total === 1 ? '' : 's') + ' let · ' + f.vacant + ' vacant</div>'
     + '<div style="height:8px;border-radius:4px;background:rgba(212,175,55,.2);margin-top:12px;overflow:hidden;"><div style="height:100%;width:' + f.pct + '%;background:var(--gold);"></div></div>'
   + '</div>';
 }
@@ -987,14 +987,14 @@ function ldpRenderTenants() {
   var el = document.getElementById('ldp-tenant-grid'); if (!el) return;
   var list = LDP_SEARCH_FILTER ? LDP_TENANTS.filter(ldpTenantMatchesFilter) : LDP_TENANTS;
   if (!LDP_TENANTS.length) {
-    el.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:40px;color:#8B8880;font-size:13px;">No tenants yet. Add your first tenant to a property.</div>';
+    el.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:40px;color:var(--d-grey,#8B8880);font-size:13px;">No tenants yet. Add your first tenant to a property.</div>';
     return;
   }
   if (!list.length) {
-    el.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:40px;color:#8B8880;font-size:13px;">No tenants match "'+LDP_SEARCH_FILTER+'".</div>';
+    el.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:40px;color:var(--d-grey,#8B8880);font-size:13px;">No tenants match "'+LDP_SEARCH_FILTER+'".</div>';
     return;
   }
-  var statusColor = { paid: '#27AE60', partial: '#D19A20', pending: '#E67E22', overdue: '#C0392B' };
+  var statusColor = { paid: 'var(--d-green,#27AE60)', partial: 'var(--d-amber,#D19A20)', pending: 'var(--d-amber,#E67E22)', overdue: 'var(--d-red,#C0392B)' };
   var statusLabel = { paid: 'Paid', partial: 'Partial', pending: 'Pending', overdue: 'Overdue' };
   el.innerHTML = list.map(function(t) {
     var rent = ldpTenantRentStatus(t.id);
@@ -1012,7 +1012,7 @@ function ldpRenderTenants() {
         +'<div class="ldp-tenant-row" style="margin-top:2px;">Email: <span>'+(t.email ? escapeHtml(t.email) : 'none on file')+'</span></div>'
         +(current ? '<div class="ldp-tenant-row" style="margin-top:2px;">Payment code: <span>'+escapeHtml(t.rent_code || 'not set')+'</span> <button class="ldp-link-btn" onclick="event.stopPropagation();ldpEditRentCode('+t.id+')">'+(t.rent_code ? 'Change' : 'Set')+'</button></div>' : '')
         +'<div style="display:flex;gap:6px;margin-top:7px;flex-wrap:wrap;align-items:center;">'
-          +(rs ? '<span style="font-size:10.5px;font-weight:600;padding:2px 9px;border-radius:20px;background:'+statusColor[rs]+'1F;color:'+statusColor[rs]+'">'+statusLabel[rs]+'</span>' : '<span style="font-size:10.5px;color:#8B8880;">No charge this period</span>')
+          +(rs ? '<span style="font-size:10.5px;font-weight:600;padding:2px 9px;border-radius:20px;background:color-mix(in srgb,'+statusColor[rs]+' 12%,transparent);color:'+statusColor[rs]+'">'+statusLabel[rs]+'</span>' : '<span style="font-size:10.5px;color:var(--d-grey,#8B8880);">No charge this period</span>')
           +(current ? '<button class="ldp-remind-btn" onclick="event.stopPropagation();ldpMessageTenant('+t.id+')">💬 Message</button>' : '')
           +(owes > 0 ? '<button class="ldp-remind-btn" onclick="event.stopPropagation();ldpRemindTenant('+t.id+')">🔔 Remind</button>' : '')
           +(current && t.rent_code && ldpRegisteredPaybill() ? '<button class="ldp-remind-btn" onclick="event.stopPropagation();ldpSendPaymentInstructions('+t.id+')">📲 Payment instructions</button>' : '')
@@ -1121,7 +1121,7 @@ export async function ldpSaveProfile() {
 function ldpRenderRentFull() {
   var el = document.getElementById('ldp-rent-full'); if (!el) return;
   if (!LDP_RENT.length) {
-    el.innerHTML = '<div style="text-align:center;padding:40px;color:#8B8880;font-size:13px;">No rent charges yet. Generate this month\'s rent from the button above.</div>';
+    el.innerHTML = '<div style="text-align:center;padding:40px;color:var(--d-grey,#8B8880);font-size:13px;">No rent charges yet. Generate this month\'s rent from the button above.</div>';
     return;
   }
   el.innerHTML = LDP_RENT.map(function(p) {
@@ -1245,17 +1245,17 @@ function ldpRenderPlanBanner(plan) {
   if (!s) {
     el.style.display = '';
     el.innerHTML = '<div class="ldp-sub-badge" style="background:var(--sur2);color:var(--stone);">Plan</div>'
-      + '<div style="flex:1"><div style="font-size:13.5px;font-weight:600;color:var(--dark);">Plan status unavailable</div>'
+      + '<div style="flex:1"><div style="font-size:13.5px;font-weight:600;color:var(--text);">Plan status unavailable</div>'
       + '<div style="font-size:12px;color:var(--stone);margin-top:2px;">Couldn\'t reach the server to check your plan. Rent collection is unaffected.</div></div>';
     return;
   }
   // Opens My Plan itself (it used to open Settings, where the plan isn't).
   const gotoSettings = 'ldpNav(document.getElementById(\'ldp-nav-plan\'),\'ldp-plan\')';
-  const muted = s.tone === 'due' ? ' style="background:#E9C46A;color:#3a2c00;"' : s.tone === 'ok' ? '' : ' style="background:#2A9D8F;color:#fff;"';
+  const muted = s.tone === 'due' ? ' style="background:#E9C46A;color:#3a2c00;"' : s.tone === 'ok' ? '' : ' style="background:var(--f-green,#2A9D8F);color:#fff;"';
   el.style.display = '';
   el.innerHTML = '<div class="ldp-sub-badge"' + muted + '>' + escapeHtml(s.badge) + '</div>'
     + '<div style="flex:1">'
-      + '<div style="font-size:13.5px;font-weight:600;color:var(--dark);">' + escapeHtml(s.title) + '</div>'
+      + '<div style="font-size:13.5px;font-weight:600;color:var(--text);">' + escapeHtml(s.title) + '</div>'
       + '<div style="font-size:12px;color:var(--stone);margin-top:2px;">' + escapeHtml(s.detail) + '</div>'
     + '</div>'
     + '<button class="ldp-btn-outline" onclick="' + gotoSettings + '">' + (s.tone === 'due' ? 'Pay now →' : 'Your plan →') + '</button>';
@@ -1298,7 +1298,7 @@ export async function ldpCancelSubscription() {
 function ldpRenderMaintFull() {
   var el = document.getElementById('ldp-maint-full'); if (!el) return;
   if (!LDP_MAINTENANCE.length) {
-    el.innerHTML = '<div style="text-align:center;padding:40px;color:#8B8880;font-size:13px;">No maintenance requests yet.</div>';
+    el.innerHTML = '<div style="text-align:center;padding:40px;color:var(--d-grey,#8B8880);font-size:13px;">No maintenance requests yet.</div>';
     return;
   }
   var validPriority = ['urgent', 'high', 'medium', 'low'];
@@ -1319,7 +1319,7 @@ function ldpRenderMaintFull() {
       }
     }
     var costLine = badge === 'done' && item.cost != null
-      ? '<div class="ldp-maint-meta" style="color:#2A9D8F;">Cost KES ' + Number(item.cost).toLocaleString() + ' · recorded as a maintenance expense</div>' : '';
+      ? '<div class="ldp-maint-meta" style="color:var(--d-green,#2A9D8F);">Cost KES ' + Number(item.cost).toLocaleString() + ' · recorded as a maintenance expense</div>' : '';
     return '<div class="ldp-maint-item">'
       +'<div class="ldp-maint-bar '+priority+'"></div>'
       +'<div style="flex:1;">'
@@ -1395,7 +1395,7 @@ function ldpRenderAnalytics() {
   var el = document.getElementById('ldp-income-chart-wrap'); if (!el) return;
   var trend = LDP_OVERVIEW.income_trend || [];
   if (!trend.length) {
-    el.innerHTML = '<div style="text-align:center;padding:40px;color:#8B8880;font-size:13px;">No paid rent yet — income trend will appear once rent is collected.</div>';
+    el.innerHTML = '<div style="text-align:center;padding:40px;color:var(--d-grey,#8B8880);font-size:13px;">No paid rent yet — income trend will appear once rent is collected.</div>';
     return;
   }
   var totals = trend.map(function(t) { return t.total; });
@@ -1415,9 +1415,9 @@ function ldpRenderAnalytics() {
       }).join('')
   + '</div>';
   chartHtml += '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:16px;">'
-    + '<div style="background:#252420;border-radius:8px;padding:12px;border:1px solid rgba(255,255,255,.07);"><div style="font-size:10px;color:#8B8880;text-transform:uppercase;letter-spacing:.08em;margin-bottom:4px;">Best Period</div><div style="font-family:\'Playfair Display\',serif;font-size:18px;color:#FAFAF8;">'+best.period+'</div><div style="font-size:11px;color:#27AE60;">KES '+best.total.toLocaleString()+'</div></div>'
-    + '<div style="background:#252420;border-radius:8px;padding:12px;border:1px solid rgba(255,255,255,.07);"><div style="font-size:10px;color:#8B8880;text-transform:uppercase;letter-spacing:.08em;margin-bottom:4px;">Period Avg</div><div style="font-family:\'Playfair Display\',serif;font-size:18px;color:#FAFAF8;">KES '+Math.round(avg).toLocaleString()+'</div></div>'
-    + '<div style="background:#252420;border-radius:8px;padding:12px;border:1px solid rgba(255,255,255,.07);"><div style="font-size:10px;color:#8B8880;text-transform:uppercase;letter-spacing:.08em;margin-bottom:4px;">YTD Total</div><div style="font-family:\'Playfair Display\',serif;font-size:18px;color:#FAFAF8;">KES '+ytd.toLocaleString()+'</div></div>'
+    + '<div style="background:#252420;border-radius:8px;padding:12px;border:1px solid rgba(255,255,255,.07);"><div style="font-size:10px;color:var(--d-grey,#8B8880);text-transform:uppercase;letter-spacing:.08em;margin-bottom:4px;">Best Period</div><div style="font-family:\'Playfair Display\',serif;font-size:18px;color:#FAFAF8;">'+best.period+'</div><div style="font-size:11px;color:var(--d-green,#27AE60);">KES '+best.total.toLocaleString()+'</div></div>'
+    + '<div style="background:#252420;border-radius:8px;padding:12px;border:1px solid rgba(255,255,255,.07);"><div style="font-size:10px;color:var(--d-grey,#8B8880);text-transform:uppercase;letter-spacing:.08em;margin-bottom:4px;">Period Avg</div><div style="font-family:\'Playfair Display\',serif;font-size:18px;color:#FAFAF8;">KES '+Math.round(avg).toLocaleString()+'</div></div>'
+    + '<div style="background:#252420;border-radius:8px;padding:12px;border:1px solid rgba(255,255,255,.07);"><div style="font-size:10px;color:var(--d-grey,#8B8880);text-transform:uppercase;letter-spacing:.08em;margin-bottom:4px;">YTD Total</div><div style="font-family:\'Playfair Display\',serif;font-size:18px;color:#FAFAF8;">KES '+ytd.toLocaleString()+'</div></div>'
   + '</div>';
   el.innerHTML = chartHtml;
 }
@@ -1467,7 +1467,7 @@ function ldpRenderIncomeStatement() {
       var m = data.monthly_breakdown[period];
       return '<tr><td>'+period+'</td><td>'+kes(m.income)+'</td><td>'+kes(m.maintenance_expense)+'</td>'
         +'<td>'+kes(m.subscription_expense)+'</td><td>'+kes(m.expenses)+'</td>'
-        +'<td style="color:'+(m.net>=0?'#27AE60':'#E74C3C')+';">'+kes(m.net)+'</td></tr>';
+        +'<td style="color:'+(m.net>=0?'var(--d-green,#27AE60)':'var(--d-red,#E74C3C)')+';">'+kes(m.net)+'</td></tr>';
     }).join('');
   }
 
@@ -1475,8 +1475,8 @@ function ldpRenderIncomeStatement() {
   if (propBody) {
     propBody.innerHTML = data.per_property.length ? data.per_property.map(function(p) {
       return '<tr><td>'+escapeHtml(p.title)+'</td><td>'+kes(p.income)+'</td><td>'+kes(p.maintenance_expense)+'</td>'
-        +'<td style="color:'+(p.net>=0?'#27AE60':'#E74C3C')+';">'+kes(p.net)+'</td></tr>';
-    }).join('') : '<tr><td colspan="4" style="text-align:center;color:#8B8880;padding:16px;">No income or expenses recorded for this year yet</td></tr>';
+        +'<td style="color:'+(p.net>=0?'var(--d-green,#27AE60)':'var(--d-red,#E74C3C)')+';">'+kes(p.net)+'</td></tr>';
+    }).join('') : '<tr><td colspan="4" style="text-align:center;color:var(--d-grey,#8B8880);padding:16px;">No income or expenses recorded for this year yet</td></tr>';
   }
 }
 
@@ -1505,7 +1505,7 @@ var LDP_SEND_DOC_ID = null;
 function ldpRenderDocs() {
   var el = document.getElementById('ldp-docs-list'); if (!el) return;
   var body = !LDP_DOCS.length
-    ? '<div style="text-align:center;padding:40px;color:#8B8880;font-size:13px;">No documents uploaded yet.</div>'
+    ? '<div style="text-align:center;padding:40px;color:var(--d-grey,#8B8880);font-size:13px;">No documents uploaded yet.</div>'
     : LDP_DOCS.map(function(d) {
         var when = d.created_at ? new Date(d.created_at).toLocaleDateString('en-KE', { year: 'numeric', month: 'short', day: 'numeric' }) : '';
         var sentNote = d.last_broadcast_at ? ' · Sent '+new Date(d.last_broadcast_at).toLocaleDateString('en-KE', { year: 'numeric', month: 'short', day: 'numeric' }) : '';
@@ -1669,14 +1669,14 @@ function ldpRenderProperties() {
   if (LDP_VACANT_ONLY_FILTER) list = list.filter(ldpListingHasVacancy);
   var groups = ldpGroupedProperties(list, true);
   if (!LDP_PROPERTIES.length && !LDP_BUILDINGS.some(function(building) { return building.status === 'draft'; })) {
-    el.innerHTML = '<div style="text-align:center;padding:40px;color:#8B8880;font-size:13px;">No properties saved yet. Use the top “+ Add Property” action to get started.</div>';
+    el.innerHTML = '<div style="text-align:center;padding:40px;color:var(--d-grey,#8B8880);font-size:13px;">No properties saved yet. Use the top “+ Add Property” action to get started.</div>';
     return;
   }
   if (!groups.length) {
     var emptyMsg = LDP_SEARCH_FILTER
       ? 'No properties match "'+LDP_SEARCH_FILTER+'"' + (LDP_VACANT_ONLY_FILTER ? ' with a vacancy.' : '.')
       : 'No vacant properties right now — everything is occupied.';
-    el.innerHTML = '<div style="text-align:center;padding:40px;color:#8B8880;font-size:13px;">'+emptyMsg+'</div>';
+    el.innerHTML = '<div style="text-align:center;padding:40px;color:var(--d-grey,#8B8880);font-size:13px;">'+emptyMsg+'</div>';
     return;
   }
   el.innerHTML = '<div style="overflow-x:auto;"><table class="ldp-table"><thead><tr>'

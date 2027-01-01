@@ -67,7 +67,7 @@ export function renderAdminVerifications() {
       `<strong>${escapeHtml(v.listing_title)}</strong><div style="font-size:11px;color:var(--stone);">${escapeHtml(v.town)}, ${escapeHtml(v.county)} · KES ${Number(v.price).toLocaleString()}</div>`,
       `${escapeHtml(v.agent_name)}<div style="font-size:11px;color:var(--stone);">${escapeHtml(v.agent_email)}${v.agent_phone ? ', ' + escapeHtml(v.agent_phone) : ''}</div>`,
       `${escapeHtml(String(v.document_type).replace(/_/g, ' '))}<div style="font-size:11px;"><a href="#" onclick="adminDownloadVerificationFile(${v.id});return false;" style="color:var(--gold);">${escapeHtml(v.filename)} ↓</a></div>`,
-      v.status === 'rejected' && v.rejection_reason ? `<span style="color:#E63946;">${escapeHtml(v.rejection_reason)}</span>` : '—',
+      v.status === 'rejected' && v.rejection_reason ? `<span style="color:var(--d-red,#E63946);">${escapeHtml(v.rejection_reason)}</span>` : '—',
       new Date(v.created_at).toLocaleDateString('en-KE', { year: 'numeric', month: 'short', day: 'numeric' }),
       `<div style="display:flex;gap:6px;flex-wrap:wrap;">
         ${ADMIN_VERIFICATION_STATUS_FILTER !== 'verified' ? `<button class="btn bp" style="font-size:12px;" onclick="adminSetVerificationStatus(${v.id},'verified')">Approve</button>` : ''}
@@ -105,7 +105,7 @@ export function adminSetVerificationTab(status, el) {
     t.style.background = 'transparent';
     t.style.color = 'var(--stone)';
   });
-  if (el) { el.style.background = 'var(--sur2)'; el.style.color = 'var(--dark)'; }
+  if (el) { el.style.background = 'var(--sur2)'; el.style.color = 'var(--text)'; }
   loadAdminVerifications(status);
 }
 

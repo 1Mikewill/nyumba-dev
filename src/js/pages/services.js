@@ -61,22 +61,22 @@ export function renderServicesPage() {
   <!-- Trust bar -->
   <div style="display:flex;gap:16px;flex-wrap:wrap;margin-bottom:24px;">
     <div style="display:flex;align-items:center;gap:7px;font-size:12.5px;color:var(--stone);">
-      <span style="color:#2A9D8F;font-size:16px;">✓</span> Background-checked providers
+      <span style="color:var(--d-green,#2A9D8F);font-size:16px;">✓</span> Background-checked providers
     </div>
     <div style="display:flex;align-items:center;gap:7px;font-size:12.5px;color:var(--stone);">
-      <span style="color:#2A9D8F;font-size:16px;">✓</span> Fixed-range pricing upfront
+      <span style="color:var(--d-green,#2A9D8F);font-size:16px;">✓</span> Fixed-range pricing upfront
     </div>
     <div style="display:flex;align-items:center;gap:7px;font-size:12.5px;color:var(--stone);">
-      <span style="color:#2A9D8F;font-size:16px;">✓</span> M-Pesa cashless payments
+      <span style="color:var(--d-green,#2A9D8F);font-size:16px;">✓</span> M-Pesa cashless payments
     </div>
     <div style="display:flex;align-items:center;gap:7px;font-size:12.5px;color:var(--stone);">
-      <span style="color:#2A9D8F;font-size:16px;">✓</span> Rated after every job
+      <span style="color:var(--d-green,#2A9D8F);font-size:16px;">✓</span> Rated after every job
     </div>
   </div>
 
   <!-- Tabs -->
   <div class="hscroll-fade" style="display:flex;gap:4px;background:var(--sur2);border-radius:10px;padding:4px;margin-bottom:24px;overflow-x:auto;">
-    <button class="svc-tab active" id="svtab-book" onclick="setSvcTab('book')" style="flex:0 0 auto;min-width:100px;padding:8px 14px;border:none;background:var(--sur);border-radius:7px;font-size:12.5px;font-weight:600;cursor:pointer;color:var(--dark);white-space:nowrap;">🔍 Book a Service</button>
+    <button class="svc-tab active" id="svtab-book" onclick="setSvcTab('book')" style="flex:0 0 auto;min-width:100px;padding:8px 14px;border:none;background:var(--sur);border-radius:7px;font-size:12.5px;font-weight:600;cursor:pointer;color:var(--text);white-space:nowrap;">🔍 Book a Service</button>
     <button class="svc-tab" id="svtab-providers" onclick="setSvcTab('providers')" style="flex:0 0 auto;min-width:100px;padding:8px 14px;border:none;background:transparent;border-radius:7px;font-size:12.5px;font-weight:600;cursor:pointer;color:var(--stone);white-space:nowrap;">👷 Providers</button>
     <button class="svc-tab" id="svtab-mybookings" onclick="setSvcTab('mybookings')" style="flex:0 0 auto;min-width:120px;padding:8px 14px;border:none;background:transparent;border-radius:7px;font-size:12.5px;font-weight:600;cursor:pointer;color:var(--stone);white-space:nowrap;">📋 My Bookings</button>
     <button class="svc-tab" id="svtab-emergency" onclick="setSvcTab('emergency')" style="flex:0 0 auto;min-width:110px;padding:8px 14px;border:none;background:transparent;border-radius:7px;font-size:12.5px;font-weight:600;cursor:pointer;color:var(--stone);white-space:nowrap;">🚨 Emergency</button>
@@ -153,21 +153,21 @@ export function renderServicesPage() {
 
   <!-- EMERGENCY TAB -->
   <div id="svc-panel-emergency" style="display:none;">
-    <div style="background:linear-gradient(135deg,#E63946,#c1121f);color:#fff;border-radius:14px;padding:20px;margin-bottom:24px;">
+    <div style="background:linear-gradient(135deg,var(--f-red,#E63946),#c1121f);color:#fff;border-radius:14px;padding:20px;margin-bottom:24px;">
       <div style="font-size:16px;font-weight:700;margin-bottom:4px;">🚨 Emergency Service</div>
       <div style="font-size:13px;opacity:.9;">Same-day or within 2 hours. ${Math.round(EMERGENCY_SURCHARGE_RATE * 100)}% extra applies. Available 24/7.</div>
     </div>
     <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:14px;margin-bottom:28px;">
-      <button class="btn" style="background:#E63946;color:#fff;border:none;padding:20px;border-radius:12px;font-size:14px;font-weight:700;cursor:pointer;flex-direction:column;align-items:center;gap:8px;" onclick="openEmergencyBooking('plumbing')">
+      <button class="btn" style="background:var(--f-red,#E63946);color:#fff;border:none;padding:20px;border-radius:12px;font-size:14px;font-weight:700;cursor:pointer;flex-direction:column;align-items:center;gap:8px;" onclick="openEmergencyBooking('plumbing')">
         🔧<br><span style="font-size:12px;">Emergency Plumbing</span>
       </button>
-      <button class="btn" style="background:#E63946;color:#fff;border:none;padding:20px;border-radius:12px;font-size:14px;font-weight:700;cursor:pointer;flex-direction:column;align-items:center;gap:8px;" onclick="openEmergencyBooking('electrical')">
+      <button class="btn" style="background:var(--f-red,#E63946);color:#fff;border:none;padding:20px;border-radius:12px;font-size:14px;font-weight:700;cursor:pointer;flex-direction:column;align-items:center;gap:8px;" onclick="openEmergencyBooking('electrical')">
         ⚡<br><span style="font-size:12px;">Emergency Electrical</span>
       </button>
-      <button class="btn" style="background:#E63946;color:#fff;border:none;padding:20px;border-radius:12px;font-size:14px;font-weight:700;cursor:pointer;flex-direction:column;align-items:center;gap:8px;" onclick="openEmergencyBooking('security')">
+      <button class="btn" style="background:var(--f-red,#E63946);color:#fff;border:none;padding:20px;border-radius:12px;font-size:14px;font-weight:700;cursor:pointer;flex-direction:column;align-items:center;gap:8px;" onclick="openEmergencyBooking('security')">
         🔒<br><span style="font-size:12px;">Security Issue</span>
       </button>
-      <button class="btn" style="background:#E63946;color:#fff;border:none;padding:20px;border-radius:12px;font-size:14px;font-weight:700;cursor:pointer;flex-direction:column;align-items:center;gap:8px;" onclick="openEmergencyBooking('pest')">
+      <button class="btn" style="background:var(--f-red,#E63946);color:#fff;border:none;padding:20px;border-radius:12px;font-size:14px;font-weight:700;cursor:pointer;flex-direction:column;align-items:center;gap:8px;" onclick="openEmergencyBooking('pest')">
         🐛<br><span style="font-size:12px;">Pest Emergency</span>
       </button>
     </div>

@@ -154,6 +154,6 @@ export function adminSetInspectionTab(status, el) {
     t.style.background = 'transparent';
     t.style.color = 'var(--stone)';
   });
-  if (el) { el.style.background = 'var(--sur2)'; el.style.color = 'var(--dark)'; }
+  if (el) { el.style.background = 'var(--sur2)'; el.style.color = 'var(--text)'; }
   loadAdminInspections(status);
 }

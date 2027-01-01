@@ -71,14 +71,14 @@ export function renderAdminLicences() {
       // search it, rather than guess at a query-string format that could 404.
       const directoryUrl = 'https://members.estateagentsboard.or.ke/directory';
       const checkedCell = l.earb_checked_at
-        ? `<span style="color:#2A9D8F;">✓ Checked ${new Date(l.earb_checked_at).toLocaleDateString('en-KE', { year: 'numeric', month: 'short', day: 'numeric' })}</span>`
+        ? `<span style="color:var(--d-green,#2A9D8F);">✓ Checked ${new Date(l.earb_checked_at).toLocaleDateString('en-KE', { year: 'numeric', month: 'short', day: 'numeric' })}</span>`
         : `<button class="btn bg" style="font-size:12px;" onclick="adminMarkEarbChecked(${l.id})">Mark checked</button>`;
       return [
         `${escapeHtml(l.agent_name)}${l.agency_name ? ' · ' + escapeHtml(l.agency_name) : ''}<div style="font-size:11px;color:var(--stone);">${escapeHtml(l.agent_email)}${l.agent_phone ? ', ' + escapeHtml(l.agent_phone) : ''}</div>`,
         `${l.earb_number ? escapeHtml(l.earb_number) : '—'} <a href="${directoryUrl}" target="_blank" rel="noopener" style="color:var(--gold);">Look up ↗</a>`,
-        `<span style="color:${expired ? '#E63946' : 'inherit'};">${l.issue_date ? new Date(l.issue_date).toLocaleDateString('en-KE', { year: 'numeric', month: 'short', day: 'numeric' }) : '—'} – ${l.expiry_date ? new Date(l.expiry_date).toLocaleDateString('en-KE', { year: 'numeric', month: 'short', day: 'numeric' }) : '—'}${expired ? ' (EXPIRED)' : ''}</span>`,
+        `<span style="color:${expired ? 'var(--d-red,#E63946)' : 'inherit'};">${l.issue_date ? new Date(l.issue_date).toLocaleDateString('en-KE', { year: 'numeric', month: 'short', day: 'numeric' }) : '—'} – ${l.expiry_date ? new Date(l.expiry_date).toLocaleDateString('en-KE', { year: 'numeric', month: 'short', day: 'numeric' }) : '—'}${expired ? ' (EXPIRED)' : ''}</span>`,
         checkedCell,
-        l.status === 'rejected' && l.rejection_reason ? `<span style="color:#E63946;">${escapeHtml(l.rejection_reason)}</span>` : '—',
+        l.status === 'rejected' && l.rejection_reason ? `<span style="color:var(--d-red,#E63946);">${escapeHtml(l.rejection_reason)}</span>` : '—',
         new Date(l.created_at).toLocaleDateString('en-KE', { year: 'numeric', month: 'short', day: 'numeric' }),
         `<div style="display:flex;gap:6px;flex-wrap:wrap;">
           ${ADMIN_LICENCE_STATUS_FILTER !== 'verified' ? `<button class="btn bp" style="font-size:12px;" onclick="adminSetLicenceStatus(${l.id},'verified')" ${l.earb_checked_at ? '' : 'disabled title="Mark checked against the EARB directory first"'}>Approve</button>` : ''}
@@ -130,6 +130,6 @@ export function adminSetLicenceTab(status, el) {
     t.style.background = 'transparent';
     t.style.color = 'var(--stone)';
   });
-  if (el) { el.style.background = 'var(--sur2)'; el.style.color = 'var(--dark)'; }
+  if (el) { el.style.background = 'var(--sur2)'; el.style.color = 'var(--text)'; }
   loadAdminLicences(status);
 }

@@ -36,7 +36,7 @@ export function reviewRowHtml(r) {
     <div style="font-size:12px;color:var(--stone);margin-top:3px;">By ${escapeHtml(r.reviewer_name || 'Client')}${r.reviewer_email ? ' (' + escapeHtml(r.reviewer_email) + ')' : ''} · ${escapeHtml(when)} · ${escapeHtml(r.reference || '')}</div>
     ${r.review ? `<div style="font-size:13px;margin-top:8px;">${escapeHtml(r.review)}</div>` : '<div style="font-size:12px;color:var(--stone);margin-top:8px;">Rating only, no written review.</div>'}
     ${r.review_reply ? `<div style="font-size:12.5px;margin-top:6px;color:var(--stone);">Provider's reply: ${escapeHtml(r.review_reply)}</div>` : ''}
-    ${r.review_hidden && r.review_hidden_reason ? `<div style="font-size:12px;margin-top:6px;color:#C0392B;">Hidden: ${escapeHtml(r.review_hidden_reason)}</div>` : ''}
+    ${r.review_hidden && r.review_hidden_reason ? `<div style="font-size:12px;margin-top:6px;color:var(--d-red,#C0392B);">Hidden: ${escapeHtml(r.review_hidden_reason)}</div>` : ''}
     <div style="margin-top:10px;">${r.review_hidden
       ? `<button class="btn bg" style="font-size:12px;" onclick="adminSetReviewHidden(${id}, false)">Show again</button>`
       : `<button class="btn bg" style="font-size:12px;" onclick="adminHideReview(${id})">Hide review</button>`}</div>

@@ -189,7 +189,7 @@ export function adminSetPropertyTab(status, el) {
   });
   if (el) {
     el.style.background = 'var(--sur2)';
-    el.style.color = 'var(--dark)';
+    el.style.color = 'var(--text)';
   }
   loadAdminProperties(status);
 }

@@ -692,7 +692,7 @@ function pCard(id){
   var actMap={stay:'OS_stay',rent:'ORent',land:'OLand',buy:'OBuy'};
   var actFn=actMap[p.t]||'OProp';
   var foot=p.rating
-    ? '<span style="font-size:11px;color:#2A9D8F;font-weight:600;">⭐ '+p.rating+'</span>'
+    ? '<span style="font-size:11px;color:var(--d-green,#2A9D8F);font-weight:600;">⭐ '+p.rating+'</span>'
     : '<div class="pag">'+avH(ag,26)+'<div class="agn">'+ag.n+'</div></div>';
   var verBdg=getVerifBadge(id);
   var srcBdg=p.bc==='bbx'
@@ -1073,7 +1073,7 @@ function realPropCard(row){
   var stayTier = stayTierOf(row);
   var titleBadgeHtml = stayTier
     ? (stayTierBadgeHtml(row) || (row.verification_tier === 'verified' ? ' <span class="owner-verified">✓ Owner verified</span>' : ''))
-    : (row.verification_tier === 'verified' ? ' <span style="background:#2A9D8F;color:#fff;border-radius:10px;padding:1px 8px;font-size:10.5px;">✓ VERIFIED</span>' : '');
+    : (row.verification_tier === 'verified' ? ' <span style="background:var(--f-green,#2A9D8F);color:#fff;border-radius:10px;padding:1px 8px;font-size:10.5px;">✓ VERIFIED</span>' : '');
   if (stayTier && stayTier !== 'listed') titleBadgeHtml = ' ' + titleBadgeHtml;
   return '<div class="pc'+(stayTier === 'select' ? ' pc-select' : '')+'" data-pid="'+row.id+'" onclick="showRealListingQuickView('+row.id+')">'
     +'<div class="pi" style="position:relative;background:var(--sur2);display:flex;align-items:center;justify-content:center;font-size:32px;overflow:hidden;">'
@@ -1197,7 +1197,7 @@ async function showBuildingQuickView(propertyId){
             ? '<button class="pcta" onclick="CM(\'m-building-view\');'+action.fn+'('+u.id+')">'+action.label+'</button>'
             : '<button class="pcta" onclick="CM(\'m-building-view\');showRealListingQuickView('+u.id+')">View</button>';
           return '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;background:var(--sur2);border:1px solid var(--bdr);border-radius:var(--r);padding:12px 14px;margin-bottom:8px;">'
-            +'<div><div style="font-size:13px;font-weight:700;color:var(--dark);">'+escapeHtml(u.unit_type||u.title)+'</div>'
+            +'<div><div style="font-size:13px;font-weight:700;color:var(--text);">'+escapeHtml(u.unit_type||u.title)+'</div>'
             +'<div style="font-size:12px;color:var(--stone);margin-top:2px;">'+priceLabel+(specs?' · '+specs:'')+'</div></div>'
             +actionBtn
           +'</div>';
@@ -1299,9 +1299,9 @@ function OProp(id){
   document.getElementById('mp-specs').innerHTML=specs.map(s=>`<div class="msp"><div class="msl">${s.l}</div><div class="msv">${s.v}</div></div>`).join('');
   document.getElementById('mp-feats').innerHTML=(p.feat||[]).map(f=>`<div class="mf"><span style="color:var(--gold);font-weight:700;">✓</span> ${f}</div>`).join('');
   let calcHTML='';
-  if(p.t==='buy'&&p.raw){calcHTML=`<div class="ms">Quick Mortgage Estimate</div><div class="calcbox" style="margin-bottom:0;"><div class="calcrow"><label>Down payment (%)</label><input type="number" value="20" min="10" max="80" id="qm-dp" oninput="qCalc('${id}')" style="width:100px;padding:6px 9px;border:1px solid var(--bdr);border-radius:7px;font-family:'DM Sans',sans-serif;font-size:13px;"></div></div><div style="display:flex;gap:10px;margin-top:8px;flex-wrap:wrap;"><div style="background:var(--dark);color:var(--cream);border-radius:8px;padding:8px 14px;font-size:12px;"><div style="color:var(--sl);font-size:10px;margin-bottom:2px;">EST. MONTHLY</div><div id="qm-m" style="font-weight:700;font-family:'Playfair Display',serif;font-size:15px;">—</div></div><div style="background:var(--dark);color:var(--cream);border-radius:8px;padding:8px 14px;font-size:12px;"><div style="color:var(--sl);font-size:10px;margin-bottom:2px;">LOAN AMOUNT</div><div id="qm-l" style="font-weight:700;font-family:'Playfair Display',serif;font-size:15px;">—</div></div><button class="btn bg" style="font-size:12px;align-self:center;" onclick="CM('m-prop');document.getElementById('mg-price').value=${p.raw};calcMortg();OM2('m-mortg')">Full calculator →</button></div>`;setTimeout(()=>qCalc(id),50);}
-  if(p.t==='rent'&&p.raw){calcHTML=`<div class="ms">Rental Cost Summary</div><div style="display:flex;gap:8px;flex-wrap:wrap;"><div style="background:var(--dark);color:var(--cream);border-radius:8px;padding:8px 14px;font-size:12px;"><div style="color:var(--sl);font-size:10px;margin-bottom:2px;">MONTHLY RENT</div><div style="font-weight:700;font-family:'Playfair Display',serif;font-size:15px;">${p.p}</div></div><div style="background:var(--dark);color:var(--cream);border-radius:8px;padding:8px 14px;font-size:12px;"><div style="color:var(--sl);font-size:10px;margin-bottom:2px;">DEPOSIT (2 MO)</div><div style="font-weight:700;font-family:'Playfair Display',serif;font-size:15px;">${fmt(p.raw*2)}</div></div><div style="background:var(--dark);color:var(--cream);border-radius:8px;padding:8px 14px;font-size:12px;"><div style="color:var(--sl);font-size:10px;margin-bottom:2px;">ANNUAL COST</div><div style="font-weight:700;font-family:'Playfair Display',serif;font-size:15px;">${fmt(p.raw*12)}<div style=\"display:flex;gap:6px;padding:6px 14px 12px;margin-top:-4px;\"><button class=\"btn bg\" style=\"flex:1;justify-content:center;font-size:11px;padding:5px 0;\" onclick=\"event.stopPropagation();openVirtualTour2(\'${id}\')\">🏠 Tour</button><button class=\"btn bg\" style=\"flex:1;justify-content:center;font-size:11px;padding:5px 0;\" onclick=\"event.stopPropagation();openShareModal(\'${id}\')\">📤 Share</button></div></div></div></div>`;}
-  if(p.t==='land'&&p.raw){const sd=p.zoning==='Commercial'?p.raw*.04:p.raw*.02;const lf=p.raw*.01;const ac=p.raw*.03;const tot=p.raw+sd+lf+ac;calcHTML=`<div class="ms">Transaction Cost Estimate</div><div style="display:flex;gap:8px;flex-wrap:wrap;"><div style="background:var(--dark);color:var(--cream);border-radius:8px;padding:8px 14px;font-size:12px;"><div style="color:var(--sl);font-size:10px;margin-bottom:2px;">STAMP DUTY</div><div style="font-weight:700;font-family:'Playfair Display',serif;font-size:15px;">${fmt(sd)}</div></div><div style="background:var(--dark);color:var(--cream);border-radius:8px;padding:8px 14px;font-size:12px;"><div style="color:var(--sl);font-size:10px;margin-bottom:2px;">LEGAL FEES</div><div style="font-weight:700;font-family:'Playfair Display',serif;font-size:15px;">${fmt(lf)}</div></div><div style="background:var(--dark);color:var(--cream);border-radius:8px;padding:8px 14px;font-size:12px;"><div style="color:var(--sl);font-size:10px;margin-bottom:2px;">TOTAL COST</div><div style="font-weight:700;font-family:'Playfair Display',serif;font-size:15px;">${fmt(tot)}<div style=\"display:flex;gap:6px;padding:6px 14px 12px;margin-top:-4px;\"><button class=\"btn bg\" style=\"flex:1;justify-content:center;font-size:11px;padding:5px 0;\" onclick=\"event.stopPropagation();openVirtualTour2(\'${id}\')\">🏠 Tour</button><button class=\"btn bg\" style=\"flex:1;justify-content:center;font-size:11px;padding:5px 0;\" onclick=\"event.stopPropagation();openShareModal(\'${id}\')\">📤 Share</button></div></div></div></div>`;}
+  if(p.t==='buy'&&p.raw){calcHTML=`<div class="ms">Quick Mortgage Estimate</div><div class="calcbox" style="margin-bottom:0;"><div class="calcrow"><label>Down payment (%)</label><input type="number" value="20" min="10" max="80" id="qm-dp" oninput="qCalc('${id}')" style="width:100px;padding:6px 9px;border:1px solid var(--bdr);border-radius:7px;font-family:'DM Sans',sans-serif;font-size:13px;"></div></div><div style="display:flex;gap:10px;margin-top:8px;flex-wrap:wrap;"><div style="background:var(--dark);color:var(--cream);border-radius:8px;padding:8px 14px;font-size:12px;"><div style="color:#C4BAA8;font-size:10px;margin-bottom:2px;">EST. MONTHLY</div><div id="qm-m" style="font-weight:700;font-family:'Playfair Display',serif;font-size:15px;">—</div></div><div style="background:var(--dark);color:var(--cream);border-radius:8px;padding:8px 14px;font-size:12px;"><div style="color:#C4BAA8;font-size:10px;margin-bottom:2px;">LOAN AMOUNT</div><div id="qm-l" style="font-weight:700;font-family:'Playfair Display',serif;font-size:15px;">—</div></div><button class="btn bg" style="font-size:12px;align-self:center;" onclick="CM('m-prop');document.getElementById('mg-price').value=${p.raw};calcMortg();OM2('m-mortg')">Full calculator →</button></div>`;setTimeout(()=>qCalc(id),50);}
+  if(p.t==='rent'&&p.raw){calcHTML=`<div class="ms">Rental Cost Summary</div><div style="display:flex;gap:8px;flex-wrap:wrap;"><div style="background:var(--dark);color:var(--cream);border-radius:8px;padding:8px 14px;font-size:12px;"><div style="color:#C4BAA8;font-size:10px;margin-bottom:2px;">MONTHLY RENT</div><div style="font-weight:700;font-family:'Playfair Display',serif;font-size:15px;">${p.p}</div></div><div style="background:var(--dark);color:var(--cream);border-radius:8px;padding:8px 14px;font-size:12px;"><div style="color:#C4BAA8;font-size:10px;margin-bottom:2px;">DEPOSIT (2 MO)</div><div style="font-weight:700;font-family:'Playfair Display',serif;font-size:15px;">${fmt(p.raw*2)}</div></div><div style="background:var(--dark);color:var(--cream);border-radius:8px;padding:8px 14px;font-size:12px;"><div style="color:#C4BAA8;font-size:10px;margin-bottom:2px;">ANNUAL COST</div><div style="font-weight:700;font-family:'Playfair Display',serif;font-size:15px;">${fmt(p.raw*12)}<div style=\"display:flex;gap:6px;padding:6px 14px 12px;margin-top:-4px;\"><button class=\"btn bg\" style=\"flex:1;justify-content:center;font-size:11px;padding:5px 0;\" onclick=\"event.stopPropagation();openVirtualTour2(\'${id}\')\">🏠 Tour</button><button class=\"btn bg\" style=\"flex:1;justify-content:center;font-size:11px;padding:5px 0;\" onclick=\"event.stopPropagation();openShareModal(\'${id}\')\">📤 Share</button></div></div></div></div>`;}
+  if(p.t==='land'&&p.raw){const sd=p.zoning==='Commercial'?p.raw*.04:p.raw*.02;const lf=p.raw*.01;const ac=p.raw*.03;const tot=p.raw+sd+lf+ac;calcHTML=`<div class="ms">Transaction Cost Estimate</div><div style="display:flex;gap:8px;flex-wrap:wrap;"><div style="background:var(--dark);color:var(--cream);border-radius:8px;padding:8px 14px;font-size:12px;"><div style="color:#C4BAA8;font-size:10px;margin-bottom:2px;">STAMP DUTY</div><div style="font-weight:700;font-family:'Playfair Display',serif;font-size:15px;">${fmt(sd)}</div></div><div style="background:var(--dark);color:var(--cream);border-radius:8px;padding:8px 14px;font-size:12px;"><div style="color:#C4BAA8;font-size:10px;margin-bottom:2px;">LEGAL FEES</div><div style="font-weight:700;font-family:'Playfair Display',serif;font-size:15px;">${fmt(lf)}</div></div><div style="background:var(--dark);color:var(--cream);border-radius:8px;padding:8px 14px;font-size:12px;"><div style="color:#C4BAA8;font-size:10px;margin-bottom:2px;">TOTAL COST</div><div style="font-weight:700;font-family:'Playfair Display',serif;font-size:15px;">${fmt(tot)}<div style=\"display:flex;gap:6px;padding:6px 14px 12px;margin-top:-4px;\"><button class=\"btn bg\" style=\"flex:1;justify-content:center;font-size:11px;padding:5px 0;\" onclick=\"event.stopPropagation();openVirtualTour2(\'${id}\')\">🏠 Tour</button><button class=\"btn bg\" style=\"flex:1;justify-content:center;font-size:11px;padding:5px 0;\" onclick=\"event.stopPropagation();openShareModal(\'${id}\')\">📤 Share</button></div></div></div></div>`;}
   document.getElementById('mp-calc').innerHTML=calcHTML;
   document.getElementById('mp-agent').innerHTML=`<div style="display:flex;align-items:center;gap:11px;">${avH(ag,42)}<div><div style="font-weight:600;font-size:14px;">${ag.n}</div><div style="font-size:11px;color:var(--stone);">${ag.tx} · ${ag.loc}</div><div style="font-size:11px;color:var(--stone);">⭐ ${ag.r} · ${ag.sales} sales<div style=\"display:flex;gap:6px;padding:6px 14px 12px;margin-top:-4px;\"><button class=\"btn bg\" style=\"flex:1;justify-content:center;font-size:11px;padding:5px 0;\" onclick=\"event.stopPropagation();openVirtualTour2(\'${id}\')\">🏠 Tour</button><button class=\"btn bg\" style=\"flex:1;justify-content:center;font-size:11px;padding:5px 0;\" onclick=\"event.stopPropagation();openShareModal(\'${id}\')\">📤 Share</button></div></div></div></div>`;
   const lbl=p.t==='stay'?'Book Stay':p.t==='rent'?'Send Enquiry':p.t==='land'?'Send Enquiry':'Schedule Viewing';
@@ -1339,7 +1339,7 @@ function OProp(id){
           var sp=PROPS[sid];if(!sp)return'';
           return '<div style="flex:0 0 155px;background:var(--sur2);border-radius:var(--r);overflow:hidden;border:1px solid var(--bdr);cursor:pointer;" onclick="CM(\'m-prop\');OProp(\''+sid+'\')">'
             +'<div class="pi '+sp.ic+'" style="height:78px;"></div>'
-            +'<div style="padding:8px;"><div style="font-size:12px;font-weight:600;color:var(--dark);line-height:1.3;margin-bottom:1px;">'+sp.n+'</div>'
+            +'<div style="padding:8px;"><div style="font-size:12px;font-weight:600;color:var(--text);line-height:1.3;margin-bottom:1px;">'+sp.n+'</div>'
             +'<div style="font-size:11px;color:var(--stone);">'+sp.p+(sp.s||'')+'</div></div></div>';
         }).join('')+'</div>';
       mpFoot.parentElement.insertBefore(simDiv,mpFoot);
@@ -1642,7 +1642,7 @@ function openPriceHistory(propId){
   document.getElementById('ph-stats').innerHTML=`
     <div style="background:var(--sur2);border-radius:var(--r);padding:11px 13px;border:1px solid var(--bdr);text-align:center;">
       <div style="font-size:10px;color:var(--stone);text-transform:uppercase;letter-spacing:.04em;margin-bottom:3px;">Current Price</div>
-      <div style="font-size:14px;font-weight:700;color:var(--dark);font-family:'Playfair Display',serif;">${p.p}</div>
+      <div style="font-size:14px;font-weight:700;color:var(--text);font-family:'Playfair Display',serif;">${p.p}</div>
     </div>
     <div style="background:#E8F5EE;border-radius:var(--r);padding:11px 13px;border:1px solid rgba(27,94,32,.15);text-align:center;">
       <div style="font-size:10px;color:#1B5E20;text-transform:uppercase;letter-spacing:.04em;margin-bottom:3px;">5-Yr Growth</div>
@@ -1650,7 +1650,7 @@ function openPriceHistory(propId){
     </div>
     <div style="background:var(--sur2);border-radius:var(--r);padding:11px 13px;border:1px solid var(--bdr);text-align:center;">
       <div style="font-size:10px;color:var(--stone);text-transform:uppercase;letter-spacing:.04em;margin-bottom:3px;">Annual Return</div>
-      <div style="font-size:14px;font-weight:700;color:var(--dark);font-family:'Playfair Display',serif;">${annual.toFixed(1)}%</div>
+      <div style="font-size:14px;font-weight:700;color:var(--text);font-family:'Playfair Display',serif;">${annual.toFixed(1)}%</div>
     </div>`;
   // Destroy old chart if exists
   if(window._phChart)window._phChart.destroy();
@@ -1736,7 +1736,7 @@ function openViewingCalendar(propId){
     modal.innerHTML=`<div class="md">
       <div class="mh"><div class="mt">Schedule a Viewing</div><button class="mx" onclick="CM('m-cal')">✕</button></div>
       <div class="mb">
-        <div style="font-size:13px;font-weight:600;color:var(--dark);margin-bottom:16px;" id="cal-prop"></div>
+        <div style="font-size:13px;font-weight:600;color:var(--text);margin-bottom:16px;" id="cal-prop"></div>
         <div style="font-size:12px;font-weight:700;color:var(--stone);text-transform:uppercase;letter-spacing:.05em;margin-bottom:12px;">Select a date</div>
         <div id="cal-grid" style="display:grid;grid-template-columns:repeat(7,1fr);gap:5px;margin-bottom:16px;"></div>
         <div style="font-size:12px;font-weight:700;color:var(--stone);text-transform:uppercase;letter-spacing:.05em;margin-bottom:10px;">Available times on <span id="cal-sel-date">—</span></div>
@@ -1764,7 +1764,7 @@ function openViewingCalendar(propId){
     const isWeekend=d.getDay()===0||d.getDay()===6;
     const label=d.getDate();
     const month=d.toLocaleString('default',{month:'short'});
-    grid.innerHTML+=`<div class="cal-day" onclick="selectDay(this)" data-date="${d.toDateString()}" style="text-align:center;padding:8px 4px;border-radius:8px;cursor:pointer;border:1px solid var(--bdr);background:${isWeekend?'var(--sur2)':'var(--sur)'};font-size:13px;font-weight:500;color:${isWeekend?'var(--stone)':'var(--dark)'};transition:all .15s;" onmouseenter="if(!this.classList.contains('cal-sel'))this.style.background='var(--sur2)'" onmouseleave="if(!this.classList.contains('cal-sel'))this.style.background='${isWeekend?'var(--sur2)':'var(--sur)'}'" ><div>${label}</div><div style="font-size:9px;color:var(--stone);">${month}</div></div>`
+    grid.innerHTML+=`<div class="cal-day" onclick="selectDay(this)" data-date="${d.toDateString()}" style="text-align:center;padding:8px 4px;border-radius:8px;cursor:pointer;border:1px solid var(--bdr);background:${isWeekend?'var(--sur2)':'var(--sur)'};font-size:13px;font-weight:500;color:${isWeekend?'var(--stone)':'var(--text)'};transition:all .15s;" onmouseenter="if(!this.classList.contains('cal-sel'))this.style.background='var(--sur2)'" onmouseleave="if(!this.classList.contains('cal-sel'))this.style.background='${isWeekend?'var(--sur2)':'var(--sur)'}'" ><div>${label}</div><div style="font-size:9px;color:var(--stone);">${month}</div></div>`
   }
   // selectDay defined above
     el.classList.add('cal-sel');el.style.background='var(--dark)';el.style.color='var(--cream)';el.style.outline='none';
@@ -1832,11 +1832,11 @@ async function openCompare(){
     html+='<div class="pi" style="height:110px;position:relative;background:var(--sur2);display:flex;align-items:center;justify-content:center;overflow:hidden;">'
       +(r.cover_photo?'<img src="'+cardPhoto(r.cover_photo)+'" loading="lazy" style="width:100%;height:100%;object-fit:cover;" alt="">':'🏠')
       +'<div class="pbdg '+badgeClass+'" style="position:absolute;top:8px;right:8px;">'+badgeText+'</div></div>';
-    html+='<div style="padding:11px;"><div style="font-weight:600;font-size:13px;color:var(--dark);margin-bottom:5px;line-height:1.3;">'+escapeHtml(r.title)+'</div>';
+    html+='<div style="padding:11px;"><div style="font-weight:600;font-size:13px;color:var(--text);margin-bottom:5px;line-height:1.3;">'+escapeHtml(r.title)+'</div>';
     html+='<div style="font-size:11px;color:var(--stone);margin-bottom:9px;">📍 '+escapeHtml((r.town||r.area||'')+(r.county?', '+r.county:''))+'</div>';
     fields.forEach(function(f){
       var val = f.fmt ? f.fmt(r) : (r[f.k]||'—');
-      html+='<div style="display:flex;justify-content:space-between;font-size:12px;padding:4px 0;border-bottom:0.5px solid var(--bdr);"><span style="color:var(--stone);">'+f.l+'</span><span style="font-weight:600;color:var(--dark);">'+val+'</span></div>';
+      html+='<div style="display:flex;justify-content:space-between;font-size:12px;padding:4px 0;border-bottom:0.5px solid var(--bdr);"><span style="color:var(--stone);">'+f.l+'</span><span style="font-weight:600;color:var(--text);">'+val+'</span></div>';
     });
     html+='<button class="btn bp" style="width:100%;justify-content:center;font-size:12px;padding:8px;margin-top:9px;" onclick="CM(\'m-compare\');showRealListingQuickView('+r.id+')">View Details</button></div></div>';
   });
@@ -2188,7 +2188,7 @@ async function renderRequests(){
       : '';
     return '<div style="background:var(--sur);border-radius:var(--r);border:1px solid var(--bdr);padding:14px 16px;margin-bottom:10px;">'
       +'<div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:8px;">'
-        +'<div style="font-weight:600;font-size:13px;color:var(--dark);">'+requestSummary(r)+'</div>'
+        +'<div style="font-weight:600;font-size:13px;color:var(--text);">'+requestSummary(r)+'</div>'
         +'<span style="font-size:10px;padding:2px 8px;border-radius:20px;background:var(--sur2);color:var(--stone);border:1px solid var(--bdr);">'+r.req_type.toUpperCase()+'</span>'
       +'</div>'
       +'<div style="font-size:12px;color:var(--stone);margin-bottom:3px;">💰 Budget: '+requestBudgetLabel(r)+'</div>'
@@ -2386,7 +2386,7 @@ function initMapSearchAutocomplete(inp) {
     overlay.replaceChildren();
     suggestions.forEach(function(s) {
       var rowEl = document.createElement('div');
-      rowEl.style.cssText = 'padding:9px 14px;cursor:pointer;border-bottom:1px solid var(--bdr);font-size:12.5px;color:var(--dark);transition:background .15s;';
+      rowEl.style.cssText = 'padding:9px 14px;cursor:pointer;border-bottom:1px solid var(--bdr);font-size:12.5px;color:var(--text);transition:background .15s;';
       rowEl.textContent = '📍 ' + s.display_name;
       rowEl.addEventListener('mouseenter', function() { this.style.background = 'var(--sur2)'; });
       rowEl.addEventListener('mouseleave', function() { this.style.background = ''; });
@@ -2570,9 +2570,9 @@ function renderMapPanel(type) {
     return '<div class="map-panel-card" id="mpc-' + id + '" onclick="panToProperty(' + id + ')">'
       + thumb
       + '<div style="padding:8px 10px 8px 0;flex:1;min-width:0;">'
-        + '<div style="font-size:12.5px;font-weight:600;color:var(--dark);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + escapeHtml(row.title) + '</div>'
+        + '<div style="font-size:12.5px;font-weight:600;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + escapeHtml(row.title) + '</div>'
         + '<div style="font-size:11px;color:var(--stone);margin-bottom:3px;">📍 ' + escapeHtml(loc) + '</div>'
-        + '<div style="font-size:13px;font-weight:700;color:var(--dark);">' + priceLabel + '</div>'
+        + '<div style="font-size:13px;font-weight:700;color:var(--text);">' + priceLabel + '</div>'
         + '<div style="display:flex;gap:5px;margin-top:5px;">'
           + '<button class="btn bp" style="font-size:10.5px;padding:4px 9px;" onclick="event.stopPropagation();' + act.fn + '(' + id + ')">' + act.label + '</button>'
           + '<button class="btn bg" style="font-size:10.5px;padding:4px 9px;" onclick="event.stopPropagation();openShareModal(' + id + ')">📤</button>'
@@ -3588,7 +3588,7 @@ function abRenderUnitTypes(){
       +'</div>'
       // Off-plan is a sale-only filter (Buy's Off-plan pill); a deposit only
       // applies to a rental. Each shows only where it means something.
-      +(isRent ? '' : '<label style="display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--dark);margin-bottom:12px;cursor:pointer;"><input type="checkbox" '+(u.off_plan?'checked ':'')+'onchange="abUpdateUnitType('+u.id+',\'off_plan\',this.checked)"> This is an off-plan / pre-construction property</label>')
+      +(isRent ? '' : '<label style="display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--text);margin-bottom:12px;cursor:pointer;"><input type="checkbox" '+(u.off_plan?'checked ':'')+'onchange="abUpdateUnitType('+u.id+',\'off_plan\',this.checked)"> This is an off-plan / pre-construction property</label>')
       +input(u, 'features', 'Key Features (comma-separated)', 'e.g. Swimming Pool, Generator, DSQ')
       +(isRent ? input(u, 'deposit', 'Deposit (KES — optional)', 'leave blank to default to 2 months\' rent', ' type="number"') : '')
       +photoField(u, 'Photos (up to 10)')
@@ -3919,7 +3919,7 @@ function facRenderItems(){
   el.innerHTML = FAC_ITEMS.map(function(u){
     return '<div style="background:var(--sur2);border:1px solid var(--bdr);border-radius:var(--r);padding:14px;margin-bottom:10px;">'
       +'<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">'
-        +'<div style="font-size:12.5px;font-weight:700;color:var(--dark);">Facility</div>'
+        +'<div style="font-size:12.5px;font-weight:700;color:var(--text);">Facility</div>'
         +'<span class="ldp-card-act" onclick="facRemoveItem('+u.id+')">Remove</span>'
       +'</div>'
       +'<div class="fr">'
@@ -4217,7 +4217,7 @@ window.getSavedListingsCount = function() { return SAVED_LISTING_IDS.size + wish
     banner.innerHTML = '<div style="font-size:32px;">🏢</div>'
       +'<div style="flex:1;">'
         +'<div class="db-title" style="font-family:\'Playfair Display\',serif;font-size:18px;font-weight:700;color:#FAFAF8;margin-bottom:4px;">'+getDashboardLabel()+'</div>'
-        +'<div style="font-size:13px;color:#8B8880;line-height:1.6;">Open the dashboard appropriate to your current account type and continue where you left off.</div>'
+        +'<div style="font-size:13px;color:var(--d-grey,#8B8880);line-height:1.6;">Open the dashboard appropriate to your current account type and continue where you left off.</div>'
       +'</div>'
       +'<button onclick="openDashboardForUser()" style="background:var(--gold);color:#0F0E0A;border:none;border-radius:8px;padding:11px 22px;font-size:13.5px;font-weight:700;font-family:\'DM Sans\',sans-serif;cursor:pointer;white-space:nowrap;">Open Dashboard →</button>';
     var firstChild = agentDash.querySelector('.sec > div');
@@ -4493,7 +4493,7 @@ function openAIChat(){
         +'<button class="mx" onclick="CM(\'m-ai\')">✕</button>'
       +'</div>'
       +'<div id="ai-msgs" style="flex:1;overflow-y:auto;padding:16px 20px;display:flex;flex-direction:column;gap:11px;">'
-        +'<div style="align-self:flex-start;background:var(--sur2);border-radius:10px;padding:11px 14px;font-size:13.5px;color:var(--dark);max-width:85%;line-height:1.6;">'
+        +'<div style="align-self:flex-start;background:var(--sur2);border-radius:10px;padding:11px 14px;font-size:13.5px;color:var(--text);max-width:85%;line-height:1.6;">'
           +'👋 Hi! I\'m your OMARI assistant. Ask me about:<br>'
           +'• Stays, land and listings on the platform<br>'
           +'• Verified agents and how to reach them<br>'
@@ -4660,7 +4660,7 @@ function setStaysTab(tab) {
     t.style.color = 'var(--stone)';
   });
   const active = document.getElementById('stab-' + tab);
-  if (active) { active.style.background = 'var(--sur)'; active.style.color = 'var(--dark)'; }
+  if (active) { active.style.background = 'var(--sur)'; active.style.color = 'var(--text)'; }
   ['browse','medium','destinations','corporate','host'].forEach(p => {
     const el = document.getElementById('stays-panel-' + p);
     if (el) el.style.display = p === tab ? '' : 'none';
@@ -4710,7 +4710,7 @@ async function renderDestinations() {
       : `<div style="font-size:12px;color:var(--stone);">No stays listed here yet</div>`;
     return `
     <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;overflow:hidden;cursor:pointer;" onclick="openDestination('${escapeHtml(d.id)}')">
-      <div style="background:linear-gradient(135deg,#1B4332,#2A9D8F);padding:20px 20px 14px;color:#fff;">
+      <div style="background:linear-gradient(135deg,#1B4332,var(--f-green,#2A9D8F));padding:20px 20px 14px;color:#fff;">
         <div style="font-size:32px;margin-bottom:6px;">${escapeHtml(d.icon)}</div>
         <div style="font-size:15px;font-weight:700;">${escapeHtml(d.name)}</div>
         <div style="font-size:12px;opacity:.85;">${escapeHtml(d.county)} County</div>
@@ -4756,7 +4756,7 @@ function renderStayDestinationChip() {
   if (!chip) {
     chip = document.createElement('div');
     chip.id = 'stay-destination-chip';
-    chip.style.cssText = 'display:inline-flex;align-items:center;gap:8px;margin:-6px 0 16px;padding:6px 12px;border-radius:20px;background:var(--sur2);border:1px solid var(--bdr);font-size:12.5px;font-weight:600;color:var(--dark);';
+    chip.style.cssText = 'display:inline-flex;align-items:center;gap:8px;margin:-6px 0 16px;padding:6px 12px;border-radius:20px;background:var(--sur2);border:1px solid var(--bdr);font-size:12.5px;font-weight:600;color:var(--text);';
     panel.insertBefore(chip, document.getElementById('g-stays'));
   }
   chip.innerHTML = '📍 Stays in ' + escapeHtml(ACTIVE_STAY_DESTINATION.name)
@@ -4859,10 +4859,10 @@ async function generateKRAReport() {
       <div style="background:var(--sur2);border-radius:10px;padding:14px;font-size:12.5px;">
         <div style="font-weight:700;margin-bottom:10px;font-size:13px;">📋 KRA Rental Income Summary — ${data.year}</div>
         <div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--bdr);"><span style="color:var(--stone);">Gross Rental Income</span><strong>KES ${Number(s.gross_income).toLocaleString()}</strong></div>
-        <div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--bdr);"><span style="color:var(--stone);">OMARI Commission Deducted</span><strong style="color:#E63946;">- KES ${Number(s.platform_commission).toLocaleString()}</strong></div>
-        <div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--bdr);"><span style="color:var(--stone);">Net Income</span><strong style="color:#2A9D8F;">KES ${Number(s.net_income).toLocaleString()}</strong></div>
+        <div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--bdr);"><span style="color:var(--stone);">OMARI Commission Deducted</span><strong style="color:var(--d-red,#E63946);">- KES ${Number(s.platform_commission).toLocaleString()}</strong></div>
+        <div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--bdr);"><span style="color:var(--stone);">Net Income</span><strong style="color:var(--d-green,#2A9D8F);">KES ${Number(s.net_income).toLocaleString()}</strong></div>
         <div style="display:flex;justify-content:space-between;padding:6px 0;"><span style="color:var(--stone);">Total Bookings</span><strong>${s.total_bookings}</strong></div>
-        ${s.approaching_vat_threshold ? `<div style="font-size:11.5px;color:#E63946;font-weight:600;margin-top:8px;">⚠️ Approaching the KES ${Number(s.vat_threshold).toLocaleString()} VAT registration threshold.</div>` : ''}
+        ${s.approaching_vat_threshold ? `<div style="font-size:11.5px;color:var(--d-red,#E63946);font-weight:600;margin-top:8px;">⚠️ Approaching the KES ${Number(s.vat_threshold).toLocaleString()} VAT registration threshold.</div>` : ''}
         <div style="font-size:11.5px;color:var(--stone);margin-top:10px;padding-top:10px;border-top:1px solid var(--bdr);">${escapeHtml(data.kra_note)}</div>
         <button onclick="window.print()" style="margin-top:10px;width:100%;padding:9px;font-size:12px;background:var(--dark);color:var(--cream);border:none;border-radius:7px;cursor:pointer;font-weight:600;">🖨️ Print / Save as PDF</button>
       </div>`;
@@ -4928,7 +4928,7 @@ function setSvcTab(tab) {
     t.style.color = 'var(--stone)';
   });
   const active = document.getElementById('svtab-' + tab);
-  if (active) { active.style.background = 'var(--sur)'; active.style.color = 'var(--dark)'; }
+  if (active) { active.style.background = 'var(--sur)'; active.style.color = 'var(--text)'; }
   ['book','providers','mybookings','emergency'].forEach(p => {
     const el = document.getElementById('svc-panel-' + p);
     if (el) el.style.display = p === tab ? '' : 'none';
@@ -5039,7 +5039,7 @@ function sendAIMsg() {
     typing.remove();
     var reply = getAIReplyFull(msg);
     var aiDiv = document.createElement('div');
-    aiDiv.style.cssText = 'align-self:flex-start;background:var(--sur2);border-radius:10px;padding:11px 14px;font-size:13.5px;color:var(--dark);max-width:88%;line-height:1.6;';
+    aiDiv.style.cssText = 'align-self:flex-start;background:var(--sur2);border-radius:10px;padding:11px 14px;font-size:13.5px;color:var(--text);max-width:88%;line-height:1.6;';
     aiDiv.innerHTML = reply;
     box.appendChild(aiDiv);
     box.scrollTop = box.scrollHeight;

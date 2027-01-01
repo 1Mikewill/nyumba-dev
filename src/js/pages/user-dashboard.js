@@ -45,24 +45,24 @@ export function renderUserDashboardPage() {
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:14px;margin-bottom:24px;">
         <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:18px;text-align:center;cursor:pointer;" onclick="SP('wishlist')">
           <div style="font-size:11px;color:var(--stone);text-transform:uppercase;letter-spacing:.08em;margin-bottom:10px;">Saved Properties</div>
-          <div style="font-size:28px;font-weight:700;color:var(--dark);" id="user-dashboard-saved">${typeof window.getSavedListingsCount === 'function' ? window.getSavedListingsCount() : 0}</div>
+          <div style="font-size:28px;font-weight:700;color:var(--text);" id="user-dashboard-saved">${typeof window.getSavedListingsCount === 'function' ? window.getSavedListingsCount() : 0}</div>
         </div>
         <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:18px;text-align:center;cursor:pointer;" onclick="SP('requests')">
           <div style="font-size:11px;color:var(--stone);text-transform:uppercase;letter-spacing:.08em;margin-bottom:10px;">Property Requests</div>
-          <div style="font-size:28px;font-weight:700;color:var(--dark);" id="user-dashboard-requests">—</div>
+          <div style="font-size:28px;font-weight:700;color:var(--text);" id="user-dashboard-requests">—</div>
         </div>
         <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:18px;text-align:center;cursor:pointer;" onclick="SP('property-enquiries')">
           <div style="font-size:11px;color:var(--stone);text-transform:uppercase;letter-spacing:.08em;margin-bottom:10px;">My Enquiries</div>
-          <div style="font-size:28px;font-weight:700;color:var(--dark);" id="user-dashboard-enquiries">—</div>
+          <div style="font-size:28px;font-weight:700;color:var(--text);" id="user-dashboard-enquiries">—</div>
         </div>
         <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:18px;text-align:center;cursor:pointer;position:relative;" onclick="SP('messages')">
           <div style="font-size:11px;color:var(--stone);text-transform:uppercase;letter-spacing:.08em;margin-bottom:10px;">Messages</div>
-          <div style="font-size:28px;font-weight:700;color:var(--dark);" id="user-dashboard-messages">—</div>
-          <div id="user-dashboard-messages-badge" style="display:none;position:absolute;top:10px;right:10px;background:#E63946;color:#fff;font-size:10px;font-weight:700;padding:2px 7px;border-radius:20px;"></div>
+          <div style="font-size:28px;font-weight:700;color:var(--text);" id="user-dashboard-messages">—</div>
+          <div id="user-dashboard-messages-badge" style="display:none;position:absolute;top:10px;right:10px;background:var(--f-red,#E63946);color:#fff;font-size:10px;font-weight:700;padding:2px 7px;border-radius:20px;"></div>
         </div>
         <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:18px;text-align:center;">
           <div style="font-size:11px;color:var(--stone);text-transform:uppercase;letter-spacing:.08em;margin-bottom:10px;">Recently Viewed</div>
-          <div style="font-size:28px;font-weight:700;color:#2A9D8F;" id="user-dashboard-rv-count">${typeof window.getRecentlyViewedCount === 'function' ? window.getRecentlyViewedCount() : 0}</div>
+          <div style="font-size:28px;font-weight:700;color:var(--d-green,#2A9D8F);" id="user-dashboard-rv-count">${typeof window.getRecentlyViewedCount === 'function' ? window.getRecentlyViewedCount() : 0}</div>
         </div>
       </div>
 
@@ -186,13 +186,13 @@ function dashboardBookingRow(row) {
   return `
     <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:14px;flex-wrap:wrap;padding:14px;border:1px solid ${highlight ? '#E9C46A' : 'var(--bdr)'};background:${highlight ? 'rgba(233,196,106,.10)' : 'var(--sur2)'};border-radius:12px;margin-bottom:10px;">
       <div style="min-width:0;flex:1;">
-        <div style="font-size:13.5px;font-weight:600;color:var(--dark);">${escapeHtml(row.listing_title || 'Booking')}</div>
+        <div style="font-size:13.5px;font-weight:600;color:var(--text);">${escapeHtml(row.listing_title || 'Booking')}</div>
         <div style="font-size:11.5px;color:var(--stone);margin-top:3px;">${meta}</div>
       </div>
       <div style="text-align:right;">
         <div style="font-size:10.5px;color:var(--stone);text-transform:uppercase;letter-spacing:.07em;">${bookingAmountHeading(row, awaiting, balanceDue)}</div>
-        <div class="pp" style="font-size:14px;font-weight:700;color:var(--dark);">${bookingAmountLabel(row)}</div>
-        ${row.payment_status === 'paid' ? `<div style="font-size:10.5px;color:#2A9D8F;font-weight:600;margin-top:2px;">✓ ${balanceDue ? 'Deposit paid' : 'Paid'}</div>` : ''}
+        <div class="pp" style="font-size:14px;font-weight:700;color:var(--text);">${bookingAmountLabel(row)}</div>
+        ${row.payment_status === 'paid' ? `<div style="font-size:10.5px;color:var(--d-green,#2A9D8F);font-weight:600;margin-top:2px;">✓ ${balanceDue ? 'Deposit paid' : 'Paid'}</div>` : ''}
       </div>
       ${awaiting ? `<div style="flex-basis:100%;">
         <button class="btn bp" style="font-size:12px;" data-pay-booking="${id}" onclick="resumeStkPayment(${id}, window.refreshUserDashboardBookings)">Pay via M-Pesa</button>
@@ -391,9 +391,9 @@ function userDashboardListingCard(l) {
     <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;overflow:hidden;cursor:pointer;" onclick="${nav}">
       <div style="height:120px;background:var(--sur2);display:flex;align-items:center;justify-content:center;color:var(--stone);font-size:24px;overflow:hidden;">${cover ? `<img src="${cover}" alt="" loading="lazy" style="width:100%;height:100%;object-fit:cover;">` : '🏠'}</div>
       <div style="padding:12px 14px;">
-        <div style="font-size:13px;font-weight:600;color:var(--dark);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(l.title)}</div>
+        <div style="font-size:13px;font-weight:600;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(l.title)}</div>
         <div style="font-size:11.5px;color:var(--stone);margin:2px 0 6px;">📍 ${escapeHtml(l.area || l.town)}, ${escapeHtml(l.county)}</div>
-        <div class="pp" style="font-size:13px;font-weight:700;color:var(--dark);">${priceLabel}</div>
+        <div class="pp" style="font-size:13px;font-weight:700;color:var(--text);">${priceLabel}</div>
       </div>
     </div>`;
 }

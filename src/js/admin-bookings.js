@@ -47,7 +47,7 @@ const refundDue = b => b.status === 'cancelled' && b.payment_status === 'paid' &
 function refundNote(b) {
   if (b.status !== 'cancelled' || !(Number(b.refund_amount) > 0)) return '';
   const label = b.refund_status === 'completed' ? 'Refunded' : b.refund_status ? 'Refund ' + b.refund_status.replace('_', ' ') : 'Refund due';
-  const color = refundDue(b) ? '#E63946' : 'var(--stone)';
+  const color = refundDue(b) ? 'var(--d-red,#E63946)' : 'var(--stone)';
   return `<div style="font-size:11px;font-weight:600;color:${color};">${escapeHtml(label)}: ${fmtKES(b.refund_amount)}${refundDue(b) && b.user_phone ? ' to ' + escapeHtml(b.user_phone) : ''}</div>`;
 }
 
@@ -109,7 +109,7 @@ export function renderAdminBookings() {
     ],
   });
 
-  const payColor = { paid: '#2A9D8F', unpaid: '#C8A84B' };
+  const payColor = { paid: 'var(--d-green,#2A9D8F)', unpaid: '#C8A84B' };
   const tableHtml = renderAdminTable({
     headers: ['Reference', 'Type / Status', 'Listing', 'Buyer', 'Date', 'Amount', 'Payment', 'Actions'],
     offset: ADMIN_BOOKINGS_OFFSET,

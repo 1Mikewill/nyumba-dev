@@ -43,7 +43,7 @@ export function adminCommissionsPage(direction) { ADMIN_COMMISSIONS_OFFSET = Mat
 // and can only be rejected.
 export function commissionAgentBadge(c) {
   return c.company_agent
-    ? '<div style="font-size:11px;font-weight:600;color:#2A9D8F;margin-top:2px;">Agora Prasis Group agent</div>'
+    ? '<div style="font-size:11px;font-weight:600;color:var(--d-green,#2A9D8F);margin-top:2px;">Agora Prasis Group agent</div>'
     : '<div style="font-size:11px;font-weight:600;color:#C8A84B;margin-top:2px;">Independent agent: not paid through OMARI</div>';
 }
 
@@ -79,7 +79,7 @@ export function renderAdminCommissions() {
       `${escapeHtml(String(c.deal_type).charAt(0).toUpperCase() + String(c.deal_type).slice(1))} deal`,
       `${escapeHtml(c.agent_name)}<div style="font-size:11px;color:var(--stone);">${escapeHtml(c.agent_email)}${c.agent_phone ? ', ' + escapeHtml(c.agent_phone) : ''}</div>${commissionAgentBadge(c)}`,
       `KES ${Number(c.property_price).toLocaleString()} · ${(Number(c.commission_rate) * 100).toFixed(1)}% · <strong>${fmtKES(c.commission_amount)}</strong>`,
-      c.status === 'rejected' && c.rejection_reason ? `<span style="color:#E63946;">${escapeHtml(c.rejection_reason)}</span>` : '—',
+      c.status === 'rejected' && c.rejection_reason ? `<span style="color:var(--d-red,#E63946);">${escapeHtml(c.rejection_reason)}</span>` : '—',
       new Date(c.created_at).toLocaleDateString('en-KE', { year: 'numeric', month: 'short', day: 'numeric' }),
       `<div style="display:flex;gap:6px;flex-wrap:wrap;">
         ${ADMIN_COMMISSION_STATUS_FILTER === 'pending' && c.company_agent ? `<button class="btn bp" style="font-size:12px;" onclick="adminSetCommissionStatus(${c.id},'verified')">Verify &amp; Credit</button>` : ''}
@@ -117,6 +117,6 @@ export function adminSetCommissionTab(status, el) {
     t.style.background = 'transparent';
     t.style.color = 'var(--stone)';
   });
-  if (el) { el.style.background = 'var(--sur2)'; el.style.color = 'var(--dark)'; }
+  if (el) { el.style.background = 'var(--sur2)'; el.style.color = 'var(--text)'; }
   loadAdminCommissions(status);
 }

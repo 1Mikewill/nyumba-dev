@@ -93,7 +93,7 @@ export function renderStaysPage() {
 
   <!-- Tabs -->
   <div class="hscroll-fade stays-tab-row" style="display:flex;gap:4px;background:var(--sur2);border-radius:10px;padding:4px;margin-bottom:24px;overflow-x:auto;">
-    <button class="stays-tab active" id="stab-browse" onclick="setStaysTab('browse')" style="flex:0 0 auto;min-width:90px;padding:8px 14px;border:none;background:var(--sur);border-radius:7px;font-size:12.5px;font-weight:600;cursor:pointer;color:var(--dark);transition:all .2s;white-space:nowrap;">🔍 Browse Stays</button>
+    <button class="stays-tab active" id="stab-browse" onclick="setStaysTab('browse')" style="flex:0 0 auto;min-width:90px;padding:8px 14px;border:none;background:var(--sur);border-radius:7px;font-size:12.5px;font-weight:600;cursor:pointer;color:var(--text);transition:all .2s;white-space:nowrap;">🔍 Browse Stays</button>
     <button class="stays-tab" id="stab-medium" onclick="setStaysTab('medium')" style="flex:0 0 auto;min-width:110px;padding:8px 14px;border:none;background:transparent;border-radius:7px;font-size:12.5px;font-weight:600;cursor:pointer;color:var(--stone);transition:all .2s;white-space:nowrap;">📅 Monthly Stays</button>
     <button class="stays-tab" id="stab-destinations" onclick="setStaysTab('destinations')" style="flex:0 0 auto;min-width:120px;padding:8px 14px;border:none;background:transparent;border-radius:7px;font-size:12.5px;font-weight:600;cursor:pointer;color:var(--stone);transition:all .2s;white-space:nowrap;">🗺️ Destinations</button>
     <button class="stays-tab" id="stab-corporate" onclick="setStaysTab('corporate')" style="flex:0 0 auto;min-width:110px;padding:8px 14px;border:none;background:transparent;border-radius:7px;font-size:12.5px;font-weight:600;cursor:pointer;color:var(--stone);transition:all .2s;white-space:nowrap;">🏢 Corporate</button>
@@ -118,7 +118,7 @@ export function renderStaysPage() {
   <!-- MONTHLY STAYS TAB -->
   <div id="stays-panel-medium" style="display:none;">
     <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:20px;margin-bottom:24px;">
-      <div style="font-size:15px;font-weight:700;color:var(--dark);margin-bottom:6px;">📅 7–90 Day Stays - Fully Furnished, Bills Included</div>
+      <div style="font-size:15px;font-weight:700;color:var(--text);margin-bottom:6px;">📅 7–90 Day Stays - Fully Furnished, Bills Included</div>
       <div style="font-size:13px;color:var(--stone);line-height:1.6;">Perfect for digital nomads, expats, NGO/embassy staff, and diaspora Kenyans visiting for extended periods. No cleaning fees on monthly bookings. Airbnb handles 30-day stays awkwardly - we built this for you.</div>
     </div>
     <!-- Guest type filter -->
@@ -207,7 +207,7 @@ export function renderStaysPage() {
          showed business-model numbers to guests just trying to book a stay
          and pushed real search results down. This tab is exactly who the
          pitch is for -- someone not a host yet, deciding whether to be. -->
-    <div style="background:linear-gradient(135deg,#1B4332,#2A9D8F);color:#fff;border-radius:14px;padding:16px 20px;margin-bottom:24px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;max-width:480px;margin-left:auto;margin-right:auto;">
+    <div style="background:linear-gradient(135deg,#1B4332,var(--f-green,#2A9D8F));color:#fff;border-radius:14px;padding:16px 20px;margin-bottom:24px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;max-width:480px;margin-left:auto;margin-right:auto;">
       <div>
         <div style="font-weight:700;font-size:15px;margin-bottom:3px;" id="stays-host-keep">Keep ${formatRatePct(1 - DEFAULT_STAY_COMMISSION_RATE)} of every booking</div>
         <div style="font-size:12.5px;opacity:.85;"><span id="stays-host-commission">${commissionPct} commission</span> · Full payment or a deposit, your choice · M-Pesa payouts · KRA-ready tax reports</div>
@@ -220,7 +220,7 @@ export function renderStaysPage() {
     </div>
     <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:36px 28px;text-align:center;max-width:480px;margin:0 auto;">
       <div style="font-size:32px;margin-bottom:10px;">🏠</div>
-      <div style="font-size:16px;font-weight:700;color:var(--dark);margin-bottom:8px;">Manage your hosting from one place</div>
+      <div style="font-size:16px;font-weight:700;color:var(--text);margin-bottom:8px;">Manage your hosting from one place</div>
       <div style="font-size:13px;color:var(--stone);margin-bottom:20px;">Pricing tools, tax reports, your rooms and facilities — all in your Host Dashboard.</div>
       <button class="btn bp" style="padding:12px 22px;font-size:14px;" onclick="openDashboardForUser()">Go to Host Dashboard →</button>
     </div>
