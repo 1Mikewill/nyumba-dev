@@ -18,6 +18,7 @@ import { Router } from 'express';
 import jwt from 'jsonwebtoken';
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'crypto';
 import { db } from '../db.js';
+import { suggestListingForForm } from '../formListingMatch.js';
 import { requireAgentPro } from '../billing.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { reportError } from '../errors.js';
@@ -300,6 +301,14 @@ router.get('/forms', requireAuth, requireRole('agent'), async (req, res) => {
     // still show, so a mapping never silently disappears.
     for (const m of byForm.values()) {
       forms.push({ form_id: m.form_id, form_name: m.form_name, status: 'unknown', page_id: m.page_id, page_name: null, listing_id: m.listing_id });
+    }
+    // A form with no listing yet gets a suggestion from its name, which the
+    // agent confirms in Lead Sources. Nothing is saved until they do.
+    if (forms.some(f => !f.listing_id)) {
+      const listings = await db('listings').where({ agent_id: req.user.id }).select('id', 'title', 'town', 'area', 'county');
+      for (const f of forms) {
+        if (!f.listing_id) f.suggested_listing_id = suggestListingForForm(f.form_name, listings);
+      }
     }
     res.json({ forms, errors });
   } catch (err) { reportError(err, { route: 'GET /api/meta/forms', userId: req.user.id }); res.status(500).json({ error: 'Could not load your lead forms' }); }

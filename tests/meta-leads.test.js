@@ -194,6 +194,27 @@ describe('lead-form webhooks become CRM leads', () => {
     expect(lead.source_detail).toBe('Kilimani 2BR form');
   });
 
+  it('suggests a listing for an unlinked form from its name, and saves nothing until the agent confirms', async () => {
+    const agent = await connectedAgent();
+    const [{ id: kilimani }] = await db('listings').insert({
+      title: 'Spacious 2BR in Kilimani', type: 'rent', county: 'Nairobi', town: 'Kilimani', price: 75000, status: 'live', agent_id: agent.user.id,
+    }).returning('id');
+    await db('listings').insert({
+      title: 'Westlands studio', type: 'rent', county: 'Nairobi', town: 'Westlands', price: 40000, status: 'live', agent_id: agent.user.id,
+    });
+    fakeGraph({ '9001/leadgen_forms': { data: [
+      { id: '7001', name: 'Kilimani 2 bedroom leads - December', status: 'ACTIVE' },
+      { id: '7002', name: 'General enquiries', status: 'ACTIVE' },
+    ] } });
+    const res = await request(app).get('/api/meta/forms').set('Authorization', `Bearer ${agent.token}`);
+    expect(res.status).toBe(200);
+    const byId = Object.fromEntries(res.body.forms.map(f => [f.form_id, f]));
+    expect(byId['7001'].suggested_listing_id).toBe(kilimani);
+    expect(byId['7001'].listing_id).toBeNull();
+    expect(byId['7002'].suggested_listing_id).toBeNull();
+    expect(await db('meta_form_listings').count('* as n').first()).toEqual({ n: '0' });
+  });
+
   it('won\'t link a form to someone else\'s listing', async () => {
     const agent = await connectedAgent();
     const other = await makeAuthedUser({ role: 'agent' });

@@ -257,7 +257,7 @@ window.ldpAutosizeInput = ldpAutosizeInput;
 // import: the Agent Portal's open sequence is inlined in this file's own
 // SP() router (the id==='agent-dashboard' branch further down), which now
 // just calls the imported setCRMTab() instead of a local one.
-import { metaConnectFacebook, metaDisconnectPage, metaSaveFormListing, whatsappConnect, whatsappToggleAutoReply, whatsappDisconnect, renderLeadConversation } from './lead-sources-ui.js';
+import { metaConnectFacebook, metaDisconnectPage, metaSaveFormListing, metaUseSuggestedListing, whatsappConnect, whatsappToggleAutoReply, whatsappDisconnect, renderLeadConversation } from './lead-sources-ui.js';
 import {
   setCRMTab, closeAgentPortal, agpSearchLeads, renderKanban, moveLeadForward,
   waLeadChat, renderLeadsList, filterLeads, filterLeadsByStage, filterLeadsBySource,
@@ -279,6 +279,7 @@ window.setCRMTab = setCRMTab;
 window.metaConnectFacebook = metaConnectFacebook;
 window.metaDisconnectPage = metaDisconnectPage;
 window.metaSaveFormListing = metaSaveFormListing;
+window.metaUseSuggestedListing = metaUseSuggestedListing;
 window.whatsappConnect = whatsappConnect;
 window.whatsappToggleAutoReply = whatsappToggleAutoReply;
 window.whatsappDisconnect = whatsappDisconnect;
