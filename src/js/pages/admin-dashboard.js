@@ -482,7 +482,7 @@ export function renderAdminDashboardPage() {
       <div id="ad-section-agent-ids" class="ldp-view">
         <div style="margin-bottom:24px;">
           <div class="st" style="margin-bottom:4px;">Agent <span>IDs</span></div>
-          <div class="ssub">Agents upload a national ID or passport before they can list. Open the files, check the name matches the account, then verify it or reject it with a reason the agent sees. The files are private: only admins and the agent can open them.</div>
+          <div class="ssub">Agents' ID or passport, needed before they can list. Check the name matches the account, then verify or reject with a reason they'll see. Only admins and the agent can open these files.</div>
         </div>
         <div style="display:flex;gap:8px;margin-bottom:20px;flex-wrap:wrap;">
           <div class="ad-agent-id-tab" style="cursor:pointer;padding:8px 16px;border-radius:8px;background:var(--sur2);font-size:13px;font-weight:600;" onclick="adminSetAgentIdTab('pending', this)">Waiting</div>
@@ -519,7 +519,7 @@ export function renderAdminDashboardPage() {
       <div id="ad-section-verifications" class="ldp-view">
         <div style="margin-bottom:24px;">
           <div class="st" style="margin-bottom:4px;">Listing Ownership <span>Verification</span></div>
-          <div class="ssub">Review title deeds and lease agreements submitted for a listing. Approving here flips the listing's real Verified badge on; rejecting requires a reason the submitter will see.</div>
+          <div class="ssub">Title deeds and leases submitted for listings. Approving turns on the listing's Verified badge; rejecting needs a reason the submitter will see.</div>
         </div>
         <div style="display:flex;gap:8px;margin-bottom:20px;">
           <div class="ad-verification-tab ad-tab-active" style="cursor:pointer;padding:8px 16px;border-radius:8px;background:var(--sur2);font-size:13px;font-weight:600;" onclick="adminSetVerificationTab('pending', this)">Pending</div>
@@ -537,7 +537,7 @@ export function renderAdminDashboardPage() {
       <div id="ad-section-providers" class="ldp-view">
         <div style="margin-bottom:24px;">
           <div class="st" style="margin-bottom:4px;">Service Provider <span>Verification</span></div>
-          <div class="ssub">Review identity/compliance documents submitted by providers. Approving here flips the provider's real Verified badge on; rejecting requires a reason the provider will see. The manual override at the bottom of this page remains available for edge cases.</div>
+          <div class="ssub">Providers' ID and compliance documents. Approving turns on their Verified badge; rejecting needs a reason they'll see. The manual override below covers edge cases.</div>
         </div>
         <div style="display:flex;gap:8px;margin-bottom:20px;">
           <div class="ad-provider-verification-tab ad-tab-active" style="cursor:pointer;padding:8px 16px;border-radius:8px;background:var(--sur2);font-size:13px;font-weight:600;" onclick="adminSetProviderVerificationTab('pending', this)">Pending</div>
@@ -572,7 +572,7 @@ export function renderAdminDashboardPage() {
 
         <div style="margin:32px 0 16px;border-top:1px solid var(--bdr);padding-top:24px;">
           <div class="st" style="margin-bottom:4px;font-size:16px;">Service Booking <span>Disputes</span></div>
-          <div class="ssub">A customer's deposit-refund request after rejecting a quote, or a provider's proof on a job the customer won't confirm. Approving a refund reverses the deposit and credits the customer's own balance; approving a completion dispute confirms the job on the customer's behalf. Approving a missed-visit report ends the job and gives the commitment deposit to whoever was let down.</div>
+          <div class="ssub">Refund requests after a rejected quote, jobs a customer won't confirm, and missed visits. Approving a refund credits the customer's balance; approving a completion confirms the job; approving a missed visit ends the job and gives the deposit to whoever was let down.</div>
         </div>
         <div style="display:flex;gap:8px;margin-bottom:20px;">
           <div class="ad-service-dispute-tab ad-tab-active" style="cursor:pointer;padding:8px 16px;border-radius:8px;background:var(--sur2);font-size:13px;font-weight:600;" onclick="adminSetServiceDisputeTab('pending', this)">Pending</div>

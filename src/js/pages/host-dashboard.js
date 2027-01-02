@@ -363,7 +363,7 @@ export function renderHostDashboardPage() {
                 <div class="hd-bal-row"><span>Held until check-in</span><strong id="hd-bal-pending">—</strong></div>
                 <button class="btn bp" style="width:100%;justify-content:center;margin-top:12px;font-size:13px;" onclick="hdWithdraw()">↗ Withdraw</button>
                 <div class="hd-card-sub" style="margin-top:8px;margin-bottom:0;">Sends to: <strong id="hd-payout-current">your account's M-Pesa number</strong></div>
-                <div class="hd-card-sub" style="margin-top:12px;margin-bottom:0;">Your share of what guests pay in the app is held until their check-in date, then becomes available to withdraw to your payout details. Balances guests pay you in person never pass through OMARI; mark them received on the booking.</div>
+                <div class="hd-card-sub" style="margin-top:12px;margin-bottom:0;">What guests pay in the app is held until check-in, then you can withdraw it. Balances paid to you in person don't pass through OMARI; mark them received on the booking.</div>
               </div>
               <div class="hd-card">
                 <div class="hd-card-title">🏦 Payout details</div>
@@ -394,7 +394,7 @@ export function renderHostDashboardPage() {
                 </div>
                 <button type="button" class="btn bp" style="width:100%;justify-content:center;font-size:13px;" onclick="hdSavePayoutMethod()">Save payout details</button>
                 <div class="hd-dep-msg" id="hd-po-msg" aria-live="polite"></div>
-                <div class="hd-card-sub" style="margin-top:10px;margin-bottom:0;">For your safety, withdrawals in the first 48 hours after you change these details wait for OMARI to check them, and we email you about every change.</div>
+                <div class="hd-card-sub" style="margin-top:10px;margin-bottom:0;">For your safety, withdrawals in the 48 hours after a change wait for OMARI to check it. We email you about every change.</div>
               </div>
             </div>
           </div>

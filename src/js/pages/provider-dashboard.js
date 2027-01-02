@@ -1248,7 +1248,7 @@ export function renderProviderDashboardPage() {
             </div>
             <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:20px;margin-bottom:20px;">
               <div style="font-size:14px;font-weight:700;margin-bottom:8px;">Verification</div>
-              <div style="font-size:12.5px;color:var(--stone);margin-bottom:12px;">Upload your national ID or passport, and a trade permit (or a certificate from an accredited institution for the services you offer, in its place). OMARI reviews both; verified providers get a badge, appear in the marketplace, and their services can go live.</div>
+              <div style="font-size:12.5px;color:var(--stone);margin-bottom:12px;">Upload your national ID or passport, plus a trade permit or certificate for your services. Once OMARI verifies them, you get a badge and your services go live in the marketplace.</div>
               <div id="pd-verification-status" style="font-size:12.5px;">Loading…</div>
             </div>
             <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:20px;">
@@ -1265,7 +1265,7 @@ export function renderProviderDashboardPage() {
           <div class="ldp-view" id="pd-portfolio">
             <div class="pd-pf-card">
               <div class="pd-pf-head"><div class="pd-pf-title">Work photos</div><div class="pd-pf-count" id="pd-pf-photo-count"></div></div>
-              <div class="pd-pf-sub">Show customers jobs you've done. Before-and-after pairs work best. Every photo is checked automatically before it goes up, so use clear photos of your own work, and leave clients' faces, house numbers and gate details out of shot.</div>
+              <div class="pd-pf-sub">Show customers jobs you've done; before-and-after pairs work best. Use clear photos of your own work, with no clients' faces, house numbers or gates.</div>
               <div class="pd-pf-grid" id="pd-pf-photos">Loading…</div>
               <label class="btn bp pd-pf-add" id="pd-pf-photo-add">Add photos<input type="file" id="pd-pf-photo-input" accept="image/jpeg,image/png,image/webp" multiple style="display:none;" onchange="pdAddPortfolioPhotos(this.files);this.value=''"></label>
             </div>
