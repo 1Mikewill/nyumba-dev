@@ -154,6 +154,42 @@ router.get('/connect/start', requireAuth, requireRole('agent'), agentPro, (req, 
   res.json({ url: url.toString() });
 });
 
+// The Pages a Facebook login gave OMARI, each with its own Page token.
+// me/accounts lists only Pages the person manages directly on Facebook. A
+// Page they reach through a business portfolio (the usual case once a Page
+// belongs to a business) is missing from it, even when they ticked that Page
+// on Facebook's screen. Those Pages are in the token's granular scopes, and
+// the person's token can still read each one's Page token directly.
+const PAGE_SCOPES = ['pages_show_list', 'leads_retrieval', 'pages_manage_metadata', 'pages_read_engagement', 'pages_manage_ads'];
+
+export async function pagesForUserToken(userToken) {
+  const accounts = await graphGet('me/accounts', { token: userToken, query: { fields: 'id,name,access_token', limit: 100 } });
+  const pages = (accounts?.data || []).filter(p => p.id && p.access_token);
+  const have = new Set(pages.map(p => String(p.id)));
+
+  let granted = [];
+  try {
+    const debug = await graphGet('debug_token', {
+      query: { input_token: userToken, access_token: `${META_APP_ID}|${process.env.META_APP_SECRET}` },
+    });
+    const scopes = debug?.data?.granular_scopes || [];
+    granted = [...new Set(scopes
+      .filter(s => PAGE_SCOPES.includes(s.scope))
+      .flatMap(s => s.target_ids || [])
+      .map(String)
+      .filter(id => /^\d{1,30}$/.test(id)))];
+  } catch { /* no granular scopes to read: keep what me/accounts gave */ }
+
+  for (const id of granted) {
+    if (have.has(id)) continue;
+    try {
+      const page = await graphGet(id, { token: userToken, query: { fields: 'id,name,access_token' } });
+      if (page?.id && page.access_token) { pages.push(page); have.add(String(page.id)); }
+    } catch { /* a Page this person can't actually read: skip it */ }
+  }
+  return pages;
+}
+
 router.get('/connect/callback', async (req, res) => {
   let agentId;
   res.clearCookie(CONNECT_COOKIE, connectCookieOptions()); // one use
@@ -190,8 +226,7 @@ router.get('/connect/callback', async (req, res) => {
       if (longLived?.access_token) userToken = longLived.access_token;
     } catch { /* keep the token we have */ }
 
-    const pages = await graphGet('me/accounts', { token: userToken, query: { fields: 'id,name,access_token', limit: 100 } });
-    const list = (pages?.data || []).filter(p => p.id && p.access_token);
+    const list = await pagesForUserToken(userToken);
     if (!list.length) return backToCrm(res, { meta: 'error', reason: 'no_pages' });
 
     let connected = 0;
