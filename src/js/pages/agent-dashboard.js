@@ -223,7 +223,7 @@ export function renderAgentDashboardPage() {
           </div>
 
           <div id="crm-panel-sources" style="display:none;">
-            <div style="font-size:12px;color:var(--stone);margin-bottom:16px;">Connect the accounts your ads run from, and new contacts arrive in your pipeline on their own.</div>
+            <div style="font-size:12px;color:var(--stone);margin-bottom:16px;">Leads from your ads land in your pipeline automatically.</div>
             <div id="lead-sources-body"></div>
           </div>
 
