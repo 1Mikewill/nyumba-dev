@@ -218,7 +218,7 @@ export function renderAgentDashboardPage() {
           </div>
 
           <div id="crm-panel-pipeline">
-            <div style="font-size:12px;color:var(--stone);margin-bottom:16px;">Tap → Next on a lead card to advance it through each stage. Swipe to see every stage — OMARI suggests the next action at each one.</div>
+            <div style="font-size:12px;color:var(--stone);margin-bottom:16px;">Tap → Next on a lead card to move it along. OMARI suggests what to do at each stage.</div>
             <div class="hscroll-fade" id="kanban-board"></div>
           </div>
 
@@ -392,7 +392,7 @@ export function renderAgentDashboardPage() {
                 <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:24px;margin-bottom:16px;">
                   <div style="font-size:14px;font-weight:700;margin-bottom:8px;">🏅 EARB Licence Verification</div>
                   <div style="font-size:13px;color:var(--stone);line-height:1.7;margin-bottom:18px;">
-                    The Estate Agents Registration Board (EARB) licence is mandatory for practising agents in Kenya. Before granting the <strong>Verified Agent</strong> badge on your profile and listings, OMARI cross-checks your registration against EARB's own public directory - not just the number you submit. A verified EARB licence also makes you a <strong>featured agent</strong>, with your card shown in OMARI’s featured agents, unless OMARI admin approves featuring for you first.
+                    Practising agents in Kenya need an EARB licence. OMARI checks yours against EARB's public directory, then gives you the <strong>Verified Agent</strong> badge and a place among OMARI's <strong>featured agents</strong>.
                   </div>
                   <div style="display:flex;flex-direction:column;gap:10px;">
                     <div class="fg"><label class="fl">EARB Licence Number</label>
@@ -522,7 +522,7 @@ export function renderAgentDashboardPage() {
 
                 <div style="background:linear-gradient(135deg,var(--dark),#2A4C6F);color:#fff;border-radius:14px;padding:20px;">
                   <div style="font-size:13px;font-weight:700;margin-bottom:6px;">✈️ Diaspora Client Portal</div>
-                  <div style="font-size:12px;opacity:.85;margin-bottom:14px;line-height:1.6;">Create a private portal for diaspora clients - shortlisted properties, video walkthroughs, documents and M-Pesa/wire transfer initiation. All communication logged.</div>
+                  <div style="font-size:12px;opacity:.85;margin-bottom:14px;line-height:1.6;">A private portal for diaspora clients: shortlisted properties, video walkthroughs, documents and payments, with every message logged.</div>
                   <div style="font-size:11px;opacity:.7;margin-bottom:12px;">KES 3,000–5,000/month · Premium tier feature</div>
                   <button class="btn" style="background:rgba(255,255,255,.15);color:#fff;border:1px solid rgba(255,255,255,.3);width:100%;justify-content:center;font-size:12px;border-radius:8px;padding:10px;cursor:default;opacity:.8;" disabled aria-disabled="true" title="The Diaspora Client Portal isn't available yet">Coming soon</button>
                 </div>

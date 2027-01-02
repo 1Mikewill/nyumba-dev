@@ -363,7 +363,7 @@ export function renderLandlordDashboardPage() {
               </div>
               <label class="ldp-auto-remind" for="ldp-auto-remind">
                 <input type="checkbox" id="ldp-auto-remind" onchange="ldpToggleAutoRemind(this.checked)">
-                <span><strong>Remind tenants automatically.</strong> From the due date, OMARI emails a reminder to each tenant who hasn't paid, then again every 3 days, up to 3 times per month's rent, only between 8am and 8pm. Tenants with no email on file are skipped.</span>
+                <span><strong>Remind tenants automatically.</strong> OMARI emails unpaid tenants from the due date, then every 3 days, up to 3 times a month, between 8am and 8pm. Tenants without an email are skipped.</span>
               </label>
               <div id="ldp-rent-remind-result"></div>
               <div class="ldp-card-body" id="ldp-rent-full"></div>

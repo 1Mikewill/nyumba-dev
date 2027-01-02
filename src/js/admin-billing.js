@@ -34,7 +34,7 @@ export async function loadAdminBilling() {
           <input class="fi" type="date" id="ad-free-until" value="${escapeHtml(data.free_until || '')}" style="max-width:200px;">
           <button class="btn bp" style="font-size:12.5px;" onclick="adminSaveFreeUntil()">Save</button>
         </div>
-        <div class="hd-card-sub" style="margin-top:10px;margin-bottom:0;">While it runs, agents, landlords and service providers pay nothing for their plans, and hosts pay no commission on stays booked in that time (each booking keeps the rate it was made at). Guests still pay the service fee.</div>
+        <div class="hd-card-sub" style="margin-top:10px;margin-bottom:0;">While it runs, agents, landlords and providers pay nothing for their plans and hosts pay no commission on stays booked then. Guests still pay the service fee.</div>
       </div>
       <div class="hd-card" style="max-width:640px;margin-top:16px;">
         <div class="hd-card-title">💳 Plans</div>

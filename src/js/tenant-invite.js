@@ -68,7 +68,7 @@ function ciInviteHtml(info){
     return '<p style="font-size:12.5px;color:var(--stone);line-height:1.6;margin-bottom:16px;">Hi ' + who + ', this invite from ' + landlord + property + ' has already been accepted.</p>'
       + '<button class="btn bp" style="width:100%;justify-content:center;" onclick="SP(\'home\')">Go to OMARI</button>';
   }
-  var intro = '<p style="font-size:12.5px;color:var(--stone);line-height:1.6;margin-bottom:16px;">Hi ' + who + ', ' + landlord + ' invited you to connect your OMARI account' + property + '. Accept it to get your landlord’s messages and any documents they share, right here on OMARI.</p>';
+  var intro = '<p style="font-size:12.5px;color:var(--stone);line-height:1.6;margin-bottom:16px;">Hi ' + who + ', ' + landlord + ' invited you to connect your OMARI account' + property + '. Accept to get their messages and shared documents here.</p>';
   var signedIn = !!window.currentUser;
   var rightAccount = signedIn && String(window.currentUser.email || '').toLowerCase() === rawEmail.toLowerCase();
   if (signedIn && rightAccount) {

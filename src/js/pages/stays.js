@@ -119,7 +119,7 @@ export function renderStaysPage() {
   <div id="stays-panel-medium" style="display:none;">
     <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:14px;padding:20px;margin-bottom:24px;">
       <div style="font-size:15px;font-weight:700;color:var(--text);margin-bottom:6px;">📅 7–90 Day Stays - Fully Furnished, Bills Included</div>
-      <div style="font-size:13px;color:var(--stone);line-height:1.6;">Perfect for digital nomads, expats, NGO/embassy staff, and diaspora Kenyans visiting for extended periods. No cleaning fees on monthly bookings. Airbnb handles 30-day stays awkwardly - we built this for you.</div>
+      <div style="font-size:13px;color:var(--stone);line-height:1.6;">For remote workers, expats, NGO and embassy staff, and diaspora Kenyans home for a while. No cleaning fees on monthly bookings.</div>
     </div>
     <!-- Guest type filter -->
     <div class="fb" style="margin-bottom:20px;">
@@ -152,7 +152,7 @@ export function renderStaysPage() {
 
   <!-- DESTINATIONS TAB -->
   <div id="stays-panel-destinations" style="display:none;">
-    <div style="font-size:13px;color:var(--stone);margin-bottom:20px;line-height:1.6;">Curated weekend getaways and extended escapes from Nairobi - coastal, upcountry, and lakeside. All destinations have verified listings with M-Pesa booking.</div>
+    <div style="font-size:13px;color:var(--stone);margin-bottom:20px;line-height:1.6;">Weekend getaways and longer escapes from Nairobi: coast, upcountry and lakeside, all bookable by M-Pesa.</div>
     <div id="g-destinations" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:16px;"></div>
   </div>
 

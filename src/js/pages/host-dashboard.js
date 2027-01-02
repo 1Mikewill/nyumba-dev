@@ -61,8 +61,8 @@ export function hostCommissionPhrase(c = HD_COMMISSION) {
 
 // OMARI's fees, as the deposit advice words them.
 export function hostFeesPhrase(c = HD_COMMISSION) {
-  if (Number(c.rate) === 0) return `the guest's ${GUEST_FEE_PCT} service fee, about ${c.feeShare}% of the total, while you pay no commission`;
-  return `your ${formatRatePct(c.rate)} commission and the guest's ${GUEST_FEE_PCT} service fee, about ${c.feeShare}% of the total`;
+  if (Number(c.rate) === 0) return `the guest's ${GUEST_FEE_PCT} service fee (you pay no commission)`;
+  return `your ${formatRatePct(c.rate)} commission plus the guest's ${GUEST_FEE_PCT} service fee`;
 }
 
 function hdApplyCommissionTerms(data) {
@@ -338,7 +338,7 @@ export function renderHostDashboardPage() {
             <div class="hd-pay-grid">
               <div class="hd-card">
                 <div class="hd-card-title" data-help="deposit">💳 Deposit to book</div>
-                <div class="hd-card-sub">How much guests pay through OMARI when they book. The rest is due at check-in: they pay it in the app before they arrive, or to you in person.</div>
+                <div class="hd-card-sub">What guests pay when they book. The rest is due by check-in, in the app or to you in person.</div>
                 <div class="hd-dep-options" id="hd-dep-options" role="radiogroup" aria-label="Deposit to book">
                   ${STAY_DEPOSIT_PERCENT_OPTIONS.map(p => `<button type="button" class="hd-dep-opt" role="radio" aria-checked="false" data-pct="${p}" onclick="hdSetDepositPercent(${p})">${p === 100 ? 'Full payment' : p + '%'}</button>`).join('')}
                 </div>
@@ -351,10 +351,10 @@ export function renderHostDashboardPage() {
                 <div class="hd-dep-msg" id="hd-dep-msg" aria-live="polite"></div>
                 <div class="hd-advice">
                   <div class="hd-advice-title">Our advice</div>
-                  <p>Keep <strong>full payment</strong> if most of your stays are one or two nights. A guest who doesn't turn up has already paid for the whole stay.</p>
-                  <p>If guests usually stay a week or longer, <strong>30%</strong> works well. A smaller amount up front makes a long stay easier to book, and the balance is collected before or at check-in. If a guest doesn't turn up, the deposit is all you'll have been paid.</p>
-                  <p><strong>0%</strong> makes booking easiest, but nothing reaches you until check-in: if a guest doesn't turn up, you're paid nothing for those nights.</p>
-                  <p class="hd-advice-foot">Your choice applies to every booking, however soon the stay starts. OMARI's fees (<span id="hd-advice-fees">${hostFeesPhrase()}</span>) are always paid when booking. So at 0%, or anything below about <span id="hd-advice-share">${HD_COMMISSION.feeShare}</span>%, guests pay just those fees to book. Changes apply to new bookings only.</p>
+                  <p><strong>Full payment</strong> for one- or two-night stays. A guest who doesn't turn up has already paid.</p>
+                  <p><strong>30%</strong> for stays of a week or more. Easier to book, and you keep the deposit if a guest doesn't turn up.</p>
+                  <p><strong>0%</strong> is easiest to book, but a guest who doesn't turn up pays you nothing.</p>
+                  <p class="hd-advice-foot">OMARI's fees, <span id="hd-advice-fees">${hostFeesPhrase()}</span>, are paid at booking. Below about <span id="hd-advice-share">${HD_COMMISSION.feeShare}</span>%, guests pay just those fees to book. Changes apply to new bookings only.</p>
                 </div>
               </div>
               <div class="hd-card">
@@ -363,7 +363,7 @@ export function renderHostDashboardPage() {
                 <div class="hd-bal-row"><span>Held until check-in</span><strong id="hd-bal-pending">—</strong></div>
                 <button class="btn bp" style="width:100%;justify-content:center;margin-top:12px;font-size:13px;" onclick="hdWithdraw()">↗ Withdraw</button>
                 <div class="hd-card-sub" style="margin-top:8px;margin-bottom:0;">Sends to: <strong id="hd-payout-current">your account's M-Pesa number</strong></div>
-                <div class="hd-card-sub" style="margin-top:12px;margin-bottom:0;">Your share of what guests pay in the app is held until their check-in date, then becomes available to withdraw to your payout details. Balances guests pay you in person never pass through OMARI; mark them received on the booking.</div>
+                <div class="hd-card-sub" style="margin-top:12px;margin-bottom:0;">What guests pay in the app is held until check-in, then you can withdraw it. Balances paid to you in person don't pass through OMARI; mark them received on the booking.</div>
               </div>
               <div class="hd-card">
                 <div class="hd-card-title">🏦 Payout details</div>
@@ -394,7 +394,7 @@ export function renderHostDashboardPage() {
                 </div>
                 <button type="button" class="btn bp" style="width:100%;justify-content:center;font-size:13px;" onclick="hdSavePayoutMethod()">Save payout details</button>
                 <div class="hd-dep-msg" id="hd-po-msg" aria-live="polite"></div>
-                <div class="hd-card-sub" style="margin-top:10px;margin-bottom:0;">For your safety, withdrawals in the first 48 hours after you change these details wait for OMARI to check them, and we email you about every change.</div>
+                <div class="hd-card-sub" style="margin-top:10px;margin-bottom:0;">For your safety, withdrawals in the 48 hours after a change wait for OMARI to check it. We email you about every change.</div>
               </div>
             </div>
           </div>

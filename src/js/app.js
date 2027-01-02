@@ -2,6 +2,7 @@
 import { opsColumnsHtml, opsNotesHtml } from './ops-board.js';
 import { avatarHtml, photoTileHtml } from './rendering.js';
 import { listingWhatsAppText } from '../../shared/lead-sources.js';
+import './hscroll-fade.js'; // scroll-aware edge fades on .hscroll-fade strips
 import './account-panel.js'; // exposes window.openAccountPanel and saveAccountProfile for the dashboard avatars
 import { tourButtonHtml, offerTour } from './property-tour.js';
 import { cardContactHtml } from './card-contact.js';
@@ -256,7 +257,7 @@ window.ldpAutosizeInput = ldpAutosizeInput;
 // import: the Agent Portal's open sequence is inlined in this file's own
 // SP() router (the id==='agent-dashboard' branch further down), which now
 // just calls the imported setCRMTab() instead of a local one.
-import { metaConnectFacebook, metaDisconnectPage, metaSaveFormListing, whatsappConnect, whatsappToggleAutoReply, whatsappDisconnect, renderLeadConversation } from './lead-sources-ui.js';
+import { metaConnectFacebook, metaDisconnectPage, metaSaveFormListing, metaUseSuggestedListing, whatsappConnect, whatsappToggleAutoReply, whatsappDisconnect, renderLeadConversation } from './lead-sources-ui.js';
 import {
   setCRMTab, closeAgentPortal, agpSearchLeads, renderKanban, moveLeadForward,
   waLeadChat, renderLeadsList, filterLeads, filterLeadsByStage, filterLeadsBySource,
@@ -278,6 +279,7 @@ window.setCRMTab = setCRMTab;
 window.metaConnectFacebook = metaConnectFacebook;
 window.metaDisconnectPage = metaDisconnectPage;
 window.metaSaveFormListing = metaSaveFormListing;
+window.metaUseSuggestedListing = metaUseSuggestedListing;
 window.whatsappConnect = whatsappConnect;
 window.whatsappToggleAutoReply = whatsappToggleAutoReply;
 window.whatsappDisconnect = whatsappDisconnect;
@@ -4498,8 +4500,7 @@ function openAIChat(){
           +'• Stays, land and listings on the platform<br>'
           +'• Verified agents and how to reach them<br>'
           +'• Home service providers<br>'
-          +'• Buying from abroad<br>'
-          +'<span style="color:var(--stone);font-size:12.5px;">I answer from real listings — if I don\'t have something loaded, I\'ll say so rather than guess.</span>'
+          +'• Buying from abroad'
         +'</div>'
       +'</div>'
       +'<div style="padding:12px 16px;border-top:1px solid var(--bdr);display:flex;gap:8px;flex-shrink:0;">'
@@ -4508,6 +4509,10 @@ function openAIChat(){
         +'<button class="btn bp" style="padding:9px 16px;font-size:13px;" onclick="sendAIMsg()">Send</button>'
       +'</div>'
     +'</div>';
+    // A link in a reply opens that page, so the chat gets out of the way.
+    existing.querySelector('#ai-msgs').addEventListener('click',function(e){
+      if(e.target.closest&&e.target.closest('a[href]'))CM('m-ai');
+    });
     document.body.appendChild(existing);
   }
   OM2('m-ai');

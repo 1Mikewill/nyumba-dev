@@ -301,3 +301,33 @@ describe('AI assistant — role scoping (WI-22 part 2)', () => {
     });
   });
 });
+
+describe('replies link to the real pages', () => {
+  it('links each stay to its page and the list to the Stays page', () => {
+    const reply = getAIReply('any bnbs?', { listings: { stays: [
+      { id: 41, title: 'Garden Cottage', price: 6000, town: 'Diani', county: 'Kwale' },
+    ] } });
+    expect(reply).toContain('<a href="/listing/41" data-page-link>Garden Cottage</a>');
+    expect(reply).toContain('href="/stays"');
+  });
+
+  it('narrows to the county the question names and links that county\'s page', () => {
+    const reply = getAIReply('bnbs in Kwale please', { listings: { stays: [
+      { id: 41, title: 'Garden Cottage', price: 6000, town: 'Diani', county: 'Kwale' },
+      { id: 42, title: 'Lake View', price: 8000, town: 'Naivasha', county: 'Nakuru' },
+    ] } });
+    expect(reply).toContain('Garden Cottage');
+    expect(reply).not.toContain('Lake View');
+    expect(reply).toContain('href="/stays/kwale"');
+  });
+
+  it('still links the Stays page when no stays are loaded', () => {
+    expect(getAIReply('show me stays', {})).toContain('href="/stays"');
+  });
+
+  it('links agents to their cards', () => {
+    const reply = getAIReply('find an agent', { agents: [{ id: 7, name: 'Wanjiru Kariuki', location: 'Nakuru' }] });
+    expect(reply).toContain('href="/agent/7"');
+    expect(reply).toContain('href="/agents"');
+  });
+});

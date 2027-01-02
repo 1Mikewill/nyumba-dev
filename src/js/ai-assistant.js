@@ -37,6 +37,28 @@
 //                             caller as either landlord_id or tenant_id)
 
 import { escapeHtml } from './rendering.js';
+import { KENYA_COUNTIES } from '../../shared/counties.js';
+import { SECTIONS, slugify } from '../../shared/site-pages.js';
+
+// ── Links ───────────────────────────────────────────────────────────────
+// Replies link to the real pages. data-page-link makes a click move within
+// the app (router.js) instead of reloading; the chat closes itself when a
+// link in it is clicked (app.js).
+export function pageLink(path, label) {
+  return '<a href="' + escapeHtml(path) + '" data-page-link><strong>' + label + '</strong></a>';
+}
+
+// The county a question names, if any ("bnbs in Kwale" -> "Kwale"). Only the
+// 47 counties count, since each has its own page.
+export function countyIn(question) {
+  const q = ' ' + String(question || '').toLowerCase().replace(/[^a-z' ]+/g, ' ') + ' ';
+  return KENYA_COUNTIES.find(c => q.includes(' ' + c.toLowerCase().replace(/[^a-z' ]+/g, ' ').trim() + ' ')) || null;
+}
+
+function sectionLink(key, county, label) {
+  const path = SECTIONS[key].path + (county ? '/' + slugify(county) : '');
+  return pageLink(path, label || (SECTIONS[key].nav + (county ? ' in ' + escapeHtml(county) : '')));
+}
 
 // Mirrors server/routes/landlord.js:42
 export const LANDLORD_ROLES = ['landlord', 'admin'];
@@ -101,7 +123,9 @@ function placeOf(row) {
 function listingLine(row, suffix) {
   const price = money(row.price);
   const place = placeOf(row);
-  return '• ' + escapeHtml(String(row.title || 'Untitled listing'))
+  const title = escapeHtml(String(row.title || 'Untitled listing'));
+  const id = Number(row.id);
+  return '• ' + (Number.isSafeInteger(id) && id > 0 ? '<a href="/listing/' + id + '" data-page-link>' + title + '</a>' : title)
     + (price ? ' — ' + price + (suffix || '') : '')
     + (place ? ' (' + escapeHtml(place) + ')' : '');
 }
@@ -181,8 +205,7 @@ export function getAIReply(question, ctx) {
     || ql.includes('carpenter') || ql.includes('pest') || ql.includes('landscap')) {
     return '🛠️ <strong>Home Services:</strong><br>'
       + 'Plumbing, electrical, cleaning, carpentry, landscaping, security and more — real, verified providers with their own live pricing and ratings.<br><br>'
-      + 'Browse them under the <strong>Providers</strong> tab in Services, or let a maintenance request route you to one automatically. '
-      + 'Each provider sets their own rates, so the price you see on their profile is the real one.';
+      + 'Browse them on ' + sectionLink('services', null, 'Home services') + '. Each provider sets their own rates.';
   }
 
   // ── CRM / LEADS ─ agent data ─────────────────────────────────────────
@@ -228,17 +251,18 @@ export function getAIReply(question, ctx) {
   // ── STAYS ─ real stay listings, or an honest generic pointer ─────────
   if (ql.includes('stay') || ql.includes('vacation') || ql.includes('airbnb') || ql.includes('short-term')
     || ql.includes('holiday') || ql.includes('bnb')) {
-    const block = realListingBlock(listings.stays, '/night');
+    const county = countyIn(question);
+    const rows = county ? arr(listings.stays).filter(r => r && r.county === county) : listings.stays;
+    const block = realListingBlock(rows, '/night');
+    const link = sectionLink('stays', county, county ? 'BnBs &amp; stays in ' + escapeHtml(county) : 'all BnBs &amp; stays');
     if (!block) {
       return '🏖️ <strong>BnB &amp; Stays:</strong><br>'
-        + 'OMARI lists short-stay places across Kenya, bookable and payable by M-Pesa.<br><br>'
-        + 'I don\'t have the current list loaded here, so I\'d rather point you at it than guess — '
-        + 'open the <strong>Stays</strong> tab to see what\'s actually available right now, with real nightly rates and availability.';
+        + 'Short stays across Kenya, bookable and payable by M-Pesa.<br><br>'
+        + 'See ' + link + ' for what\'s available now.';
     }
-    return '🏖️ <strong>BnB &amp; Stays</strong> — ' + block.count + ' currently loaded:<br>'
+    return '🏖️ <strong>BnB &amp; Stays</strong>' + (county ? ' in ' + escapeHtml(county) : '') + ':<br>'
       + block.text + '<br><br>'
-      + '💳 M-Pesa accepted on bookings.<br>'
-      + 'Open the <strong>Stays</strong> tab for the full, current list — what I have here is only what\'s loaded in this session.';
+      + 'See ' + link + '. 💳 M-Pesa accepted.';
   }
 
   // ── AGENTS ─ real verified agents, or an honest generic pointer ──────
@@ -247,34 +271,39 @@ export function getAIReply(question, ctx) {
     if (!agents.length) {
       return '👤 <strong>Agents on OMARI:</strong><br>'
         + 'Every agent listed on the platform is verified before they appear, and each profile shows their own real rating and coverage area.<br><br>'
-        + 'I don\'t have the agent list loaded here, so open the <strong>Agents</strong> tab to see who\'s currently active and contact them directly.';
+        + 'See ' + sectionLink('agents', null, 'all agents') + ' to contact them directly.';
     }
     const lines = agents.slice(0, MAX_LISTED).map(a => {
       const where = a.location ? ' · ' + escapeHtml(String(a.location)) : '';
+      const id = Number(a.id);
+      const name = escapeHtml(String(a.name));
       const rating = Number(a.rating);
       const stars = Number.isFinite(rating) && rating > 0 ? ' · ⭐' + rating : '';
-      return '• ' + escapeHtml(String(a.name)) + where + stars;
+      return '• ' + (Number.isSafeInteger(id) && id > 0 ? '<a href="/agent/' + id + '" data-page-link>' + name + '</a>' : name) + where + stars;
     }).join('<br>');
     const more = agents.length > MAX_LISTED ? '<br>…and ' + (agents.length - MAX_LISTED) + ' more' : '';
-    return '👤 <strong>Verified Agents</strong> — ' + agents.length + ' currently loaded:<br>'
+    return '👤 <strong>Verified Agents:</strong><br>'
       + lines + more + '<br><br>'
-      + 'Open the <strong>Agents</strong> tab for the full list and to contact any of them directly.';
+      + 'See ' + sectionLink('agents', null, 'all agents') + '.';
   }
 
   // ── LAND ─ real land listings, or an honest generic pointer ──────────
   if (ql.includes('land') || ql.includes('plot') || ql.includes('acre') || ql.includes('title deed') || ql.includes('ardhi')) {
-    const block = realListingBlock(listings.land, '');
+    const county = countyIn(question);
+    const rows = county ? arr(listings.land).filter(r => r && r.county === county) : listings.land;
+    const block = realListingBlock(rows, '');
+    const link = sectionLink('land', county, county ? 'land in ' + escapeHtml(county) : 'all land &amp; plots');
     const advice = '⚠️ Whatever you buy, verify the title deed through <strong>Ardhi Sasa</strong> (lands.go.ke) before any money moves.';
     if (!block) {
       return '📐 <strong>Land &amp; Plots:</strong><br>'
-        + 'OMARI lists land and plots across Kenya with the seller\'s own asking price and title details.<br><br>'
-        + 'I don\'t have the current list loaded here, so open <strong>Properties → Land</strong> to see what\'s genuinely on the market rather than take a guess from me.<br><br>'
+        + 'Land and plots across Kenya, with the seller\'s asking price and title details.<br><br>'
+        + 'See ' + link + '.<br><br>'
         + advice;
     }
-    return '📐 <strong>Land Listings</strong> — ' + block.count + ' currently loaded:<br>'
+    return '📐 <strong>Land Listings</strong>' + (county ? ' in ' + escapeHtml(county) : '') + ':<br>'
       + block.text + '<br><br>'
-      + advice + '<br>'
-      + 'Open <strong>Properties → Land</strong> for the full, current list.';
+      + 'See ' + link + '.<br>'
+      + advice;
   }
 
   // ── MARKET / PRICES ─ no real source, so no invented figures ─────────
@@ -287,10 +316,9 @@ export function getAIReply(question, ctx) {
     || ql.includes('roi') || ql.includes('yield') || ql.includes('price') || ql.includes('cost')
     || ql.includes('how much') || ql.includes('expensive') || ql.includes('cheap') || ql.includes('affordable')) {
     return '📈 <strong>Prices and market trends:</strong><br>'
-      + 'I don\'t publish a market index — OMARI doesn\'t measure one, and I\'d rather tell you that than quote a number nobody checked.<br><br>'
-      + 'What I can point you at is real: every listing on the platform shows the price the seller or landlord is actually asking. '
-      + 'The best read on a given area is to filter the <strong>Properties</strong> tab to it and look at what\'s currently listed and what it\'s going for.<br><br>'
-      + 'For a specific property, the <strong>Mortgage Calculator</strong> on its page will work the monthly cost through at a rate you enter.';
+      + 'I don\'t publish a market index, as OMARI doesn\'t measure one.<br><br>'
+      + 'For an area, compare the asking prices on ' + sectionLink('rent', countyIn(question), 'rentals') + ' or ' + sectionLink('sale', countyIn(question), 'homes for sale') + '. '
+      + 'Each listing\'s <strong>Mortgage Calculator</strong> works out the monthly cost at a rate you enter.';
   }
 
   // ── MORTGAGE / FINANCE ─ no rate feed, so no quoted rates ────────────
@@ -298,9 +326,9 @@ export function getAIReply(question, ctx) {
     || ql.includes('bank') || ql.includes('sacco')) {
     return '🏦 <strong>Financing a purchase:</strong><br>'
       + 'Mortgages in Kenya come mainly from the commercial banks, from SACCOs, and through the KMRC-backed affordable-housing schemes for buyers who qualify.<br><br>'
-      + 'I don\'t have a live rate feed, so I won\'t quote you today\'s numbers — rates move, and a stale one could cost you real money. '
-      + 'Get a current quote from the lender directly.<br><br>'
-      + 'Once you have a rate, the <strong>Mortgage Calculator</strong> on any listing will turn it into a monthly figure for that property.';
+      + 'I don\'t have a live rate feed, so get a current quote from the lender.<br><br>'
+      + 'Then the <strong>Mortgage Calculator</strong> on any listing turns it into a monthly figure. '
+      + 'Guides: ' + pageLink('/blog', 'Property guides') + '.';
   }
 
   // ── DIASPORA ─ process guidance, no invented figures ─────────────────
@@ -332,13 +360,13 @@ export function getAIReply(question, ctx) {
     const land = arr(listings.land).length;
     const agents = arr(ctx.agents).filter(a => a && a.name).length;
     const publicLines = [];
-    if (stays) publicLines.push('• <strong>' + stays + '</strong> stays loaded in this session');
-    if (land) publicLines.push('• <strong>' + land + '</strong> land listings loaded in this session');
-    if (agents) publicLines.push('• <strong>' + agents + '</strong> verified agents loaded in this session');
+    if (stays) publicLines.push('• <strong>' + stays + '</strong> ' + sectionLink('stays', null, 'stays'));
+    if (land) publicLines.push('• <strong>' + land + '</strong> ' + sectionLink('land', null, 'land listings'));
+    if (agents) publicLines.push('• <strong>' + agents + '</strong> ' + sectionLink('agents', null, 'verified agents'));
     let out = '🏡 <strong>Where things stand:</strong><br>'
       + (publicLines.length
         ? publicLines.join('<br>') + '<br><br>'
-        : 'Nothing is loaded in this session yet — open the <strong>Properties</strong>, <strong>Stays</strong> or <strong>Agents</strong> tabs and I\'ll be able to summarise what\'s there.<br><br>');
+        : 'Browse ' + sectionLink('rent', null, 'rentals') + ', ' + sectionLink('stays', null, 'stays') + ' or ' + sectionLink('agents', null, 'agents') + '.<br><br>');
     if (hasRole(ctx, LANDLORD_ROLES)) {
       const overview = landlord.overview || {};
       out += '<strong>Your portfolio:</strong><br>'
