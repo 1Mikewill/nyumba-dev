@@ -2,6 +2,7 @@
 import { opsColumnsHtml, opsNotesHtml } from './ops-board.js';
 import { avatarHtml, photoTileHtml } from './rendering.js';
 import { listingWhatsAppText } from '../../shared/lead-sources.js';
+import './hscroll-fade.js'; // scroll-aware edge fades on .hscroll-fade strips
 import './account-panel.js'; // exposes window.openAccountPanel and saveAccountProfile for the dashboard avatars
 import { tourButtonHtml, offerTour } from './property-tour.js';
 import { cardContactHtml } from './card-contact.js';
