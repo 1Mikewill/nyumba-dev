@@ -278,6 +278,48 @@ describe('connecting a Facebook Page', () => {
     expect(calls.find(c => c.path === 'me/accounts').query.access_token).toBe('LONG-USER-TOKEN');
   });
 
+  it('connects a Page the person reaches only through a business, which me/accounts leaves out', async () => {
+    const agent = await makeAuthedUser({ role: 'agent' });
+    const start = await request(app).get('/api/meta/connect/start').set('Authorization', `Bearer ${agent.token}`);
+    const state = new URL(start.body.url).searchParams.get('state');
+    const calls = fakeGraph({
+      'oauth/access_token': u => (u.searchParams.get('grant_type') === 'fb_exchange_token'
+        ? { access_token: 'LONG-USER-TOKEN' } : { access_token: 'SHORT-USER-TOKEN' }),
+      'me/accounts': { data: [] },
+      debug_token: { data: { granular_scopes: [
+        { scope: 'business_management', target_ids: ['1622455039138993'] },
+        { scope: 'pages_show_list', target_ids: ['1575680768956936'] },
+        { scope: 'leads_retrieval', target_ids: ['1575680768956936'] },
+        { scope: 'public_profile' },
+      ] } },
+      1575680768956936: { id: '1575680768956936', name: 'Omariplatform.co.ke', access_token: 'BIZ-PAGE-TOKEN' },
+      'POST 1575680768956936/subscribed_apps': { success: true },
+    });
+    const res = await request(app).get('/api/meta/connect/callback').set('Cookie', start.headers['set-cookie'][0].split(';')[0]).query({ code: 'abc', state });
+    expect(res.headers.location).toMatch(/\/agent-dashboard\?meta=connected&pages=1$/);
+
+    const row = await db('agent_meta_connections').where({ agent_id: agent.user.id }).first();
+    expect(row).toMatchObject({ page_id: '1575680768956936', page_name: 'Omariplatform.co.ke', status: 'active' });
+    expect(decryptToken(row.encrypted_token)).toBe('BIZ-PAGE-TOKEN');
+    // The business id from business_management is never treated as a Page.
+    expect(calls.find(c => c.path === '1622455039138993')).toBeUndefined();
+    expect(calls.find(c => c.path === 'debug_token').query.input_token).toBe('LONG-USER-TOKEN');
+  });
+
+  it('still reports no Pages when Facebook granted none', async () => {
+    const agent = await makeAuthedUser({ role: 'agent' });
+    const start = await request(app).get('/api/meta/connect/start').set('Authorization', `Bearer ${agent.token}`);
+    const state = new URL(start.body.url).searchParams.get('state');
+    fakeGraph({
+      'oauth/access_token': { access_token: 'USER-TOKEN' },
+      'me/accounts': { data: [] },
+      debug_token: { data: { granular_scopes: [{ scope: 'public_profile' }] } },
+    });
+    const res = await request(app).get('/api/meta/connect/callback').set('Cookie', start.headers['set-cookie'][0].split(';')[0]).query({ code: 'abc', state });
+    expect(res.headers.location).toMatch(/meta=error&reason=no_pages/);
+    expect(await db('agent_meta_connections').count('* as n').first()).toEqual({ n: '0' });
+  });
+
   it('a forged or expired state never connects anything', async () => {
     const res = await request(app).get('/api/meta/connect/callback').query({ code: 'abc', state: 'forged' });
     expect(res.headers.location).toMatch(/meta=error&reason=expired/);
