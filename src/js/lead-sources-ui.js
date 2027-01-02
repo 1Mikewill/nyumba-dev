@@ -132,6 +132,17 @@ async function loadLeadForms() {
   } catch { showLoadError(box, 'your lead forms', loadLeadForms); return; }
   const options = sel => '<option value="">No listing</option>' + listings.map(x =>
     `<option value="${Number(x.id)}"${String(x.id) === String(sel) ? ' selected' : ''}>${escapeHtml((x.title || 'Listing #' + x.id) + (x.town ? ' · ' + x.town : ''))}</option>`).join('');
+  const byId = new Map(listings.map(x => [String(x.id), x]));
+  // A form with no listing yet may carry a guess from its name; the agent
+  // confirms it with one tap, and nothing is saved until they do.
+  const suggestionHtml = f => {
+    const l = !f.listing_id && f.suggested_listing_id != null ? byId.get(String(f.suggested_listing_id)) : null;
+    if (!l) return '';
+    return `<div class="lead-src-suggest" style="flex-basis:100%;display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px;color:var(--stone);">
+        <span>Looks like <strong style="color:var(--text);">${escapeHtml(l.title || 'Listing #' + l.id)}</strong></span>
+        <button type="button" class="btn bg" style="font-size:12px;padding:5px 10px;" onclick="metaUseSuggestedListing('${escapeHtml(f.form_id)}', ${Number(l.id)})">Use this</button>
+      </div>`;
+  };
   const rows = (forms.forms || []).map(f => `
     <div class="lead-src-row">
       <div style="flex:1;min-width:160px;">
@@ -142,6 +153,7 @@ async function loadLeadForms() {
       <select class="fi" id="form-listing-${escapeHtml(f.form_id)}" style="font-size:12.5px;max-width:280px;"
         data-form="${escapeHtml(f.form_id)}" data-page="${escapeHtml(f.page_id)}" data-name="${escapeHtml(f.form_name || '')}"
         onchange="metaSaveFormListing(this)">${options(f.listing_id)}</select>
+      ${suggestionHtml(f)}
     </div>`).join('');
   const errs = (forms.errors || []).map(e => `<div class="lead-src-note" role="alert">${escapeHtml(e.page_name || 'A Page')}: ${escapeHtml(e.error)}</div>`).join('');
   box.innerHTML = `
@@ -150,6 +162,14 @@ async function loadLeadForms() {
       <div style="font-size:12.5px;color:var(--stone);margin-bottom:10px;">Pick the listing each form is for.</div>
       ${errs}${rows || '<div style="font-size:12.5px;color:var(--stone);">No lead forms on your connected Pages yet. Forms you create in Meta Ads Manager show up here.</div>'}
     </div>`;
+}
+
+export function metaUseSuggestedListing(formId, listingId) {
+  const sel = document.getElementById(`form-listing-${formId}`);
+  if (!sel) return;
+  sel.value = String(listingId);
+  sel.closest('.lead-src-row')?.querySelector('.lead-src-suggest')?.remove();
+  metaSaveFormListing(sel);
 }
 
 export async function metaSaveFormListing(sel) {

@@ -2392,7 +2392,7 @@ function ldpRenderComposeMode() {
       // (server/tenantMessaging.js's reachedTenant()), but the preview
       // endpoint doesn't say which -- naming "email" specifically here
       // would be a guess the portal can't actually back up.
-      ? '<div class="ldp-msg-mode warn">Already reminded in the last 24 hours. You can send this one by WhatsApp or SMS now, or wait until after ' + escapeHtml(ldpMsgTime(p.cooldown_until)) + ' to remind again this way.</div>'
+      ? '<div class="ldp-msg-mode warn">Reminded in the last 24 hours. Send by WhatsApp or SMS now, or wait until after ' + escapeHtml(ldpMsgTime(p.cooldown_until)) + '.</div>'
       : '')
     + (!p.paybill
       ? '<div class="ldp-msg-mode muted">Reminders include your Paybill and the tenant\'s payment code once your Paybill is connected and registered under Rent Collection.</div>'

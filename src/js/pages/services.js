@@ -180,7 +180,7 @@ export function renderServicesPage() {
          flow as a normal booking. -->
     <div style="background:var(--sur);border:1px solid var(--bdr);border-radius:12px;padding:16px;">
       <div style="font-size:13px;font-weight:600;margin-bottom:6px;">📱 Fastest way to get help</div>
-      <div style="font-size:12.5px;color:var(--stone);">Tap a category above to see real available providers now. For a life-threatening emergency, contact the relevant Kenyan emergency services directly.</div>
+      <div style="font-size:12.5px;color:var(--stone);">Tap a category to see available providers. In a life-threatening emergency, call 999 or 112.</div>
     </div>
   </div>
 

@@ -1393,33 +1393,30 @@ button.ldp-card-act { background: none; border: none; padding: 0; font: inherit;
 .ldp-tab:hover:not(.ldp-active) { color: var(--text); }
 
 /* ── horizontally-scrollable strip (tab bars, kanban, wide tables) ──
-   overflow-x:auto alone gives no visual hint there's more to scroll to on a
-   touchscreen, where there's no scrollbar to see -- this fades both edges
-   so a partially-visible next item reads as "more this way", regardless of
-   current scroll position (harmless at either end, so no JS scroll-tracking
-   needed). Purely a visual mask, so it never affects layout or click
-   targets, and does nothing at all when content doesn't overflow. */
-.hscroll-fade {
-  -webkit-mask-image: linear-gradient(to right, transparent, black 18px, black calc(100% - 18px), transparent);
-  mask-image: linear-gradient(to right, transparent, black 18px, black calc(100% - 18px), transparent);
+   src/js/hscroll-fade.js sets data-fade to "start", "end" or "both" from the
+   strip's scroll position, so only a side with more to scroll to fades. A
+   strip that fits, or the side it is scrolled to, stays fully visible.
+   Purely a visual mask: it never changes layout or click targets. */
+.hscroll-fade[data-fade="end"] {
+  -webkit-mask-image: linear-gradient(to right, black calc(100% - 28px), transparent);
+  mask-image: linear-gradient(to right, black calc(100% - 28px), transparent);
+}
+.hscroll-fade[data-fade="start"] {
+  -webkit-mask-image: linear-gradient(to right, transparent, black 28px);
+  mask-image: linear-gradient(to right, transparent, black 28px);
+}
+.hscroll-fade[data-fade="both"] {
+  -webkit-mask-image: linear-gradient(to right, transparent, black 28px, black calc(100% - 28px), transparent);
+  mask-image: linear-gradient(to right, transparent, black 28px, black calc(100% - 28px), transparent);
 }
 
-/* Stays category tabs: the shared .hscroll-fade mask above does technically
-   fade this row's edges, but its background (--sur2, #F8F4EE) sits so close
-   in tone to the page background it fades into that the effect is real yet
-   imperceptible in practice (confirmed by sampling actual rendered pixels;
-   a magnified/high-contrast test proved the mask mechanism itself works
-   fine -- this is purely a lack of contrast at this specific fade's
-   endpoint, not a broken mask). Rather than change the shared class's
-   colors -- it's also used for kanban/table strips elsewhere with their own
-   backgrounds -- layer a small right-edge shadow overlay scoped to just
-   this row, so the "Host" tab sitting just off the edge gets a visible
-   "more this way" cue independent of the surrounding hue. Absolutely
-   positioned within the scrolling row itself, so it stays pinned to the
-   visible edge (not the scrolled content) and never adds scrollable width;
-   pointer-events:none keeps the Host tab underneath fully clickable. */
+/* Stays category tabs sit on a background too close to the page's for the
+   fade alone to show, so a soft shadow marks the right edge, only while
+   there is more to scroll to. pointer-events:none keeps the tab under it
+   clickable. */
 .stays-tab-row { position: relative; }
-.stays-tab-row::after {
+.stays-tab-row[data-fade="end"]::after,
+.stays-tab-row[data-fade="both"]::after {
   content: '';
   position: absolute;
   top: 0; right: 0; bottom: 0;
