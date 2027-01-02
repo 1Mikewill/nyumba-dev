@@ -48,6 +48,19 @@ export async function loadLeadSources() {
   if ((r.data.connections || []).some(c => c.status === 'active')) loadLeadForms();
 }
 
+// "1 lead so far" / "3 leads so far", shown beside each card's title.
+function leadCount(n) {
+  const count = Number(n) || 0;
+  return `${count} ${count === 1 ? 'lead' : 'leads'} so far`;
+}
+
+// "2 Jan, 4:19 pm" in Nairobi time.
+function formatLeadTime(value) {
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Africa/Nairobi' }).replace(' at ', ', ');
+}
+
 function facebookCardHtml(status) {
   const conns = status.connections || [];
   const active = conns.filter(c => c.status === 'active');
@@ -56,7 +69,7 @@ function facebookCardHtml(status) {
       <div style="flex:1;min-width:0;">
         <div style="font-weight:600;font-size:13px;">${escapeHtml(c.page_name || 'Facebook Page')}</div>
         <div style="font-size:12px;color:var(--stone);">${c.status === 'active'
-          ? (c.last_lead_at ? 'Last lead ' + escapeHtml(new Date(c.last_lead_at).toLocaleString('en-KE')) : 'Connected, waiting for the first lead')
+          ? (c.last_lead_at ? 'Last lead ' + escapeHtml(formatLeadTime(c.last_lead_at)) : 'Connected, waiting for the first lead')
           : escapeHtml(c.last_error || 'Needs reconnecting')}</div>
       </div>
       <span class="lead-src-state ${c.status === 'active' ? 'on' : 'off'}">${c.status === 'active' ? 'Connected' : 'Problem'}</span>
@@ -71,13 +84,13 @@ function facebookCardHtml(status) {
       <div style="display:flex;align-items:center;gap:12px;margin-bottom:10px;">
         <span aria-hidden="true" class="lead-src-icon" style="background:#E2EAF5;color:#1D4579;">FB</span>
         <div style="flex:1;">
-          <div style="font-weight:700;font-size:14px;">Facebook and Instagram lead forms</div>
-          <div style="font-size:12.5px;color:var(--stone);">People who fill in your lead-form ads appear in New Inquiry on their own, with the ad they came from.</div>
+          <div style="font-weight:700;font-size:14px;">Facebook &amp; Instagram forms</div>
+          <div style="font-size:12.5px;color:var(--stone);">Form leads arrive in New Inquiry, with the ad they came from.</div>
         </div>
+        <span class="lead-src-count">${leadCount(status.form_leads)}</span>
       </div>
       ${rows || '<div style="font-size:12.5px;color:var(--stone);margin-bottom:10px;">No Page connected yet.</div>'}
       <div style="display:flex;flex-direction:column;gap:8px;align-items:flex-start;margin-top:10px;">${action}</div>
-      <div style="font-size:11.5px;color:var(--stone);margin-top:10px;">${Number(status.form_leads) || 0} leads have arrived from your forms so far.</div>
     </div>`;
 }
 
@@ -133,8 +146,8 @@ async function loadLeadForms() {
   const errs = (forms.errors || []).map(e => `<div class="lead-src-note" role="alert">${escapeHtml(e.page_name || 'A Page')}: ${escapeHtml(e.error)}</div>`).join('');
   box.innerHTML = `
     <div class="lead-src-card">
-      <div style="font-weight:700;font-size:14px;margin-bottom:4px;">Match forms to listings</div>
-      <div style="font-size:12.5px;color:var(--stone);margin-bottom:10px;">Pick the listing each form advertises. Leads from it are matched to that listing, so Book viewing fills it in for you.</div>
+      <div style="font-weight:700;font-size:14px;margin-bottom:4px;">Link forms to listings</div>
+      <div style="font-size:12.5px;color:var(--stone);margin-bottom:10px;">Pick the listing each form is for.</div>
       ${errs}${rows || '<div style="font-size:12.5px;color:var(--stone);">No lead forms on your connected Pages yet. Forms you create in Meta Ads Manager show up here.</div>'}
     </div>`;
 }
@@ -185,15 +198,16 @@ function whatsappCardHtml(status) {
       <div class="lead-src-row">
         <div style="flex:1;min-width:0;">
           <div style="font-weight:600;font-size:13px;">${escapeHtml(c.display_phone || 'Your WhatsApp number')}${c.verified_name ? ' · ' + escapeHtml(c.verified_name) : ''}</div>
-          <div style="font-size:12px;color:var(--stone);">Keep chatting from the WhatsApp Business app on your phone. OMARI files each new chat as a lead.</div>
+          <div style="font-size:12px;color:var(--stone);">Reply from your WhatsApp Business app as usual.</div>
         </div>
         <span class="lead-src-state on">Connected</span>
         <button type="button" class="btn bg" style="font-size:12px;padding:6px 10px;" onclick="whatsappDisconnect()">Disconnect</button>
       </div>
       <div class="lead-src-row">
         <label for="wa-auto-reply" style="flex:1;font-size:13px;">
-          <span style="font-weight:600;">Auto-reply to new chats</span><br>
-          <span style="font-size:12px;color:var(--stone);">Asks budget, area and when they want to move, with tap buttons, and saves the answers to the lead. Off until you turn it on: replies are free for a while after someone taps your WhatsApp ad, but Meta charges your WhatsApp account for each reply outside that window.</span>
+          <span style="font-weight:600;">Auto-reply</span><br>
+          <span style="font-size:12px;color:var(--stone);">Asks new chats for budget, area and move date.</span><br>
+          <span style="font-size:12px;color:var(--gm);">Meta may charge for replies sent outside its free window.</span>
         </label>
         <input type="checkbox" id="wa-auto-reply" ${c.auto_reply ? 'checked' : ''} onchange="whatsappToggleAutoReply(this)" style="width:22px;height:22px;">
       </div>`;
@@ -211,13 +225,13 @@ function whatsappCardHtml(status) {
       <div style="display:flex;align-items:center;gap:12px;margin-bottom:10px;">
         <span aria-hidden="true" class="lead-src-icon" style="background:#E1F0E6;color:#1E6B3E;">WA</span>
         <div style="flex:1;">
-          <div style="font-weight:700;font-size:14px;">WhatsApp Business</div>
-          <div style="font-size:12.5px;color:var(--stone);">Chats from your Click-to-WhatsApp ads and OMARI listing links arrive as leads, matched to the listing.</div>
+          <div style="font-weight:700;font-size:14px;">WhatsApp</div>
+          <div style="font-size:12.5px;color:var(--stone);">Chats from your Click-to-WhatsApp ads and listing links become leads, matched to the listing.</div>
         </div>
+        <span class="lead-src-count">${leadCount(status.whatsapp_leads)}</span>
       </div>
       ${body}
       ${action ? `<div style="display:flex;flex-direction:column;gap:8px;align-items:flex-start;margin-top:10px;">${action}</div>` : ''}
-      <div style="font-size:11.5px;color:var(--stone);margin-top:10px;">${Number(status.whatsapp_leads) || 0} leads have arrived from WhatsApp so far.</div>
     </div>`;
 }
 
